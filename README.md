@@ -22,6 +22,8 @@ The project-authored and adapted questions in [ctm-checkers' `examples/stack/`](
 
 ctm-stack is part of CTM Assessment, which installs and runs it: install the package (`quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz`) and list `filters: [ctm-assessment]` in `_quarto.yml`. Nothing else is installed or listed for STACK cards. Without CTM Assessment (or with one that predates ctm-checkers' STACK engine, 0.2.0) the render stops with the command that installs or updates it. STACK cards are prepared at build time, so also run `python -m pip install 'sympy==1.13.3'` in the Python environment Quarto uses; that project does not receive this repository's requirements file. Build-time rendering needs Python 3.9+ and Quarto 1.8.27+.
 
+Online builds use native Maxima by default (`cas: maxima`, the owned runtime-v3 with source-loaded STACK), which also needs Node 22 or 24 and the runtime staged once in the project folder: `python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native` (the path of the installed extension; a build without it stops with this command). Quarto neither renders nor publishes `_ctm-stack-native/`; keep it out of version control. SymPy remains selectable without the runtime or Node: `stack: cas: sympy` in `_quarto.yml`, or `#| cas: sympy` on a card. The default never falls back to SymPy, and STACK cards are not part of offline or exam builds. See the [native authoring guide](docs/native-authoring.qmd) and the [SymPy–Maxima parity report](reports/2026-11-sympy-maxima-parity.md).
+
 For a local checkout of this example site, install the parts of CTM Assessment that it builds against, at the commits in [`.github/pins.json`](.github/pins.json): `quarto add` of a ctm-libs and a ctm-checkers checkout. The site's `questions/` are ctm-checkers' `examples/stack/` (`scripts/fetch-examples.py` copies them before rendering, from `_ctm-checkers-source/` or the checkout named by `CTM_CHECKERS_SOURCE`). Without the CTM Assessment package, render as a component development build (`CTM_COMPONENT_DEV=1`):
 
 ```sh
@@ -38,7 +40,7 @@ python -m http.server --directory _site 8000
 
 When the filter uses a different Python interpreter, set `STACK_SYMPY_PYTHON=/absolute/path/to/.venv/bin/python` for the render. A plain `file://` preview cannot reliably run browser workers; use an HTTP server. Browser grading downloads Pyodide and its packages on first use (ctm-libs' runtime, Pyodide 0.28.3), so a learner needs network access. The site's authored XML files are retained as downloadable resources.
 
-This site lists `ctm-stack` itself in `filters:`, because it builds against those checkouts; a course lists only `ctm-assessment`.
+This site lists `ctm-stack` itself in `filters:`, because it builds against those checkouts; a course lists only `ctm-assessment`. The site selects SymPy (`stack: cas: sympy`) for its cards and the engine subset below; the native suite is `.github/workflows/native-questions.yml`.
 
 In a `.qmd` file, give the card a unique label and use the exact XML question name:
 
@@ -88,6 +90,8 @@ The default mathematics sequence has four steps: question, concept, procedure, a
 The learner's current answer, visible question text and selected context form the feedback request. A preceding matching **Check answer** can supply minimal result status and a finite score as evidence. Original XML, source panels, teacher answers, qtests, grader configuration, feedback messages and answer notes are excluded. Feedback does not run or replace the deterministic grader. The shared settings panel defaults to copy-prompt mode and can use a learner-configured provider; provider keys are not embedded in the page. ctm-libs owns the provider client, settings, policies and feedback UI. CTM STACK supplies only its question/response adapter.
 
 ## Supported subset and grading behavior
+
+This section describes the SymPy engine (`cas: sympy`); the native Maxima backend's boundary is in the [native authoring guide](docs/native-authoring.qmd#current-capability-boundary).
 
 | Feature | Current handling |
 |---|---|

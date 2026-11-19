@@ -2,10 +2,12 @@
 title: "Native STACK preparation and cards"
 ---
 
-Select `cas: maxima` in a STACK block, or set `stack.cas: maxima` in the project
-or page settings. Native questions use the owned **runtime-v3**, with
-source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
-author preparation and learner grading. The SymPy backend remains available.
+`cas: maxima` is the default for online builds: a STACK block without `cas:`
+is prepared and graded natively. Native questions use the owned **runtime-v3**,
+with source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
+author preparation and learner grading. SymPy remains selectable: `cas: sympy`
+in a block, or `stack: cas: sympy` in the project or page settings. STACK cards
+are not part of offline or exam builds.
 
 The author path uses Python for the PRT compiler and the common variant review
 workflow, Node for the pinned JavaScript grammar frontend and Wasm runner, and
@@ -17,21 +19,40 @@ remains in Maxima.
 
 ## Stage runtime-v3
 
-Use Node 22 or 24 and Python with the installed CTM checker wheels and native
-authoring distribution. Obtain `maxima-runtime-v3.json` and
-`maxima-runtime-v3.tar.gz` from the owned runtime-v3 GitHub Release, and check out
-STACK at the exact revision above. From the component source:
+A native build needs Node 22 or 24 (`node`, or the one `CTM_STACK_NODE`
+names), the build's Python with CTM Assessment's checker wheels (CI uses
+Python 3.12) and a staged runtime-v3 package. Stage it once per project, in
+the project folder:
 
 ```bash
-python scripts/stage-native.py --release /path/to/release-files \
+python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+```
+
+Use the path of the installed extension; when no package is staged, the build
+stops with this command for the project. It downloads `maxima-runtime-v3.json`
+and `maxima-runtime-v3.tar.gz` from the owned runtime-v3 GitHub Release (about
+7 MB) and STACK's source tarball at the pinned revision (about 52 MB), and
+prints the staged folder (about 44 MB). The build uses `_ctm-stack-native/` in
+the project, or the package `CTM_STACK_NATIVE_PACKAGE` names. Quarto neither
+renders nor publishes that folder; a page copies only the runtime files it
+uses. Keep it out of version control, and stage it the same way in CI.
+
+Staging verifies the release record against `native/release.json`, the archive,
+manifest and every runtime/STACK file. It does not rebuild or modify the
+runtime, change the release record format, or change the release archive
+layout. An existing folder is never overwritten: remove it to stage again.
+Without a network, give the files instead: `--release` names a folder with
+the two release files and `--stack-source` a STACK checkout or source tarball
+at the pin. From the component source, as CI does:
+
+```bash
+python _extensions/ctm-stack/stage-native.py --release /path/to/release-files \
   --stack-source /path/to/pinned-stack --output /path/to/new-native-package
 export CTM_STACK_NATIVE_PACKAGE=/path/to/new-native-package
 ```
 
-Staging verifies the release record, archive, manifest and every runtime/STACK
-file. It does not rebuild or modify the runtime, change the release record
-format, or change the release archive layout. A missing package is a build
-error. Set `CTM_STACK_NODE` if Node is not available as `node`.
+A missing package is a build error that names the staging command and
+`stack: cas: sympy`. The default never falls back to SymPy.
 
 The usual `question-variants.py` generate/review/apply commands now use the
 selected backend. Maxima owns its seed sequence; these are not imported Moodle
@@ -71,8 +92,10 @@ Unsupported features stop the author build with a diagnostic. These include
 arbitrary author function definitions or execution, JSXGraph, external includes, general CASText blocks
 such as `foreach`, CASText question-test inputs (`CT:`), and variable/input
 names that collide with protected native functions. An explicitly
-rejected feature is not a fallback to SymPy. This is an initial native question
-subset, not complete Moodle/STACK compatibility.
+rejected feature is not a fallback to SymPy; select `cas: sympy` for such a
+question. This is an initial native question subset, not complete Moodle/STACK
+compatibility. The [SymPy–Maxima parity report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md)
+lists which example questions each backend prepares.
 
 Every prepared seed must pass its XML tests and a full-mark teacher-vector
 check on every PRT. Wrong-answer probes are retained as author evidence.
