@@ -2,14 +2,14 @@
  "comment": "Commits CI uses (.github/actions/ctm-dependencies and site.yml; a head commit's CTM-Review-Refs trailer names others for review). ctm-libs: the library of CTM Assessment (the Python runtime, AI feedback, the bootstrap's target; its runtime/pyodide-sympy.json is the SymPy that requirements.txt pins, checked by host-sympy.yml). ctm-checkers: the Python checker library with the STACK engine (ctm_checkers.stack), its example questions (examples/stack, copied into questions/ by scripts/fetch-examples.py) and the native STACK workflow that renders the compliance report. ctm-assessment: the umbrella, for tools/ci/review-dependencies.py (the one copy of every CTM repository).",
  "ctm-libs": {
   "repository": "Erasmus-CTM/ctm-libs",
-  "commit": "a144d2a5bb1adba1e7d761ddeface9fde9c6739c"
+  "commit": "972cae390b3aa7afd4e66c73bd4db3a33d208746"
  },
  "ctm-checkers": {
   "repository": "Erasmus-CTM/ctm-checkers",
-  "commit": "ec9eb4ff086ca612e2cb0af9150384f703733a09"
+  "commit": "4cff6aa604fb04de838e7c479d38f14ad9e21c57"
  },
  "ctm-assessment": {
   "repository": "Erasmus-CTM/ctm-assessment",
-  "commit": "f4be5a6c96fa2eabc5ca7daf71dc438575b2a726"
+  "commit": "8a779d4757f151a00ca3f44a25a2eb74b879de69"
  }
 }
