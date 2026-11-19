@@ -104,11 +104,12 @@ local function render(block)
   seenLabels[opts.label] = true
   if not opts.file or opts.file == '' then fail('#| file: is required') end
   if not opts.question or opts.question == '' then fail('#| question: is required') end
-  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='sympy'})
+  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
   if cas ~= 'sympy' and cas ~= 'maxima' then fail('cas must be sympy or maxima') end
   -- This is the build registry. The card controller has no backend branch.
-  if not opts.cas and not ctm.settings.string('stack','cas') and not warnedDefault then
-    warnedDefault = true; quarto.log.info('ctm-stack: default CAS: sympy (provisional)')
+  local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
+  if defaulted and not warnedDefault then
+    warnedDefault = true; quarto.log.info('ctm-stack: default CAS: maxima (native runtime-v3; stack: cas: sympy selects SymPy)')
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true
@@ -137,7 +138,10 @@ local function render(block)
       return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
     end
-    fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail)
+    -- The default never falls back to SymPy; say how to choose it.
+    fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail
+      .. (defaulted and not detail:find('stack: cas: sympy',1,true)
+        and '\n(cas: maxima is the default; `#| cas: sympy` on the card or `stack: cas: sympy` in the settings selects SymPy)' or ''))
   end
   local resolved = pandoc.json.decode(output)
   if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end

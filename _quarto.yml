@@ -72,5 +72,8 @@ ai-feedback:
   policy:
     stack: course-mathematics
 
+# This site shows the SymPy engine's subset (its CI stages no runtime-v3);
+# Maxima, the default elsewhere, is in docs/native-authoring.qmd.
 stack:
+  cas: sympy
   source-panels: true

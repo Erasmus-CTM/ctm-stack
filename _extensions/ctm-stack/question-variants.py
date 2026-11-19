@@ -160,12 +160,12 @@ def current_source(payload):
 def request(payload):
     from ctm_variants.stack_component import request as resolve
     options,_ = parse_source(payload.get('source',''))
-    if options.get('cas',payload.get('backend','sympy')) == 'maxima':
+    if options.get('cas',payload.get('backend','maxima')) == 'maxima':
         from ctm_stack_native import NativeBackend
         folder = next((p for p in _folders() if (p/'checkers.json').is_file()), None)
         if os.environ.get('CTM_CHECKERS_WHEEL'):
             folder = Path(os.environ['CTM_CHECKERS_WHEEL']).resolve().parent
-        return resolve(payload,backend=NativeBackend(checker_folder=folder))
+        return resolve(payload,backend=NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot')))
     return resolve(payload)
 
 def configured_backend(payload):
@@ -201,7 +201,7 @@ def configured_backend(payload):
         input=json.dumps({'projectDirectory':project.get('dir',str(root)),'inputFile':str(source),
             'profiles':profiles,'sections':['stack'],'documentMeta':{'stack':metadata.get('stack',{})}}).encode(),timeout=30))
     if settings.get('errors'):raise ValueError('; '.join(settings['errors']))
-    backend=settings.get('settings',{}).get('stack',{}).get('cas',{}).get('value','sympy')
+    backend=settings.get('settings',{}).get('stack',{}).get('cas',{}).get('value','maxima')
     if backend not in ('sympy','maxima'):raise ValueError('stack.cas must be sympy or maxima')
     return backend
 

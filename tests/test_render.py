@@ -191,7 +191,8 @@ def test_unsupported_question_stops_quarto_build():
         project = Path(temporary)
         shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
         ctm_parts.install(project)
-        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n")
+        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n"
+                                             "stack:\n  cas: sympy\n")
         (project / "test.qmd").write_text("```{.stack-question}\n#| file: missing.xml\n"
                                            "#| question: Missing\n#| label: missing\n```\n")
         result = subprocess.run([os.environ.get("QUARTO", "quarto"), "render"],
@@ -219,10 +220,12 @@ def test_h1_failed_declarative_case_names_the_actual_test_in_quarto():
 def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, owner: str = "",
                     filters: tuple[str, ...] = ("ctm-stack",),
                     files: dict[str, str | None] | None = None,
-                    env: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess, str]:
+                    env: dict[str, str] | None = None,
+                    cas: str | None = "sympy") -> tuple[subprocess.CompletedProcess, str]:
     """Renders test.qmd in a project with ctm-stack and (`parts`) ctm-libs and
     (`checkers`) ctm-checkers, flat or under an `owner` folder as `quarto add` installs them;
-    `files` are written last, so they can replace installed files."""
+    `files` are written last, so they can replace installed files. The project
+    selects SymPy (`stack: cas:`) unless `cas` is None, the default (Maxima)."""
     with tempfile.TemporaryDirectory(dir=ROOT.parent, prefix="stack_feedback_render_") as temporary:
         project = Path(temporary)
         ext = project / "_extensions"
@@ -232,7 +235,8 @@ def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, o
             ctm_parts.install(project, owner, checkers=checkers)
         (project / "_quarto.yml").write_text(
             "project:\n  type: default\n" + ("filters:\n" + "".join(
-                f"  - {name}\n" for name in filters) if filters else "filters: []\n"))
+                f"  - {name}\n" for name in filters) if filters else "filters: []\n")
+            + (f"stack:\n  cas: {cas}\n" if cas else ""))
         shutil.copy2(QUESTION, project / "question.xml")
         (project / "test.qmd").write_text(source)
         for name, content in (files or {}).items():
@@ -418,10 +422,21 @@ def test_lua_shell_uses_api_two_and_stack_settings_without_source_panels():
 
 
 def test_maxima_selection_stops_at_build_without_a_runtime_fallback():
-    result, output = _fixture_render(_card(extra='#| cas: maxima\n'))
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, output = _fixture_render(_card(extra='#| cas: maxima\n'), env=env)
     assert result.returncode != 0
     assert 'Stage the owned runtime-v3 package' in result.stdout + result.stderr
     assert 'ctm-stack-data' not in output
+
+
+def test_default_maxima_without_a_staged_runtime_stops_and_names_both_choices():
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, output = _fixture_render(_card(), env=env, cas=None)
+    log = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert 'python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native' in log, log
+    assert 'stack: cas: sympy' in log
+    assert 'ctm-stack-data' not in output and 'data-backend="sympy"' not in output
 
 
 def test_feedback_auto_is_on_but_block_false_overrides_it():

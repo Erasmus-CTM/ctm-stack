@@ -11,3 +11,6 @@ ai-feedback:
   policy-files: policies.yml
   project-policy:
     stack: course-mathematics
+# The SymPy browser cards (tests/native/ checks Maxima's).
+stack:
+  cas: sympy
