@@ -25,3 +25,5 @@ test-results/
 /.cache/
 /tools/compiler/node_modules/
 /_extensions/ctm-stack/native/runtime-v3/
+# A project-local runtime-v3 (stage-native.py --download --output _ctm-stack-native).
+/_ctm-stack-native/

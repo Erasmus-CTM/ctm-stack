@@ -30,7 +30,7 @@ STACK checkout, then stage locally:
 gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
 git clone https://github.com/maths/moodle-qtype_stack.git .cache/stack
 git -C .cache/stack checkout --detach 33383047af39c204bf4442802a058f8b918b2b1b
-python scripts/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
 mkdir -p test-results/native
 gzip -dc tests/native/accepted-programs.json.gz > test-results/native/programs.json
 node tests/native/session.test.mjs
@@ -40,7 +40,9 @@ node tests/native/integration.mjs .cache/native-v3 test-results/native/programs.
 The stage tool checks the release record against the committed v3 pin, the
 archive/manifest/assets against that record, and the full STACK library
 against the committed source inventory. It reads committed Git blobs and
-cannot silently consume edited worktree sources. Node repeats source and
+cannot silently consume edited worktree sources; a source tarball (its
+`--download` mode, or `--stack-source` naming one) is checked file by file
+against the same inventory. Node repeats source and
 runtime admission before a cache lookup.
 
 The internal build protocol is schema 1:

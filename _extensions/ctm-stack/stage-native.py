@@ -1,25 +1,84 @@
 #!/usr/bin/env python3
 """Stage a verified local runtime-v3 release and exact source-loaded STACK.
 
-No network fetch, build or browser is required. The release files are obtained
-from stack-wasm-maxima's GitHub Release; hashes are checked before extraction.
+The release files come from stack-wasm-maxima's GitHub Release and STACK from
+the pinned revision, as a Git checkout or a GitHub source tarball. Hashes are
+checked before extraction; staging builds nothing and needs no browser.
+`--download` fetches what is not given locally and prints the staged folder:
+
+    python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
 """
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
+import urllib.request
 
-ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / '_extensions/ctm-stack/native'
-STACK = json.loads((Path(__file__).resolve().parents[1]/'_extensions/ctm-stack/native/stack-pin.json').read_text())['revision']
+NATIVE = Path(__file__).resolve().parent / 'native'
+STACK = json.loads((NATIVE / 'stack-pin.json').read_text())['revision']
+STACK_TARBALL = 'https://codeload.github.com/maths/moodle-qtype_stack/tar.gz/' + STACK
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def git_files(stack):
+    """Exact Git blobs, rather than a possibly edited worktree."""
+    names = subprocess.check_output(['git', '-C', str(stack), 'ls-tree', '-r', '--name-only', STACK, 'stack/maxima'], text=True).splitlines()
+    for name in names:
+        if PurePosixPath(name).suffix in ('.mac', '.lisp'):
+            yield name, subprocess.check_output(['git', '-C', str(stack), 'show', STACK + ':' + name])
+
+
+def archive_files(archive, inventory):
+    """The STACK library from a `git archive` tarball (GitHub's source tarball)."""
+    found = {}
+    with tarfile.open(archive) as bundle:
+        members = bundle.getmembers()
+        # `git archive` records its commit in the global pax header.
+        commit = bundle.pax_headers.get('comment')
+        if commit is not None and commit != STACK:
+            raise ValueError('STACK source tarball is of commit ' + commit + ', not the pinned revision')
+        for member in members:
+            parts = PurePosixPath(member.name).parts
+            if len(parts) < 3 or parts[1:3] != ('stack', 'maxima') or PurePosixPath(member.name).suffix not in ('.mac', '.lisp'):
+                continue
+            if not member.isfile() or '..' in parts:
+                raise ValueError('Unsafe STACK source tarball member: ' + member.name)
+            found['/'.join(parts[1:])] = bundle.extractfile(member).read()
+    if set(found) != {item['path'] for item in inventory}:
+        raise ValueError('STACK library differs from the committed source inventory')
+    return [(item['path'], found[item['path']]) for item in inventory]
+
+
+def download(url, target):
+    try:
+        with urllib.request.urlopen(url, timeout=120) as response, open(target, 'wb') as file:
+            shutil.copyfileobj(response, file)
+    except OSError as error:
+        raise OSError('could not download ' + url + ': ' + str(error)) from error
+
+
+def fetch(work, release, stack):
+    """Download the release files and STACK source that were not given."""
+    pin = json.loads((NATIVE / 'release.json').read_bytes())
+    if release is None:
+        release = work / 'release'; release.mkdir()
+        base = 'https://github.com/' + pin['repository'] + '/releases/download/' + pin['tag'] + '/'
+        for name in (pin['record'], 'maxima-runtime-v3.tar.gz'):
+            print('Downloading ' + base + name, file=sys.stderr)
+            download(base + name, release / name)
+    if stack is None:
+        stack = work / 'stack.tar.gz'
+        print('Downloading ' + STACK_TARBALL, file=sys.stderr)
+        download(STACK_TARBALL, stack)
+    return release, stack
 
 
 def stage(release, stack, output):
@@ -33,9 +92,10 @@ def stage(release, stack, output):
     archive = release / 'maxima-runtime-v3.tar.gz'
     if record['files'][archive.name] != {'sha256': digest(archive.read_bytes()), 'bytes': archive.stat().st_size}:
         raise ValueError('Runtime archive differs from its release record')
-    actual = subprocess.check_output(['git', '-C', str(stack), 'rev-parse', 'HEAD'], text=True).strip()
-    if actual != STACK:
-        raise ValueError('STACK checkout must identify the exact pinned revision')
+    if stack.is_dir():
+        actual = subprocess.check_output(['git', '-C', str(stack), 'rev-parse', 'HEAD'], text=True).strip()
+        if actual != STACK:
+            raise ValueError('STACK checkout must identify the exact pinned revision')
     if output.exists():
         raise ValueError('Choose a fresh output directory; an existing runtime package is never overwritten')
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -64,18 +124,13 @@ def stage(release, stack, output):
             body = (package / 'runtime' / p).read_bytes()
             if len(body) != item['bytes'] or digest(body) != item['sha256']:
                 raise ValueError('Runtime asset differs from its manifest: ' + str(p))
+        expected_stack = json.loads((NATIVE / 'stack-files.json').read_bytes())
         stack_files = []
-        # Read exact Git blobs, rather than trusting a possibly edited worktree.
-        names = subprocess.check_output(['git', '-C', str(stack), 'ls-tree', '-r', '--name-only', STACK, 'stack/maxima'], text=True).splitlines()
-        for name in names:
-            if Path(name).suffix not in ('.mac', '.lisp'):
-                continue
-            body = subprocess.check_output(['git', '-C', str(stack), 'show', STACK + ':' + name])
+        for name, body in (git_files(stack) if stack.is_dir() else archive_files(stack, expected_stack['files'])):
             target = package / 'stack' / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
             stack_files.append({'path': name, 'bytes': len(body), 'sha256': digest(body)})
-        expected_stack = json.loads((NATIVE / 'stack-files.json').read_bytes())
         if stack_files != expected_stack['files'] or STACK != expected_stack['revision']:
             raise ValueError('STACK library differs from the committed source inventory')
         library = (package / 'stack/stack/maxima/stackmaxima.mac').read_text()
@@ -112,10 +167,27 @@ def stage(release, stack, output):
         shutil.move(str(package), output)
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--release', type=Path, required=True)
-    parser.add_argument('--stack-source', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--release', type=Path, help='folder with maxima-runtime-v3.json and maxima-runtime-v3.tar.gz')
+    parser.add_argument('--stack-source', type=Path, help='STACK Git checkout or source tarball at the pinned revision')
+    parser.add_argument('--download', action='store_true', help='download the release files and STACK source not given')
+    parser.add_argument('--output', type=Path, required=True, help='a new folder for the staged package')
     args = parser.parse_args()
-    stage(args.release.resolve(), args.stack_source.resolve(), args.output.resolve())
+    if not args.download and (args.release is None or args.stack_source is None):
+        parser.error('give --release and --stack-source, or --download')
+    output = args.output.resolve()
+    if output.exists():
+        raise SystemExit('stage-native: ' + str(output) + ' exists; choose a new folder (a staged package is never overwritten)')
+    try:
+        with tempfile.TemporaryDirectory(prefix='ctm-stack-native-download-') as temporary:
+            release, stack = fetch(Path(temporary), args.release and args.release.resolve(),
+                                   args.stack_source and args.stack_source.resolve())
+            stage(release, stack, output)
+    except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.CalledProcessError) as error:
+        raise SystemExit('stage-native: ' + str(error)) from error
+    print(output)
+
+
+if __name__ == '__main__':
+    main()

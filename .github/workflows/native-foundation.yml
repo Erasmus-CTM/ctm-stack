@@ -6,6 +6,7 @@ on:
     paths:
       - '_extensions/ctm-stack/native/**'
       - 'scripts/*native*'
+      - '_extensions/ctm-stack/stage-native.py'
       - 'tests/native/**'
       - '.github/workflows/native-foundation.yml'
 
@@ -45,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python scripts/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
           mkdir -p test-results/native
           gzip -dc tests/native/accepted-programs.json.gz > test-results/native/programs.json
       - name: Watchdog, stale-generation and error taxonomy controls
@@ -67,7 +68,7 @@ jobs:
             _extensions/ctm-stack/native/startup.mjs \
             _extensions/ctm-stack/native/classified-errcatch.lisp \
             _extensions/ctm-stack/native/release.json \
-            scripts/stage-native.py tests/native/gc-stress.mjs; then
+            _extensions/ctm-stack/stage-native.py scripts/stage-native.py tests/native/gc-stress.mjs; then
             echo 'run=false' >> "$GITHUB_OUTPUT"
           else
             result=$?
@@ -111,7 +112,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python scripts/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
       - name: Install the browser harness
         run: |
           # GitHub's Ubuntu sources use mirror+file indirection as well as direct URLs.

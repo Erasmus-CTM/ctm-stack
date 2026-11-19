@@ -20,6 +20,9 @@ import sys
 from ctm_variants.model import candidate, snapshot, classify, digest, VariantError
 
 HERE=Path(__file__).resolve().parent
+# A project's staged runtime-v3 (stage-native.py --download --output ...).
+# Quarto neither renders nor copies a folder whose name starts with _.
+PROJECT_PACKAGE='_ctm-stack-native'
 spec=importlib.util.spec_from_file_location('_ctm_owned_maxima_compiler',HERE/'native/compiler.py')
 compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
 
@@ -28,8 +31,13 @@ class NativeBackend:
     id='maxima'
     supports_authored_tests=True
 
-    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None):
-        self.runtime_root=Path(runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE',HERE/'native/runtime-v3')).resolve()
+    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None):
+        self.project_root=Path(project_root or os.getcwd()).resolve()
+        runtime_root=runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+        if not runtime_root:
+            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v3']
+            runtime_root=next((p for p in candidates if (p/'package.json').is_file()),candidates[0])
+        self.runtime_root=Path(runtime_root).resolve()
         self.checker_folder=Path(checker_folder or os.environ.get('CTM_CHECKERS_FOLDER',HERE.parent/'ctm-checkers')).resolve()
         self.cache=cache
         self.child=None;self.sequence=0;self.records={}
@@ -54,7 +62,21 @@ class NativeBackend:
         if hasattr(self,'errors'):
             self.errors.close();del self.errors
 
+    def require_package(self):
+        if (self.runtime_root/'package.json').is_file():return
+        def shown(path):
+            try:relative=os.path.relpath(path,self.project_root)
+            except ValueError:return path.as_posix()   # another Windows drive
+            return path.as_posix() if relative.startswith('..') else Path(relative).as_posix()
+        command=f'python {shown(HERE/"stage-native.py")} --download --output {PROJECT_PACKAGE}'
+        named=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+        raise VariantError('Stage the owned runtime-v3 package for cas: maxima'
+            +(f' (CTM_STACK_NATIVE_PACKAGE names {named}, which holds none)' if named else '')
+            +f': run `{command}` in the project folder, or set CTM_STACK_NATIVE_PACKAGE to a staged package;'
+            ' or build with SymPy: `stack: cas: sympy` in the project or page settings (`#| cas: sympy` for one card)')
+
     def load_question(self,source,question_name,options,*,authored_tests=None):
+        self.require_package()
         tests=authored_tests
         if tests is None and 'tests' in options:
             from ctm_checkers.math_exercise.authored import _tests
@@ -68,8 +90,7 @@ class NativeBackend:
     def _open(self,question):
         if self.child is not None:
             return
-        if not (self.runtime_root/'package.json').is_file():
-            raise VariantError('Stage the owned runtime-v3 package and set CTM_STACK_NATIVE_PACKAGE for native author builds')
+        self.require_package()
         import zipfile
         wheel,wheel_hash=compiler.checker_part(self.checker_folder)
         self.temporary=tempfile.TemporaryDirectory(prefix='ctm-native-admission-')

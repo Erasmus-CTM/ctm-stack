@@ -62,7 +62,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python scripts/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          # --download stages from GitHub's source tarball, a `git archive`: the same bytes.
+          git -C .cache/stack archive --format=tar.gz --prefix=moodle-qtype_stack-${{ steps.stack-pin.outputs.revision }}/ HEAD > "$RUNNER_TEMP/stack.tar.gz"
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source "$RUNNER_TEMP/stack.tar.gz" --output "$RUNNER_TEMP/native-v3-tarball"
+          diff -r .cache/native-v3 "$RUNNER_TEMP/native-v3-tarball"
       - name: Compiler invariants and adapter lifecycle controls
         run: |
           python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_host_sympy.py
