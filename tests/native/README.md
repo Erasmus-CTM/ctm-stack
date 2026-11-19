@@ -34,3 +34,11 @@ and rejection of a coherently forged STACK source inventory.
 `browser.py` serves a page without isolation headers, asserts that
 SharedArrayBuffer is unavailable, and runs all 327 programs through the same
 direct-call core. CI covers Node 22/24 and Chromium/Firefox/WebKit.
+
+`parity.py` prepares ctm-checkers' example questions with both backends
+(SymPy through `ctm_checkers.stack.variants`, Maxima through the native
+producer), runs each seed's XML question tests and full-mark teacher vector,
+and reports per question what each backend prepares and which test verdicts
+differ. The seed sequences differ, so verdicts are compared, not values. The
+[2026-11 report](../../reports/2026-11-sympy-maxima-parity.md) is its result
+for the switch of the default to Maxima.
