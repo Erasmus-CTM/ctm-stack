@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""SymPy-vs-Maxima parity over shared STACK example questions.
+"""Per-backend conformance of SymPy and Maxima over shared STACK example questions.
 
 For every STACK question in the given XML files, prepare seeds 1..N with each
 backend through its own producer entry (`ctm_checkers.stack.variants` for
 SymPy, `ctm_stack_native.NativeBackend` for Maxima), run the XML question tests
 and the full-mark teacher vector, and compare the verdicts. The two backends
-own different seed sequences, so a seed is compared by verdict, not by value.
+own different seed sequences, so a seed is compared by verdict, not by value:
+each backend is checked against STACK on its own variants, not on identical ones.
 An XML test's expectation is STACK's own result, so a passing test agrees
 with STACK. The one question that needs a block `checker:` gets the one this
 site's examples.qmd gives it; no other block options are supplied.

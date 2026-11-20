@@ -1,4 +1,4 @@
-# SymPy–Maxima parity before the default switch
+# SymPy and Maxima: per-backend conformance before the default switch
 
 Run on 2026-11-19 for CTM Assessment 1.0.0, on branch `claude/nice-dirac-uz5r4x` from `main` at
 [`7b68ec8`](https://github.com/Erasmus-CTM/ctm-stack/commit/7b68ec8), with the dependency commits of
@@ -6,6 +6,18 @@ this branch's `.github/pins.json`: ctm-libs `972cae3`, ctm-checkers `4cff6aa` (0
 umbrella `8a779d4`. The owner's decision is that native Maxima becomes the default for online builds
 once this check shows no unexplained verdict difference on the questions both backends prepare. It
 shows none, so the default is switched (`_extensions/ctm-stack/ctm-stack.lua`).
+
+**What this check is, and is not.** It is a per-backend conformance check: each backend prepares
+the example questions and runs STACK's own XML question tests, and the full-mark teacher vector, on
+its own seeds (1–3). The backends own different seed sequences and draw different variants, so the
+check compares, per question, whether each backend passes STACK's tests; it is not grading parity of
+identical variants. No variant was graded by both backends, and no learner answer beyond the XML
+tests was compared. The file name (`…-parity.md`) and the harness name (`tests/native/parity.py`)
+predate this wording.
+
+The default no longer prepares six example questions that SymPy prepares; a build with them stops
+and says to choose `cas: sympy`: `course-b-nullspace`, `course-c-nullspace`, `finite-collections`,
+`finite-author-helpers`, `upstream/bodmas` and `upstream/rounding-three-dp` (reasons below).
 
 ## Setup
 
@@ -59,14 +71,15 @@ stops without a staged runtime) passed: 75 tests. `scripts/check-host-sympy.py -
 passed at the new ctm-libs pin.
 The site's browser checks need Pyodide and were not run.
 
-## Parity
+## Per-backend conformance
 
 `tests/native/parity.py` prepares every STACK question of ctm-checkers' `examples/stack/` (the folders
 this site copies: the top level, `upstream/`, `corpus/` and `corrected/`; 59 files, one question each)
 with both backends: SymPy through `ctm_checkers.stack.variants.seed_record`, Maxima through
 `ctm_stack_native.NativeBackend`, the producers of a real build. For seeds 1–3 of each backend it runs
 the XML question tests and the full-mark teacher vector. The backends own different seed sequences, so
-verdicts are compared, not values. An XML test's expectation is STACK's own result. The one question
+each backend's verdicts against STACK's expectations are compared, not values or the grading of a
+shared variant. An XML test's expectation is STACK's own result. The one question
 that needs a block `checker:` (`python-checker.xml`) gets the one `examples.qmd` gives it.
 
 ```sh
@@ -87,7 +100,7 @@ once the harness supplied its checker; its row below is that run.
 | Prepared by this backend only | 6 | 4 |
 | Prepared by neither | 7 | |
 
-**Verdict differences on questions both prepare: one question, explained.** In `corpus/AlgMap-8-10.xml`
+**Questions both prepare where the backends' XML test results differ: one, explained.** In `corpus/AlgMap-8-10.xml`
 SymPy fails tests 1 and 2 on seeds 2 and 3 (expected `1-0-T`, actual `1-0-F | 1-1-F`), and Maxima
 passes all four on its seeds 1–3. The seeds are not the same variants: SymPy's seeds 2 and 3 draw a
 teacher answer with no denominator (`6*(x+y)`, `4*(x+y)`), Maxima's seeds 1–3 all draw fractions. Native
@@ -96,7 +109,8 @@ as SymPy: tests 1 and 2 fail with `1-0-F | 1-1-F`, tests 3 and 4 pass. The upstr
 tests fail for such variants in STACK too, as the [rational audit](rational-audit.md) recorded; both
 backends reject those seeds at build time. This is not a backend difference.
 
-No other XML test, teacher vector or seed acceptance differs on the 42 questions both prepare.
+No other XML test, teacher vector or seed acceptance differs on the 42 questions both prepare, each
+on its own backend's seeds.
 
 Each backend stops the build, with a diagnostic, for the questions it does not prepare; neither
 substitutes the other. Prepared by SymPy only: the two null-space questions (`nullspace_basis` is a
@@ -110,10 +124,14 @@ learner admission refuses, so every native seed is rejected and the build stops.
 reassigned variable), `AlgMap-15.1` (`?` syntax), `Limits_1` (branch penalties) or
 `Numerical input (min sf)` (input options).
 
-Under the new default, the six SymPy-only questions stop a build with the hint to choose
-`cas: sympy`. The site sets `stack: cas: sympy`, so its pages are unchanged.
+Under the new default, the six SymPy-only questions (`course-b-nullspace`, `course-c-nullspace`,
+`finite-collections`, `finite-author-helpers`, `upstream/bodmas`, `upstream/rounding-three-dp`) stop a
+build with the hint to choose `cas: sympy`. The site sets `stack: cas: sympy`, so its pages are
+unchanged. A course whose cards have no `cas:` and whose variants were approved under SymPy also
+stops publishing under the default, since Maxima does not replay SymPy approvals: set
+`stack: cas: sympy` before upgrading, or review the variants again under Maxima.
 
-| Question | File | SymPy XML tests | Maxima XML tests | Verdict differences |
+| Question | File | SymPy XML tests (its seeds) | Maxima XML tests (its seeds) | XML tests whose results differ |
 |---|---|---|---|---|
 | Boolean equivalence | `boolean-equivalence.xml` | 4/4 | 4/4 | – |
 | Bounded matrices | `bounded-matrices.xml` | 2/2 | 2/2 | – |
@@ -192,5 +210,6 @@ the site tests at the same time.
   the same way.
 - `python-card-browser.py` and the site's browser tests (Pyodide from `cdn.jsdelivr.net` is refused
   here), and every browser test in Firefox and WebKit.
-- The parity check covers the example questions' own XML tests and teacher vectors on three seeds per
-  backend, not arbitrary learner answers or Moodle's deployed seeds.
+- The check covers the example questions' own XML tests and teacher vectors on three seeds per
+  backend, each on its own variants: not the same variants on both backends, arbitrary learner answers
+  or Moodle's deployed seeds.

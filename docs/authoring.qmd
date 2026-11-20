@@ -27,6 +27,17 @@ python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-nati
 To use SymPy instead, without the runtime or Node, set `stack: cas: sympy` in
 `_quarto.yml` (or `#| cas: sympy` on one card). This site's cards use SymPy.
 
+::: {.callout-important}
+## Upgrading a course
+
+Before upgrading, set `stack: cas: sympy` in the project to keep
+SymPy-approved variants, or re-review under Maxima. A card without `cas:` now
+builds with Maxima, which does not replay approvals made under SymPy, so it
+stops publishing ("required variants publishing needs at least one current
+approved variant", followed by the setting to choose). A move to Maxima is
+one-way: its variants are generated and reviewed again.
+:::
+
 Add the question filter to `_quarto.yml`:
 
 ```yaml

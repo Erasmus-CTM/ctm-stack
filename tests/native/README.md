@@ -39,6 +39,7 @@ direct-call core. CI covers Node 22/24 and Chromium/Firefox/WebKit.
 (SymPy through `ctm_checkers.stack.variants`, Maxima through the native
 producer), runs each seed's XML question tests and full-mark teacher vector,
 and reports per question what each backend prepares and which test verdicts
-differ. The seed sequences differ, so verdicts are compared, not values. The
-[2026-11 report](../../reports/2026-11-sympy-maxima-parity.md) is its result
-for the switch of the default to Maxima.
+differ. The seed sequences differ, so it is a per-backend conformance check
+against STACK's own tests on each backend's seeds, not grading parity of
+identical variants. The [2026-11 report](../../reports/2026-11-sympy-maxima-parity.md)
+is its result for the switch of the default to Maxima.
