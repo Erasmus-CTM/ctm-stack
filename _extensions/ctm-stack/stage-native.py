@@ -7,21 +7,35 @@ checked before extraction; staging builds nothing and needs no browser.
 `--download` fetches what is not given locally and prints the staged folder:
 
     python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+
+Integrity rests on the pinned hashes, which every downloaded byte is checked
+against; downloads are also bounded in size and follow redirects only to
+GitHub's own hosts. It needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+, whose
+tarfile has extraction filters.
 """
 import argparse
 import hashlib
+import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.parse
 import urllib.request
 
 NATIVE = Path(__file__).resolve().parent / 'native'
 STACK = json.loads((NATIVE / 'stack-pin.json').read_text())['revision']
 STACK_TARBALL = 'https://codeload.github.com/maths/moodle-qtype_stack/tar.gz/' + STACK
+# Release downloads redirect to GitHub's asset hosts; nothing else is followed.
+HOSTS = {'github.com', 'codeload.github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'}
+# Far above the largest file (STACK's source tarball, about 52 MB).
+DOWNLOAD_LIMIT = 256 * 1024 * 1024
+FILTERS = ('needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+ (tarfile extraction filters); this is Python '
+           + '.'.join(map(str, sys.version_info[:3])))
 
 
 def digest(data):
@@ -57,10 +71,25 @@ def archive_files(archive, inventory):
     return [(item['path'], found[item['path']]) for item in inventory]
 
 
+class GitHubRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, url):
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != 'https' or target.hostname not in HOSTS:
+            raise OSError('refusing a redirect to ' + target.scheme + '://' + str(target.hostname) + ' (only HTTPS to GitHub hosts)')
+        return super().redirect_request(request, fp, code, message, headers, url)
+
+
 def download(url, target):
     try:
-        with urllib.request.urlopen(url, timeout=120) as response, open(target, 'wb') as file:
-            shutil.copyfileobj(response, file)
+        with urllib.request.build_opener(GitHubRedirects).open(url, timeout=120) as response, open(target, 'wb') as file:
+            if int(response.headers.get('Content-Length') or 0) > DOWNLOAD_LIMIT:
+                raise OSError('larger than ' + str(DOWNLOAD_LIMIT // (1024 * 1024)) + ' MiB')
+            total = 0
+            while chunk := response.read(1024 * 1024):
+                total += len(chunk)
+                if total > DOWNLOAD_LIMIT:
+                    raise OSError('larger than ' + str(DOWNLOAD_LIMIT // (1024 * 1024)) + ' MiB')
+                file.write(chunk)
     except OSError as error:
         raise OSError('could not download ' + url + ': ' + str(error)) from error
 
@@ -90,20 +119,45 @@ def stage(release, stack, output):
     if record['tag'] != 'runtime-v3' or record['compilerProfile'] != 'ecl-oz-maxima-oz':
         raise ValueError('Wrong runtime release or compiler profile')
     archive = release / 'maxima-runtime-v3.tar.gz'
-    if record['files'][archive.name] != {'sha256': digest(archive.read_bytes()), 'bytes': archive.stat().st_size}:
+    # Extract the verified bytes themselves, never the file a second time.
+    archive_bytes = archive.read_bytes()
+    if record['files'][archive.name] != {'sha256': digest(archive_bytes), 'bytes': len(archive_bytes)}:
         raise ValueError('Runtime archive differs from its release record')
     if stack.is_dir():
         actual = subprocess.check_output(['git', '-C', str(stack), 'rev-parse', 'HEAD'], text=True).strip()
         if actual != STACK:
             raise ValueError('STACK checkout must identify the exact pinned revision')
-    if output.exists():
-        raise ValueError('Choose a fresh output directory; an existing runtime package is never overwritten')
+    # Parents this run creates are removed again if staging fails.
+    created = [parent for parent in output.parents if not parent.exists()][::-1]
     output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # mkdir is the atomic claim: a folder that appeared since is never used.
+        output.mkdir()
+    except FileExistsError:
+        remove(created)
+        raise ValueError('Choose a fresh output directory; an existing runtime package is never overwritten') from None
+    try:
+        build(stack, output, pin, encoded, record, archive_bytes)
+    except BaseException:
+        shutil.rmtree(output, ignore_errors=True)
+        remove(created)
+        raise
+
+
+def remove(created):
+    for parent in reversed(created):
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+
+
+def build(stack, output, pin, encoded, record, archive_bytes):
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         work = Path(temporary)
         unpacked = work / 'release'
         unpacked.mkdir()
-        with tarfile.open(archive) as bundle:
+        with tarfile.open(fileobj=io.BytesIO(archive_bytes)) as bundle:
             members = bundle.getmembers()
             for member in members:
                 p = Path(member.name)
@@ -164,7 +218,9 @@ def stage(release, stack, output):
             'SHA-256: ' + record['files']['maxima-runtime-v3-sources.tar.gz']['sha256'] + '\n'
             'STACK source revision (GPL-3.0-or-later): ' + STACK + '\n'
             'https://github.com/maths/moodle-qtype_stack/tree/' + STACK + '\n')
-        shutil.move(str(package), output)
+        # Into the claimed folder; package.json, which marks a staged package, last.
+        for entry in sorted(package.iterdir(), key=lambda path: path.name == 'package.json'):
+            os.rename(entry, output / entry.name)
 
 
 def main():
@@ -176,6 +232,8 @@ def main():
     args = parser.parse_args()
     if not args.download and (args.release is None or args.stack_source is None):
         parser.error('give --release and --stack-source, or --download')
+    if not hasattr(tarfile, 'data_filter'):
+        raise SystemExit('stage-native: ' + FILTERS)
     output = args.output.resolve()
     if output.exists():
         raise SystemExit('stage-native: ' + str(output) + ' exists; choose a new folder (a staged package is never overwritten)')
