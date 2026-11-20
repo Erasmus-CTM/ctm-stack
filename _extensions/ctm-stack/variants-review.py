@@ -57,6 +57,10 @@ class Review:
         return self.component().current_source(dict(projectRoot=self.project,
             file=self.source, sourceFile=self.source, label=self.label))
 
+    def backend(self, payload):
+        """The card's `cas:`, else the project's `stack: cas:` (ctm-libs' reader, as the build)."""
+        return payload["options"].get("cas") or self.component().configured_backend(payload)
+
     def run(self, *arguments):
         result = subprocess.run([sys.executable, "-I", str(self.wrapper), "--project", self.project,
             "--file", self.source, "--label", self.label, *map(str, arguments)],
@@ -146,6 +150,12 @@ class Review:
             # A sufficiently long fence preserves the exact canonical block.
             fence = "`" * max(3, max((len(run) + 1 for run in re.findall(r"`+", payload["source"])), default=3))
             environment = dict(os.environ, CTM_VARIANTS="review", CTM_VARIANTS_REVIEW_LANGUAGE=language)
+            backend = self.backend(payload)
+            staged = Path(self.project) / "_ctm-stack-native"
+            # The synthetic project is not the course: give it the course's
+            # staged runtime, as the build finds it (the variable wins).
+            if backend == "maxima" and not environment.get("CTM_STACK_NATIVE_PACKAGE") and (staged / "package.json").is_file():
+                environment["CTM_STACK_NATIVE_PACKAGE"] = str(staged)
             environment.pop("CTM_VARIANTS_REVIEW_CANDIDATE", None)
             environment.pop("CTM_VARIANTS_REVIEW_CATALOG", None)
             if identifier is None:
@@ -160,7 +170,7 @@ class Review:
             original = json.loads(inspected)["formats"]["html"]["metadata"]
             metadata = {"format": {"html": {"toc": False}}, "filters": ["ctm-stack"],
                 "execute": {"enabled": False}, "lang": original.get("lang", "en") if language == "default" else language,
-                "ai-feedback": {"enabled": False}, "stack": {"feedback": False}}
+                "ai-feedback": {"enabled": False}, "stack": {"feedback": False, "cas": backend}}
             if language == "default":
                 for component in ("ctm-assessment", "stack"):
                     settings = original.get(component, {})
@@ -238,7 +248,8 @@ class Review:
         action = "resolve-more" if len(staged["proposals"]) > len(original["proposals"]) else "resolve"
         request = dict(payload, version=1, action=action, projectRoot=self.project,
             file=self.source, sourceFile=self.source, label=self.label,
-            manifest=self.manifest, approval="required", renderMode="review")
+            manifest=self.manifest, approval="required", renderMode="review",
+            backend=self.backend(payload))
         code, output, errors = component.supervised(
             json.dumps(request, ensure_ascii=True, allow_nan=False).encode("utf-8"))
         if code:
@@ -289,6 +300,7 @@ class Review:
                     url=url_prefix + "/" + language + "/index.html?ctm-review="
                         + digest([record["id"], record["hash"]])))
         files = list(destination.rglob("*"))
+        # A native page carries runtime-v3, whose maxima.wasm is about 21 MB.
         total = 0
         count = 0
         for path in files:
@@ -298,7 +310,7 @@ class Review:
                 count += 1
                 size = path.stat().st_size
                 total += size
-                if size > 16 * 1024 * 1024 or total > 64 * 1024 * 1024 or count > 4096:
+                if size > 32 * 1024 * 1024 or total > 64 * 1024 * 1024 or count > 4096:
                     raise ValueError("student export exceeds generated asset budget")
         fresh()
         return {"studentPreviews": previews}
