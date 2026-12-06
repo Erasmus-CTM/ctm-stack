@@ -74,7 +74,7 @@ Every step of `native-questions.yml` was run with these commands, in Chromium on
 
 From `native-foundation.yml`: `session.test.mjs` passed and `integration.mjs` replayed all 327
 programs exactly. The repository's `pytest tests` (the site render with SymPy cards, and the new test that the default
-stops without a staged runtime) passed: 75 tests on 19 November, 94 on 6 December after this
+stops without a staged runtime) passed: 75 tests on 19 November, 95 on 6 December after this
 branch's review fixes (no skips; a count that changes as tests are added). `scripts/check-host-sympy.py --libs _ctm-libs-source`
 passed at the new ctm-libs pin.
 The site's browser checks need Pyodide and were not run.
