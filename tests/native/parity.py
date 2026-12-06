@@ -10,6 +10,14 @@ each backend is checked against STACK on its own variants, not on identical ones
 An XML test's expectation is STACK's own result, so a passing test agrees
 with STACK. The one question that needs a block `checker:` gets the one this
 site's examples.qmd gives it; no other block options are supplied.
+
+A question is *prepared* by a backend when it loads and instantiates without an error that
+concerns the whole question, and *publishable* when every seed 1..N is also accepted (the XML
+tests and the full-mark teacher vector pass), as a build needs. A seed that fails is that seed's
+rejection, on both sides. `differences` lists, for questions both backends accept at least one
+seed of: the XML tests whose verdicts differ, `teacher` (the full-mark vector is not 1 on one
+side) and `seeds accepted` (different counts). A backend that rejects every seed is a gap in what it
+prepares and is not a difference.
 """
 import argparse
 import json
@@ -50,13 +58,20 @@ def sympy_child(path, name, seeds, connection, checker=None):
         preflight_names(question, source=path)
         row['tests'] = [t['testcase'] for t in question.get('qtests', [])]
         for seed in seeds:
-            variant = instantiate(question, seed)
-            preflight(question, [variant])
-            tests = run_question_tests(question, variants=[variant])
-            item = {'seed': seed, 'tests': {r['testcase']: r['passed'] for r in tests['results']},
-                    'detail': {r['testcase']: [{'prt': c['prt'], 'expected': c['expected'], 'actual': c['actual']}
-                                               for c in r['checks'] if not c['passed']]
-                               for r in tests['results'] if not r['passed']}}
+            # A failure on one seed is that seed's rejection, as on the Maxima side.
+            item = {'seed': seed}
+            try:
+                variant = instantiate(question, seed)
+                preflight(question, [variant])
+                tests = run_question_tests(question, variants=[variant])
+                item['tests'] = {r['testcase']: r['passed'] for r in tests['results']}
+                item['detail'] = {r['testcase']: [{'prt': c['prt'], 'expected': c['expected'], 'actual': c['actual']}
+                                                  for c in r['checks'] if not c['passed']]
+                                  for r in tests['results'] if not r['passed']}
+            except Exception as error:
+                item['accepted'] = False; item['rejected'] = type(error).__name__ + ': ' + short(error)
+                row['seeds'].append(item)
+                continue
             try:
                 record = seed_record(question, seed)
                 item['teacher'] = record['tests']['teacher']['score']
@@ -133,9 +148,24 @@ def summary(row):
             'teacherFull': all(s.get('teacher') == 1 for s in row['seeds'])}
 
 
+def verdict_differences(ss, ms):
+    """Where two prepared backends differ: XML test numbers, then `teacher` (full-mark vector
+    not 1 on one side only, when both accepted every seed) and `seeds` (a different number of accepted seeds)."""
+    # A backend that rejects every seed does not prepare the question for a build: a capability gap, not a verdict.
+    if not (ss['prepared'] and ms['prepared']) or 0 in (ss['seedsAccepted'], ms['seedsAccepted']):
+        return []
+    found = [str(t) for t in ss['passed'] if t in ms['passed'] and ss['passed'][t] != ms['passed'][t]]
+    if ss['teacherFull'] != ms['teacherFull'] and all(r['seedsAccepted'] == r['seeds'] for r in (ss, ms)):
+        found.append('teacher')
+    if ss['seedsAccepted'] != ms['seedsAccepted']:
+        found.append('seeds accepted')
+    return found
+
+
 def reason(error):
     text = re.sub(r'^(ValueError|UnsupportedQuestion): (Native compiler: )?', '', error)
     text = re.sub(r'authoring names: \S+: ', '', text).split(' Expected ')[0]
+    text = re.sub(r'<(\w+)>', r'`<\1>`', text)
     return text.replace('|', '\\|')[:110]
 
 
@@ -144,6 +174,8 @@ def cell(row, backend):
     if not result['prepared']:
         return 'not prepared: ' + reason(row[backend].get('error', ''))
     seeds = row[backend]['seeds']
+    if result['seedsAccepted'] == 0:
+        return 'rejects every seed: ' + reason(next((x['rejected'] for x in seeds if x.get('rejected')), ''))
     text = f"{result['testsPassed']}/{result['tests']}"
     if result['seedsAccepted'] < result['seeds']:
         text += f" ({result['seedsAccepted']}/{result['seeds']} seeds accepted)"
@@ -154,7 +186,7 @@ def cell(row, backend):
 
 def markdown(report):
     """The per-question table of the report."""
-    lines = ['| Question | File | SymPy XML tests | Maxima XML tests | Verdict differences |', '|---|---|---|---|---|']
+    lines = ['| Question | File | SymPy XML tests | Maxima XML tests | Differences (XML tests, teacher vector, seeds accepted) |', '|---|---|---|---|---|']
     for row in report['questions']:
         lines.append(f"| {row['question']} | `{row['file']}` | {cell(row, 'sympy')} | {cell(row, 'maxima')} | "
                      + (', '.join(row['summary']['differences']) or '–') + ' |')
@@ -176,7 +208,11 @@ def main():
     parser.add_argument('--table-only', action='store_true', help='write --markdown from an existing --output')
     args = parser.parse_args(); folder = args.checkers.resolve()
     if args.table_only:
-        args.markdown.write_text(markdown(json.loads(args.output.read_text())))
+        stored = json.loads(args.output.read_text())
+        for row in stored['questions']:
+            row['summary']['differences'] = verdict_differences(row['summary']['sympy'], row['summary']['maxima'])
+        args.output.write_text(json.dumps(stored, indent=1) + '\n')
+        args.markdown.write_text(markdown(stored))
         return
     descriptor = json.loads((folder / 'checkers.json').read_text())
     sys.path[:0] = [str(folder / descriptor['wheel']), str(folder / descriptor['parts']['stack']['wheel']),
@@ -198,8 +234,7 @@ def main():
                 s = run_sympy(path, name, seeds, args.timeout, checker)
                 m = run_maxima(path, name, seeds, args.runtime.resolve(), folder, checker)
                 ss, ms = summary(s), summary(m)
-                differences = [t for t in (ss.get('passed') or {}) if ms.get('passed') and t in ms['passed']
-                               and ss['passed'][t] != ms['passed'][t]]
+                differences = verdict_differences(ss, ms)
                 row = {'file': file, 'question': name, 'checker': bool(checker), 'sympy': s, 'maxima': m,
                        'summary': {'sympy': ss, 'maxima': ms, 'differences': differences}}
                 report['questions'].append(row)

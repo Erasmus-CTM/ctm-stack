@@ -38,8 +38,20 @@ direct-call core. CI covers Node 22/24 and Chromium/Firefox/WebKit.
 `parity.py` prepares ctm-checkers' example questions with both backends
 (SymPy through `ctm_checkers.stack.variants`, Maxima through the native
 producer), runs each seed's XML question tests and full-mark teacher vector,
-and reports per question what each backend prepares and which test verdicts
-differ. The seed sequences differ, so it is a per-backend conformance check
+and reports per question what each backend prepares (loads) and publishes
+(every seed accepted), and where they differ: XML test verdicts, the
+full-mark teacher vector and the number of accepted seeds, over the questions
+on which both backends accept a seed (a backend that rejects every seed is a
+gap, not a difference). A failure on one seed is that seed's rejection on both
+sides. The seed sequences differ, so it is a per-backend conformance check
 against STACK's own tests on each backend's seeds, not grading parity of
 identical variants. The [2026-11 report](../../reports/2026-11-sympy-maxima-parity.md)
 is its result for the switch of the default to Maxima.
+
+`deployed-seeds.py` checks that a Moodle seed draws the same variant natively
+as in STACK: for the XML's `<deployedseed>` entries it compares every question
+variable of the native `prepare-seed` with a stock `maxima` that loads the
+unchanged STACK library, calls `stack_randseed(seed)` and evaluates the same
+variables (it needs `maxima` and `maxima-share`, and the STACK checkout; it runs
+no PHP or Moodle). `test_deployed_seeds.py` covers the order in which the
+producer proposes them.
