@@ -3,7 +3,7 @@
 Run on 2026-11-19 for CTM Assessment 1.0.0, on branch `claude/nice-dirac-uz5r4x` from `main` at
 [`7b68ec8`](https://github.com/Erasmus-CTM/ctm-stack/commit/7b68ec8), with the dependency commits of
 this branch's `.github/pins.json`: ctm-libs `972cae3`, ctm-checkers `4cff6aa` (0.12.0.dev0) and the
-umbrella `8a779d4`. Decision D4 of the
+umbrella `8a779d4` (the pins have since moved to the review set, ctm-libs `3916076`, ctm-checkers `8ece8a1`, umbrella `e2c6345`; this check was not re-run on them, CI runs the native suite on them). Decision D4 of the
 [Release 1.0 plan](https://github.com/Erasmus-CTM/ctm-assessment/blob/claude/nice-dirac-uz5r4x/docs/consolidation/2026-11-release-1.0-plan.md)
 (19 Nov 2026) is `cas: maxima` by default in online builds; this check was its condition, that no
 unexplained verdict difference remains on the questions both backends prepare. It shows none, and the
