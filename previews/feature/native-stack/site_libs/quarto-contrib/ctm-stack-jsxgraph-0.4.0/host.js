@@ -74,7 +74,7 @@
       this.card = card; this.holder = holder; this.frame = null; this.error = null;
       this.instanceId = null; this.generation = nonce(); this.ready = false; this.dirty = false;
       this.revisions = new Map(); this.posted = new Map(); this.flushes = new Map();
-      this.window = 0; this.count = 0;
+      this.window = 0; this.count = 0; this.loads = 0;
       this.spec = parseSpec(holder);
       this.names = Object.keys(this.spec.refs);
       this.names.forEach(name => this.revisions.set(name, 0));
@@ -92,7 +92,8 @@
       }));
     }
     post(data) {
-      if (this.frame && this.frame.contentWindow && this.instanceId) {
+      // Only while the frame is still its original document: after it navigates, nothing more is sent.
+      if (this.frame && this.frame.contentWindow && this.instanceId && this.loads <= 1) {
         this.frame.contentWindow.postMessage({protocol: PROTOCOL, version: VERSION, instanceId: this.instanceId,
           generation: this.generation, ...data}, '*');
       }
@@ -118,8 +119,22 @@
       if (this.spec.height || !this.spec.aspect) style.height = this.spec.height || '400px';
       this.frame = frame;
       this.holder.appendChild(frame);
-      loadTemplate().then(html => { if (this.frame === frame) frame.srcdoc = html; },
+      // The first load of the assigned document is the board; a second load means board code navigated the
+      // frame. The frame is then removed and nothing more is posted to it.
+      frame.addEventListener('load', () => {
+        if (this.frame !== frame || !this.armed) return;
+        if (++this.loads > 1) this.navigated();
+      });
+      loadTemplate().then(html => { if (this.frame === frame) { this.armed = true; this.loads = 0; frame.srcdoc = html; } },
         error => { if (this.frame === frame) this.show(error.message); });
+    }
+    navigated() {
+      if (this.frame) { this.frame.remove(); this.frame = null; }
+      for (const done of this.flushes.values()) done();
+      this.flushes.clear();
+      this.instanceId = null; this.ready = false; this.armed = false;
+      delete this.holder.dataset.ready;
+      this.show('The graph tried to leave its page and was removed.');
     }
     show(message) {
       if (!this.error) {
@@ -200,7 +215,7 @@
       if (this.frame) { this.frame.remove(); this.frame = null; }
       if (this.error) { this.error.remove(); this.error = null; }
       delete this.holder.dataset.mounted; delete this.holder.dataset.ready;
-      this.instanceId = null; this.ready = false; this.dirty = false; this.generation = nonce();
+      this.instanceId = null; this.ready = false; this.armed = false; this.dirty = false; this.generation = nonce();
       this.names.forEach(name => this.revisions.set(name, this.revisions.get(name) + 1));
       this.mount();
     }

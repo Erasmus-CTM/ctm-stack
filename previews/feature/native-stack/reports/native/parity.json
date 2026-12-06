@@ -2431,12 +2431,27 @@
    "question": "7.3.26 (Write sim. eqns. with matrices)",
    "checker": false,
    "sympy": {
-    "prepared": false,
-    "seeds": [],
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul>"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul>"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul>"
+     }
+    ],
     "tests": [
      "1"
-    ],
-    "error": "UnsupportedQuestion: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul>"
+    ]
    },
    "maxima": {
     "prepared": true,
@@ -2472,9 +2487,15 @@
    },
    "summary": {
     "sympy": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 0,
+     "passed": {
+      "1": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "maxima": {
      "prepared": true,
@@ -3305,13 +3326,28 @@
    "question": "AlgMap-15.1",
    "checker": false,
    "sympy": {
-    "prepared": false,
-    "seeds": [],
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1"
+     }
+    ],
     "tests": [
      "1",
      "2"
-    ],
-    "error": "UnsupportedQuestion: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1"
+    ]
    },
    "maxima": {
     "prepared": false,
@@ -3320,9 +3356,16 @@
    },
    "summary": {
     "sympy": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "maxima": {
      "prepared": false,
@@ -3579,15 +3622,30 @@
    "question": "AlgMap-3.3",
    "checker": false,
    "sympy": {
-    "prepared": false,
-    "seeds": [],
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported"
+     }
+    ],
     "tests": [
      "1",
      "2",
      "3",
      "4"
-    ],
-    "error": "UnsupportedQuestion: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported"
+    ]
    },
    "maxima": {
     "prepared": false,
@@ -3596,9 +3654,18 @@
    },
    "summary": {
     "sympy": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": false,
+      "4": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "maxima": {
      "prepared": false,
@@ -3847,13 +3914,28 @@
    "question": "AlgMap-5.1",
    "checker": false,
    "sympy": {
-    "prepared": false,
-    "seeds": [],
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported"
+     }
+    ],
     "tests": [
      "1",
      "2"
-    ],
-    "error": "UnsupportedQuestion: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported"
+    ]
    },
    "maxima": {
     "prepared": false,
@@ -3862,9 +3944,16 @@
    },
    "summary": {
     "sympy": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "maxima": {
      "prepared": false,
@@ -4210,14 +4299,29 @@
    "question": "AlgMap-7.10",
    "checker": false,
    "sympy": {
-    "prepared": false,
-    "seeds": [],
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "UnsupportedQuestion: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported"
+     }
+    ],
     "tests": [
      "1",
      "2",
      "3"
-    ],
-    "error": "UnsupportedQuestion: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported"
+    ]
    },
    "maxima": {
     "prepared": false,
@@ -4226,9 +4330,17 @@
    },
    "summary": {
     "sympy": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "maxima": {
      "prepared": false,
@@ -4426,7 +4538,8 @@
     },
     "differences": [
      "1",
-     "2"
+     "2",
+     "seeds accepted"
     ]
    }
   },
@@ -6131,5 +6244,5 @@
    }
   }
  ],
- "seconds": 1124
+ "seconds": 900
 }
