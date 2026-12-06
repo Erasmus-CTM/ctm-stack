@@ -188,8 +188,15 @@ engines that run the frame on the page's thread. The page accepts a message
 from the frame only if it comes from that frame's window and has the protocol,
 instance, generation, a bound input name and a bounded size. JSXGraph and the
 binding library are one pinned local copy per site, and the frame document is
-shared by every board (`_extensions/ctm-stack/jsxgraph/PROVENANCE.json`;
+shared by every board (`_extensions/ctm-stack/stack-board/PROVENANCE.json`;
 `scripts/vendor-jsxgraph.py --check`).
+
+The sandboxed STACK board frame uses STACK's pinned JSXGraph 1.12.2 build,
+carried in `_extensions/ctm-stack/stack-board/` (with `NOTICE` and the licence
+texts of what it vendors: JSXGraph is LGPL-3.0-or-later or MIT, STACK's
+`stackjsxgraph.js` GPL-3.0-or-later). This is separate from the JSXGraph of the
+jsxgraph-quarto component, which `{jsxgraph}` blocks use. The two never share a
+page context: the board runs in its own sandboxed frame.
 
 Every prepared seed must pass its XML tests and a full-mark teacher-vector
 check on every PRT. Wrong-answer probes are retained as author evidence.

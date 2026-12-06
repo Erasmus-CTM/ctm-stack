@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / '_extensions/ctm-stack/jsxgraph'
+TARGET = ROOT / '_extensions/ctm-stack/stack-board'
 PIN = json.loads((ROOT / '_extensions/ctm-stack/native/stack-pin.json').read_text())['revision']
 COPIED = ['jsxgraphcore.min.js', 'jsxgraph.min.css', 'stackjsxgraph.js']
 EXPORT = 'export const stack_jxg = {'

@@ -1,0 +1,31 @@
+STACK board frame: third-party files and their licences
+
+This folder holds the sandboxed STACK JSXGraph board frame. It is not the
+jsxgraph-quarto extension and does not replace it; see "Not the jsxgraph-quarto
+JSXGraph" below. Exact revision and SHA-256 of every vendored file are in
+PROVENANCE.json (checked by tests/test_jsxgraph_assets.py and
+scripts/vendor-jsxgraph.py --check).
+
+jsxgraphcore.min.js, jsxgraph.min.css  (JSXGraph 1.12.2, unmodified)
+  Copyright 2008-2025 the JSXGraph authors (named in the file header).
+  Dual licensed: GNU LGPL-3.0-or-later OR MIT, at your option.
+  Texts: COPYING.LGPL-3.0.txt (which refers to COPYING.GPL-3.0.txt), LICENSE.MIT.txt.
+  jsxgraphcore.min.js also carries third-party notices in its own header
+  (for example the UTF-8 decoder by Bjoern Hoehrmann, MIT).
+  Taken byte for byte from corsscripts/ of the pinned STACK revision.
+
+stackjsxgraph.classic.js  (derived from STACK's stackjsxgraph.js)
+  Copyright 2023 Aalto University; from maths/moodle-qtype_stack,
+  GPL-3.0-or-later. Text: COPYING.GPL-3.0.txt.
+  The only change is mechanical: the two export statements are dropped and the
+  text is wrapped in a function returning stack_jxg, declared as a global
+  (PROVENANCE.json, "derived"). The derived file remains GPL-3.0-or-later.
+
+board.html, frame.js, host.js
+  Written for this project; AGPL-3.0-or-later (SPDX notices in the files).
+
+Not the jsxgraph-quarto JSXGraph
+  The jsxgraph-quarto component of CTM Assessment ships its own, different
+  (unminified) JSXGraph build for {jsxgraph} blocks. The files here are STACK's
+  pinned build, used only inside the sandboxed board frame, which never shares a
+  page context with the component's JSXGraph.

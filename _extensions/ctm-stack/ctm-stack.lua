@@ -85,10 +85,10 @@ local function boardResources()
   boardsInstalled = true
   local resources = {}
   for _, name in ipairs({'board.html','frame.js','jsxgraphcore.min.js','jsxgraph.min.css','stackjsxgraph.classic.js'}) do
-    resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('jsxgraph/' .. name)}
+    resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('stack-board/' .. name)}
   end
   quarto.doc.add_html_dependency({name='ctm-stack-jsxgraph',version=version(),
-    scripts={{path=quarto.utils.resolve_path('jsxgraph/host.js'),afterBody=true}},resources=resources})
+    scripts={{path=quarto.utils.resolve_path('stack-board/host.js'),afterBody=true}},resources=resources})
 end
 local function authoredSource(block)
   local longest=0; for ticks in block.text:gmatch('`+') do longest=math.max(longest,#ticks) end

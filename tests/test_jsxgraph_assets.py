@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-JSX = ROOT / "_extensions/ctm-stack/jsxgraph"
+JSX = ROOT / "_extensions/ctm-stack/stack-board"
 
 
 def sha(path: Path) -> str:

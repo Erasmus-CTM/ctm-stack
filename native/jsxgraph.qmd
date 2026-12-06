@@ -89,7 +89,7 @@ The build error list is in [Current capability boundary](../docs/native-authorin
 ### How it runs
 
 1. The build keeps each block's code as data in the page. No script runs on the page itself.
-2. One shared file, `board.html`, is fetched once for the whole page and used as the document of each graph's frame. JSXGraph 1.12.2 and STACK's `stackjsxgraph.js` come from the pinned STACK revision, byte for byte, as local files (`_extensions/ctm-stack/jsxgraph/PROVENANCE.json`). They are not copied into each board.
+2. One shared file, `board.html`, is fetched once for the whole page and used as the document of each graph's frame. JSXGraph 1.12.2 and STACK's `stackjsxgraph.js` come from the pinned STACK revision, byte for byte, as local files (`_extensions/ctm-stack/stack-board/PROVENANCE.json`). They are not copied into each board.
 3. The frame has `sandbox="allow-scripts"` and no `allow-same-origin`. Its origin is opaque, so the code cannot read the parent page, storage or cookies. A content security policy blocks fetch, XHR, forms, nested frames and every file from outside the site. Board code can still set the frame's location. The page then removes the frame, shows an error and sends nothing more; the one request of that navigation cannot be prevented.
 4. The page and the frame talk by `postMessage`. The page accepts a message only from its own frame window, with the protocol name, version, instance id and generation, a known input name, a bounded size and a rate limit. A changed value is written to the real input, which then behaves like a typed answer.
 5. Before **Validate** and **Check**, the page asks the frame to flush its last change, so a drag is never missed.
