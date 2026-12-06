@@ -11,6 +11,13 @@ evaluates the question variables twice and compares every variable's value:
   library at the pinned revision, calls `stack_randseed(seed)` and evaluates the same
   question variables, as the PHP side of STACK does.
 
+Values are compared as text with white space removed and the noun operators `nounand`, `nounor`,
+`nounnot` written as `and`, `or`, `not` on both sides. A value that keeps a noun operator natively and still
+differs, in a question without a random call, is listed as an operator difference: it is about how the
+operator is evaluated, not about the draw, and it is not counted as equal. The summary counts raw and
+distinct questions, seeds and values, for Moodle exports (every folder but the top one) and for the project
+examples (the top folder, whose seeds were typed in) separately.
+
 It needs `maxima` (with its share packages) on PATH and STACK's source tree. It does
 not run PHP or Moodle. A question the native frontend does not prepare is counted, not
 compared.
@@ -74,9 +81,14 @@ def reference(variables, simplify, seeds, names, stack, work):
     return values
 
 
+def plain(text):
+    # STACK's PHP parser turns `and`, `or`, `not` into the noun operators the native frontend uses; a stock
+    # Maxima evaluates the plain operators. Both sides are written with the plain names, then compared.
+    return re.sub(r'\s+', '', re.sub(r'\bnoun(and|or|not)\b', r'\1', str(text)))
+
+
 def same(a, b):
-    squash = lambda text: re.sub(r'\s+', '', text)
-    return squash(str(a)) == squash(b)
+    return plain(a) == plain(b)
 
 
 def main():
@@ -105,7 +117,10 @@ def main():
                     continue
                 name = q.findtext('name/text')
                 variables, simplify, seeds = deployed(path, name)
-                row = {'file': file, 'question': name, 'deployedSeeds': len(seeds)}
+                # Folders other than the top one hold Moodle exports (their seeds are Moodle's own); the top folder's
+                # project examples carry seeds somebody typed in.
+                row = {'file': file, 'question': name, 'deployedSeeds': len(seeds), 'source': 'project' if sub == '.' else 'moodle'}
+                row['identity'] = json.dumps([re.sub(r'\s+', '', variables), simplify])
                 seeds = seeds[:args.seeds]
                 if not seeds:
                     row['status'] = 'no deployed seeds'
@@ -119,20 +134,37 @@ def main():
                         names = list(next(iter(env.values())))
                         with tempfile.TemporaryDirectory() as work:
                             expected = reference(variables, simplify, seeds, names, args.stack_source, Path(work))
-                        # STACK's PHP parser turns `and`, `or`, `not` into the noun forms the native frontend
-                        # uses; a stock Maxima evaluates the plain operators instead, so such values are not
-                        # comparable (they do not depend on the seed's draw).
-                        logic = [n for n in names if any('noun' in env[s].get(n, '') for s in seeds)]
-                        mismatches = [{'seed': s, 'name': n, 'native': env[s].get(n), 'maxima': expected.get(s, {}).get(n)}
-                                      for s in seeds for n in names if n not in logic
-                                      if not same(env[s].get(n), expected.get(s, {}).get(n, ''))]
-                        row.update(status='compared', seeds=seeds, variables=[n for n in names if n not in logic],
-                                   skippedLogicVariables=logic, mismatches=mismatches)
+                        differing = [{'seed': s, 'name': n, 'native': env[s].get(n), 'maxima': expected.get(s, {}).get(n)}
+                                     for s in seeds for n in names
+                                     if not same(env[s].get(n), expected.get(s, {}).get(n, ''))]
+                        # A noun operator stays unevaluated natively (`nounnot (a nounand b)`), where a stock Maxima
+                        # evaluates the plain operator. In a question without a random call that is a difference of
+                        # operator evaluation, not of the draw: it is listed, not counted as equal, and does not fail.
+                        operators = [] if re.search(r'\brand\w*', variables) else [
+                            d for d in differing if re.search(r'\bnoun(and|or|not)\b', str(d['native']))]
+                        mismatches = [d for d in differing if d not in operators]
+                        row.update(status='compared', seeds=seeds, variables=names, mismatches=mismatches, operatorDifferences=operators,
+                                   values={str(s): {n: plain(env[s].get(n)) for n in names
+                                                    if not any(d['seed'] == s and d['name'] == n for d in operators)} for s in seeds})
                 report['questions'].append(row)
                 print(json.dumps({k: row[k] for k in ('file', 'status') if k in row} | {'mismatches': len(row.get('mismatches', []))}), flush=True)
     compared = [r for r in report['questions'] if r['status'] == 'compared' and r['variables']]
-    report['summary'] = {'compared': len(compared), 'seeds': sum(len(r['seeds']) for r in compared),
-                         'variables': sum(len(r['seeds']) * len(r['variables']) for r in compared),
+
+    def counts(rows):
+        # Raw: every equal (question, seed, variable). Distinct: a question is its variables and `simp` setting
+        # (a corrected copy of a corpus question is the same question), a seed and a value are counted once per question.
+        seeds = {(r['identity'], s) for r in rows for s in r['seeds']}
+        values = {(r['identity'], s, n, v) for r in rows for s, vs in r['values'].items() for n, v in vs.items()}
+        return {'questions': len(rows), 'seeds': sum(len(r['seeds']) for r in rows),
+                'variables': sum(len(vs) for r in rows for vs in r['values'].values()),
+                'operatorDifferences': sum(len(r['operatorDifferences']) for r in rows),
+                'distinctQuestions': len({r['identity'] for r in rows}), 'distinctSeeds': len(seeds),
+                'distinctValues': len(values)}
+
+    report['summary'] = {**counts(compared),
+                         'moodle': counts([r for r in compared if r['source'] == 'moodle']),
+                         'project': counts([r for r in compared if r['source'] == 'project']),
+                         'compared': len(compared),
                          'mismatchedQuestions': [r['file'] for r in compared if r['mismatches']],
                          'notPreparedNatively': sum(r['status'] == 'not prepared natively' for r in report['questions']),
                          'noDeployedSeeds': sum(r['status'] == 'no deployed seeds' for r in report['questions'])}

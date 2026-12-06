@@ -62,3 +62,35 @@ def test_without_deployed_seeds_or_random_variables_nothing_changes():
     assert run([], count=3) == ([1, 2, 3], 4)
     assert run([], retained=[1, 2], count=2) == ([3, 4], 5)
     assert run([300], count=3, random=False) == ([1], 2)
+
+
+def propose_failing(deployed, failing, count=3, owned_fail=False):
+    from ctm_variants.model import VariantError
+
+    def resolve(question, seed):
+        if seed in failing or (owned_fail and seed < 100):
+            raise VariantError(f'seed={seed}: XML question tests failed: {{}}')
+        return {'id': f'seed={seed}', 'note': f'note {seed}'}
+
+    return backend().propose({'questionnote': '{@a@}', 'deployedseeds': deployed}, count, resolve_seed=resolve)
+
+
+def test_a_deployed_seed_that_fails_its_tests_is_skipped_with_a_diagnostic_and_generation_continues():
+    result = propose_failing([300, 100, 200], failing={100}, count=3)
+    assert [r['id'] for r in result['records']] == ['seed=300', 'seed=200', 'seed=1']
+    assert [(s['id'], 'XML question tests failed' in s['reason']) for s in result['skipped']] == [('seed=100', True)]
+    assert result['skipped'][0]['reason'].startswith('deployed seed skipped')
+    assert result['nextSeed'] == 2
+
+
+def test_failing_owned_seeds_or_an_unrelated_compiler_failure_still_raise():
+    from ctm_variants.model import VariantError
+    with pytest.raises(VariantError, match='seed=1:'):
+        propose_failing([300], failing=set(), owned_fail=True)
+    with pytest.raises(VariantError, match='seed=1:'):
+        propose_failing([300, 200], failing={300, 200}, owned_fail=True)
+
+    def stopped(question, seed):
+        raise VariantError('Native compiler stopped or exceeded its supervised deadline')
+    with pytest.raises(VariantError, match='stopped'):
+        backend().propose({'questionnote': '{@a@}', 'deployedseeds': [300]}, 2, resolve_seed=stopped)

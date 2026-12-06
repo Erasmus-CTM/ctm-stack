@@ -212,7 +212,7 @@ class NativeBackend:
                 if type(value) is int and 1<=value<=2147483647 and value not in deployed:deployed.append(value)
         owned=[int(i[5:]) for i in known if i.startswith('seed=') and i[5:].isdigit() and int(i[5:]) not in deployed]
         first=max(owned,default=0)+1 if deployed else start
-        tried=set();following=first
+        tried=set();following=first;failed=[]
         for seed,is_owned in [*((d,False) for d in deployed),*((n,True) for n in range(first,first+attempt_limit))]:
             if time.monotonic()>deadline:
                 raise VariantError('Native STACK variant generation exceeded its aggregate budget')
@@ -220,13 +220,22 @@ class NativeBackend:
             if 'seed='+str(seed) in known or seed in tried:
                 continue
             tried.add(seed)
-            row=resolve_seed(question,seed)
+            try:row=resolve_seed(question,seed)
+            except VariantError as error:
+                # A Moodle seed whose XML tests (or teacher vector) fail here is skipped and said so; the
+                # owned sequence still raises, as before. Only that seed's own diagnostic is skipped, not a
+                # stopped or timed-out compiler.
+                if is_owned or not str(error).startswith('seed='+str(seed)+':'):raise
+                failed.append(error)
+                skipped.append({'id':'seed='+str(seed),'reason':'deployed seed skipped: '+str(error)[:300]})
+                continue
             if row['note'] in notes:
                 skipped.append({'id':row['id'],'reason':'repeated question note'})
             else:
                 records.append(row);notes.add(row['note'])
             if len(records)==count or not random or not any(token in question['questionnote'] for token in ['{@','{#','[[']):
                 break
+        if failed and not records:raise failed[0]
         # The next owned seed, whether the batch ended on a deployed seed or an owned one.
         return {'records':records,'skipped':skipped,'nextSeed':following}
 

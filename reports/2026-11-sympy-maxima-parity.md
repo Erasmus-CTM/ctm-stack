@@ -221,16 +221,44 @@ those seeds first, in XML order, then its own sequence (`NativeBackend.propose`;
 seeds, which never reproduced Moodle's).
 
 Evidence, from `tests/native/deployed-seeds.py`: for the first three deployed seeds of every example
-question that native Maxima prepares and that has any (34 questions, 102 seeds), the native
-`prepare-seed` and a stock Maxima 5.46 (SBCL, Ubuntu's package) with the unchanged STACK library at
-`33383047af39c204bf4442802a058f8b918b2b1b` (`stack_randseed(seed)`, then the question variables, with
-`simp` as the question sets it) give the same value for all 474 question-variable values, with no
-mismatch. Seeds 1, 2, 3 and 14 of `polynomial-expansion.xml` were checked by hand the same way. Native is Maxima
-5.49 on ECL, so the draw does not depend on the Lisp or on 5.46 against 5.49. Variables holding STACK's
-logic nouns (`nounand` and the like, which STACK's PHP parser introduces and a stock Maxima does not)
-are not compared; they do not depend on the draw. Further, each of the 34 questions accepts its first three deployed
-seeds natively: XML question tests and teacher vector pass on all of them (`Inequality_1`, which is
-not publishable natively, does not).
+question that native Maxima prepares and that has any, the native `prepare-seed` and a stock Maxima 5.46
+(SBCL, Ubuntu's package) with the unchanged STACK library at `33383047af39c204bf4442802a058f8b918b2b1b`
+(`stack_randseed(seed)`, then the question variables, with `simp` as the question sets it) give the same
+value, with no mismatch. Counted by what is independent:
+
+| | questions | seeds | question-variable values |
+|---|---|---|---|
+| compared, raw (35 questions, 3 seeds each) | 35 | 105 | 486 |
+| equal, raw | 35 | 105 | 483 |
+| equal, distinct | 32 | 96 | 417 |
+| of which Moodle exports (`upstream/`, `corpus/`, `corrected/`), raw, all equal | 28 | 84 | 444 |
+| of which Moodle exports, distinct | 25 | 75 | 378 |
+| of which project examples (top folder), distinct, equal | 7 | 21 | 39 |
+
+"Distinct" counts a question once by its question variables and `simp` setting (the three `corrected/` teaching
+copies of `7.3.26`, `AlgMap-1.5` and `AlgMap-2.5` have the variables and seeds of their `corpus/` originals) and
+a value once per question and seed. The strongest evidence is the Moodle column: 25 distinct questions, 75
+seeds that Moodle itself drew, 378 values. The seven project examples (`finite-*`, `hyperbolic-equivalence`,
+`nested-collections`, `numerical-measurement`, `polynomial-expansion`, `rational-equivalence`, `zero-product`) carry
+seeds 17, 29 and 47 that were typed in, not Moodle's, and several of their variables are not random; they show
+that the two evaluations agree, not that Moodle's draw is reproduced. Non-random variables (`v:x`) are
+counted in the values.
+
+Three values differ and are not counted as equal: `ta:not(a and b)` of `boolean-equivalence.xml` (a project
+example without a random call, so it does not depend on the draw) stays `not (a and b)` natively, with the
+noun operators, where a stock Maxima evaluates the plain operators to `not a or not b`.
+
+Values are compared after writing the noun operators STACK uses for `and`, `or` and `not` (`nounand` and the
+like) as the plain names on both sides. An earlier version skipped every value that contained the text `noun`,
+which dropped `Inequality_1`'s `correctanswer`, `wronganswer1` and `wronganswer2`; those depend on the random
+`n1` and `n2`, and they now compare equal on all three seeds. Seeds 1, 2, 3 and 14 of `polynomial-expansion.xml` were
+checked by hand the same way. Native is Maxima 5.49 on ECL, so the draw does not depend on the Lisp or on 5.46
+against 5.49.
+
+The comparison is of the draw only: `prepare-seed` runs no XML question tests, so a seed whose tests fail is still
+compared. `Inequality_1` is such a question: native Maxima prepares it, compares equal on its three deployed
+seeds, and rejects every seed in its XML tests, so no build of it publishes. `NativeBackend.propose` skips a
+deployed seed that fails its tests and says so in the batch's skipped list.
 
 Not shown: no PHP and no Moodle ran, so the evidence is for the Maxima step, not for a Moodle
 attempt's other state; the Moodle servers' own Maxima version is unknown (the same draw on 5.46/SBCL and
