@@ -566,16 +566,16 @@
       var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
       // Not at once: a page left within seconds should not start a 45 MB download.
       setTimeout(function () { idle(function () { state.prefetch(); }, {timeout: 4000}); }, 5000);
-      var warmNow = function () {
+      var warmNow = function (reason) {
         var value = variantAt();
-        if (value && value.plan) state.warm({type: 'warm', question: payload.backend.question, variant: value.plan, answers: {}});
+        if (value && value.plan) state.warm({type: 'warm', reason: reason, question: payload.backend.question, variant: value.plan, answers: {}});
       };
-      card.addEventListener('focusin', warmNow);
+      card.addEventListener('focusin', function () { warmNow('focus'); });
       if (window.IntersectionObserver) {
         var dwell = 0;
         new IntersectionObserver(function (entries) {
           clearTimeout(dwell);
-          if (entries[entries.length - 1].isIntersecting) dwell = setTimeout(warmNow, 400);
+          if (entries[entries.length - 1].isIntersecting) dwell = setTimeout(function () { warmNow('view'); }, 400);
         }, {threshold: 0.1}).observe(card);
       }
     })();

@@ -58,14 +58,26 @@ Those times have no network delay. They include fetching the files from the loca
 ### Design
 
 - **One worker per page.** The adapter holds one worker and one Wasm heap, for the card in use. A different card or variant replaces it. Requests from every card go through one queue, so many runtimes are never started at once.
-- **Early fetch.** When the page is idle, the adapter fetches `package.json` and every file into the browser cache, four at a time, large files first. This starts nothing.
-- **Early start.** A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A warm-up never takes the worker from a running or queued request.
+- **Early fetch.** Five seconds after the page loads, when it is idle, the adapter fetches `package.json` and every file into the browser cache, four at a time, large files first. This starts nothing.
+- **Early start.** A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A question with a PythonChecker starts only on focus, so Python is not loaded just because the card is in view. A warm-up never takes the worker from a running or queued request.
 - **Release.** After two minutes without a request, the worker is terminated. The next check starts a new one from the browser cache.
 - **No Pyodide.** The adapter loads Pyodide only for a question with a PythonChecker. The browser test checks that a native page does not fetch `pyodide.js` or any Pyodide package.
 
 ### What GitHub Pages sends {#what-github-pages-sends}
 
-The publish job requests the runtime files from the published preview with `Accept-Encoding: gzip, br`, and writes status, `Content-Encoding`, `Content-Type`, bytes sent and `Cache-Control` for each of seven files into the job summary. The measured table for this build is in the [pull request](https://github.com/Erasmus-CTM/ctm-stack/pulls) description.
+GitHub Pages compresses every runtime file with gzip, including the WebAssembly module and the files of unusual types. The publish job requested the files from this preview with `Accept-Encoding: gzip, br` and recorded what came back (cache time `max-age=600` for all):
+
+| File | Content-Type | Stored | Sent (gzip) |
+|---|---|---|---|
+| `runtime/maxima.wasm` | `application/wasm` | 20,629,568 | 3,684,096 |
+| `runtime/libecl.so` | `application/octet-stream` | 5,123,084 | 1,343,756 |
+| `runtime/maxima-slatec.fas` | `application/octet-stream` | 5,424,862 | 434,486 |
+| `runtime/maxima.js` | `application/javascript` | 608,449 | 135,962 |
+| `runtime/share_files.js` | `application/javascript` | 528,107 | 29,507 |
+| `package.json` | `application/json` | | 17,096 |
+| `stack/stack/maxima/stackstrings.mac` | `application/octet-stream` | | 6,214 |
+
+So a first visit downloads about 7 MB, not 45 MB. Pages caches for 10 minutes only, so a visitor returning later fetches the files again (the browser asks first and gets a short "not modified" answer when nothing changed).
 
 ### Tests
 

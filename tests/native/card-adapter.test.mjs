@@ -149,3 +149,8 @@ test('prefetch reads the package files once, a few at a time, and starts no work
   assert.equal(seen.filter(u=>u.endsWith('package.json')).length,1);
   assert.deepEqual(seen.filter(u=>!u.endsWith('package.json')).map(u=>u.split('/').slice(-2).join('/')),['runtime/maxima.wasm','runtime/maxima.js','stack/a.mac']);
 });
+
+test('a warm-up for a PythonChecker question waits for focus, so viewing it loads no Python',async()=>{
+  const p=setup();const req=request(1);req.question.native.python=true;
+  await p.adapter.warm({...req,reason:'view'});assert.equal(p.workers.length,0);
+});
