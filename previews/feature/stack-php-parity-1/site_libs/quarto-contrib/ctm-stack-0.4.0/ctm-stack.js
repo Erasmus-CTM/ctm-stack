@@ -1,0 +1,741 @@
+(function () {
+  'use strict';
+  var current = document.currentScript;
+  var backends = new Map();
+  function t(card, key, args) {
+    return window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
+  }
+  // Texts of STACK's own validation display (lang/en/qtype_stack.php, GPL-3.0-or-later,
+  // studentValidation_invalidAnswer and studentValidation_listofvariables). The catalogue
+  // of ctm-libs may not hold them: the English text is the fallback.
+  function tx(card, key, args, fallback) {
+    var value = window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
+    return value === undefined ? fallback : value;
+  }
+  function backendFor(card) {
+    var id = card.dataset.backend;
+    if (backends.has(id)) return backends.get(id);
+    var island = Array.from(document.querySelectorAll('script.ctm-stack-backend')).find(function (item) { return item.dataset.backend === id; });
+    if (!island) throw new Error('Missing STACK backend descriptor: ' + id);
+    var descriptor = JSON.parse(island.textContent);
+    if (descriptor.id !== id || typeof descriptor.adapter !== 'string' || !descriptor.requires || typeof descriptor.requires.isolation !== 'boolean') {
+      throw new Error('Invalid STACK backend descriptor');
+    }
+    var adapter = null, starting = null;
+    var state = {queue: [], active: false, descriptor: descriptor};
+    state.start = function () {
+      if (!starting) starting = (async function () {
+        if (descriptor.requires.isolation && !window.crossOriginIsolated) throw new Error('The backend requires cross-origin isolation.');
+        await window.MathExerciseRuntime.loadScript(new URL(descriptor.adapter, current.src).href);
+        var factory = (window.CTMStackAdapters || {})[id];
+        if (typeof factory !== 'function') throw new Error('The backend adapter did not register: ' + id);
+        adapter = factory(descriptor);
+        for (var method of ['start', 'request', 'stop', 'restart']) if (typeof adapter[method] !== 'function') throw new Error('Invalid backend adapter: ' + method);
+        if (typeof adapter.isolationRequired !== 'boolean' || adapter.isolationRequired !== descriptor.requires.isolation) throw new Error('Backend isolation requirement does not match its descriptor');
+        await adapter.start();
+        return adapter;
+      })().catch(function (error) { starting = null; throw error; });
+      return starting;
+    };
+    // Backends that start slowly (the native runtime) are warmed early: the
+    // adapter's files are fetched while the page is idle, and the worker starts
+    // when a card is in view for a moment or an input is focused. Never while a
+    // request is running or queued, and never more than one worker.
+    state.prefetch = function () {
+      if (descriptor.warm !== true) return;
+      state.start().then(function (a) { if (typeof a.prefetch === 'function') return a.prefetch(); }).catch(function () {});
+    };
+    state.warm = function (request) {
+      if (descriptor.warm !== true || state.active || state.queue.length) return;
+      state.start().then(function (a) {
+        if (state.active || state.queue.length || typeof a.warm !== 'function') return;
+        return a.warm(request);
+      }).catch(function () {});
+    };
+    state.restart = async function (reason) {
+      if (adapter && starting) await adapter.restart(reason); else { adapter = null; await state.start(); }
+    };
+    backends.set(id, state);
+    return state;
+  }
+  // Requests superseded while queued never reach a backend. Loading and waiting
+  // in this queue do not consume the calculation clock.
+  function evaluate(card, payload, onSlow) {
+    var state = backendFor(card), key = card.dataset.stackId + ':' + payload.type;
+    return new Promise(function (resolve, reject) {
+      state.queue = state.queue.filter(function (item) {
+        if (item.key !== key) return true;
+        item.resolve({superseded: true}); return false;
+      });
+      state.queue.push({key: key, resolve: resolve, reject: reject, payload: payload, card: card, onSlow: onSlow});
+      pump(state);
+    });
+  }
+  async function pump(state) {
+    if (state.active) return;
+    state.active = true;
+    while (state.queue.length) {
+      var job = state.queue.shift(), slowTimer, ceiling, cancelSlow, stopping, stopped = false, stopResult;
+      try {
+        var adapter = await state.start();
+        // Backends may need a fresh question/variant heap. Its loading time
+        // belongs before the calculation/Stop clock, just like initial start.
+        if (typeof adapter.prepareRequest === 'function') await adapter.prepareRequest(job.payload);
+        var ms = Number(job.card.dataset.stopAfter) * 1000;
+        slowTimer = setTimeout(function () {
+          cancelSlow = job.onSlow(function () {
+            stopped = true;
+            stopping = Promise.resolve(adapter.stop('Stopped by the learner')).then(function (result) { stopResult = result; });
+            return stopping;
+          });
+        }, ms);
+        var limit = new Promise(function (_, reject) {
+          ceiling = setTimeout(function () {
+            state.restart('Calculation ceiling').catch(function () {});
+            reject({kind: 'runtime', code: 'stack-timeout', message: t(job.card, 'calculationTimeout'), restarted: true});
+          }, Math.max(120000, ms * 6));
+        });
+        var response = await Promise.race([adapter.request(job.payload), limit]);
+        if (stopped) {
+          await stopping;
+          throw {kind: 'runtime', code: 'stack-stopped', restarted: !!(stopResult && stopResult.restarted)};
+        }
+        if (!response || typeof response.ok !== 'boolean') throw new Error('Invalid backend response');
+        if (!response.ok) {
+          if (!response.error || !['author','runtime'].includes(response.error.kind) || typeof response.error.message !== 'string') throw new Error('Invalid backend error');
+          throw response.error;
+        }
+        job.resolve(response.result);
+      } catch (error) {
+        if (stopped) {
+          try { await stopping; } catch (_) {}
+          error = {kind: 'runtime', code: 'stack-stopped', restarted: !!(stopResult && stopResult.restarted)};
+        }
+        job.reject(error);
+      } finally {
+        clearTimeout(slowTimer); clearTimeout(ceiling); if (cancelSlow) cancelSlow();
+      }
+    }
+    state.active = false;
+  }
+  var mathQueue = Promise.resolve();
+  async function ensureMathJax() {
+    if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
+    if (!window.MathJax || !window.MathJax.typesetPromise) {
+      var existing = document.querySelector('script[src*="mathjax"]');
+      if (!window.MathJax) window.MathJax = {tex: {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]}};
+      var card = document.querySelector('.ctm-stack');
+      await window.MathExerciseRuntime.loadScript(existing ? existing.src : card.dataset.mathjax);
+    }
+    if (window.MathJax.startup) await window.MathJax.startup.promise;
+    if (typeof window.MathJax.typesetPromise !== 'function') throw new Error('MathJax did not expose a typesetting API.');
+    return window.MathJax;
+  }
+  function structuredMessage(card, item) {
+    if (!item) return '';
+    var args = Object.assign({}, item.args || {});
+    Object.keys(args).forEach(function (key) {
+      if (Array.isArray(args[key])) args[key] = args[key].map(function (value) {
+        return value && typeof value.latex === 'string' ? '\\(' + value.latex + '\\)' : String(value);
+      }).join(', ');
+    });
+    return window.CTMLocales.format('ctm-stack', item.code, card.dataset.lang, args) || item.text || '';
+  }
+  function prtFeedback(card, target, detail) {
+    target.replaceChildren();
+    if (!Array.isArray(detail.feedbackParts)) { target.innerHTML = detail.feedback || ''; return; }
+    detail.feedbackParts.forEach(function (part, index) {
+      if (index) target.appendChild(document.createTextNode(' '));
+      if (typeof part.html === 'string') {
+        var span = document.createElement('span'); span.innerHTML = part.html; target.appendChild(span);
+      } else if (part.message) target.appendChild(document.createTextNode(structuredMessage(card, part.message)));
+    });
+  }
+  // Files embedded in the question are served beside the page by the build; the question text holds the
+  // placeholder ctm-stack-file:<name> (no network, no Moodle URL), which is replaced by that URL.
+  function resolveFiles(element) {
+    var files = window.CTMStackFiles || {};
+    element.querySelectorAll('[src^="ctm-stack-file:"],[href^="ctm-stack-file:"],[poster^="ctm-stack-file:"]').forEach(function (item) {
+      ['src', 'href', 'poster'].forEach(function (attribute) {
+        var value = item.getAttribute(attribute);
+        if (value && value.indexOf('ctm-stack-file:') === 0) {
+          var url = files[value.slice('ctm-stack-file:'.length)];
+          if (url) item.setAttribute(attribute, url);
+        }
+      });
+    });
+  }
+  function math(element) {
+    resolveFiles(element);
+    // MathJax's document state is shared across cards and is not reentrant.
+    mathQueue = mathQueue.catch(function () {}).then(async function () {
+      var mj = await ensureMathJax();
+      if (element.isConnected) await mj.typesetPromise([element]);
+    }).catch(function (error) { console.warn('CTM STACK math display:', error); });
+    return mathQueue;
+  }
+
+  function clearMath(element) {
+    if (window.MathJax && typeof window.MathJax.typesetClear === 'function') {
+      try { window.MathJax.typesetClear([element]); }
+      catch (error) { console.warn('CTM STACK math cleanup:', error); }
+    }
+  }
+
+  function message(container, text, state) {
+    clearMath(container);
+    container.replaceChildren();
+    container.dataset.state = state || '';
+    var line = document.createElement('p');
+    line.textContent = text;
+    container.appendChild(line);
+    math(container);
+  }
+
+  function node(tag, className, value) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value != null) element.textContent = String(value);
+    return element;
+  }
+
+  // One input's validation message as STACK's render_validation shows it. STACK's showvalidation:
+  // 0 shows a message only for an invalid answer, 1 the interpretation and the variables found,
+  // 2 the interpretation, 3 the interpretation alone (compact). A blank input shows nothing.
+  function inputValidation(card, spec, name, detail, validation) {
+    var mode = spec && spec.showvalidation === false ? 0 : spec && spec.validationstyle || 1;
+    clearMath(validation);
+    validation.dataset.state = detail.blank ? 'blank' : detail.valid ? 'valid' : 'invalid';
+    validation.dataset.latex = detail.latex || '';
+    var text = '';
+    if (detail.blank) text = '';
+    else if (detail.valid) {
+      if (mode === 0) text = '';
+      else if (mode === 3) text = detail.latex ? '\\(' + detail.latex + '\\)' : '';
+      else {
+        text = t(card, 'interpretedAs', {latex: detail.latex});
+        if (mode === 1 && detail.lvars) text += ' ' + tx(card, 'variablesFound', {variables: '\\( ' + detail.lvars + ' \\)'},
+          'The variables found in your answer were: \\( ' + detail.lvars + ' \\)');
+      }
+    } else {
+      var reason = structuredMessage(card, detail.message) || detail.feedback || '';
+      text = native(card) ? tx(card, 'invalidAnswer', {}, 'This answer is invalid.') + (reason ? ' ' + reason : '') : reason;
+    }
+    validation.textContent = text;
+    math(validation);
+  }
+  function native(card) { return card.dataset.backend === 'maxima'; }
+
+  function showGrade(card, result) {
+    var output = card.querySelector('.stack-result');
+    clearMath(output);
+    output.replaceChildren();
+    output.dataset.state = result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : 'retry';
+    if (result.status === 'invalid') {
+      output.appendChild(node('p', 'stack-verdict', native(card) && result.verify ? tx(card, 'validatedSubmitAgain', {},
+        'Your answers are valid. Check them, then press Check again.') : t(card, 'checkInput')));
+    } else {
+      output.appendChild(node('p', 'stack-verdict', result.score >= 1 ? t(card, 'correct') :
+        result.score > 0 ? t(card, 'partial', {pct: Math.round(result.score * 100)}) : t(card, 'retry')));
+    }
+    var inputResults = result.inputs || {};
+    Object.keys(inputResults).forEach(function (name) {
+      var detail = inputResults[name];
+      var item = card.querySelector('.stack-answer[data-name="' + CSS.escape(name) + '"]');
+      if (item) item.setAttribute('aria-invalid', detail.valid === false && !detail.blank ? 'true' : 'false');
+      var validation = card.querySelector('.stack-validation[data-name="' + CSS.escape(name) + '"]');
+      var spec = card.stackInputs && card.stackInputs[name];
+      if (native(card) && validation) inputValidation(card, spec, name, detail, validation);
+      else if (detail.feedback && validation) {
+        clearMath(validation);
+        validation.textContent = structuredMessage(card, detail.message) || detail.feedback;
+      }
+      else if (detail.feedback && !detail.blank) output.appendChild(node('p', 'stack-input-feedback', name + ': ' + detail.feedback));
+    });
+    Object.keys(result.prts || {}).forEach(function (name) {
+      var detail = result.prts[name];
+      if (detail.feedback) {
+        // The Python CASText renderer has already enforced an HTML allowlist.
+        var feedback = node('div', 'stack-prt-feedback');
+        prtFeedback(card, feedback, detail);
+        var inline = card.querySelector('.stack-feedback[data-name="' + CSS.escape(name) + '"]');
+        if (inline) {
+          clearMath(inline);
+          prtFeedback(card, inline, detail);
+        }
+        else output.appendChild(feedback);
+      }
+    });
+    math(card);
+  }
+
+  function showValidation(card, result) {
+    var output = card.querySelector('.stack-result');
+    clearMath(output);
+    output.replaceChildren();
+    output.dataset.state = result.status === 'valid' ? 'valid' : 'invalid';
+    output.appendChild(node('p', 'stack-verdict', result.status === 'valid' ?
+      t(card, 'validationReady') : t(card, 'validationInvalid')));
+    Object.keys(result.inputs || {}).forEach(function (name) {
+      var detail = result.inputs[name];
+      var input = card.querySelector('.stack-answer[data-name="' + CSS.escape(name) + '"]');
+      var validation = card.querySelector('.stack-validation[data-name="' + CSS.escape(name) + '"]');
+      if (input) input.setAttribute('aria-invalid', detail.valid || detail.blank ? 'false' : 'true');
+      if (!validation) {
+        validation = node('span', 'stack-validation');
+        output.appendChild(node('p', '', name + ': '));
+        output.appendChild(validation);
+      }
+      if (native(card)) { inputValidation(card, card.stackInputs && card.stackInputs[name], name, detail, validation); return; }
+      validation.dataset.state = detail.valid ? 'valid' : 'invalid';
+      validation.dataset.latex = detail.latex || '';
+      clearMath(validation);
+      validation.textContent = detail.valid ? t(card, 'interpretedAs', {latex: detail.latex}) : structuredMessage(card, detail.message) || detail.feedback;
+      math(validation);
+    });
+  }
+
+  function showTests(card, result) {
+    var output = card.querySelector('.stack-result');
+    clearMath(output);
+    output.replaceChildren();
+    output.dataset.state = result.passed ? 'correct' : 'retry';
+    output.appendChild(node('p', 'stack-verdict', result.passed ? t(card, 'testsPassed') : t(card, 'testsFailed')));
+    var list = node('ul', 'stack-test-list');
+    (result.results || []).forEach(function (test) {
+      list.appendChild(node('li', '', (test.passed ? t(card, 'testPass') : t(card, 'testFail')) +
+        ' · ' + t(card, 'testCase', {testcase: test.testcase, seed: test.seed})));
+    });
+    output.appendChild(list);
+  }
+
+  // The frozen question HTML is the learner's task. The card itself also
+  // contains authored tests and the original XML in source panels.
+  function feedbackTask(card, variant) {
+    var template = document.createElement('template');
+    template.innerHTML = variant.question_html;
+    template.content.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+      input.replaceWith(document.createTextNode('[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']'));
+    });
+    template.content.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item) { item.remove(); });
+    // A graph's code is data for its frame, not task text.
+    template.content.querySelectorAll('.stack-jsxgraph').forEach(function (board) {
+      board.replaceWith(document.createTextNode('[graph]'));
+    });
+    return window.AIFeedback.contextText(template.content);
+  }
+
+  function safeCheckEvidence(card, result) {
+    var summary = { status: result.status === 'graded' ? 'graded' : 'invalid' };
+    if (typeof result.score === 'number' && Number.isFinite(result.score)) summary.score = result.score;
+    return [{ label: t(card, 'previousCheck'), text: JSON.stringify(summary) }];
+  }
+
+  function initialize(card) {
+    var MatrixInput = window.MatrixInput;
+    var storeHandle = null, restoring = false;
+    var data = card.querySelector('script.ctm-stack-data');
+    if (!data) return;
+    var payload;
+    try { payload = JSON.parse(data.textContent); }
+    catch (error) {
+      message(card.querySelector('.stack-result'), t(card, 'questionDataError'), 'error');
+      return;
+    }
+    if (payload.version !== 2) { message(card.querySelector('.stack-result'), t(card, 'questionDataError'), 'error'); return; }
+    var chooser = null, selectedIndex = 0, catalogReview = false;
+    if(payload.common.renderMode === 'review') {
+      var reviewKeys = new URLSearchParams(location.search).getAll('ctm-review');
+      if(payload.common.reviewCatalog === true || reviewKeys.length) {
+        if(reviewKeys.length!==1 || !/^[0-9a-f]{64}$/.test(reviewKeys[0]))throw new Error('Invalid review candidate selector.');
+        var matches=payload.variants.filter(function(v){return v.reviewKey===reviewKeys[0];});
+        if(matches.length!==1)throw new Error('Unknown or ambiguous review candidate selector.');
+        payload.variants=matches;catalogReview=true;
+      }
+    }
+    var version = 0;
+    var validatedSnapshot = null;
+    // STACK's mustverify: an input is scored only after the same text was validated (Moodle posts it
+    // twice). The native card remembers, per input, the text that was last found valid.
+    var lastValid = {};
+    card.stackInputs = Object.fromEntries(payload.common.inputs.map(function (input) { return [input.name, input]; }));
+    var checkedEvidence = null;
+    var feedbackHandle = null;
+    var matrixEditors = new Map();
+    var check = card.querySelector('.stack-check');
+    var validate = card.querySelector('.stack-validate');
+    if (check) check.disabled = true;
+    function cellSource(raw) {
+      var depth = 0;
+      for (var i = 0; i < raw.length; i++) {
+        var ch = raw[i];
+        if (ch === '(') depth++;
+        else if (ch === ')') { if (--depth < 0) return '()'; }
+        else if (ch === '[' || ch === ']' || ch === '{' || ch === '}' || ch === ',' && depth === 0) return '()';
+      }
+      return depth === 0 ? '(' + raw + ')' : '()';
+    }
+    function readAnswers() {
+      var answers = {};
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+        var editor = matrixEditors.get(input);
+        if (!editor) { answers[input.dataset.name] = input.value; return; }
+        var value = editor.read();
+        // A matrix with every cell empty is a blank answer (STACK does not grade it).
+        if (!value.raw.some(function (cell) { return cell.trim(); })) { answers[input.dataset.name] = ''; return; }
+        var rows = [];
+        for (var r = 0; r < value.rows; r++) {
+          // Parentheses keep raw commas/brackets inside their own scalar cell.
+          // Incomplete cells become () and are rejected by the bounded parser.
+          rows.push('[' + value.raw.slice(r * value.cols, (r + 1) * value.cols)
+            .map(cellSource).join(',') + ']');
+        }
+        answers[input.dataset.name] = 'matrix(' + rows.join(',') + ')';
+      });
+      return answers;
+    }
+    function hasAnswers() {
+      return Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function(input){
+        var editor=matrixEditors.get(input);
+        return editor?editor.read().raw.some(function(value){return value.trim();}):input.value.trim();
+      });
+    }
+    function mountMatrices() {
+      card.querySelectorAll('.stack-matrix[data-name]').forEach(function (host, index) {
+        if (matrixEditors.has(host)) return;
+        if (!MatrixInput) throw new Error(t(card, 'matrixMissing'));
+        var renderer = MatrixInput.create({
+          idPrefix: card.dataset.stackId + '-matrix-' + index,
+          zeroDimensions: 'reject', maxEntries: 64,
+          labels: Object.fromEntries(['matrixRows','matrixColumns','matrixAddRow','matrixRemoveRow','matrixAddColumn','matrixRemoveColumn','matrixSizeControls','emptyMatrix'].map(function (key) { return [key, t(card, key)]; })),
+          onChange: function () { invalidate(); if (storeHandle && !restoring) storeHandle.changed(); }
+        });
+        host.innerHTML = renderer.renderHTML(JSON.parse(host.dataset.matrixSpec)).html;
+        matrixEditors.set(host, renderer.mount(host));
+      });
+    }
+    function destroyMatrices() {
+      matrixEditors.forEach(function (editor) { editor.destroy(); });
+      matrixEditors.clear();
+    }
+    function clearPresentation() {
+      var output = card.querySelector('.stack-result');
+      clearMath(output);
+      output.replaceChildren();
+      output.removeAttribute('data-state');
+      matrixEditors.forEach(function (editor) { editor.setState({status: 'empty'}); });
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) { item.removeAttribute('aria-invalid'); });
+      card.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item) {
+        clearMath(item);
+        item.textContent = '';
+        delete item.dataset.latex;
+        delete item.dataset.state;
+      });
+    }
+    function invalidate() {
+      version++;
+      validatedSnapshot = null;
+      checkedEvidence = null;
+      if (feedbackHandle) feedbackHandle.cancel({ clearOutput: true });
+      if (check) check.disabled = native(card) ? !hasAnswers() : true;
+      clearPresentation();
+    }
+    var variantAt = function () {
+      return payload.variants[selectedIndex] || payload.variants[0];
+    };
+    function responseIdentity() {
+      return JSON.stringify([version, variantAt().id, variantAt().hash, readAnswers()]);
+    }
+    // AI feedback is CTM Assessment's (ctm-libs, AIFeedback). A build without
+    // AI (ai-feedback: enabled: false, CTM_FEEDBACK=off) loads none: the card
+    // then has no Feedback button, and native checking works as always.
+    var F = window.AIFeedback;
+    if (card.hasAttribute('data-stack-feedback') && F) {
+      var config;
+      try { config = JSON.parse(card.dataset.stackFeedback); }
+      catch (error) { config = {}; }
+      var actions = card.querySelector('.stack-actions');
+      var feedbackButton = node('button', 'stack-feedback-button ai-feedback-button',
+        t(card, 'feedbackButton'));
+      feedbackButton.type = 'button';
+      var feedbackOutput = node('div', 'ai-feedback-output');
+      feedbackOutput.setAttribute('aria-live', 'polite');
+      if (actions) {
+        actions.appendChild(feedbackButton);
+        actions.after(feedbackOutput);
+      } else card.append(feedbackButton, feedbackOutput);
+      var gear = F.settingsButton(config.uiLanguage);
+      if (actions) actions.appendChild(gear); else feedbackButton.after(gear);
+      feedbackHandle = F.attach({
+        id: 'stack-' + card.dataset.stackId,
+        integration: 'stack',
+        contextRefs: function () {
+          return config.context && config.context.mode === 'explicit' ? config.context.refs : '';
+        },
+        policySelection: config.policySelection || {},
+        uiLanguage: config.uiLanguage,
+        button: feedbackButton,
+        output: feedbackOutput,
+        getRequest: function () {
+          var answers = readAnswers();
+          var names = Object.keys(answers);
+          if (!Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function (input) {
+            var editor = matrixEditors.get(input);
+            return editor ? editor.read().raw.some(function (cell) { return cell.trim(); }) : input.value.trim();
+          })) {
+            throw new Error(t(card, 'needAnswerFirst'));
+          }
+          var identity = responseIdentity();
+          return {
+            _responseIdentity: identity,
+            profile: 'mathematics',
+            task: feedbackTask(card, variantAt().display),
+            responses: names.map(function (name) {
+              return { id: name, label: name, value: answers[name], format: 'text' };
+            }),
+            materials: F.contextMaterials(config.context || {}),
+            evidence: checkedEvidence && checkedEvidence.identity === identity ? checkedEvidence.summary : [],
+            feedback: { language: config.language || config.uiLanguage || document.documentElement.lang || 'en' }
+          };
+        }
+      });
+    }
+    function clear() {
+      version++;
+      validatedSnapshot = null;
+      checkedEvidence = null;
+      if (feedbackHandle) feedbackHandle.reset();
+      lastValid = {};
+      if (check) check.disabled = true;
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
+        var editor = matrixEditors.get(item);
+        // A syntax hint with syntaxattribute 0 is the box's initial text.
+        if (editor) editor.reset(); else item.value = item.defaultValue;
+        item.removeAttribute('aria-invalid');
+      });
+      var output = card.querySelector('.stack-result');
+      clearMath(output);
+      output.replaceChildren();
+      output.removeAttribute('data-state');
+      card.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item) {
+        clearMath(item);
+        item.textContent = '';
+        delete item.dataset.latex;
+        delete item.dataset.state;
+      });
+      // Inputs were set without events: graphs restart from their initial state.
+      card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'clear'}}));
+    }
+    function renderVariant() {
+      var variant = variantAt();
+      card.dataset.stackVariantId=variant.id;
+      card.dataset.stackVariantHash=variant.hash;
+      var prompt = card.querySelector('.stack-prompt');
+      if (prompt && variant) {
+        destroyMatrices();
+        clearMath(prompt);
+        prompt.innerHTML = variant.display.question_html;
+        accessibility(); mountMatrices();
+        math(prompt);
+      }
+      clear();
+      var number = card.querySelector('.stack-variant-number');
+      if (number) number.textContent = variant.proposal ? t(card,'variantProposal') : t(card,'variantChoice',{n:variant.n});
+      var approval = card.querySelector('.stack-variant-approval');
+      if (approval) approval.textContent = variant.proposal ? t(card,'unapprovedVariant') : '';
+      card.dispatchEvent(new CustomEvent('ctm-stack:variant-accepted',{bubbles:true,detail:{label:card.dataset.ctmId || payload.id,variant:identity()}}));
+    }
+    // The file registry's script loads after the body: resolve again when the page is complete.
+    if (document.readyState === 'complete') resolveFiles(card); else window.addEventListener('load', function () { resolveFiles(card); });
+    card.addEventListener('input', function (event) {
+      if (event.target.matches('.stack-answer[data-name]')) {
+        invalidate();
+        if (storeHandle && !restoring) storeHandle.changed();
+      }
+    });
+    card.addEventListener('reset', function () { clear(); });
+    async function act(type, button) {
+      var resultBox = card.querySelector('.stack-result');
+      // A graph's last change must be in its input before the answers are read.
+      if (window.CTMStackBoards && card.querySelector('.stack-jsxgraph')) await window.CTMStackBoards.flush(card);
+      if (type === 'grade') {
+        checkedEvidence = null;
+        if (feedbackHandle) feedbackHandle.reset('run');
+      }
+      var generation = version;
+      var variant = variantAt();
+      var answers = readAnswers();
+      var snapshot = JSON.stringify(answers);
+      if (type === 'grade' && !native(card) && validatedSnapshot !== snapshot) {
+        if (check) check.disabled = true;
+        message(resultBox, t(card, 'validateFirst'), 'invalid');
+        return;
+      }
+      button.disabled = true;
+      message(resultBox, type === 'grade' ? t(card, 'checking', {backend: card.dataset.backend}) :
+        type === 'validate' ? t(card, 'parsing') : t(card, 'runningTests'), 'loading');
+      try {
+        var verified = native(card) ? Object.keys(answers).filter(function (name) { return answers[name] !== '' && lastValid[name] === answers[name]; }) : undefined;
+        var result = await evaluate(card, {type: type, question: payload.backend.question, variant: variant.plan, answers: answers, verified: verified}, function (stop) {
+          var button = node('button', 'stack-stop', t(card, 'stop')); button.type = 'button';
+          button.addEventListener('click', function () { button.disabled = true; stop(); });
+          card.querySelector('.stack-actions').appendChild(button);
+          return function () { button.remove(); };
+        });
+        if (result && result.superseded) return;
+        if (generation !== version || JSON.stringify(readAnswers()) !== snapshot) return;
+        if (native(card) && result.inputs && type !== 'tests') {
+          // The inputs found valid are verified for their current text (STACK's second post).
+          Object.keys(answers).forEach(function (name) {
+            if (result.inputs[name] && result.inputs[name].valid === true) lastValid[name] = answers[name]; else delete lastValid[name];
+          });
+        }
+        if (type === 'grade') {
+          showGrade(card, result);
+          checkedEvidence = { identity: responseIdentity(), summary: safeCheckEvidence(card, result) };
+          if (storeHandle) storeHandle.result({score: result.score, status: result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : result.score > 0 ? 'partial' : 'wrong', variant: identity()});
+        }
+        else if (type === 'validate') {
+          showValidation(card, result);
+          validatedSnapshot = result.status === 'valid' ? snapshot : null;
+          if (check) check.disabled = native(card) ? !hasAnswers() : validatedSnapshot === null;
+        } else showTests(card, result);
+        if (type === 'grade' || type === 'validate') {
+          matrixEditors.forEach(function (editor, host) {
+            var detail = (result.inputs || {})[host.dataset.name];
+            // Only an explicit Python answer test supplies vector assessment.
+            // These colors explain its result; PRT branches still award credit.
+            editor.setState(type === 'grade' && result.status === 'graded' && detail &&
+              detail.valid !== false && detail.assessment ? detail.assessment :
+              {status: detail && detail.valid === false ? 'invalid' : 'empty'});
+          });
+        }
+      } catch (error) {
+        if (generation === version) {
+          if (error.code === 'stack-stopped') message(resultBox, t(card, error.restarted ? 'stoppedRestarted' : 'stoppedInterrupted'), 'error');
+          else {
+            message(resultBox, error.kind === 'author' ? t(card, 'authorError', {reason: error.message || String(error)}) : t(card, 'errorCheck', {reason: error.message || String(error)}), 'error');
+            if (error.kind !== 'author') {
+              var retry = node('button', 'stack-retry', t(card, 'retryButton')); retry.type = 'button';
+              retry.addEventListener('click', async function () {
+                retry.disabled = true;
+                try { await backendFor(card).restart('Retry'); await act(type, button); }
+                catch (reason) { message(resultBox, t(card, 'errorCheck', {reason: reason.message || String(reason)}), 'error'); }
+              }); resultBox.appendChild(retry);
+            }
+          }
+        }
+      } finally {
+        if (type === 'grade') button.disabled = native(card) ? !hasAnswers() : validatedSnapshot !== JSON.stringify(readAnswers());
+        else button.disabled = false;
+      }
+    }
+    (function warming() {
+      var state = backendFor(card);
+      if (state.descriptor.warm !== true) return;
+      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
+      // Not at once: a page left within seconds should not start a 45 MB download.
+      setTimeout(function () { idle(function () { state.prefetch(); }, {timeout: 4000}); }, 5000);
+      var warmNow = function (reason) {
+        var value = variantAt();
+        if (value && value.plan) state.warm({type: 'warm', reason: reason, question: payload.backend.question, variant: value.plan, answers: {}});
+      };
+      card.addEventListener('focusin', function () { warmNow('focus'); });
+      if (window.IntersectionObserver) {
+        var dwell = 0;
+        new IntersectionObserver(function (entries) {
+          clearTimeout(dwell);
+          if (entries[entries.length - 1].isIntersecting) dwell = setTimeout(function () { warmNow('view'); }, 400);
+        }, {threshold: 0.1}).observe(card);
+      }
+    })();
+    if (check) check.addEventListener('click', function () { act('grade', check); });
+    if (validate) validate.addEventListener('click', function () { act('validate', validate); });
+    var tests = card.querySelector('.stack-tests');
+    if (tests) tests.addEventListener('click', function () { act('tests', tests); });
+    var actions = card.querySelector('.stack-actions');
+    if (actions) {
+      var reset = node('button', 'stack-reset', t(card, 'resetButton'));
+      reset.type = 'button';
+      reset.addEventListener('click', function () { clear(); if (storeHandle) storeHandle.flush(); });
+      actions.appendChild(reset);
+    }
+    function identity() { var value = variantAt(); return value.proposal ? null : {n: value.n, id: value.id, hash: value.hash}; }
+    function accessibility() {
+      card.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item, index) { item.id = card.dataset.stackId + '-detail-' + index; });
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
+        var spec = payload.common.inputs.find(function (input) { return input.name === item.dataset.name; });
+        var label = spec && spec.label || item.dataset.name;
+        item.setAttribute('aria-label', t(card, 'feedbackAnswer', {name: label}));
+        var details = Array.from(card.querySelectorAll('.stack-validation, .stack-feedback')).filter(function (detail) { return detail.dataset.name === item.dataset.name || detail.classList.contains('stack-feedback'); });
+        if (details.length) item.setAttribute('aria-describedby', details.map(function (detail) { return detail.id; }).join(' '));
+        if (item.dataset.matrixSpec) { var matrix = JSON.parse(item.dataset.matrixSpec); matrix.label = label; item.dataset.matrixSpec = JSON.stringify(matrix); }
+      });
+    }
+    function storedInputs() {
+      var result = {answers: {}, matrices: {}};
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+        var editor = matrixEditors.get(input);
+        if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = input.value;
+      });
+      return result;
+    }
+    accessibility(); mountMatrices();
+    if (!catalogReview && window.CTMStore && card.dataset.ctmSource) {
+      storeHandle = window.CTMStore.register({component: 'ctm-stack', id: card.dataset.ctmId, element: card,
+        source: card.dataset.ctmSource, save: card.dataset.ctmSave !== 'false', variant: identity,
+        allowProposals: true,
+        proposal: function () {var value=variantAt();return value.proposal?{id:value.id,hash:value.hash}:undefined;},
+        seen: function () {return chooser?chooser.seen():[];},
+        choice: function () {return chooser?chooser.state():{variant:identity(),seen:[]};},
+        variants: function () { return payload.variants; },
+        read: storedInputs, write: function (value, meta) {
+          restoring = true;
+          try {
+            if (meta.variant) {
+              var index=payload.variants.findIndex(function(item){return item.hash===meta.variant.hash && (Number.isSafeInteger(meta.variant.n) && item.n===meta.variant.n || item.id===meta.variant.id);});
+              if(index>=0 && index!==selectedIndex){selectedIndex=index;renderVariant();}
+            }
+            card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+              var editor = matrixEditors.get(input);
+              if (editor && value.matrices && value.matrices[input.dataset.name]) editor.write(value.matrices[input.dataset.name]);
+              else if (!editor) input.value = (value.answers || {})[input.dataset.name] || '';
+            }); invalidate();
+            card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'restore'}}));
+          } finally { restoring = false; }
+        }, clear: clear});
+    }
+    if (!catalogReview && window.CTMVariants && window.CTMStore && typeof window.CTMStore.seed==='function') {
+      chooser=window.CTMVariants.create({label:card.dataset.ctmId || payload.id,variants:payload.variants,allowProposals:true,
+        saved:storeHandle && storeHandle.restoreChoice ? storeHandle.restoreChoice() : null});
+      selectedIndex=payload.variants.indexOf(chooser.current());
+    } else if(payload.variants.length>1) throw new Error('Shared STACK variant selection is unavailable. Update CTM Assessment.');
+    renderVariant();
+    var restored=storeHandle && storeHandle.restore();
+    if(restored && ['changed','withdrawn'].includes(restored.state)) {
+      var old=node('details','stack-withdrawn');
+      old.appendChild(node('summary','',t(card,'savedVariantUnavailable')));
+      old.appendChild(node('pre','',JSON.stringify(restored.record.inputs,null,2)));
+      card.querySelector('.stack-toolbar').after(old);
+    } else if(storeHandle && chooser && storeHandle.choice) storeHandle.choice(chooser.state());
+    var nextVariant=card.querySelector('.stack-new-variant');
+    if(nextVariant){
+      nextVariant.disabled=payload.variants.length<2 && !(restored && ['changed','withdrawn'].includes(restored.state));
+      nextVariant.addEventListener('click',function(){
+        if(hasAnswers() && !window.confirm(t(card,'confirmNewVariant')))return;
+        if(storeHandle)storeHandle.flush();
+        chooser.next();selectedIndex=payload.variants.indexOf(chooser.current());renderVariant();
+        var old=card.querySelector('.stack-withdrawn');if(old)old.remove();
+        if(storeHandle && storeHandle.choice)storeHandle.choice(chooser.state());
+        var prompt=card.querySelector('.stack-prompt');prompt.tabIndex=-1;prompt.focus();
+      });
+    }
+    card.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer')) return;
+      event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
+    });
+    math(card);
+  }
+
+  document.querySelectorAll('.ctm-stack:not(.stack-diagnostic)').forEach(initialize);
+})();
