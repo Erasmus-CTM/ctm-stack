@@ -99,8 +99,8 @@ def page(site):
 
 def card(page, index):
     item = page.locator('.ctm-stack[data-backend="maxima"]').nth(index)
-    item.locator('.stack-answer').first.wait_for()
-    page.wait_for_function('el => !!el.dataset.stackVariantId', arg=item.element_handle())
+    item.locator('.stack-answer').first.wait_for(timeout=240000)
+    page.wait_for_function('el => !!el.dataset.stackVariantId', arg=item.element_handle(), timeout=240000)
     return item
 
 

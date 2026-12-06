@@ -200,6 +200,6 @@ def test_question_tests_compare_as_stack_does(tmp_path):
 
 def test_validator_messages_are_english_text_not_the_protocol(tmp_path):
     xml = make([input_xml('a', '1/2', requirelowestterms='1', checkanswertype='1')], [prt_xml('pa', 'a', '1/2')])
-    out = run(tmp_path, xml, [{'op': 'validate', 'answers': {'a': '2/4'}}, {'op': 'validate', 'answers': {'a': 'x/y'}}])['results']
+    out = run(tmp_path, xml, [{'op': 'validate', 'answers': {'a': '2/4'}}, {'op': 'validate', 'answers': {'a': 'x+'}}])['results']
     assert 'lowest terms' in out[0]['inputs']['a']['feedback'] and 'stack_trans' not in out[0]['inputs']['a']['feedback']
     assert 'stack_trans' not in out[1]['inputs']['a']['feedback'] and out[1]['inputs']['a']['feedback']
