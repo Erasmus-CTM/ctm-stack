@@ -140,6 +140,22 @@ test('warm-up starts the worker early, never takes it from a running request, an
   assert.equal(p.workers.length,2);
 });
 
+test('the idle timer does not release a worker whose Python is still loading',async()=>{
+  let finish;const slow=new Promise(resolve=>{finish=resolve;});
+  const py={loadPackage:()=>slow,runPythonAsync:async()=>'1.13.3',terminate(){this.terminated=true;}};
+  const p=setup({CTMCheckers:{sha256:'b'.repeat(64)},CTMWorker:{start:async()=>py},
+    MathExerciseRuntime:{loadTimeout:1000,indexURL:'/py/',ensureCheckers:async()=>{}}});
+  const req=request();Object.assign(req.question.native,{python:true,pythonBaseWheelSha256:'b'.repeat(64),pythonIdentity:{browserSympyVersion:'1.13.3'}});
+  const loading=p.adapter.prepareRequest(req);
+  p.workers[0].reply({ok:true,result:{ready:true}});await tick();await tick();
+  // Maxima is up and no request is pending, but Pyodide is still loading: not idle.
+  const idle=[...p.timers.values()].find(t=>t.ms===120000);assert.ok(idle,'an idle timer is set at the start');
+  idle.fn();assert.equal(p.workers[0].terminated,undefined,'a worker that is still starting is not released');
+  finish();await loading;await tick();
+  const later=[...p.timers.values()].filter(t=>t.ms===120000).pop();assert.ok(later,'the idle time runs again once startup settled');
+  later.fn();assert.equal(p.workers[0].terminated,true);
+});
+
 test('prefetch reads the package files once, a few at a time, and starts no worker',async()=>{
   const seen=[];
   const spec={runtimeAssets:[{path:'maxima.wasm',bytes:9},{path:'maxima.js',bytes:1}],stackFiles:[{path:'a.mac',bytes:1}]};
@@ -148,6 +164,19 @@ test('prefetch reads the package files once, a few at a time, and starts no work
   assert.equal(p.workers.length,0);
   assert.equal(seen.filter(u=>u.endsWith('package.json')).length,1);
   assert.deepEqual(seen.filter(u=>!u.endsWith('package.json')).map(u=>u.split('/').slice(-2).join('/')),['runtime/maxima.wasm','runtime/maxima.js','stack/a.mac']);
+});
+
+test('a page restored from the back/forward cache fetches again after a pagehide abort',async()=>{
+  const seen=[],listeners={};
+  const spec={runtimeAssets:[{path:'maxima.wasm',bytes:9}],stackFiles:[]};
+  class Controller{constructor(){this.signal={aborted:false};}abort(){this.signal.aborted=true;}}
+  const p=setup({AbortController:Controller,addEventListener:(name,fn)=>{(listeners[name]||=[]).push(fn);},removeEventListener(){},
+    fetch:async(url,options)=>{seen.push(String(url));if(options?.signal?.aborted)throw new Error('aborted');return {ok:true,json:async()=>spec,arrayBuffer:async()=>new ArrayBuffer(1)};}});
+  await p.adapter.prefetch();const first=seen.length;
+  listeners.pagehide.forEach(fn=>fn());
+  listeners.pageshow.forEach(fn=>fn({persisted:false}));await tick();assert.equal(seen.length,first,'an ordinary pageshow does not refetch');
+  listeners.pageshow.forEach(fn=>fn({persisted:true}));await tick();await tick();
+  assert.ok(seen.length>first,'the restored page fetches the runtime files again');
 });
 
 test('a warm-up for a PythonChecker question waits for focus, so viewing it loads no Python',async()=>{

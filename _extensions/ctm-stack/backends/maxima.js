@@ -5,7 +5,7 @@
   'use strict';
   const registry=root.CTMStackAdapters=root.CTMStackAdapters||{};
   registry.maxima=function(descriptor){
-    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,prefetching=null;
+    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,prefetching=null,starting=false;
     const pending=new Map();
     // One worker at a time, and it goes after IDLE_MS without a request: a page
     // with many cards never holds more than one Wasm heap, and a card left alone
@@ -14,11 +14,12 @@
     const IDLE_MS=Number(descriptor.idleMs)>0?Number(descriptor.idleMs):120000;
     function touch(){
       clearTimeout(idleTimer);
-      idleTimer=setTimeout(()=>{if(!pending.size&&child)retire('Idle native runtime released');else touch();},IDLE_MS);
+      // A worker that is still starting (Pyodide may take 180 s) is busy, not idle.
+      idleTimer=setTimeout(()=>{if(!starting&&!pending.size&&child)retire('Idle native runtime released');else touch();},IDLE_MS);
     }
     const fault=(message,code='maxima-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
     function retire(reason){
-      epoch++;clearTimeout(idleTimer);const old=child;child=null;ready=null;key=null;lastCheck=0;
+      epoch++;starting=false;clearTimeout(idleTimer);const old=child;child=null;ready=null;key=null;lastCheck=0;
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
       pending.clear();old?.terminate();
       if(python){python.terminate(reason);python=null;}
@@ -102,7 +103,10 @@
       ready=Promise.all([native,checked()]).catch(error=>{
           if(current===epoch)retire(error);throw error;
         });
-      touch();
+      // Startup counts as busy until it settles; the idle time then runs from that moment.
+      starting=true;touch();
+      const settled=()=>{if(current===epoch){starting=false;touch();}};
+      ready.then(settled,settled);
       return ready;
     }
     // Fetch the runtime files into the browser's cache while the page is idle, a
@@ -114,7 +118,15 @@
       if(!base||typeof root.fetch!=='function')return Promise.resolve();
       const stopper=typeof AbortController==='function'?new AbortController():null;
       // Leaving the page cancels the downloads quietly.
-      if(stopper&&typeof root.addEventListener==='function')root.addEventListener('pagehide',()=>stopper.abort(),{once:true});
+      if(stopper&&typeof root.addEventListener==='function'){
+        root.addEventListener('pagehide',()=>stopper.abort(),{once:true});
+        // A page restored from the back/forward cache starts the downloads again.
+        const restore=event=>{
+          if(!event||!event.persisted||!stopper.signal.aborted)return;
+          root.removeEventListener('pageshow',restore);prefetching=null;prefetch();
+        };
+        root.addEventListener('pageshow',restore);
+      }
       const signal=stopper?{signal:stopper.signal}:{};
       prefetching=(async()=>{
         const dir=new URL('runtime-v3/',base);
