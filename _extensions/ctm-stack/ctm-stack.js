@@ -358,6 +358,12 @@
     // STACK's mustverify: an input is scored only after the same text was validated (Moodle posts it
     // twice). The native card remembers, per input, the text that was last found valid.
     var lastValid = {};
+    // STACK compares what it validated with the contents of the response, which carry no meaning in their
+    // leading, trailing or repeated white space: such a difference alone does not ask for a new validation.
+    function sameText(a, b) {
+      var normal = function (text) { return String(text).trim().replace(/[ \t\r\n]+/g, ' '); };
+      return normal(a) === normal(b);
+    }
     card.stackInputs = Object.fromEntries(payload.common.inputs.map(function (input) { return [input.name, input]; }));
     var checkedEvidence = null;
     var feedbackHandle = null;
@@ -575,7 +581,7 @@
       message(resultBox, type === 'grade' ? t(card, 'checking', {backend: card.dataset.backend}) :
         type === 'validate' ? t(card, 'parsing') : t(card, 'runningTests'), 'loading');
       try {
-        var verified = native(card) ? Object.keys(answers).filter(function (name) { return answers[name] !== '' && lastValid[name] === answers[name]; }) : undefined;
+        var verified = native(card) ? Object.keys(answers).filter(function (name) { return answers[name] !== '' && lastValid[name] !== undefined && sameText(lastValid[name], answers[name]); }) : undefined;
         var result = await evaluate(card, {type: type, question: payload.backend.question, variant: variant.plan, answers: answers, verified: verified}, function (stop) {
           var button = node('button', 'stack-stop', t(card, 'stop')); button.type = 'button';
           button.addEventListener('click', function () { button.disabled = true; stop(); });

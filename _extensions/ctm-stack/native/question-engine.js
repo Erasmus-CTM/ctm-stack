@@ -176,6 +176,11 @@
     }
     return [!messages.length, messages];
   }
+  function emptyTestCase(responses, inputs, expected) {
+    const names = new Set(inputs.map(i => typeof i === 'string' ? i : i.name));
+    if (Object.entries(responses || {}).some(([key, value]) => names.has(key) && String(value ?? '') !== '')) return false;
+    return Object.values(expected || {}).every(wanted => (typeof wanted === 'string' ? wanted : wanted.note) === 'NULL');
+  }
   const testAnswerNote = (expected, actual) => answerNoteMatches(expected, actual)[0];
   // questiontestresult::get_prt_states for one PRT. `expected` is {score, penalty, note}
   // (null score or penalty when the XML left it empty), `actual` null for a PRT that was not evaluated.
@@ -473,7 +478,10 @@
           const outcome = prtOutcome(key,wanted,p?{score:p.score,penalty:p.penalty,answerNotes:p.answerNotes}:null,question.penalty??0.1);
           return {prt:key,passed:outcome.passed,reasons:outcome.reasons};
         });
-        results.push({testcase:test.testcase,seed:variant.seed,passed:checks.every(c => c.passed),checks,actual});
+        // STACK (questiontest.php process_results): a test whose inputs are all empty and whose expected
+        // answer notes are all NULL does not pass.
+        const empty = emptyTestCase(variant.testInputs[index],question.inputs,test.expected);
+        results.push({testcase:test.testcase,seed:variant.seed,passed:checks.every(c => c.passed) && !empty,checks,actual,...(empty?{empty:true}:{})});
       }
       if(question.authored_tests){
         const outcomes=[];
@@ -504,7 +512,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,learnerSource,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {Engine,learnerSource,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

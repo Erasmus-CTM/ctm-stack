@@ -117,3 +117,63 @@ def test_a_reference_to_a_missing_file_stops_the_build(tmp_path):
 def test_a_plain_svg_and_an_audio_file_are_accepted(tmp_path):
     question,files=build(tmp_path,files=[('a.svg',b'<svg xmlns="http://www.w3.org/2000/svg"/>',{}),('s.mp3',b'ID3\x04\0\0',{})])
     assert [f['type'] for f in question['files']]==['image/svg+xml','audio/mpeg']
+
+
+SVG='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:s="http://www.w3.org/2000/svg">%s</svg>'
+XHTML='xmlns:h="http://www.w3.org/1999/xhtml"'
+
+
+@pytest.mark.parametrize('body',[
+    '<script>alert(1)</script>',
+    '<s:script>alert(document.domain)</s:script>',
+    '<a xlink:href="&#106;avascript:alert(1)"><text y="20">x</text></a>',
+    '<a href="jav&#x61;script:alert(1)"><text y="20">x</text></a>',
+    '<h:div %s><h:img src="x" onerror="alert(1)"/></h:div>'%XHTML,
+    '<h:script %s>alert(1)</h:script>'%XHTML,
+    '<set attributeName="onmouseover" to="alert(1)"/>',
+    '<a><animate attributeName="href" values="&#x6a;avascript:alert(1)"/><text y="20">x</text></a>',
+    '<a><animate attributeName="xlink:href" values="javascript:alert(1)"/></a>',
+    '<rect width="1" height="1" onclick="alert(1)"/>',
+    '<rect width="1" height="1" ONLOAD="alert(1)"/>',
+    '<foreignObject><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>',
+    '<image href="http://example.org/x.png"/>',
+    '<use xlink:href="http://example.org/x.svg#a"/>',
+    '<style>@import url(http://example.org/x.css);</style>',
+    '<rect style="fill:url(http://example.org/x)"/>',
+    '<iframe/>', '<audio/>', '<handler/>',
+])
+def test_an_svg_with_active_content_stops_the_build(tmp_path,body):
+    refuses(tmp_path,'not plain SVG',files=[('x.svg',(SVG%body).encode(),{})])
+
+
+def test_an_svg_with_an_entity_or_a_style_sheet_instruction_stops_the_build(tmp_path):
+    refuses(tmp_path,'not plain SVG',files=[('x.svg',b'<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]>'+(SVG%'<text>&a;</text>').encode(),{})])
+    refuses(tmp_path,'not plain SVG',files=[('x.svg',b'<?xml-stylesheet href="x.css"?>'+(SVG%'').encode(),{})])
+    refuses(tmp_path,'not plain SVG',files=[('x.svg',b'<svg xmlns="http://www.w3.org/2000/svg"><g>',{})])
+
+
+def test_an_inkscape_svg_with_metadata_is_accepted(tmp_path):
+    body=('<defs/><sodipodi:namedview xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" '
+          'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:zoom="2"/>'
+          '<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+          '<dc:title>t</dc:title></rdf:RDF></metadata><g><path d="M0 0L1 1" style="fill:none;stroke:#000"/>'
+          '<use xlink:href="#a"/><a xlink:href="https://example.org/"><text>x</text></a></g>')
+    question,files=build(tmp_path,files=[('a.svg',(SVG%body).encode(),{})])
+    assert [f['type'] for f in question['files']]==['image/svg+xml']
+
+
+def test_two_files_of_one_name_with_different_contents_stop_the_build(tmp_path):
+    refuses(tmp_path,'two files of this name have different contents',files=[('a.png',PNG,{}),('a.png',PNG+b'1',{})])
+
+
+def test_two_files_of_one_name_with_the_same_contents_are_one_file(tmp_path):
+    question,files=build(tmp_path,files=[('a.png',PNG,{}),('a.png',PNG,{})])
+    assert len(question['files'])==1
+
+
+def test_the_parity_report_names_no_folder_of_the_machine():
+    spec=importlib.util.spec_from_file_location('native_parity_report',ROOT/'tests/native/parity.py')
+    parity=importlib.util.module_from_spec(spec);spec.loader.exec_module(parity)
+    text=parity.short('UnsupportedQuestion: Q: authoring names: /tmp/claude-0/-home-x/scratchpad/w1/ctm-checkers/examples/stack/corpus/Q-1.xml: Q: questionvariables/statement[3]: bad')
+    assert text=='UnsupportedQuestion: Q: authoring names: examples/stack/corpus/Q-1.xml: Q: questionvariables/statement[3]: bad'
+    assert parity.short('failed in /home/runner/work/x/y/file.py: boom')=='failed in file.py: boom'

@@ -196,6 +196,15 @@ def test_question_tests_compare_as_stack_does(tmp_path):
     assert verdict(qtest('0','','pa-F',answer='x+2'))          # the question's default penalty 0.1 applies
     assert not verdict(qtest('0','0','pa-F',answer='x+2'))
     assert verdict(qtest('0','0.2','pa-F',answer='x+2'),penalty='0.2')
+    # Moodle stores a fraction near a third as 0.3333333 and STACK does the same for the question penalty
+    # and the expected penalty (stack_utils::fix_approximate_thirds), so these two are equal.
+    assert verdict(qtest('0','0.34','pa-F',answer='x+2'),penalty='0.33')
+    # (An empty expected penalty is the question penalty, 0.3333333, not rounded: STACK compares it with the rounded 0.333 and fails.)
+    assert not verdict(qtest('0','','pa-F',answer='x+2'),penalty='0.33')
+    # A test whose inputs are all empty and whose expected notes are all NULL does not pass (emptytestcase);
+    # with a note that is not NULL it is a real test of a blank answer.
+    assert not verdict(qtest('0','0','NULL',answer=''))
+    assert not verdict(qtest('','','NULL',answer=''))
 
 
 def test_validator_messages_are_english_text_not_the_protocol(tmp_path):
@@ -203,3 +212,14 @@ def test_validator_messages_are_english_text_not_the_protocol(tmp_path):
     out = run(tmp_path, xml, [{'op': 'validate', 'answers': {'a': '2/4'}}, {'op': 'validate', 'answers': {'a': 'x+'}}])['results']
     assert 'lowest terms' in out[0]['inputs']['a']['feedback'] and 'stack_trans' not in out[0]['inputs']['a']['feedback']
     assert 'stack_trans' not in out[1]['inputs']['a']['feedback'] and out[1]['inputs']['a']['feedback']
+
+
+def test_a_computed_test_input_is_written_as_stack_writes_it(tmp_path):
+    # stack_dispvalue sorts the unary minus: a stock Maxima writes `x^2+6*x+(-4)*x` for the unsimplified
+    # `x^2 + m*x - n*x`, STACK writes `x^2+6*x-4*x`. With brackets forbidden the first form would be refused.
+    def qtest(value):
+        return ('<qtest><testcase>1</testcase><testinput><name>a</name><value>%s</value></testinput><expected><name>pa</name>'
+            '<expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty><expectedanswernote>pa-T</expectedanswernote></expected></qtest>')%value
+    xml=make([input_xml('a','x^2+2*x',forbidwords='(, )')],[prt_xml('pa','a','x^2+2*x')],variables='m:6; n:4;',qtests=qtest('x^2 + m*x - n*x'))
+    result=run(tmp_path,xml,[{'op':'tests'}])['results'][0]
+    assert result['passed'], result

@@ -336,7 +336,8 @@ export function compileIR(question){
     // native Maxima below; this branch performs no mathematical calculation.
     if(/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return [key,quote(value.trim())];
     let text;try{text=operand(value,'question test').text;}catch(error){return [key,quote(value)];}
-    return [key,exact(text)];
+    // STACK writes a computed test input with stack_dispvalue, whose unary_minus_sort turns (-4)*x into -4*x.
+    return [key,'block([ctm_print_value:unary_minus_initial_sum(unary_minus_sort('+text+')),fpprintprec:0],string(ctm_print_value))'];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];

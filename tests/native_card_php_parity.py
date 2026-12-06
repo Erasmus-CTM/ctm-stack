@@ -137,8 +137,13 @@ def test_mustverify_per_tree_results_and_hint(opened):
     assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
     item.locator('.stack-check').click()
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
-    # Changing the text asks for the validation again.
-    item.locator('.stack-answer[data-name="a"]').fill('1+x ')
+    # White space alone does not ask for the validation again; another text does.
+    item.locator('.stack-answer[data-name="a"]').fill('  1+x ')
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
+    item.locator('.stack-answer[data-name="a"]').fill('x+1')
+    item.locator('.stack-check').click()
+    item.locator('.stack-validation[data-name="a"]').filter(has_text='nterpreted').wait_for(timeout=60000)
     assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
 
 

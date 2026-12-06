@@ -153,11 +153,11 @@ display options (`multiplicationsign`, `complexno`, `inversetrig`, `logicsymbol`
 and of matrices is compared with a stock Maxima that loads the unchanged STACK library
 (`tests/native/test_options_oracle.py`). The options `decimals` (`,`) and `scientificnotation` (`E`) stop the build: the owned runtime does not apply them to the TeX of numbers as STACK does. `[[BASIC-ALGEBRA]]`, `[[BASIC-TRIG]]`, `[[BASIC-CALCULUS]]` and
 `[[BASIC-MATRIX]]` in an input's forbidden words stand for STACK's lists, and words are exact and case
-sensitive (an operator, a function and a variable are named in the message as in STACK). `syntaxhint` is
+sensitive (an operator, a function and a variable are named in the message as in STACK; the operators include `(` `)` for calls and groups, `[` `]` for lists and indexes, `{` `}` for sets and `,` for items, so forbidding `(, )` refuses `2*(x+1)` and `sin(x)`, as in `998_security.filter.php`). `syntaxhint` is
 CASText evaluated per variant and fills the box (`syntaxattribute` 0) or is its placeholder (1); a hint on a
 matrix input is refused. Files embedded in the Moodle XML (`<file name encoding="base64">` and
 `@@PLUGINFILE@@/name`) are decoded at build time into the site beside the page (images and audio/video that
-Moodle serves, 2 MiB each, names without a path, SVG without scripts; nothing is fetched from a network).
+Moodle serves, 2 MiB each, names without a path; nothing is fetched from a network). An SVG file is parsed as XML and only static SVG is accepted: no script, `foreignObject`, event attribute or `javascript:` link, however it is written, and Inkscape metadata is kept; two files of one name with different contents stop the build.
 The string input honours `allowempty`; an empty text is otherwise blank, not graded. `hideanswer` is accepted
 because the card never shows a model answer. A STACK message that the build has no English text for is shown
 as the key and its arguments and reported as a build warning (it no longer stops grading).
@@ -166,7 +166,7 @@ XML question tests compare as `stack_question_test_result`: an empty expected pe
 (0.1 unless set; a tree that scores 1 has no penalty, so STACK fails such a test and so do we), -1 for the expected
 score or penalty ignores it, a missing expected score never matches a score, scores and penalties are compared as
 continued fractions of accuracy 4 rounded to three places within 10E-6, and the expected note anchors with
-`[` and `)` as in STACK. Before this work a missing expected score was read as 0, an empty penalty as 0 and the
+`[` and `)` as in STACK. A test whose inputs are all empty and whose expected notes are all NULL does not pass, and the question penalty and an expected penalty near a third are stored as 0.3333333 / 0.6666667, as `questiontest.php` and `fix_approximate_thirds` do. Before this work a missing expected score was read as 0, an empty penalty as 0 and the
 comparison tolerance was 1e-8.
 
 Unsupported features stop the author build with a diagnostic. These include
@@ -230,7 +230,7 @@ A learner can press **Check answer** at once, as in Moodle: STACK grades each
 response tree only when every input it reads has been answered and, for an input
 with `mustverify` (STACK's default), validated for its current text, which the
 first press does (the card then shows the interpretation of the answer and the
-second press grades it). A blank input is not graded and shows no message; an
+second press grades it; a change of white space alone does not ask again). A blank input is not graded and shows no message; an
 invalid input stops only the trees that read it. The input option `showvalidation`
 (0 message only for an invalid answer, 1 interpretation and variables, 2 interpretation,
 3 interpretation alone) is honoured. The **Validate answers** button remains. Instant

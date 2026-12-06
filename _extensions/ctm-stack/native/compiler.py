@@ -39,6 +39,91 @@ FILES_LIMIT=8*1024*1024
 FILE_PLACEHOLDER='ctm-stack-file:'
 
 
+SVG_NS = 'http://www.w3.org/2000/svg'
+# Static SVG only: shapes, text, paint servers, clipping, filters, animation of presentation attributes.
+SVG_ELEMENTS = frozenset("""svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textPath title desc metadata
+    linearGradient radialGradient stop pattern clipPath mask marker image switch view a style
+    filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap
+    feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode
+    feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence
+    animate set animateTransform animateMotion mpath""".split())
+# Editor and licence metadata (Inkscape, RDF, Dublin Core, Creative Commons): inert, and only scanned for script URLs.
+SVG_INERT_NAMESPACES = frozenset((
+    'http://www.inkscape.org/namespaces/inkscape', 'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
+    'http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'http://purl.org/dc/elements/1.1/', 'http://creativecommons.org/ns#',
+    'http://web.resource.org/cc/', 'http://purl.org/dc/terms/', 'http://www.w3.org/2000/xmlns/'))
+SVG_LINKS = ('href', 'src')
+SVG_ANIMATIONS = frozenset(('animate', 'set', 'animateTransform', 'animateMotion'))
+
+
+def svg_problem(data):
+    """Why an SVG file cannot be published as it is, or '': the file is parsed as XML and every element and
+    attribute is checked, after the parser has decoded entities and namespace prefixes. Allowed: the static
+    SVG elements above, in the SVG namespace; no script, foreignObject or other embedded document; no
+    attribute that names an event; links only to a fragment (#id) or an image data URL (an `a` may also link
+    to http or https); no animation of an event attribute or a link; styles without imports or external URLs."""
+    from xml.etree import ElementTree as ET
+    lowered = data.lower()
+    if b'<!entity' in lowered or b'<?xml-stylesheet' in lowered:
+        return 'entity declarations and style sheet instructions are not supported'
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as error:
+        return 'not well-formed XML: ' + str(error)
+
+    def clean(value):
+        return re.sub(r'[\x00-\x20\x7f]+', '', value).lower()
+
+    def style_problem(text):
+        text = clean(text)
+        if re.search(r'@import|javascript:|expression\(|behavior:|-moz-binding', text):
+            return 'a style that imports or runs something'
+        if re.search(r'url\(["\']?(?!#|data:image/(png|jpeg|gif|webp)[;,])', text):
+            return 'a style with an external URL'
+        return ''
+    for item in root.iter():
+        if not isinstance(item.tag, str):
+            return 'a comment or processing instruction inside the file'
+        namespace, local = item.tag[1:].split('}', 1) if item.tag.startswith('{') else ('', item.tag)
+        if namespace in SVG_INERT_NAMESPACES:
+            for key, value in item.attrib.items():
+                if re.search(r'javascript:|vbscript:|data:text|data:application', clean(value)):
+                    return 'a script URL in ' + key
+            if re.search(r'javascript:|vbscript:', clean(item.text or '')):
+                return 'a script URL in ' + local
+            continue
+        if namespace != SVG_NS:
+            return 'the element ' + item.tag + ' is not in the SVG namespace'
+        if local not in SVG_ELEMENTS:
+            return 'the element <' + local + '> is not supported'
+        if local == 'style':
+            problem = style_problem(item.text or '')
+            if problem:
+                return problem
+        for key, value in item.attrib.items():
+            # An attribute of another namespace (editor data) does nothing in a browser; its name and value are still checked.
+            attribute = key.split('}', 1)[1] if key.startswith('{') else key
+            lower = attribute.lower()
+            if lower.startswith('on'):
+                return 'the event attribute ' + attribute
+            if re.search(r'javascript:|vbscript:|data:text|data:application', clean(value)):
+                return 'a script URL in ' + attribute
+            if lower == 'style':
+                problem = style_problem(value)
+                if problem:
+                    return problem
+            if lower in SVG_LINKS:
+                target = clean(value)
+                if not (target.startswith('#') or re.match(r'data:image/(png|jpeg|gif|webp)[;,]', target)
+                        or (local == 'a' and re.match(r'https?://', target))):
+                    return 'a link in ' + attribute + ' that is not a fragment or an image'
+            if local in SVG_ANIMATIONS and lower == 'attributename':
+                target = clean(value).rpartition(':')[2]
+                if target.startswith('on') or target in SVG_LINKS:
+                    return 'an animation of ' + value
+    return ''
+
+
 def question_files(element, question_name):
     """The files embedded in a <question>: {published name: (original name, bytes, type)}.
 
@@ -70,9 +155,10 @@ def question_files(element, question_name):
         if magic and not any(data.startswith(m) for m in magic):refuse('the data does not look like a '+extension+' file')
         if extension=='webp' and data[8:12]!=b'WEBP' or extension=='wav' and data[8:12]!=b'WAVE':refuse('the data does not look like a '+extension+' file')
         if extension=='svg':
-            lowered=data.lower()
-            if not lowered.lstrip().startswith((b'<?xml',b'<svg',b'<!--',b'<!doctype svg')) or re.search(rb'<script|\son[a-z]+\s*=|javascript:|<foreignobject|<iframe|<embed|<object',lowered):
-                refuse('the SVG file is not plain SVG (scripts and embedded content are not supported)')
+            problem=svg_problem(data)
+            if problem:refuse('the SVG file is not plain SVG ('+problem+')')
+        if name in found and found[name][1]!=data:
+            refuse('two files of this name have different contents')
         published=hashlib.sha256(data).hexdigest()[:8]+'-'+re.sub(r'\.{2,}','.',re.sub(r'[^A-Za-z0-9._-]','_',name))[-100:]
         found[name]=(published,data,FILE_TYPES[extension])
     return found
