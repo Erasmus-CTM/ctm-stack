@@ -598,7 +598,7 @@
         else if (type === 'validate') {
           showValidation(card, result);
           validatedSnapshot = result.status === 'valid' ? snapshot : null;
-          if (check) check.disabled = validatedSnapshot === null;
+          if (check) check.disabled = native(card) ? !hasAnswers() : validatedSnapshot === null;
         } else showTests(card, result);
         if (type === 'grade' || type === 'validate') {
           matrixEditors.forEach(function (editor, host) {

@@ -50,11 +50,11 @@ def project(tmp, questions):
     shutil.copytree(ROOT / '_extensions/ctm-stack', folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
     ctm_parts.install(folder, '')
     (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nfilters:\n  - ctm-stack\n')
-    page = ['---\ntitle: Parity\nstack:\n  cas: maxima\n---\n']
+    # One page per question: every card boots its own Maxima, and several on one page starve a small CI runner.
     for label, xml in questions.items():
         (folder / (label + '.xml')).write_text(xml)
-        page.append('```{.stack-question}\n#| label: %s\n#| file: %s.xml\n#| question: Parity\n#| variants: 1\n```\n' % (label, label))
-    (folder / 'index.qmd').write_text('\n'.join(page))
+        (folder / (label + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\n'
+            '```{.stack-question}\n#| label: %s\n#| file: %s.xml\n#| question: Parity\n#| variants: 1\n```\n' % (label, label))
     env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
     result = subprocess.run([os.environ.get('QUARTO', 'quarto'), 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -88,24 +88,28 @@ def site(tmp_path_factory):
 
 
 @pytest.fixture()
-def page(site):
+def opened(site):
     with sync_playwright() as pw:
         browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
-        page = browser.new_page()
-        page.goto('http://127.0.0.1:%d/index.html' % site.server_port, wait_until='domcontentloaded')
-        yield page
+
+        def open_page(label):
+            page = browser.new_page()
+            page.goto('http://127.0.0.1:%d/%s.html' % (site.server_port, label), wait_until='domcontentloaded')
+            return page
+        yield open_page
         browser.close()
 
 
-def card(page, index):
-    item = page.locator('.ctm-stack[data-backend="maxima"]').nth(index)
+def card(page):
+    item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
     page.wait_for_function('el => !!el.dataset.stackVariantId', arg=item.element_handle(), timeout=240000)
     return item
 
 
-def test_mustverify_per_tree_results_and_hint(page):
-    item = card(page, 0)
+def test_mustverify_per_tree_results_and_hint(opened):
+    page = opened('main')
+    item = card(page)
     b = item.locator('.stack-answer[data-name="b"]')
     assert b.get_attribute('placeholder') == '2*x' and b.input_value() == ''
     # The check button needs no earlier validation, only an answer.
@@ -130,16 +134,19 @@ def test_mustverify_per_tree_results_and_hint(page):
     assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
 
 
-def test_an_embedded_file_is_served_beside_the_page(page):
-    item = card(page, 0)
+def test_an_embedded_file_is_served_beside_the_page(opened):
+    page = opened('main')
+    item = card(page)
     page.wait_for_function('() => { const i = document.querySelector("#pic"); return i && i.complete && i.naturalWidth > 0; }', timeout=30000)
     assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
 
 
-def test_showvalidation_modes(page):
+@pytest.mark.parametrize('mode', ['0', '2', '3'])
+def test_showvalidation_modes(opened, mode):
     # 0: no message for a valid answer, 3: the interpretation alone, 2: the interpretation without the variables.
-    for index, mode in ((1, '0'), (2, '2'), (3, '3')):
-        item = card(page, index)
+    if True:
+        page = opened('mode' + mode)
+        item = card(page)
         item.locator('.stack-answer').fill('1+x')
         item.locator('.stack-check').click()
         item.locator('.stack-feedback[data-name="pa"]').filter(has_text='ok').wait_for(timeout=120000)
