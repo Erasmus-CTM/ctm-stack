@@ -15,6 +15,7 @@ tarfile has extraction filters.
 """
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -34,6 +36,11 @@ STACK_TARBALL = 'https://codeload.github.com/maths/moodle-qtype_stack/tar.gz/' +
 HOSTS = {'github.com', 'codeload.github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'}
 # Far above the largest file (STACK's source tarball, about 52 MB).
 DOWNLOAD_LIMIT = 256 * 1024 * 1024
+# One deadline for all downloads of a run (a server that trickles bytes never trips the per-socket timeout).
+DOWNLOAD_SECONDS = 900
+# What a STACK source tarball may unpack to: its largest known size is about 160 MB.
+ARCHIVE_LIMIT = 1024 * 1024 * 1024
+ARCHIVE_MEMBERS = 100_000
 FILTERS = ('needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+ (tarfile extraction filters); this is Python '
            + '.'.join(map(str, sys.version_info[:3])))
 
@@ -51,22 +58,35 @@ def git_files(stack):
 
 
 def archive_files(archive, inventory):
-    """The STACK library from a `git archive` tarball (GitHub's source tarball)."""
+    """The STACK library from a `git archive` tarball (GitHub's source tarball).
+
+    Only the inventory's files are read, each after its name and size are checked
+    against the inventory; the tarball's total unpacked size is bounded.
+    """
+    expected = {item['path']: item for item in inventory}
     found = {}
+    total = 0
     with tarfile.open(archive) as bundle:
-        members = bundle.getmembers()
         # `git archive` records its commit in the global pax header.
         commit = bundle.pax_headers.get('comment')
         if commit is not None and commit != STACK:
             raise ValueError('STACK source tarball is of commit ' + commit + ', not the pinned revision')
-        for member in members:
+        for count, member in enumerate(bundle, 1):
+            total += member.size
+            if count > ARCHIVE_MEMBERS or total > ARCHIVE_LIMIT:
+                raise ValueError('STACK source tarball is larger than a STACK source tree can be')
             parts = PurePosixPath(member.name).parts
             if len(parts) < 3 or parts[1:3] != ('stack', 'maxima') or PurePosixPath(member.name).suffix not in ('.mac', '.lisp'):
                 continue
             if not member.isfile() or '..' in parts:
                 raise ValueError('Unsafe STACK source tarball member: ' + member.name)
-            found['/'.join(parts[1:])] = bundle.extractfile(member).read()
-    if set(found) != {item['path'] for item in inventory}:
+            name = '/'.join(parts[1:])
+            if name not in expected or name in found:
+                raise ValueError('STACK source tarball member is not in the source inventory: ' + member.name)
+            if member.size != expected[name]['bytes']:
+                raise ValueError('STACK source tarball member differs in size from the source inventory: ' + member.name)
+            found[name] = bundle.extractfile(member).read(member.size)
+    if set(found) != set(expected):
         raise ValueError('STACK library differs from the committed source inventory')
     return [(item['path'], found[item['path']]) for item in inventory]
 
@@ -79,34 +99,46 @@ class GitHubRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, message, headers, url)
 
 
-def download(url, target):
+def download(url, target, deadline=None):
+    """One file, within DOWNLOAD_LIMIT bytes and before the monotonic `deadline`."""
+    if deadline is None:
+        deadline = time.monotonic() + DOWNLOAD_SECONDS
     try:
-        with urllib.request.build_opener(GitHubRedirects).open(url, timeout=120) as response, open(target, 'wb') as file:
-            if int(response.headers.get('Content-Length') or 0) > DOWNLOAD_LIMIT:
+        with urllib.request.build_opener(GitHubRedirects).open(url, timeout=min(120, max(1, deadline - time.monotonic()))) as response, \
+                open(target, 'wb') as file:
+            length = int(response.headers.get('Content-Length') or 0)
+            if length > DOWNLOAD_LIMIT:
                 raise OSError('larger than ' + str(DOWNLOAD_LIMIT // (1024 * 1024)) + ' MiB')
             total = 0
-            while chunk := response.read(1024 * 1024):
+            # read1: one socket read at a time, so the deadline is checked as bytes trickle in.
+            while chunk := response.read1(65536):
                 total += len(chunk)
                 if total > DOWNLOAD_LIMIT:
                     raise OSError('larger than ' + str(DOWNLOAD_LIMIT // (1024 * 1024)) + ' MiB')
+                if time.monotonic() > deadline:
+                    raise OSError('not complete within the time allowed for the downloads')
                 file.write(chunk)
-    except OSError as error:
-        raise OSError('could not download ' + url + ': ' + str(error)) from error
+            if length and total != length:
+                raise http.client.IncompleteRead(b'', length - total)
+    except (OSError, http.client.HTTPException) as error:
+        # An incomplete or malformed response (http.client errors are not OSErrors) is a download failure too.
+        raise OSError('could not download ' + url + ': ' + (type(error).__name__ + ': ' if not isinstance(error, OSError) else '') + str(error)) from error
 
 
 def fetch(work, release, stack):
     """Download the release files and STACK source that were not given."""
     pin = json.loads((NATIVE / 'release.json').read_bytes())
+    deadline = time.monotonic() + DOWNLOAD_SECONDS
     if release is None:
         release = work / 'release'; release.mkdir()
         base = 'https://github.com/' + pin['repository'] + '/releases/download/' + pin['tag'] + '/'
         for name in (pin['record'], 'maxima-runtime-v3.tar.gz'):
             print('Downloading ' + base + name, file=sys.stderr)
-            download(base + name, release / name)
+            download(base + name, release / name, deadline)
     if stack is None:
         stack = work / 'stack.tar.gz'
         print('Downloading ' + STACK_TARBALL, file=sys.stderr)
-        download(STACK_TARBALL, stack)
+        download(STACK_TARBALL, stack, deadline)
     return release, stack
 
 
