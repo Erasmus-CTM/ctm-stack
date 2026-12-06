@@ -63,6 +63,7 @@ def points(frame):
 
 def drag(page, handle, board, name, by):
     """Drag the named point by `by` pixels, starting from where the board draws it."""
+    handle.scroll_into_view_if_needed()
     box = handle.bounding_box()
     scr = board.evaluate("""name => { const p = Object.values(JXG.boards)[0].objectsList.find(o => o.elType === 'point' && o.name === name);
         return [p.coords.scrCoords[1], p.coords.scrCoords[2]]; }""", name)
@@ -173,7 +174,8 @@ def test_a_board_cannot_reach_the_page(server):
             assert outcome['parentSecret'].startswith('blocked:'), outcome
             assert outcome['topLocation'].startswith('blocked:'), outcome
             assert outcome['localStorage'].startswith('blocked:'), outcome
-            assert outcome['cookie'].startswith('blocked:'), outcome
+            # Some engines return an empty string instead of throwing; either way the page's cookie is not readable.
+            assert outcome['cookie'].startswith('blocked:') or 'page=1' not in outcome['cookie'], outcome
             assert outcome['origin'].startswith('null'), outcome
             assert outcome['fetch'] == 'blocked', outcome
             # The page is untouched and a forged message is ignored: nothing but the frame's own window may set an input.
