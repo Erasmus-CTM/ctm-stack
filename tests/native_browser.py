@@ -117,13 +117,15 @@ def test_two_way_binding_moves_the_point_and_the_input(server):
             handle, board = board_frame(page, card)
             # The first graph binds a slider to ans1 and a point to ans2.
             target = answer(card, 'ans2')
+            before = target.input_value()
+            # Dragging the point changes the input...
+            drag(page, handle, board, 'A', (-60, 40))
+            page.wait_for_function('([el, old]) => el.value !== old', arg=[target.element_handle(), before], timeout=10000)
+            # ...and typing into the input moves the point.
             target.fill('[1,2]')
             page.wait_for_timeout(500)
             bound = [p for p in points(board) if abs(p[1] - 1) < 1e-6 and abs(p[2] - 2) < 1e-6]
             assert bound, points(board)
-            # Dragging that point changes the input again.
-            drag(page, handle, board, bound[0][0], (-60, 40))
-            page.wait_for_function('([el]) => el.value !== "[1,2]"', arg=[target.element_handle()], timeout=10000)
         finally:
             browser.close()
 
