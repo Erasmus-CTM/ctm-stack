@@ -1,0 +1,6135 @@
+{
+ "schema": 1,
+ "seeds": [
+  1,
+  2,
+  3
+ ],
+ "sympy": "1.13.3",
+ "node": "v22.23.5",
+ "checkers": "0.12.0.dev0",
+ "questions": [
+  {
+   "file": "boolean-equivalence.xml",
+   "question": "Boolean equivalence",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "bounded-matrices.xml",
+   "question": "Bounded matrices",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "course-b-nullspace.xml",
+   "question": "A basis for the null space of B",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: input/ans/teacher: unsupported native author call nullspace_basis"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 5,
+     "testsPassed": 5,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "course-b-rank-pivots.xml",
+   "question": "Rank and pivot columns of B",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "course-c-nullspace.xml",
+   "question": "A basis for the null space of C",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: input/ans/teacher: unsupported native author call nullspace_basis"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 9,
+     "testsPassed": 9,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true,
+      "8": true,
+      "9": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "determinant-one.xml",
+   "question": "A nonidentity integer matrix with determinant one",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 7,
+     "testsPassed": 7,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 7,
+     "testsPassed": 7,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "finite-author-helpers.xml",
+   "question": "Finite author helpers",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: input: reserved or unsupported native name sequence"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "finite-collections.xml",
+   "question": "Finite scalar collections",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: input: reserved or unsupported native name sequence"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "hyperbolic-equivalence.xml",
+   "question": "Hyperbolic equivalence",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "nested-collections.xml",
+   "question": "Nested finite collections",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "numerical-measurement.xml",
+   "question": "Rectangle and triangle measurements",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "polynomial-expansion.xml",
+   "question": "Expand a product (form-sensitive)",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "python-checker.xml",
+   "question": "A positive integer multiple (PythonChecker)",
+   "checker": true,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "rational-equivalence.xml",
+   "question": "Equivalent rational expression",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "symmetric-positive-definite-prt.xml",
+   "question": "Hermitian symmetry and positive definiteness separately",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 14,
+     "testsPassed": 14,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true,
+      "8": true,
+      "9": true,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 14,
+     "testsPassed": 14,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true,
+      "8": true,
+      "9": true,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "symmetric-positive-definite.xml",
+   "question": "A positive definite matrix",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true,
+       "6": true,
+       "7": true,
+       "8": true,
+       "9": true,
+       "10": true,
+       "11": true,
+       "12": true,
+       "13": true,
+       "14": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 14,
+     "testsPassed": 14,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true,
+      "8": true,
+      "9": true,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 14,
+     "testsPassed": 14,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true,
+      "8": true,
+      "9": true,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "zero-product.xml",
+   "question": "Zero product equations",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "upstream/algmap-6-1.xml",
+   "question": "AlgMap-6.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "upstream/bodmas.xml",
+   "question": "1.1.4.T2 BODMAS",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/variables: unsupported Maxima syntax: Expected \"!!\", \"!\", \"#\", \"#pm#\", \"%and\", \"%or\", \"(\", \"*\", \"**\", \"+\", \"+-\", \",\", \"-\", \".\", \"/\", \":\", \"::\", \"::=\", \":=\", \"<\", \"<=\", \"=\", \">\", \">=\", \"@@IS@@\", \"@@Is@@\", \"[\", \"^\", \"^^\", \"and\", \"implies\", \"nand\", \"nor\", \"nounadd\", \"nounand\", \"noundiv\", \"nouneq\", \"nounmul\", \"nounor\", \"nounpow\", \"or\", \"xnor\", \"xor\", \"~\", [;$], or end of input but \"a\" found."
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "upstream/rounding-three-dp.xml",
+   "question": "1.1.3.T1 Rounding to n Decimal Places",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/variables: unsupported Maxima syntax: Expected \"!!\", \"!\", \"#\", \"#pm#\", \"%and\", \"%or\", \"(\", \"*\", \"**\", \"+\", \"+-\", \",\", \"-\", \".\", \"/\", \":\", \"::\", \"::=\", \":=\", \"<\", \"<=\", \"=\", \">\", \">=\", \"@@IS@@\", \"@@Is@@\", \"[\", \"^\", \"^^\", \"and\", \"implies\", \"nand\", \"nor\", \"nounadd\", \"nounand\", \"noundiv\", \"nouneq\", \"nounmul\", \"nounor\", \"nounpow\", \"or\", \"xnor\", \"xor\", \"~\", [;$], or end of input but \"t\" found."
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/7-3-26-(Write-sim-eqns-with-matrices).xml",
+   "question": "7.3.26 (Write sim. eqns. with matrices)",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "tests": [
+     "1"
+    ],
+    "error": "UnsupportedQuestion: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul>"
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-1-5.xml",
+   "question": "AlgMap-1.5",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-1-6.xml",
+   "question": "AlgMap-1.6",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-10-1.xml",
+   "question": "AlgMap-10.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-11-1.xml",
+   "question": "AlgMap-11.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-11-8.xml",
+   "question": "AlgMap-11.8",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-12-1.xml",
+   "question": "AlgMap-12.1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: AlgMap-12.1: authoring names: _ctm-checkers-source/examples/stack/corpus/AlgMap-12-1.xml: AlgMap-12.1: questionvariables/statement[3]: Unexpected character '.' (U+002E) at position 1"
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-13-1-.xml",
+   "question": "AlgMap-13.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-14-1.xml",
+   "question": "AlgMap-14.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-15-1.xml",
+   "question": "AlgMap-15.1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "tests": [
+     "1",
+     "2"
+    ],
+    "error": "UnsupportedQuestion: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/prt/prt1/n/0/student: unsupported Maxima syntax: Expected \"#pm#\", \"%not \", \"'\", \"''\", \"(\", \"+\", \"+-\", \"-\", \"? \", \"?\", \"?? \", \"[\", \"not \", \"not\", \"nounnot \", \"nounnot\", \"nounsub \", \"{\", \"|\", boolean, float, identifier, integer, string, or whitespace but \",\" found."
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-2-1.xml",
+   "question": "AlgMap-2.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-2-5.xml",
+   "question": "AlgMap-2.5",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-3-1.xml",
+   "question": "AlgMap-3.1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules'"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules'"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-3-3.xml",
+   "question": "AlgMap-3.3",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "error": "UnsupportedQuestion: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-4-1.xml",
+   "question": "AlgMap-4.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-4-13.xml",
+   "question": "AlgMap-4.13",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-5-1.xml",
+   "question": "AlgMap-5.1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "tests": [
+     "1",
+     "2"
+    ],
+    "error": "UnsupportedQuestion: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-6-4.xml",
+   "question": "AlgMap-6.4",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-6-7.xml",
+   "question": "AlgMap-6.7",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-7-1.xml",
+   "question": "AlgMap-7.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-7-10.xml",
+   "question": "AlgMap-7.10",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ],
+    "error": "UnsupportedQuestion: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "ValueError: Native compiler: question/variables: reassigned question variable ta"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-8-10.xml",
+   "question": "AlgMap-8.10",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": false,
+       "2": false,
+       "3": true,
+       "4": true
+      },
+      "detail": {
+       "1": [
+        {
+         "prt": "prt1",
+         "expected": {
+          "score": 1.0,
+          "penalty": 0.0,
+          "note": "1-0-T"
+         },
+         "actual": {
+          "score": 0.0,
+          "penalty": 0.1,
+          "note": "1-0-F | 1-1-F"
+         }
+        }
+       ],
+       "2": [
+        {
+         "prt": "prt1",
+         "expected": {
+          "score": 1.0,
+          "penalty": 0.0,
+          "note": "1-0-T"
+         },
+         "actual": {
+          "score": 0.0,
+          "penalty": 0.1,
+          "note": "1-0-F | 1-1-F"
+         }
+        }
+       ]
+      },
+      "accepted": false,
+      "rejected": "seed=2: XML question tests failed"
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": false,
+       "2": false,
+       "3": true,
+       "4": true
+      },
+      "detail": {
+       "1": [
+        {
+         "prt": "prt1",
+         "expected": {
+          "score": 1.0,
+          "penalty": 0.0,
+          "note": "1-0-T"
+         },
+         "actual": {
+          "score": 0.0,
+          "penalty": 0.1,
+          "note": "1-0-F | 1-1-F"
+         }
+        }
+       ],
+       "2": [
+        {
+         "prt": "prt1",
+         "expected": {
+          "score": 1.0,
+          "penalty": 0.0,
+          "note": "1-0-T"
+         },
+         "actual": {
+          "score": 0.0,
+          "penalty": 0.1,
+          "note": "1-0-F | 1-1-F"
+         }
+        }
+       ]
+      },
+      "accepted": false,
+      "rejected": "seed=3: XML question tests failed"
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 2,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 1,
+     "seeds": 3,
+     "teacherFull": false
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": [
+     "1",
+     "2"
+    ]
+   }
+  },
+  {
+   "file": "corpus/AlgMap-8-5.xml",
+   "question": "AlgMap-8.5",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-9-1.xml",
+   "question": "AlgMap-9.1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/AlgMap-9-6.xml",
+   "question": "AlgMap-9.6",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Complex_Convert_1.xml",
+   "question": "Complex_Convert_1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Inequality_1.xml",
+   "question": "Inequality_1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Inequality_1: authoring names: _ctm-checkers-source/examples/stack/corpus/Inequality_1.xml: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1"
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "Native compiler: seed=1: XML question tests failed",
+      "tests": {
+       "1": false,
+       "2": false,
+       "3": false
+      },
+      "detail": {
+       "1": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "2": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "3": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ]
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "Native compiler: seed=2: XML question tests failed",
+      "tests": {
+       "1": false,
+       "2": false,
+       "3": false
+      },
+      "detail": {
+       "1": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "2": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "3": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ]
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "Native compiler: seed=3: XML question tests failed",
+      "tests": {
+       "1": false,
+       "2": false,
+       "3": false
+      },
+      "detail": {
+       "1": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "2": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ],
+       "3": [
+        {
+         "prt": "Result",
+         "actual": {
+          "score": null,
+          "penalty": null,
+          "note": null
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Limits_1.xml",
+   "question": "Limits_1",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/LinearAlgebra_elementary_1.xml",
+   "question": "LinearAlgebra_elementary_1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/LinearAlgebra_elementary_2.xml",
+   "question": "LinearAlgebra_elementary_2",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/LinearAlgebra_elementary_3.xml",
+   "question": "LinearAlgebra_elementary_3",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/LinearAlgebra_elementary_4.xml",
+   "question": "LinearAlgebra_elementary_4",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Logs_1.xml",
+   "question": "Logs_1",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Matrices_find-det-2-2.xml",
+   "question": "Matrices_find det 2*2",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Matrices_find det 2*2: authoring names: _ctm-checkers-source/examples/stack/corpus/Matrices_find-det-2-2.xml: Matrices_find det 2*2: questionvariables/statement[5]: Function determinant is not allowed; use determinant*(...) for multiplication"
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corpus/Numerical_input_min_sf.xml",
+   "question": "Numerical input (min sf)",
+   "checker": false,
+   "sympy": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported"
+   },
+   "maxima": {
+    "prepared": false,
+    "seeds": [],
+    "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported"
+   },
+   "summary": {
+    "sympy": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "maxima": {
+     "prepared": false,
+     "testsPassed": null,
+     "teacherFull": null
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corrected/7-3-26-(Write-sim-eqns-with-matrices).xml",
+   "question": "7.3.26 (Write sim. eqns. with matrices) (presentation teaching copy)",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corrected/AlgMap-1-5.xml",
+   "question": "AlgMap-1.5 (corrected teaching copy)",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corrected/AlgMap-2-5.xml",
+   "question": "AlgMap-2.5 (corrected teaching copy)",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  },
+  {
+   "file": "corrected/AlgMap-6-4.xml",
+   "question": "AlgMap-6.4 (corrected teaching copy)",
+   "checker": false,
+   "sympy": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 2,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     },
+     {
+      "seed": 3,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      },
+      "detail": {},
+      "teacher": 1.0,
+      "accepted": true
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "maxima": {
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "summary": {
+    "sympy": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "maxima": {
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
+    },
+    "differences": []
+   }
+  }
+ ],
+ "seconds": 1124
+}
