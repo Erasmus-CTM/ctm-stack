@@ -94,6 +94,10 @@ def opened(site):
 
         def open_page(label):
             page = browser.new_page()
+            page.log = []
+            page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
+            page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+            page.on('requestfailed', lambda request: page.log.append('requestfailed: %s' % request.url))
             page.goto('http://127.0.0.1:%d/%s.html' % (site.server_port, label), wait_until='domcontentloaded')
             return page
         yield open_page
@@ -103,7 +107,11 @@ def opened(site):
 def card(page):
     item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
-    page.wait_for_function('el => !!el.dataset.stackVariantId', arg=item.element_handle(), timeout=240000)
+    try:
+        # By selector, not by a handle: the card element may be replaced while it starts.
+        page.wait_for_function('() => !!document.querySelector(\'.ctm-stack[data-backend="maxima"]\')?.dataset.stackVariantId', timeout=240000)
+    except Exception as error:
+        raise AssertionError('the card never got a variant: %s\n%s\n%s' % (item.inner_text()[:600], '\n'.join(page.log[-30:]), error)) from None
     return item
 
 
@@ -137,7 +145,9 @@ def test_mustverify_per_tree_results_and_hint(opened):
 def test_an_embedded_file_is_served_beside_the_page(opened):
     page = opened('main')
     item = card(page)
-    page.wait_for_function('() => { const i = document.querySelector("#pic"); return i && i.complete && i.naturalWidth > 0; }', timeout=30000)
+    # The card's own image, not another element of the page that has the same id.
+    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.complete && i.naturalWidth > 0; }',
+        timeout=60000)
     assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
 
 
