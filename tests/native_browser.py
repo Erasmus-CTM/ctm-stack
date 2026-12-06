@@ -11,7 +11,7 @@ about it is observed from the page and, for the sandbox, from inside the frame.
 import functools
 import json
 import os
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 
@@ -23,6 +23,20 @@ SITE = Path(os.environ.get('CTM_STACK_SITE', ROOT / '_site'))
 
 
 class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class Pixel(BaseHTTPRequestHandler):
+    """Another host that serves a real image, so only the frame's policy can stop it."""
+    GIF = bytes.fromhex('47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b')
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/gif')
+        self.end_headers()
+        self.wfile.write(self.GIF)
+
     def log_message(self, *args):
         pass
 
@@ -108,7 +122,7 @@ def test_binding_round_trip_validates_and_grades(server):
             page.goto(server + '/native/jsxgraph.html')
             card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
             handle, board = board_frame(page, card)
-            assert answer(card).input_value() in ('', '[-3,3]') or answer(card).input_value().startswith('[')
+            assert answer(card).input_value() == '' or answer(card).input_value().startswith('['), answer(card).input_value()
             before = answer(card).input_value()
             drag(page, handle, board, 'Bound', (70, 50))
             changed(page, answer(card), before, board, handle)
@@ -120,14 +134,19 @@ def test_binding_round_trip_validates_and_grades(server):
             card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
             card.locator('.stack-check').click()
             card.locator('.stack-result[data-state="correct"], .stack-result[data-state="retry"]').first.wait_for(timeout=60000)
-            assert 'graded' in card.locator('.stack-result').get_attribute('data-state') or card.locator('.stack-result').inner_text()
+            # This question grades the dragged point as correct; the page must show that grade, not just any result.
+            assert card.locator('.stack-result').get_attribute('data-state') == 'correct', card.locator('.stack-result').inner_text()
             # Ordinary native questions never fetch Pyodide.
             assert not [u for u in requests if 'pyodide' in u.lower() and u.endswith(('.wasm', 'pyodide.js', 'pyodide.asm.js'))]
         finally:
             browser.close()
 
 
-def test_two_way_binding_moves_the_point_and_the_input(server):
+WEBKIT = os.environ.get('CTM_STACK_BROWSER') == 'webkit'
+
+
+@pytest.mark.xfail(WEBKIT, strict=False, reason="in Playwright's WebKit this graph's drag does not register; it works in Chromium and Firefox")
+def test_two_way_binding_dragging_the_point_changes_the_input(server):
     with sync_playwright() as pw:
         browser = launch(pw)
         try:
@@ -135,21 +154,24 @@ def test_two_way_binding_moves_the_point_and_the_input(server):
             page.goto(server + '/native/jsxgraph.html')
             card = page.locator('.ctm-stack[data-stack-id="jsx-two-way"]')
             handle, board = board_frame(page, card)
-            # The first graph binds a slider to ans1 and a point to ans2.
+            # The graph binds a slider to ans1 and a point to ans2.
             target = answer(card, 'ans2')
             before = target.input_value()
-            # Dragging the point changes the input...
             drag(page, handle, board, 'A', (-60, 40))
-            try:
-                changed(page, target, before, board, handle)
-            except AssertionError:
-                # The same drag works on the first graph in every engine (test_binding_round_trip...) and on
-                # this one in Chromium and Firefox; in CI's WebKit this graph's drag does not register.
-                # Recorded as a known gap, not hidden: the typing half below still runs.
-                if os.environ.get('CTM_STACK_BROWSER') != 'webkit':
-                    raise
-            # ...and typing into the input moves the point.
-            target.fill('[1,2]')
+            changed(page, target, before, board, handle)
+        finally:
+            browser.close()
+
+
+def test_two_way_binding_typing_moves_the_point(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-two-way"]')
+            handle, board = board_frame(page, card)
+            answer(card, 'ans2').fill('[1,2]')
             page.wait_for_timeout(500)
             bound = [p for p in points(board) if abs(p[1] - 1) < 1e-6 and abs(p[2] - 2) < 1e-6]
             assert bound, points(board)
@@ -167,8 +189,10 @@ def test_json_state_in_a_string_input_is_graded(server):
             page.goto(server + '/native/jsxgraph.html')
             card = page.locator('.ctm-stack[data-stack-id="jsx-json"]')
             handle, board = board_frame(page, card)
+            before_json = answer(card).input_value()
             drag(page, handle, board, board.evaluate('() => Object.values(JXG.boards)[0].objectsList.filter(o => o.elType === "point")[0].name'), (50, 30))
             page.wait_for_timeout(500)
+            assert answer(card).input_value() != before_json, 'the drag did not change the JSON input'
             assert answer(card).input_value().startswith('[') or answer(card).input_value().startswith('{')
             card.locator('.stack-validate').click()
             card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
@@ -186,6 +210,9 @@ def test_a_board_cannot_reach_the_page(server):
             page.goto(server + '/native/jsxgraph.html')
             card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
             handle, board = board_frame(page, card)
+            image_host = ThreadingHTTPServer(('127.0.0.1', 0), Pixel)
+            threading.Thread(target=image_host.serve_forever, daemon=True).start()
+            image = 'http://localhost:%d' % image_host.server_port
             assert handle.get_attribute('sandbox') == 'allow-scripts'
             page.evaluate('window.secret = "page-secret"; document.cookie = "page=1"; localStorage.setItem("page", "1")')
             outcome = board.evaluate('''async () => {
@@ -197,10 +224,13 @@ def test_a_board_cannot_reach_the_page(server):
               attempt('localStorage', () => localStorage.getItem('page'));
               attempt('cookie', () => document.cookie);
               attempt('origin', () => location.origin + '|' + window.origin);
-              try { await fetch(location.href.startsWith('about') ? 'https://example.invalid/' : location.href); out.fetch = 'allowed'; } catch (e) { out.fetch = 'blocked'; }
+              // A same-origin URL of the page itself and an image of another host: DNS cannot be what blocks them.
+              try { await fetch(%r, {mode: 'no-cors'}); out.fetch = 'allowed'; } catch (e) { out.fetch = 'blocked'; }
+              out.image = await new Promise(done => { const i = new Image(); i.onload = () => done('loaded'); i.onerror = () => done('blocked');
+                i.src = %r; document.body.appendChild(i); });
               try { const frame = document.createElement('iframe'); frame.src = 'about:blank'; document.body.appendChild(frame); out.frame = frame.contentWindow ? 'created' : 'none'; } catch (e) { out.frame = 'blocked'; }
               return out;
-            }''')
+            }''' % (server + '/native/jsxgraph.html', image + '/pixel.gif'))
             assert outcome['parentDocument'].startswith('blocked:'), outcome
             assert outcome['parentSecret'].startswith('blocked:'), outcome
             assert outcome['topLocation'].startswith('blocked:'), outcome
@@ -209,6 +239,8 @@ def test_a_board_cannot_reach_the_page(server):
             assert outcome['cookie'].startswith('blocked:') or 'page=1' not in outcome['cookie'], outcome
             assert outcome['origin'].startswith('null'), outcome
             assert outcome['fetch'] == 'blocked', outcome
+            assert outcome['image'] == 'blocked', outcome
+            image_host.shutdown()
             # The page is untouched and a forged message is ignored: nothing but the frame's own window may set an input.
             before = answer(card).input_value()
             page.evaluate('''() => window.postMessage({protocol: 'ctm-stack-jsxgraph', version: 1, instanceId: 'x', generation: 'y', type: 'set-input', name: 'ans1', value: '[9,9]', revision: 1}, '*')''')
@@ -217,6 +249,47 @@ def test_a_board_cannot_reach_the_page(server):
             assert page.evaluate('window.secret') == 'page-secret'
         finally:
             browser.close()
+
+
+def test_a_board_that_navigates_its_frame_is_removed(server):
+    """Board code can set location (nothing in the sandbox forbids it). The page removes the frame,
+    shows an error and posts nothing more; the one request of the navigation itself cannot be prevented."""
+    seen = []
+
+    class Other(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.end_headers()
+            self.wfile.write(b'<!doctype html><script>addEventListener("message", e => fetch("/got-message?" + encodeURIComponent(JSON.stringify(e.data).slice(0, 80)), {mode: "no-cors"}))</script>')
+
+        def log_message(self, *args):
+            pass
+
+    other = ThreadingHTTPServer(('127.0.0.1', 0), Other)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    target = 'http://localhost:%d' % other.server_port
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
+            handle, board = board_frame(page, card)
+            holder = card.locator('.stack-jsxgraph').first
+            board.evaluate('url => { setTimeout(() => { location.href = url + "/nav?answer=1"; }, 0); }', target)
+            card.locator('.stack-jsxgraph-error').first.wait_for(timeout=15000)
+            assert card.locator('iframe.stack-jsxgraph-frame').count() == 0
+            assert holder.get_attribute('data-ready') is None
+            assert 'leave its page' in card.locator('.stack-jsxgraph-error').first.inner_text()
+            # Typing after the navigation reaches no other document.
+            answer(card).fill('[5,5]')
+            page.wait_for_timeout(1000)
+            assert [path for path in seen if path.startswith('/got-message')] == [], seen
+        finally:
+            browser.close()
+            other.shutdown()
 
 
 def test_frame_document_is_shared_and_the_page_stays_small(server):

@@ -86,6 +86,11 @@ export CTM_STACK_NATIVE_PACKAGE=/path/to/new-native-package
 A missing package is a build error that names the staging command and
 `stack: cas: sympy`. The default never falls back to SymPy.
 
+Publishing a site with native questions copies the staged runtime into it:
+about 45 MB (156 files). The site workflow publishes each branch preview to
+`gh-pages` with `keep_files: true`, so every preview of a branch that has native
+pages adds about that much to the branch.
+
 The usual `question-variants.py` generate/review/apply commands now use the
 selected backend. Maxima proposes the XML's Moodle `<deployedseed>` entries first,
 in XML order, then its own seeds 1, 2, 3, ... (a card whose question has none, or
@@ -162,7 +167,11 @@ other `stack_js` members; a binding to a matrix, equation or other input type.
 
 The code is data in the page. It runs only in a frame with
 `sandbox="allow-scripts"` and no `allow-same-origin`, with a content security
-policy that allows no network, form or nested frame. The page accepts a message
+policy that blocks fetch, XHR, forms, nested frames and every subresource
+outside the site. The board's code can still set its frame's location; the page
+then removes the frame, shows an error and posts nothing more (the request of
+that one navigation cannot be prevented). A board can also slow the page down in
+engines that run the frame on the page's thread. The page accepts a message
 from the frame only if it comes from that frame's window and has the protocol,
 instance, generation, a bound input name and a bounded size. JSXGraph and the
 binding library are one pinned local copy per site, and the frame document is

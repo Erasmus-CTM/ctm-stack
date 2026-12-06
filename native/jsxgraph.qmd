@@ -69,7 +69,7 @@ A graph can also be graded by a Python check. That example is on the [Python che
 
 ### Why a graph is safe to run
 
-The graph code in a question is written by the question author. It runs in a box that cannot reach the rest of the page, your answers, or the network. Only the point values go in and out, as text.
+The graph code in a question is written by the question author. It runs in a box that cannot read the rest of the page, its storage or cookies, and cannot fetch files from elsewhere. Only the point values go in and out, as text. (A graph can still slow the page down in some browsers, and one that sends its frame to another address is removed.)
 
 ## For developers
 
@@ -82,7 +82,7 @@ A `[[jsxgraph]]` block in the question text is supported when:
 - the code uses `JXG`, `stack_jxg` (STACK's binding library, the pinned file from STACK itself) and `stack_js.request_access_to_input`, `stack_js.get_input_metadata` and `stack_js.display_error`;
 - it does not use `import`, `MathJax`, other `stack_js` members, or custom `version`, `overridecss`, `overridejs` and `style` parameters.
 
-`[[escape]]` blocks are supported. Anything else in a block is a build error that names the question, the block and the reason; the page is never built with a graph that behaves differently from STACK.
+`[[escape]]` blocks are supported. Anything else in a block is a build error that names the question, the block and the reason; the build stops instead of guessing. Differences that remain are listed on the [overview](index.qmd#how-it-differs-from-stack-in-moodle).
 
 The build error list is in [Current capability boundary](../docs/native-authoring.qmd#current-capability-boundary).
 
@@ -90,7 +90,7 @@ The build error list is in [Current capability boundary](../docs/native-authorin
 
 1. The build keeps each block's code as data in the page. No script runs on the page itself.
 2. One shared file, `board.html`, is fetched once for the whole page and used as the document of each graph's frame. JSXGraph 1.12.2 and STACK's `stackjsxgraph.js` come from the pinned STACK revision, byte for byte, as local files (`_extensions/ctm-stack/jsxgraph/PROVENANCE.json`). They are not copied into each board.
-3. The frame has `sandbox="allow-scripts"` and no `allow-same-origin`. Its origin is opaque, so the code cannot read the parent page, storage or cookies. A content security policy gives it no network, no forms and no nested frames.
+3. The frame has `sandbox="allow-scripts"` and no `allow-same-origin`. Its origin is opaque, so the code cannot read the parent page, storage or cookies. A content security policy blocks fetch, XHR, forms, nested frames and every file from outside the site. Board code can still set the frame's location. The page then removes the frame, shows an error and sends nothing more; the one request of that navigation cannot be prevented.
 4. The page and the frame talk by `postMessage`. The page accepts a message only from its own frame window, with the protocol name, version, instance id and generation, a known input name, a bounded size and a rate limit. A changed value is written to the real input, which then behaves like a typed answer.
 5. Before **Validate** and **Check**, the page asks the frame to flush its last change, so a drag is never missed.
 

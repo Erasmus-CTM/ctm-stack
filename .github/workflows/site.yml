@@ -76,7 +76,7 @@ jobs:
       - name: STACK browser checks in Chromium, Firefox and WebKit
         run: |
           for browser in chromium firefox webkit; do
-            CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
+            CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
           done
       - uses: actions/upload-artifact@v4
         if: always()
