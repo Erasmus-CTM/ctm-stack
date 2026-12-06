@@ -47,3 +47,9 @@
 .stack-source summary { padding: .5rem .75rem; font-weight: 600; cursor: pointer; }
 .stack-source pre { max-height: min(32rem, 70vh); margin: 0; padding: .8rem 1rem; overflow: auto; border-top: 1px solid var(--ctm-embed-border); font-size: .85rem; line-height: 1.5; white-space: pre; }
 .stack-source code { color: inherit; background: none; }
+/* STACK JSXGraph boards: a sandboxed frame inside the question text. */
+.ctm-stack .stack-jsxgraph { position: relative; max-width: 100%; margin: .6rem 0; }
+.ctm-stack .stack-jsxgraph:not([data-mounted]) { min-height: 6rem; border: 1px dashed var(--ctm-embed-border); border-radius: var(--ctm-button-radius); }
+.ctm-stack .stack-jsxgraph-frame { display: block; max-width: 100%; border: 0; background: #fff; border-radius: var(--ctm-button-radius); }
+.ctm-stack .stack-jsxgraph-error { margin: .3rem 0; padding: .4rem .6rem; border: 1px solid var(--ctm-reveal-focus); border-radius: var(--ctm-button-radius); white-space: pre-wrap; }
+.ctm-stack .stack-jsxgraph[data-mounted] .stack-jsxgraph-note { display: none; }

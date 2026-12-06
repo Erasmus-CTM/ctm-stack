@@ -40,7 +40,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-c411a90488d61a8f78c388da4fb18f1a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-8447935f6f4ae30e244a3e6020aea08c.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -101,6 +101,33 @@ ul.task-list li input[type="checkbox"] {
     <a class="nav-link" href="../corpus.html"> 
 <span class="menu-text">Question corpus</span></a>
   </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-native-stack" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Native STACK</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-native-stack">    
+        <li>
+    <a class="dropdown-item" href="../native/index.html">
+ <span class="dropdown-text">Overview</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/simple.html">
+ <span class="dropdown-text">Simple native questions</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/jsxgraph.html">
+ <span class="dropdown-text">STACK XML with JSXGraph</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/corpus.html">
+ <span class="dropdown-text">The STACK corpus on Maxima</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/python.html">
+ <span class="dropdown-text">Custom Python checkers (diverging development, not STACK)</span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-authoring" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Authoring</span>
@@ -194,7 +221,7 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
-<p>CTM STACK builds one card shell in Lua. <code>cas: sympy</code> is the provisional default; <code>cas: maxima</code> uses the owned runtime-v3 package for preparation and grading. A native author build needs Node and a staged package; missing resources stop the build. A mixed-backend page is noted once at build time. Each backend generates its own variants: SymPy seeds use Python’s RNG and do not reproduce Moodle’s deployed seeds.</p>
+<p>CTM STACK builds one card shell in Lua. <code>cas: maxima</code>, the default, uses the owned runtime-v3 package for preparation and grading; <code>cas: sympy</code> selects the SymPy backend. A native author build needs Node and a staged package; missing resources stop the build, and the default never falls back to SymPy. A mixed-backend page is noted once at build time. Each backend generates its own variants: SymPy seeds use Python’s RNG and do not reproduce Moodle’s deployed seeds.</p>
 <p>The <a href="../docs/native-authoring.html">native authoring guide</a> describes staging, supported features, the Python compiler and the independent/upstream audit.</p>
 <p>The version-2 JSON island contains <code>common</code> input/qtest/checker data, <code>backend.question</code> and per-variant <code>plan</code> data that the controller treats as opaque, display HTML, and <code>{n, id, hash}</code> identities. <code>stackRevision</code> reports the engine’s actual reference pin; SymPy’s <code>runtimeHash</code> is null.</p>
 <p>H1 sets <code>common.checker</code> to <code>{source, value}</code> for a block checker; otherwise it is null. The SymPy backend keeps the same source and weight in its opaque question plan. Checker plans carry the selected <code>{n, id, hash}</code> identity. The text-only <code>stack.check</code> continuation accepts validated <code>raw</code>/<code>canonical</code> inputs, exact teacher and variable text, assumptions and optional node values. For an XML node, <code>node.sans</code> names its validated input, <code>node.tans</code> is the evaluated teacher text, and <code>node.options</code> is the complete XML testoptions object (<code>checker</code> and optional <code>options</code>). The shared entry resolves these for both block checkers and library predicates; author code receives decoded node values and the inner literal options object. Library matrix assessments are keyed by the same input name. It returns the usual STACK envelope, including author errors that retain the session. SymPy prints canonical input from the written AST until the shared JS admission exists. See the <a href="../docs/python-checker-api.html">checker contract</a>.</p>

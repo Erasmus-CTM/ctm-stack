@@ -31,7 +31,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 454,
+        "elapsed_ms": 371,
         "scope": "supported"
       },
       "native": {
@@ -54,7 +54,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 454,
+          "elapsed_ms": 371,
           "scope": "supported"
         },
         "pyodide": {
@@ -100,7 +100,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 1022,
+        "elapsed_ms": 825,
         "scope": "supported"
       },
       "native": {
@@ -123,7 +123,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 1022,
+          "elapsed_ms": 825,
           "scope": "supported"
         },
         "pyodide": {
@@ -169,7 +169,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 353,
+        "elapsed_ms": 302,
         "scope": "supported"
       },
       "native": {
@@ -192,7 +192,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 353,
+          "elapsed_ms": 302,
           "scope": "supported"
         },
         "pyodide": {
@@ -238,7 +238,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 433,
+        "elapsed_ms": 351,
         "scope": "supported"
       },
       "native": {
@@ -261,7 +261,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 433,
+          "elapsed_ms": 351,
           "scope": "supported"
         },
         "pyodide": {
@@ -307,7 +307,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 387,
+        "elapsed_ms": 338,
         "scope": "supported"
       },
       "native": {
@@ -330,7 +330,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 387,
+          "elapsed_ms": 338,
           "scope": "supported"
         },
         "pyodide": {
@@ -370,7 +370,7 @@
         "test": "AlgEquiv",
         "kind": "invalid_student",
         "message": "Non-finite value",
-        "elapsed_ms": 366,
+        "elapsed_ms": 281,
         "scope": "supported"
       },
       "native": null,
@@ -382,7 +382,7 @@
           "test": "AlgEquiv",
           "kind": "invalid_student",
           "message": "Non-finite value",
-          "elapsed_ms": 366,
+          "elapsed_ms": 281,
           "scope": "supported"
         },
         "pyodide": {
@@ -425,7 +425,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 385,
+        "elapsed_ms": 325,
         "scope": "supported"
       },
       "native": {
@@ -448,7 +448,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 385,
+          "elapsed_ms": 325,
           "scope": "supported"
         },
         "pyodide": {
@@ -494,7 +494,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 402,
+        "elapsed_ms": 339,
         "scope": "supported"
       },
       "native": {
@@ -517,7 +517,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 402,
+          "elapsed_ms": 339,
           "scope": "supported"
         },
         "pyodide": {
@@ -563,7 +563,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 380,
+        "elapsed_ms": 335,
         "scope": "supported"
       },
       "native": {
@@ -586,7 +586,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 380,
+          "elapsed_ms": 335,
           "scope": "supported"
         },
         "pyodide": {
@@ -632,7 +632,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 392,
+        "elapsed_ms": 335,
         "scope": "supported"
       },
       "native": {
@@ -655,7 +655,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 392,
+          "elapsed_ms": 335,
           "scope": "supported"
         },
         "pyodide": {
@@ -701,7 +701,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 402,
+        "elapsed_ms": 325,
         "scope": "supported"
       },
       "native": {
@@ -724,7 +724,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 402,
+          "elapsed_ms": 325,
           "scope": "supported"
         },
         "pyodide": {
@@ -770,7 +770,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 421,
+        "elapsed_ms": 327,
         "scope": "supported"
       },
       "native": {
@@ -793,7 +793,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 421,
+          "elapsed_ms": 327,
           "scope": "supported"
         },
         "pyodide": {
@@ -839,7 +839,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 413,
+        "elapsed_ms": 326,
         "scope": "supported"
       },
       "native": {
@@ -862,7 +862,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 413,
+          "elapsed_ms": 326,
           "scope": "supported"
         },
         "pyodide": {
@@ -908,7 +908,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 404,
+        "elapsed_ms": 329,
         "scope": "supported"
       },
       "native": {
@@ -931,7 +931,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 404,
+          "elapsed_ms": 329,
           "scope": "supported"
         },
         "pyodide": {
@@ -977,7 +977,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 398,
+        "elapsed_ms": 322,
         "scope": "supported"
       },
       "native": {
@@ -1000,7 +1000,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 398,
+          "elapsed_ms": 322,
           "scope": "supported"
         },
         "pyodide": {
@@ -1046,7 +1046,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 406,
+        "elapsed_ms": 316,
         "scope": "supported"
       },
       "native": {
@@ -1069,7 +1069,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 406,
+          "elapsed_ms": 316,
           "scope": "supported"
         },
         "pyodide": {
@@ -1115,7 +1115,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 419,
+        "elapsed_ms": 329,
         "scope": "supported"
       },
       "native": {
@@ -1138,7 +1138,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 419,
+          "elapsed_ms": 329,
           "scope": "supported"
         },
         "pyodide": {
@@ -1184,7 +1184,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 411,
+        "elapsed_ms": 304,
         "scope": "supported"
       },
       "native": {
@@ -1207,7 +1207,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 411,
+          "elapsed_ms": 304,
           "scope": "supported"
         },
         "pyodide": {
@@ -1253,7 +1253,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 408,
+        "elapsed_ms": 306,
         "scope": "supported"
       },
       "native": {
@@ -1276,7 +1276,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 408,
+          "elapsed_ms": 306,
           "scope": "supported"
         },
         "pyodide": {
@@ -1322,7 +1322,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 410,
+        "elapsed_ms": 324,
         "scope": "supported"
       },
       "native": {
@@ -1345,7 +1345,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 410,
+          "elapsed_ms": 324,
           "scope": "supported"
         },
         "pyodide": {
@@ -1391,7 +1391,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 407,
+        "elapsed_ms": 311,
         "scope": "supported"
       },
       "native": {
@@ -1414,7 +1414,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 407,
+          "elapsed_ms": 311,
           "scope": "supported"
         },
         "pyodide": {
@@ -1461,7 +1461,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": false,
-        "elapsed_ms": 404,
+        "elapsed_ms": 313,
         "scope": "supported"
       },
       "native": {
@@ -1485,7 +1485,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": false,
-          "elapsed_ms": 404,
+          "elapsed_ms": 313,
           "scope": "supported"
         },
         "pyodide": {
@@ -1533,7 +1533,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": false,
-        "elapsed_ms": 405,
+        "elapsed_ms": 307,
         "scope": "supported"
       },
       "native": {
@@ -1557,7 +1557,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": false,
-          "elapsed_ms": 405,
+          "elapsed_ms": 307,
           "scope": "supported"
         },
         "pyodide": {
@@ -1604,7 +1604,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 737,
+        "elapsed_ms": 567,
         "scope": "supported"
       },
       "native": {
@@ -1627,7 +1627,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 737,
+          "elapsed_ms": 567,
           "scope": "supported"
         },
         "pyodide": {
@@ -1674,7 +1674,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 754,
+        "elapsed_ms": 598,
         "scope": "supported"
       },
       "native": {
@@ -1698,7 +1698,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 754,
+          "elapsed_ms": 598,
           "scope": "supported"
         },
         "pyodide": {
@@ -1745,7 +1745,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 561,
+        "elapsed_ms": 449,
         "scope": "supported"
       },
       "native": {
@@ -1768,7 +1768,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 561,
+          "elapsed_ms": 449,
           "scope": "supported"
         },
         "pyodide": {
@@ -1820,7 +1820,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 523,
+        "elapsed_ms": 418,
         "scope": "supported"
       },
       "native": {
@@ -1843,7 +1843,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 523,
+          "elapsed_ms": 418,
           "scope": "supported"
         },
         "pyodide": {
@@ -1890,7 +1890,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 347,
+        "elapsed_ms": 280,
         "scope": "supported"
       },
       "native": {
@@ -1914,7 +1914,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 347,
+          "elapsed_ms": 280,
           "scope": "supported"
         },
         "pyodide": {
@@ -1962,7 +1962,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 346,
+        "elapsed_ms": 292,
         "scope": "supported"
       },
       "native": {
@@ -1986,7 +1986,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 346,
+          "elapsed_ms": 292,
           "scope": "supported"
         },
         "pyodide": {
@@ -2034,7 +2034,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 380,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -2058,7 +2058,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 380,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -2105,7 +2105,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 341,
+        "elapsed_ms": 291,
         "scope": "supported"
       },
       "native": {
@@ -2128,7 +2128,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 341,
+          "elapsed_ms": 291,
           "scope": "supported"
         },
         "pyodide": {
@@ -2174,7 +2174,7 @@
         "correct": false,
         "note": "wrong_decimal_places",
         "feedback": "Incorrect number of decimal places",
-        "elapsed_ms": 350,
+        "elapsed_ms": 293,
         "scope": "supported"
       },
       "native": {
@@ -2197,7 +2197,7 @@
           "correct": false,
           "note": "wrong_decimal_places",
           "feedback": "Incorrect number of decimal places",
-          "elapsed_ms": 350,
+          "elapsed_ms": 293,
           "scope": "supported"
         },
         "pyodide": {
@@ -2243,7 +2243,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 322,
         "scope": "supported"
       },
       "native": {
@@ -2266,7 +2266,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 322,
           "scope": "supported"
         },
         "pyodide": {
@@ -2312,7 +2312,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 537,
+        "elapsed_ms": 412,
         "scope": "supported"
       },
       "native": {
@@ -2335,7 +2335,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 537,
+          "elapsed_ms": 412,
           "scope": "supported"
         },
         "pyodide": {
@@ -2381,7 +2381,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 373,
+        "elapsed_ms": 318,
         "scope": "supported"
       },
       "native": {
@@ -2404,7 +2404,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 373,
+          "elapsed_ms": 318,
           "scope": "supported"
         },
         "pyodide": {
@@ -2445,7 +2445,7 @@
         "kind": "unsupported",
         "reason": "Equations require polynomials with rational complex coefficients and numeric denominators",
         "message": "Equations require polynomials with rational complex coefficients and numeric denominators",
-        "elapsed_ms": 380,
+        "elapsed_ms": 328,
         "scope": "unsupported"
       },
       "native": null,
@@ -2458,7 +2458,7 @@
           "kind": "unsupported",
           "reason": "Equations require polynomials with rational complex coefficients and numeric denominators",
           "message": "Equations require polynomials with rational complex coefficients and numeric denominators",
-          "elapsed_ms": 380,
+          "elapsed_ms": 328,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2497,7 +2497,7 @@
         "kind": "unsupported",
         "reason": "Equations require polynomials with rational complex coefficients and numeric denominators",
         "message": "Equations require polynomials with rational complex coefficients and numeric denominators",
-        "elapsed_ms": 385,
+        "elapsed_ms": 324,
         "scope": "unsupported"
       },
       "native": null,
@@ -2510,7 +2510,7 @@
           "kind": "unsupported",
           "reason": "Equations require polynomials with rational complex coefficients and numeric denominators",
           "message": "Equations require polynomials with rational complex coefficients and numeric denominators",
-          "elapsed_ms": 385,
+          "elapsed_ms": 324,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2549,7 +2549,7 @@
         "kind": "unsupported",
         "reason": "Equation logic supports equations and disjunctions of equations",
         "message": "Equation logic supports equations and disjunctions of equations",
-        "elapsed_ms": 375,
+        "elapsed_ms": 328,
         "scope": "unsupported"
       },
       "native": null,
@@ -2562,7 +2562,7 @@
           "kind": "unsupported",
           "reason": "Equation logic supports equations and disjunctions of equations",
           "message": "Equation logic supports equations and disjunctions of equations",
-          "elapsed_ms": 375,
+          "elapsed_ms": 328,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2601,7 +2601,7 @@
         "kind": "unsupported",
         "reason": "student syntax outside scalar grammar: Unexpected character \"'\" (U+0027) at position 0",
         "message": "student syntax outside scalar grammar: Unexpected character \"'\" (U+0027) at position 0",
-        "elapsed_ms": 338,
+        "elapsed_ms": 300,
         "scope": "unsupported"
       },
       "native": null,
@@ -2614,7 +2614,7 @@
           "kind": "unsupported",
           "reason": "student syntax outside scalar grammar: Unexpected character \"'\" (U+0027) at position 0",
           "message": "student syntax outside scalar grammar: Unexpected character \"'\" (U+0027) at position 0",
-          "elapsed_ms": 338,
+          "elapsed_ms": 300,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2653,7 +2653,7 @@
         "kind": "unsupported",
         "reason": "student syntax outside scalar grammar: Function lg is not allowed; use lg*(...) for multiplication",
         "message": "student syntax outside scalar grammar: Function lg is not allowed; use lg*(...) for multiplication",
-        "elapsed_ms": 334,
+        "elapsed_ms": 308,
         "scope": "unsupported"
       },
       "native": null,
@@ -2666,7 +2666,7 @@
           "kind": "unsupported",
           "reason": "student syntax outside scalar grammar: Function lg is not allowed; use lg*(...) for multiplication",
           "message": "student syntax outside scalar grammar: Function lg is not allowed; use lg*(...) for multiplication",
-          "elapsed_ms": 334,
+          "elapsed_ms": 308,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2705,7 +2705,7 @@
         "kind": "unsupported",
         "reason": "Plus/minus input requires explicit alternatives",
         "message": "Plus/minus input requires explicit alternatives",
-        "elapsed_ms": 334,
+        "elapsed_ms": 294,
         "scope": "unsupported"
       },
       "native": null,
@@ -2718,7 +2718,7 @@
           "kind": "unsupported",
           "reason": "Plus/minus input requires explicit alternatives",
           "message": "Plus/minus input requires explicit alternatives",
-          "elapsed_ms": 334,
+          "elapsed_ms": 294,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -2763,7 +2763,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 340,
+        "elapsed_ms": 306,
         "scope": "supported"
       },
       "native": {
@@ -2787,7 +2787,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 340,
+          "elapsed_ms": 306,
           "scope": "supported"
         },
         "pyodide": {
@@ -2834,7 +2834,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 356,
         "scope": "supported"
       },
       "native": {
@@ -2857,7 +2857,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 356,
           "scope": "supported"
         },
         "pyodide": {
@@ -2903,7 +2903,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 369,
+        "elapsed_ms": 359,
         "scope": "supported"
       },
       "native": {
@@ -2926,7 +2926,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 369,
+          "elapsed_ms": 359,
           "scope": "supported"
         },
         "pyodide": {
@@ -2972,7 +2972,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 372,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -2995,7 +2995,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 372,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -3041,7 +3041,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 321,
         "scope": "supported"
       },
       "native": {
@@ -3064,7 +3064,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 321,
           "scope": "supported"
         },
         "pyodide": {
@@ -3110,7 +3110,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 383,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -3133,7 +3133,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 383,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -3179,7 +3179,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 337,
+        "elapsed_ms": 318,
         "scope": "supported"
       },
       "native": {
@@ -3202,7 +3202,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 337,
+          "elapsed_ms": 318,
           "scope": "supported"
         },
         "pyodide": {
@@ -3248,7 +3248,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 337,
+        "elapsed_ms": 293,
         "scope": "supported"
       },
       "native": {
@@ -3271,7 +3271,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 337,
+          "elapsed_ms": 293,
           "scope": "supported"
         },
         "pyodide": {
@@ -3317,7 +3317,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 342,
+        "elapsed_ms": 299,
         "scope": "supported"
       },
       "native": {
@@ -3340,7 +3340,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 342,
+          "elapsed_ms": 299,
           "scope": "supported"
         },
         "pyodide": {
@@ -3386,7 +3386,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 380,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -3409,7 +3409,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 380,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -3455,7 +3455,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 333,
+        "elapsed_ms": 287,
         "scope": "supported"
       },
       "native": {
@@ -3478,7 +3478,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 333,
+          "elapsed_ms": 287,
           "scope": "supported"
         },
         "pyodide": {
@@ -3524,7 +3524,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 337,
+        "elapsed_ms": 293,
         "scope": "supported"
       },
       "native": {
@@ -3547,7 +3547,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 337,
+          "elapsed_ms": 293,
           "scope": "supported"
         },
         "pyodide": {
@@ -3593,7 +3593,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 351,
+        "elapsed_ms": 313,
         "scope": "supported"
       },
       "native": {
@@ -3616,7 +3616,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 351,
+          "elapsed_ms": 313,
           "scope": "supported"
         },
         "pyodide": {
@@ -3663,7 +3663,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 349,
+        "elapsed_ms": 299,
         "scope": "supported"
       },
       "native": {
@@ -3687,7 +3687,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 349,
+          "elapsed_ms": 299,
           "scope": "supported"
         },
         "pyodide": {
@@ -3734,7 +3734,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 339,
+        "elapsed_ms": 287,
         "scope": "supported"
       },
       "native": {
@@ -3757,7 +3757,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 339,
+          "elapsed_ms": 287,
           "scope": "supported"
         },
         "pyodide": {
@@ -3803,7 +3803,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 375,
+        "elapsed_ms": 320,
         "scope": "supported"
       },
       "native": {
@@ -3826,7 +3826,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 375,
+          "elapsed_ms": 320,
           "scope": "supported"
         },
         "pyodide": {
@@ -3872,7 +3872,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 378,
+        "elapsed_ms": 322,
         "scope": "supported"
       },
       "native": {
@@ -3895,7 +3895,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 378,
+          "elapsed_ms": 322,
           "scope": "supported"
         },
         "pyodide": {
@@ -3941,7 +3941,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 336,
+        "elapsed_ms": 287,
         "scope": "supported"
       },
       "native": {
@@ -3964,7 +3964,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 336,
+          "elapsed_ms": 287,
           "scope": "supported"
         },
         "pyodide": {
@@ -4010,7 +4010,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 339,
+        "elapsed_ms": 301,
         "scope": "supported"
       },
       "native": {
@@ -4033,7 +4033,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 339,
+          "elapsed_ms": 301,
           "scope": "supported"
         },
         "pyodide": {
@@ -4079,7 +4079,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 335,
+        "elapsed_ms": 287,
         "scope": "supported"
       },
       "native": {
@@ -4102,7 +4102,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 335,
+          "elapsed_ms": 287,
           "scope": "supported"
         },
         "pyodide": {
@@ -4148,7 +4148,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 376,
+        "elapsed_ms": 318,
         "scope": "supported"
       },
       "native": {
@@ -4171,7 +4171,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 376,
+          "elapsed_ms": 318,
           "scope": "supported"
         },
         "pyodide": {
@@ -4219,7 +4219,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 371,
+        "elapsed_ms": 353,
         "scope": "supported"
       },
       "native": {
@@ -4242,7 +4242,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 371,
+          "elapsed_ms": 353,
           "scope": "supported"
         },
         "pyodide": {
@@ -4283,7 +4283,7 @@
         "kind": "unsupported",
         "reason": "Symbolic complex logarithms require branch-aware proof",
         "message": "Symbolic complex logarithms require branch-aware proof",
-        "elapsed_ms": 336,
+        "elapsed_ms": 299,
         "scope": "unsupported"
       },
       "native": null,
@@ -4296,7 +4296,7 @@
           "kind": "unsupported",
           "reason": "Symbolic complex logarithms require branch-aware proof",
           "message": "Symbolic complex logarithms require branch-aware proof",
-          "elapsed_ms": 336,
+          "elapsed_ms": 299,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -4340,7 +4340,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 340,
+        "elapsed_ms": 312,
         "scope": "supported"
       },
       "native": {
@@ -4363,7 +4363,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 340,
+          "elapsed_ms": 312,
           "scope": "supported"
         },
         "pyodide": {
@@ -4409,7 +4409,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 336,
+        "elapsed_ms": 286,
         "scope": "supported"
       },
       "native": {
@@ -4432,7 +4432,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 336,
+          "elapsed_ms": 286,
           "scope": "supported"
         },
         "pyodide": {
@@ -4478,7 +4478,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 377,
+        "elapsed_ms": 317,
         "scope": "supported"
       },
       "native": {
@@ -4501,7 +4501,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 377,
+          "elapsed_ms": 317,
           "scope": "supported"
         },
         "pyodide": {
@@ -4547,7 +4547,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 385,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -4570,7 +4570,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 385,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -4616,7 +4616,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 522,
+        "elapsed_ms": 452,
         "scope": "supported"
       },
       "native": {
@@ -4639,7 +4639,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 522,
+          "elapsed_ms": 452,
           "scope": "supported"
         },
         "pyodide": {
@@ -4686,7 +4686,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 335,
+        "elapsed_ms": 297,
         "scope": "supported"
       },
       "native": {
@@ -4710,7 +4710,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 335,
+          "elapsed_ms": 297,
           "scope": "supported"
         },
         "pyodide": {
@@ -4758,7 +4758,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 371,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -4782,7 +4782,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 371,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -4830,7 +4830,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 336,
+        "elapsed_ms": 284,
         "scope": "supported"
       },
       "native": {
@@ -4854,7 +4854,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 336,
+          "elapsed_ms": 284,
           "scope": "supported"
         },
         "pyodide": {
@@ -4901,7 +4901,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 371,
+        "elapsed_ms": 306,
         "scope": "supported"
       },
       "native": {
@@ -4924,7 +4924,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 371,
+          "elapsed_ms": 306,
           "scope": "supported"
         },
         "pyodide": {
@@ -4971,7 +4971,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 342,
+        "elapsed_ms": 294,
         "scope": "supported"
       },
       "native": {
@@ -4995,7 +4995,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 342,
+          "elapsed_ms": 294,
           "scope": "supported"
         },
         "pyodide": {
@@ -5043,7 +5043,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 337,
+        "elapsed_ms": 285,
         "scope": "supported"
       },
       "native": {
@@ -5067,7 +5067,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 337,
+          "elapsed_ms": 285,
           "scope": "supported"
         },
         "pyodide": {
@@ -5115,7 +5115,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 348,
+        "elapsed_ms": 282,
         "scope": "supported"
       },
       "native": {
@@ -5139,7 +5139,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 348,
+          "elapsed_ms": 282,
           "scope": "supported"
         },
         "pyodide": {
@@ -5187,7 +5187,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 338,
+        "elapsed_ms": 296,
         "scope": "supported"
       },
       "native": {
@@ -5211,7 +5211,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 338,
+          "elapsed_ms": 296,
           "scope": "supported"
         },
         "pyodide": {
@@ -5259,7 +5259,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 341,
+        "elapsed_ms": 302,
         "scope": "supported"
       },
       "native": {
@@ -5283,7 +5283,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 341,
+          "elapsed_ms": 302,
           "scope": "supported"
         },
         "pyodide": {
@@ -5330,7 +5330,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 340,
+        "elapsed_ms": 287,
         "scope": "supported"
       },
       "native": {
@@ -5353,7 +5353,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 340,
+          "elapsed_ms": 287,
           "scope": "supported"
         },
         "pyodide": {
@@ -5399,7 +5399,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 382,
+        "elapsed_ms": 321,
         "scope": "supported"
       },
       "native": {
@@ -5422,7 +5422,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 382,
+          "elapsed_ms": 321,
           "scope": "supported"
         },
         "pyodide": {
@@ -5468,7 +5468,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -5491,7 +5491,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -5537,7 +5537,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 343,
+        "elapsed_ms": 295,
         "scope": "supported"
       },
       "native": {
@@ -5560,7 +5560,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 343,
+          "elapsed_ms": 295,
           "scope": "supported"
         },
         "pyodide": {
@@ -5606,7 +5606,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 338,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -5629,7 +5629,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 338,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -5675,7 +5675,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 339,
+        "elapsed_ms": 332,
         "scope": "supported"
       },
       "native": {
@@ -5698,7 +5698,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 339,
+          "elapsed_ms": 332,
           "scope": "supported"
         },
         "pyodide": {
@@ -5744,7 +5744,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 337,
+        "elapsed_ms": 297,
         "scope": "supported"
       },
       "native": {
@@ -5767,7 +5767,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 337,
+          "elapsed_ms": 297,
           "scope": "supported"
         },
         "pyodide": {
@@ -5813,7 +5813,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 321,
         "scope": "supported"
       },
       "native": {
@@ -5836,7 +5836,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 321,
           "scope": "supported"
         },
         "pyodide": {
@@ -5882,7 +5882,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 500,
+        "elapsed_ms": 435,
         "scope": "supported"
       },
       "native": {
@@ -5905,7 +5905,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 500,
+          "elapsed_ms": 435,
           "scope": "supported"
         },
         "pyodide": {
@@ -5951,7 +5951,7 @@
         "correct": false,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 390,
+        "elapsed_ms": 338,
         "scope": "supported"
       },
       "native": {
@@ -5974,7 +5974,7 @@
           "correct": false,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 390,
+          "elapsed_ms": 338,
           "scope": "supported"
         },
         "pyodide": {
@@ -6021,7 +6021,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 384,
+        "elapsed_ms": 304,
         "scope": "supported"
       },
       "native": {
@@ -6045,7 +6045,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 384,
+          "elapsed_ms": 304,
           "scope": "supported"
         },
         "pyodide": {
@@ -6093,7 +6093,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 352,
+        "elapsed_ms": 303,
         "scope": "supported"
       },
       "native": {
@@ -6117,7 +6117,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 352,
+          "elapsed_ms": 303,
           "scope": "supported"
         },
         "pyodide": {
@@ -6165,7 +6165,7 @@
         "cas_valid": true,
         "note": "ATList_wrongentries",
         "feedback": "Check list positions: 1, 2.",
-        "elapsed_ms": 361,
+        "elapsed_ms": 300,
         "scope": "supported"
       },
       "native": {
@@ -6189,7 +6189,7 @@
           "cas_valid": true,
           "note": "ATList_wrongentries",
           "feedback": "Check list positions: 1, 2.",
-          "elapsed_ms": 361,
+          "elapsed_ms": 300,
           "scope": "supported"
         },
         "pyodide": {
@@ -6237,7 +6237,7 @@
         "cas_valid": true,
         "note": "ATList_wronglen",
         "feedback": "The list has the wrong number of entries.",
-        "elapsed_ms": 353,
+        "elapsed_ms": 286,
         "scope": "supported"
       },
       "native": {
@@ -6261,7 +6261,7 @@
           "cas_valid": true,
           "note": "ATList_wronglen",
           "feedback": "The list has the wrong number of entries.",
-          "elapsed_ms": 353,
+          "elapsed_ms": 286,
           "scope": "supported"
         },
         "pyodide": {
@@ -6309,7 +6309,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 432,
+        "elapsed_ms": 356,
         "scope": "supported"
       },
       "native": {
@@ -6333,7 +6333,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 432,
+          "elapsed_ms": 356,
           "scope": "supported"
         },
         "pyodide": {
@@ -6381,7 +6381,7 @@
         "cas_valid": true,
         "note": "ATList_wrongentries",
         "feedback": "Check list positions: 1.",
-        "elapsed_ms": 377,
+        "elapsed_ms": 337,
         "scope": "supported"
       },
       "native": {
@@ -6405,7 +6405,7 @@
           "cas_valid": true,
           "note": "ATList_wrongentries",
           "feedback": "Check list positions: 1.",
-          "elapsed_ms": 377,
+          "elapsed_ms": 337,
           "scope": "supported"
         },
         "pyodide": {
@@ -6453,7 +6453,7 @@
         "cas_valid": true,
         "note": "ATList_wrongentries",
         "feedback": "Check list positions: 1.",
-        "elapsed_ms": 400,
+        "elapsed_ms": 375,
         "scope": "supported"
       },
       "native": {
@@ -6477,7 +6477,7 @@
           "cas_valid": true,
           "note": "ATList_wrongentries",
           "feedback": "Check list positions: 1.",
-          "elapsed_ms": 400,
+          "elapsed_ms": 375,
           "scope": "supported"
         },
         "pyodide": {
@@ -6525,7 +6525,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 367,
+        "elapsed_ms": 360,
         "scope": "supported"
       },
       "native": {
@@ -6549,7 +6549,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 367,
+          "elapsed_ms": 360,
           "scope": "supported"
         },
         "pyodide": {
@@ -6597,7 +6597,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 366,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -6621,7 +6621,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 366,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -6669,7 +6669,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 365,
+        "elapsed_ms": 301,
         "scope": "supported"
       },
       "native": {
@@ -6693,7 +6693,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 365,
+          "elapsed_ms": 301,
           "scope": "supported"
         },
         "pyodide": {
@@ -6741,7 +6741,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 392,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -6765,7 +6765,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 392,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -6813,7 +6813,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 402,
+        "elapsed_ms": 357,
         "scope": "supported"
       },
       "native": {
@@ -6837,7 +6837,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 402,
+          "elapsed_ms": 357,
           "scope": "supported"
         },
         "pyodide": {
@@ -6885,7 +6885,7 @@
         "cas_valid": true,
         "note": "ATSet_wrongentries",
         "feedback": "Check the elements of the set.",
-        "elapsed_ms": 411,
+        "elapsed_ms": 350,
         "scope": "supported"
       },
       "native": {
@@ -6909,7 +6909,7 @@
           "cas_valid": true,
           "note": "ATSet_wrongentries",
           "feedback": "Check the elements of the set.",
-          "elapsed_ms": 411,
+          "elapsed_ms": 350,
           "scope": "supported"
         },
         "pyodide": {
@@ -6983,7 +6983,7 @@
             "text": "Missing elements: 1."
           }
         ],
-        "elapsed_ms": 399,
+        "elapsed_ms": 339,
         "scope": "supported"
       },
       "native": {
@@ -7033,7 +7033,7 @@
               "text": "Missing elements: 1."
             }
           ],
-          "elapsed_ms": 399,
+          "elapsed_ms": 339,
           "scope": "supported"
         },
         "pyodide": {
@@ -7114,7 +7114,7 @@
             "text": "Repeated elements were removed from the set."
           }
         ],
-        "elapsed_ms": 390,
+        "elapsed_ms": 330,
         "scope": "supported"
       },
       "native": {
@@ -7145,7 +7145,7 @@
               "text": "Repeated elements were removed from the set."
             }
           ],
-          "elapsed_ms": 390,
+          "elapsed_ms": 330,
           "scope": "supported"
         },
         "pyodide": {
@@ -7214,7 +7214,7 @@
             "text": "Missing elements: 2."
           }
         ],
-        "elapsed_ms": 366,
+        "elapsed_ms": 296,
         "scope": "supported"
       },
       "native": {
@@ -7252,7 +7252,7 @@
               "text": "Missing elements: 2."
             }
           ],
-          "elapsed_ms": 366,
+          "elapsed_ms": 296,
           "scope": "supported"
         },
         "pyodide": {
@@ -7328,7 +7328,7 @@
             "text": "Extra elements: 3."
           }
         ],
-        "elapsed_ms": 364,
+        "elapsed_ms": 306,
         "scope": "supported"
       },
       "native": {
@@ -7366,7 +7366,7 @@
               "text": "Extra elements: 3."
             }
           ],
-          "elapsed_ms": 364,
+          "elapsed_ms": 306,
           "scope": "supported"
         },
         "pyodide": {
@@ -7454,7 +7454,7 @@
             "text": "Missing elements: 2."
           }
         ],
-        "elapsed_ms": 365,
+        "elapsed_ms": 356,
         "scope": "supported"
       },
       "native": {
@@ -7504,7 +7504,7 @@
               "text": "Missing elements: 2."
             }
           ],
-          "elapsed_ms": 365,
+          "elapsed_ms": 356,
           "scope": "supported"
         },
         "pyodide": {
@@ -7578,7 +7578,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 353,
+        "elapsed_ms": 322,
         "scope": "supported"
       },
       "native": {
@@ -7602,7 +7602,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 353,
+          "elapsed_ms": 322,
           "scope": "supported"
         },
         "pyodide": {
@@ -7650,7 +7650,7 @@
         "cas_valid": false,
         "note": "",
         "feedback": "The answer and teacher must have the same collection type.",
-        "elapsed_ms": 383,
+        "elapsed_ms": 311,
         "scope": "supported"
       },
       "native": {
@@ -7674,7 +7674,7 @@
           "cas_valid": false,
           "note": "",
           "feedback": "The answer and teacher must have the same collection type.",
-          "elapsed_ms": 383,
+          "elapsed_ms": 311,
           "scope": "supported"
         },
         "pyodide": {
@@ -7722,7 +7722,7 @@
         "cas_valid": false,
         "note": "ATSets_SA_not_set",
         "feedback": "Enter a set using braces {...}.",
-        "elapsed_ms": 372,
+        "elapsed_ms": 296,
         "scope": "supported"
       },
       "native": {
@@ -7746,7 +7746,7 @@
           "cas_valid": false,
           "note": "ATSets_SA_not_set",
           "feedback": "Enter a set using braces {...}.",
-          "elapsed_ms": 372,
+          "elapsed_ms": 296,
           "scope": "supported"
         },
         "pyodide": {
@@ -7794,7 +7794,7 @@
         "cas_valid": false,
         "note": "ATList_wrongentries",
         "feedback": "Check list positions: 1.",
-        "elapsed_ms": 378,
+        "elapsed_ms": 304,
         "scope": "supported"
       },
       "native": {
@@ -7818,7 +7818,7 @@
           "cas_valid": false,
           "note": "ATList_wrongentries",
           "feedback": "Check list positions: 1.",
-          "elapsed_ms": 378,
+          "elapsed_ms": 304,
           "scope": "supported"
         },
         "pyodide": {
@@ -7866,7 +7866,7 @@
         "cas_valid": false,
         "note": "",
         "feedback": "The answer and teacher must have the same collection type.",
-        "elapsed_ms": 379,
+        "elapsed_ms": 311,
         "scope": "supported"
       },
       "native": {
@@ -7890,7 +7890,7 @@
           "cas_valid": false,
           "note": "",
           "feedback": "The answer and teacher must have the same collection type.",
-          "elapsed_ms": 379,
+          "elapsed_ms": 311,
           "scope": "supported"
         },
         "pyodide": {
@@ -7932,7 +7932,7 @@
         "kind": "unsupported",
         "reason": "Collection leaves must be scalar expressions",
         "message": "Collection leaves must be scalar expressions",
-        "elapsed_ms": 368,
+        "elapsed_ms": 289,
         "scope": "unsupported"
       },
       "native": null,
@@ -7945,7 +7945,7 @@
           "kind": "unsupported",
           "reason": "Collection leaves must be scalar expressions",
           "message": "Collection leaves must be scalar expressions",
-          "elapsed_ms": 368,
+          "elapsed_ms": 289,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -7984,7 +7984,7 @@
         "kind": "unsupported",
         "reason": "Collection leaves must be scalar expressions",
         "message": "Collection leaves must be scalar expressions",
-        "elapsed_ms": 373,
+        "elapsed_ms": 297,
         "scope": "unsupported"
       },
       "native": null,
@@ -7997,7 +7997,7 @@
           "kind": "unsupported",
           "reason": "Collection leaves must be scalar expressions",
           "message": "Collection leaves must be scalar expressions",
-          "elapsed_ms": 373,
+          "elapsed_ms": 297,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -8036,7 +8036,7 @@
         "kind": "unsupported",
         "reason": "Collection size exceeds supported bound",
         "message": "Collection size exceeds supported bound",
-        "elapsed_ms": 368,
+        "elapsed_ms": 318,
         "scope": "unsupported"
       },
       "native": null,
@@ -8049,7 +8049,7 @@
           "kind": "unsupported",
           "reason": "Collection size exceeds supported bound",
           "message": "Collection size exceeds supported bound",
-          "elapsed_ms": 368,
+          "elapsed_ms": 318,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -8094,7 +8094,7 @@
         "cas_valid": true,
         "note": "ATSet_wrongentries",
         "feedback": "Check the elements of the set.",
-        "elapsed_ms": 433,
+        "elapsed_ms": 362,
         "scope": "supported"
       },
       "native": {
@@ -8118,7 +8118,7 @@
           "cas_valid": true,
           "note": "ATSet_wrongentries",
           "feedback": "Check the elements of the set.",
-          "elapsed_ms": 433,
+          "elapsed_ms": 362,
           "scope": "supported"
         },
         "pyodide": {
@@ -8166,7 +8166,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 398,
+        "elapsed_ms": 354,
         "scope": "supported"
       },
       "native": {
@@ -8190,7 +8190,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 398,
+          "elapsed_ms": 354,
           "scope": "supported"
         },
         "pyodide": {
@@ -8238,7 +8238,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 406,
+        "elapsed_ms": 355,
         "scope": "supported"
       },
       "native": {
@@ -8262,7 +8262,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 406,
+          "elapsed_ms": 355,
           "scope": "supported"
         },
         "pyodide": {
@@ -8310,7 +8310,7 @@
         "cas_valid": true,
         "note": "ATSet_wrongentries",
         "feedback": "Check the elements of the set.",
-        "elapsed_ms": 382,
+        "elapsed_ms": 316,
         "scope": "supported"
       },
       "native": {
@@ -8334,7 +8334,7 @@
           "cas_valid": true,
           "note": "ATSet_wrongentries",
           "feedback": "Check the elements of the set.",
-          "elapsed_ms": 382,
+          "elapsed_ms": 316,
           "scope": "supported"
         },
         "pyodide": {
@@ -8382,7 +8382,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 381,
+        "elapsed_ms": 320,
         "scope": "supported"
       },
       "native": {
@@ -8406,7 +8406,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 381,
+          "elapsed_ms": 320,
           "scope": "supported"
         },
         "pyodide": {
@@ -8480,7 +8480,7 @@
             "text": "Missing elements: [1]."
           }
         ],
-        "elapsed_ms": 389,
+        "elapsed_ms": 309,
         "scope": "supported"
       },
       "native": {
@@ -8530,7 +8530,7 @@
               "text": "Missing elements: [1]."
             }
           ],
-          "elapsed_ms": 389,
+          "elapsed_ms": 309,
           "scope": "supported"
         },
         "pyodide": {
@@ -8604,7 +8604,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 373,
+        "elapsed_ms": 306,
         "scope": "supported"
       },
       "native": {
@@ -8628,7 +8628,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 373,
+          "elapsed_ms": 306,
           "scope": "supported"
         },
         "pyodide": {
@@ -8683,7 +8683,7 @@
             "text": "Repeated elements were removed from the set."
           }
         ],
-        "elapsed_ms": 378,
+        "elapsed_ms": 302,
         "scope": "supported"
       },
       "native": {
@@ -8714,7 +8714,7 @@
               "text": "Repeated elements were removed from the set."
             }
           ],
-          "elapsed_ms": 378,
+          "elapsed_ms": 302,
           "scope": "supported"
         },
         "pyodide": {
@@ -8776,7 +8776,7 @@
             "text": "Repeated elements were removed from the set."
           }
         ],
-        "elapsed_ms": 385,
+        "elapsed_ms": 320,
         "scope": "supported"
       },
       "native": {
@@ -8807,7 +8807,7 @@
               "text": "Repeated elements were removed from the set."
             }
           ],
-          "elapsed_ms": 385,
+          "elapsed_ms": 320,
           "scope": "supported"
         },
         "pyodide": {
@@ -8862,7 +8862,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 389,
+        "elapsed_ms": 346,
         "scope": "supported"
       },
       "native": {
@@ -8886,7 +8886,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 389,
+          "elapsed_ms": 346,
           "scope": "supported"
         },
         "pyodide": {
@@ -8934,7 +8934,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 377,
+        "elapsed_ms": 360,
         "scope": "supported"
       },
       "native": {
@@ -8958,7 +8958,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 377,
+          "elapsed_ms": 360,
           "scope": "supported"
         },
         "pyodide": {
@@ -9006,7 +9006,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 365,
+        "elapsed_ms": 308,
         "scope": "supported"
       },
       "native": {
@@ -9030,7 +9030,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 365,
+          "elapsed_ms": 308,
           "scope": "supported"
         },
         "pyodide": {
@@ -9078,7 +9078,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 390,
+        "elapsed_ms": 319,
         "scope": "supported"
       },
       "native": {
@@ -9102,7 +9102,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 390,
+          "elapsed_ms": 319,
           "scope": "supported"
         },
         "pyodide": {
@@ -9150,7 +9150,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 365,
+        "elapsed_ms": 329,
         "scope": "supported"
       },
       "native": {
@@ -9174,7 +9174,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 365,
+          "elapsed_ms": 329,
           "scope": "supported"
         },
         "pyodide": {
@@ -9222,7 +9222,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 368,
+        "elapsed_ms": 320,
         "scope": "supported"
       },
       "native": {
@@ -9246,7 +9246,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 368,
+          "elapsed_ms": 320,
           "scope": "supported"
         },
         "pyodide": {
@@ -9294,7 +9294,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 360,
+        "elapsed_ms": 315,
         "scope": "supported"
       },
       "native": {
@@ -9318,7 +9318,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 360,
+          "elapsed_ms": 315,
           "scope": "supported"
         },
         "pyodide": {
@@ -9366,7 +9366,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": false,
-        "elapsed_ms": 366,
+        "elapsed_ms": 324,
         "scope": "supported"
       },
       "native": {
@@ -9390,7 +9390,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": false,
-          "elapsed_ms": 366,
+          "elapsed_ms": 324,
           "scope": "supported"
         },
         "pyodide": {
@@ -9438,7 +9438,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 412,
+        "elapsed_ms": 300,
         "scope": "supported"
       },
       "native": {
@@ -9462,7 +9462,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 412,
+          "elapsed_ms": 300,
           "scope": "supported"
         },
         "pyodide": {
@@ -9510,7 +9510,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 391,
+        "elapsed_ms": 307,
         "scope": "supported"
       },
       "native": {
@@ -9534,7 +9534,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 391,
+          "elapsed_ms": 307,
           "scope": "supported"
         },
         "pyodide": {
@@ -9582,7 +9582,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 374,
+        "elapsed_ms": 305,
         "scope": "supported"
       },
       "native": {
@@ -9606,7 +9606,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 374,
+          "elapsed_ms": 305,
           "scope": "supported"
         },
         "pyodide": {
@@ -9653,7 +9653,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 412,
+        "elapsed_ms": 360,
         "scope": "supported"
       },
       "native": {
@@ -9676,7 +9676,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 412,
+          "elapsed_ms": 360,
           "scope": "supported"
         },
         "pyodide": {
@@ -9722,7 +9722,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 411,
+        "elapsed_ms": 320,
         "scope": "supported"
       },
       "native": {
@@ -9745,7 +9745,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 411,
+          "elapsed_ms": 320,
           "scope": "supported"
         },
         "pyodide": {
@@ -9791,7 +9791,7 @@
         "correct": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 367,
+        "elapsed_ms": 318,
         "scope": "supported"
       },
       "native": {
@@ -9814,7 +9814,7 @@
           "correct": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 367,
+          "elapsed_ms": 318,
           "scope": "supported"
         },
         "pyodide": {
@@ -9861,7 +9861,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 373,
+        "elapsed_ms": 323,
         "scope": "supported"
       },
       "native": {
@@ -9885,7 +9885,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 373,
+          "elapsed_ms": 323,
           "scope": "supported"
         },
         "pyodide": {
@@ -9933,7 +9933,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 361,
+        "elapsed_ms": 342,
         "scope": "supported"
       },
       "native": {
@@ -9957,7 +9957,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 361,
+          "elapsed_ms": 342,
           "scope": "supported"
         },
         "pyodide": {
@@ -10005,7 +10005,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 375,
+        "elapsed_ms": 326,
         "scope": "supported"
       },
       "native": {
@@ -10029,7 +10029,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 375,
+          "elapsed_ms": 326,
           "scope": "supported"
         },
         "pyodide": {
@@ -10077,7 +10077,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 365,
+        "elapsed_ms": 331,
         "scope": "supported"
       },
       "native": {
@@ -10101,7 +10101,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 365,
+          "elapsed_ms": 331,
           "scope": "supported"
         },
         "pyodide": {
@@ -10149,7 +10149,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 365,
+        "elapsed_ms": 317,
         "scope": "supported"
       },
       "native": {
@@ -10173,7 +10173,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 365,
+          "elapsed_ms": 317,
           "scope": "supported"
         },
         "pyodide": {
@@ -10215,7 +10215,7 @@
         "kind": "unsupported",
         "reason": "Finite collection helpers are author-only and require AlgEquiv or SameType",
         "message": "Finite collection helpers are author-only and require AlgEquiv or SameType",
-        "elapsed_ms": 350,
+        "elapsed_ms": 304,
         "scope": "unsupported"
       },
       "native": null,
@@ -10228,7 +10228,7 @@
           "kind": "unsupported",
           "reason": "Finite collection helpers are author-only and require AlgEquiv or SameType",
           "message": "Finite collection helpers are author-only and require AlgEquiv or SameType",
-          "elapsed_ms": 350,
+          "elapsed_ms": 304,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10268,7 +10268,7 @@
         "exception_type": "Unsupported",
         "message": "listify ordering supports rational scalar set members only",
         "phase": "evaluation",
-        "elapsed_ms": 358,
+        "elapsed_ms": 319,
         "scope": "supported"
       },
       "native": null,
@@ -10282,7 +10282,7 @@
           "exception_type": "Unsupported",
           "message": "listify ordering supports rational scalar set members only",
           "phase": "evaluation",
-          "elapsed_ms": 358,
+          "elapsed_ms": 319,
           "scope": "supported"
         },
         "pyodide": {
@@ -10321,7 +10321,7 @@
         "test": "AlgEquiv",
         "kind": "invalid_teacher",
         "message": "setify requires a list",
-        "elapsed_ms": 362,
+        "elapsed_ms": 304,
         "scope": "supported"
       },
       "native": null,
@@ -10333,7 +10333,7 @@
           "test": "AlgEquiv",
           "kind": "invalid_teacher",
           "message": "setify requires a list",
-          "elapsed_ms": 362,
+          "elapsed_ms": 304,
           "scope": "supported"
         },
         "pyodide": {
@@ -10370,7 +10370,7 @@
         "test": "AlgEquiv",
         "kind": "invalid_teacher",
         "message": "setdifference has an unsupported number of arguments",
-        "elapsed_ms": 368,
+        "elapsed_ms": 291,
         "scope": "supported"
       },
       "native": null,
@@ -10382,7 +10382,7 @@
           "test": "AlgEquiv",
           "kind": "invalid_teacher",
           "message": "setdifference has an unsupported number of arguments",
-          "elapsed_ms": 368,
+          "elapsed_ms": 291,
           "scope": "supported"
         },
         "pyodide": {
@@ -10420,7 +10420,7 @@
         "kind": "unsupported",
         "reason": "Collection depth exceeds supported bound",
         "message": "Collection depth exceeds supported bound",
-        "elapsed_ms": 347,
+        "elapsed_ms": 307,
         "scope": "unsupported"
       },
       "native": null,
@@ -10433,7 +10433,7 @@
           "kind": "unsupported",
           "reason": "Collection depth exceeds supported bound",
           "message": "Collection depth exceeds supported bound",
-          "elapsed_ms": 347,
+          "elapsed_ms": 307,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10472,7 +10472,7 @@
         "kind": "unsupported",
         "reason": "Collection tree exceeds supported bound",
         "message": "Collection tree exceeds supported bound",
-        "elapsed_ms": 365,
+        "elapsed_ms": 312,
         "scope": "unsupported"
       },
       "native": null,
@@ -10485,7 +10485,7 @@
           "kind": "unsupported",
           "reason": "Collection tree exceeds supported bound",
           "message": "Collection tree exceeds supported bound",
-          "elapsed_ms": 365,
+          "elapsed_ms": 312,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10524,7 +10524,7 @@
         "kind": "unsupported",
         "reason": "Decimal literals inside sets require exact fractions",
         "message": "Decimal literals inside sets require exact fractions",
-        "elapsed_ms": 353,
+        "elapsed_ms": 302,
         "scope": "unsupported"
       },
       "native": null,
@@ -10537,7 +10537,7 @@
           "kind": "unsupported",
           "reason": "Decimal literals inside sets require exact fractions",
           "message": "Decimal literals inside sets require exact fractions",
-          "elapsed_ms": 353,
+          "elapsed_ms": 302,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10576,7 +10576,7 @@
         "kind": "unsupported",
         "reason": "Decimal literals inside sets require exact fractions",
         "message": "Decimal literals inside sets require exact fractions",
-        "elapsed_ms": 346,
+        "elapsed_ms": 307,
         "scope": "unsupported"
       },
       "native": null,
@@ -10589,7 +10589,7 @@
           "kind": "unsupported",
           "reason": "Decimal literals inside sets require exact fractions",
           "message": "Decimal literals inside sets require exact fractions",
-          "elapsed_ms": 346,
+          "elapsed_ms": 307,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10628,7 +10628,7 @@
         "kind": "unsupported",
         "reason": "Decimal literals inside sets require exact fractions",
         "message": "Decimal literals inside sets require exact fractions",
-        "elapsed_ms": 349,
+        "elapsed_ms": 303,
         "scope": "unsupported"
       },
       "native": null,
@@ -10641,7 +10641,7 @@
           "kind": "unsupported",
           "reason": "Decimal literals inside sets require exact fractions",
           "message": "Decimal literals inside sets require exact fractions",
-          "elapsed_ms": 349,
+          "elapsed_ms": 303,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -10686,7 +10686,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 370,
+        "elapsed_ms": 302,
         "scope": "supported"
       },
       "native": {
@@ -10710,7 +10710,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 370,
+          "elapsed_ms": 302,
           "scope": "supported"
         },
         "pyodide": {
@@ -10758,7 +10758,7 @@
         "cas_valid": true,
         "note": "",
         "feedback": "",
-        "elapsed_ms": 405,
+        "elapsed_ms": 328,
         "scope": "supported"
       },
       "native": {
@@ -10782,7 +10782,7 @@
           "cas_valid": true,
           "note": "",
           "feedback": "",
-          "elapsed_ms": 405,
+          "elapsed_ms": 328,
           "scope": "supported"
         },
         "pyodide": {
@@ -10830,7 +10830,7 @@
         "cas_valid": true,
         "note": "ATMatrix_wrongsz_rows",
         "feedback": "The matrix has the wrong number of rows.",
-        "elapsed_ms": 367,
+        "elapsed_ms": 307,
         "scope": "supported"
       },
       "native": {
@@ -10854,7 +10854,7 @@
           "cas_valid": true,
           "note": "ATMatrix_wrongsz_rows",
           "feedback": "The matrix has the wrong number of rows.",
-          "elapsed_ms": 367,
+          "elapsed_ms": 307,
           "scope": "supported"
         },
         "pyodide": {
@@ -10902,7 +10902,7 @@
         "cas_valid": true,
         "note": "ATMatrix_wrongsz_columns",
         "feedback": "The matrix has the wrong number of columns.",
-        "elapsed_ms": 371,
+        "elapsed_ms": 311,
         "scope": "supported"
       },
       "native": {
@@ -10926,7 +10926,7 @@
           "cas_valid": true,
           "note": "ATMatrix_wrongsz_columns",
           "feedback": "The matrix has the wrong number of columns.",
-          "elapsed_ms": 371,
+          "elapsed_ms": 311,
           "scope": "supported"
         },
         "pyodide": {
@@ -10974,7 +10974,7 @@
         "cas_valid": true,
         "note": "ATMatrix_wrongentries",
         "feedback": "Check the entries of the matrix.",
-        "elapsed_ms": 359,
+        "elapsed_ms": 325,
         "scope": "supported"
       },
       "native": {
@@ -10998,7 +10998,7 @@
           "cas_valid": true,
           "note": "ATMatrix_wrongentries",
           "feedback": "Check the entries of the matrix.",
-          "elapsed_ms": 359,
+          "elapsed_ms": 325,
           "scope": "supported"
         },
         "pyodide": {
@@ -11046,7 +11046,7 @@
         "cas_valid": false,
         "note": "",
         "feedback": "The answer and teacher must have the same collection type.",
-        "elapsed_ms": 363,
+        "elapsed_ms": 349,
         "scope": "supported"
       },
       "native": {
@@ -11070,7 +11070,7 @@
           "cas_valid": false,
           "note": "",
           "feedback": "The answer and teacher must have the same collection type.",
-          "elapsed_ms": 363,
+          "elapsed_ms": 349,
           "scope": "supported"
         },
         "pyodide": {
@@ -11118,7 +11118,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 373,
+        "elapsed_ms": 299,
         "scope": "supported"
       },
       "native": {
@@ -11142,7 +11142,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 373,
+          "elapsed_ms": 299,
           "scope": "supported"
         },
         "pyodide": {
@@ -11190,7 +11190,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 356,
+        "elapsed_ms": 289,
         "scope": "supported"
       },
       "native": {
@@ -11214,7 +11214,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 356,
+          "elapsed_ms": 289,
           "scope": "supported"
         },
         "pyodide": {
@@ -11262,7 +11262,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 396,
+        "elapsed_ms": 341,
         "scope": "supported"
       },
       "native": {
@@ -11286,7 +11286,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 396,
+          "elapsed_ms": 341,
           "scope": "supported"
         },
         "pyodide": {
@@ -11334,7 +11334,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 395,
+        "elapsed_ms": 362,
         "scope": "supported"
       },
       "native": {
@@ -11358,7 +11358,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 395,
+          "elapsed_ms": 362,
           "scope": "supported"
         },
         "pyodide": {
@@ -11406,7 +11406,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": true,
-        "elapsed_ms": 391,
+        "elapsed_ms": 357,
         "scope": "supported"
       },
       "native": {
@@ -11430,7 +11430,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": true,
-          "elapsed_ms": 391,
+          "elapsed_ms": 357,
           "scope": "supported"
         },
         "pyodide": {
@@ -11478,7 +11478,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": false,
-        "elapsed_ms": 364,
+        "elapsed_ms": 312,
         "scope": "supported"
       },
       "native": {
@@ -11502,7 +11502,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": false,
-          "elapsed_ms": 364,
+          "elapsed_ms": 312,
           "scope": "supported"
         },
         "pyodide": {
@@ -11550,7 +11550,7 @@
         "note": "",
         "feedback": "",
         "cas_valid": false,
-        "elapsed_ms": 360,
+        "elapsed_ms": 313,
         "scope": "supported"
       },
       "native": {
@@ -11574,7 +11574,7 @@
           "note": "",
           "feedback": "",
           "cas_valid": false,
-          "elapsed_ms": 360,
+          "elapsed_ms": 313,
           "scope": "supported"
         },
         "pyodide": {
@@ -11622,7 +11622,7 @@
         "cas_valid": true,
         "note": "ATMatrix_wrongentries",
         "feedback": "Check the entries of the matrix.",
-        "elapsed_ms": 387,
+        "elapsed_ms": 342,
         "scope": "supported"
       },
       "native": {
@@ -11646,7 +11646,7 @@
           "cas_valid": true,
           "note": "ATMatrix_wrongentries",
           "feedback": "Check the entries of the matrix.",
-          "elapsed_ms": 387,
+          "elapsed_ms": 342,
           "scope": "supported"
         },
         "pyodide": {
@@ -11688,7 +11688,7 @@
         "kind": "unsupported",
         "reason": "Matrix shape outside bounded positive rectangular subset",
         "message": "Matrix shape outside bounded positive rectangular subset",
-        "elapsed_ms": 361,
+        "elapsed_ms": 311,
         "scope": "unsupported"
       },
       "native": null,
@@ -11701,7 +11701,7 @@
           "kind": "unsupported",
           "reason": "Matrix shape outside bounded positive rectangular subset",
           "message": "Matrix shape outside bounded positive rectangular subset",
-          "elapsed_ms": 361,
+          "elapsed_ms": 311,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -11740,7 +11740,7 @@
         "kind": "unsupported",
         "reason": "Matrix shape outside bounded positive rectangular subset",
         "message": "Matrix shape outside bounded positive rectangular subset",
-        "elapsed_ms": 373,
+        "elapsed_ms": 297,
         "scope": "unsupported"
       },
       "native": null,
@@ -11753,7 +11753,7 @@
           "kind": "unsupported",
           "reason": "Matrix shape outside bounded positive rectangular subset",
           "message": "Matrix shape outside bounded positive rectangular subset",
-          "elapsed_ms": 373,
+          "elapsed_ms": 297,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -11792,7 +11792,7 @@
         "kind": "unsupported",
         "reason": "Matrix shape outside bounded positive rectangular subset",
         "message": "Matrix shape outside bounded positive rectangular subset",
-        "elapsed_ms": 357,
+        "elapsed_ms": 296,
         "scope": "unsupported"
       },
       "native": null,
@@ -11805,7 +11805,7 @@
           "kind": "unsupported",
           "reason": "Matrix shape outside bounded positive rectangular subset",
           "message": "Matrix shape outside bounded positive rectangular subset",
-          "elapsed_ms": 357,
+          "elapsed_ms": 296,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -11844,7 +11844,7 @@
         "kind": "unsupported",
         "reason": "Nested matrices and matrix operations are outside the bounded matrix subset",
         "message": "Nested matrices and matrix operations are outside the bounded matrix subset",
-        "elapsed_ms": 355,
+        "elapsed_ms": 291,
         "scope": "unsupported"
       },
       "native": null,
@@ -11857,7 +11857,7 @@
           "kind": "unsupported",
           "reason": "Nested matrices and matrix operations are outside the bounded matrix subset",
           "message": "Nested matrices and matrix operations are outside the bounded matrix subset",
-          "elapsed_ms": 355,
+          "elapsed_ms": 291,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -11896,7 +11896,7 @@
         "kind": "unsupported",
         "reason": "Nested matrices and matrix operations are outside the bounded matrix subset",
         "message": "Nested matrices and matrix operations are outside the bounded matrix subset",
-        "elapsed_ms": 353,
+        "elapsed_ms": 287,
         "scope": "unsupported"
       },
       "native": null,
@@ -11909,7 +11909,7 @@
           "kind": "unsupported",
           "reason": "Nested matrices and matrix operations are outside the bounded matrix subset",
           "message": "Nested matrices and matrix operations are outside the bounded matrix subset",
-          "elapsed_ms": 353,
+          "elapsed_ms": 287,
           "scope": "unsupported"
         },
         "pyodide": {
@@ -11943,13 +11943,13 @@
   },
   "errors": {},
   "provenance": {
-    "code_sha": "ec9eb4ff086ca612e2cb0af9150384f703733a09",
+    "code_sha": "8ece8a11036aa16006a092f97fe2a24c0f5bf12e",
     "fixture_sha256": "8fafc09c31ce2c3d9d740c3d15f27528f339c1578c6db0666fbe88701a608573",
-    "source_bundle_sha256": "a16cdb54e6cbdbbd2b9fd193d84a4d764e653d09c4a6516197e108160007adb8",
+    "source_bundle_sha256": "1c1293f05aeb57c5e0be326db74429ef942d57f19ef5deead93fe52e526dc38b",
     "stack_sha": "33383047af39c204bf4442802a058f8b918b2b1b",
     "input_preparation": "stack-logic-nouns-numeric-default-v2",
     "sympy_version": "1.13.3",
-    "python_version": "3.12.15"
+    "python_version": "3.12.16"
   },
   "runners": {
     "native": {
@@ -11978,32 +11978,32 @@
           },
           "lisp_binary_sha256": "158d992872d01bb184046a970e9f3dfb284f37085cd730d2a6038481737538bd",
           "shared_libraries_sha256": {
-            "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da",
+            "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "5fc0940888e9d2e1a00e66d6b1a559c36364ee867683652e1074fa576952cc3f",
             "/usr/lib/x86_64-linux-gnu/libX11.so.6.4.0": "edd2ddf6e00a81c40b8645f7dbb6d6603c6a0a78d583bdbe7491d8a84de6e3b6",
             "/usr/lib/x86_64-linux-gnu/libXau.so.6.0.0": "8040da3f8516c1acfe39f04ff022480cdb273705ba5e7a4ca70bbdb1527cd67a",
             "/usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0": "667d97d6da16016400ab10de9f83ef4ab209ceb6adf68ff9650225ec13e723b0",
             "/usr/lib/x86_64-linux-gnu/libbsd.so.0.12.1": "e86cd4f0019f42c2ba5e60602e0edc8694d2948377d98c3654d0f6bddb5254bb",
-            "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+            "/usr/lib/x86_64-linux-gnu/libc.so.6": "755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a",
             "/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1": "022943b3b11c860b049bce41342f1c2594941b7b401d95dfdf235521099fee08",
             "/usr/lib/x86_64-linux-gnu/libedit.so.2.0.72": "195c607216f8581dbf516346ed38f4c73500cac4b84e18eb0a4fd49931e4cd56",
             "/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0": "0ccdfb6d6f5c039465f6d002cf7e4c072d48ac6a2cffc8dd6c748dec31592804",
-            "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2": "c7aa00cf51646f7c32f196d329a562bc873ff32906c9caf6554ca489dd657507",
-            "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1": "b37407fb2930939bf78b47267019cd201a8af1f4b6a3852249c849cf3a985798",
+            "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2": "163f5973df18e1cf4ddfa599ff608b5360b4e0d7306d200fdca4830ca5c48e11",
+            "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1": "e37a0aebc1202bcee4eb43b4e70e67447b042e1024632f2a2a279c1bc9c7720a",
             "/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10": "f48214417757f18793ed6e180cc14ee1d6f04252a518fc7270e8ca1d0b4260fe",
-            "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3": "fad617a72b5839d30143e7db03281279089def6f18788cbb0b7f86385301bf04",
-            "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1": "936bae947a838bd47676a419dfcfb036d0163249215b58ec706ec7d46b7497aa",
-            "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+            "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3": "b27d3949dd531b72b82b05d5979a85b3ca0442ff18cdde181d4c627b61052678",
+            "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1": "04470eb23521c3ed946dcf3e614358ac0ab64b57686a72713158668118624519",
+            "/usr/lib/x86_64-linux-gnu/libm.so.6": "5dcc4d25466e29ca390ed6fabb371c69b65dff6fa4e91c34561057a020d6994a",
             "/usr/lib/x86_64-linux-gnu/libmd.so.0.1.0": "423e18586b6ea740f4465afd64f7a9a4cb7264ed979c8e7256f9085af5345fef",
-            "/usr/lib/x86_64-linux-gnu/libresolv.so.2": "1d730ea434da5a5595bc6a961d7a9ace83e03703205df9644044b3dca79c362f",
+            "/usr/lib/x86_64-linux-gnu/libresolv.so.2": "4dcb01645dbeea5d17f28fd96a730430a808d828b3b7d6a097cfbc311501f69f",
             "/usr/lib/x86_64-linux-gnu/libtinfo.so.6.4": "e6089d7bb95eee5b545f3770dd69095b0bca47d26701cad145af429561d16306",
             "/usr/lib/x86_64-linux-gnu/libtirpc.so.3.0.0": "bc8768306c9212184e906329fc70fa9e69b680711596f7663c6e51ba32c91194",
             "/usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0": "7958a0136b121bdc4c708968569ad152a9ed208ab026e2537b1005dde64ca440"
           },
-          "packages": "libc6=2.39-0ubuntu8.9\nmaxima=5.46.0-11build3\nmaxima-share=5.46.0-11build3\n",
-          "platform": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+          "packages": "libc6=2.39-0ubuntu8.12\nmaxima=5.46.0-11build3\nmaxima-share=5.46.0-11build3\n",
+          "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
           "runner_image": {
             "ImageOS": "ubuntu24",
-            "ImageVersion": "20261026.354.1"
+            "ImageVersion": "20261129.29.1"
           },
           "machine": "x86_64",
           "builder_sha256": "d433c95efe9b34e53ff3b1fbfe75d507241439987dfff131259857443a7d72e4",
@@ -12015,11 +12015,11 @@
             "GCL_MEM_MULTIPLE": "0.2"
           }
         },
-        "key": "08a8f5d49f430e64c54ad42e678b90f66689946d68efb8753af24b7c43488850",
-        "image_sha256": "dea108bcf1ca244ccca50d59e3b771c9f15455fa7e415d186570ed56ba08c0de",
+        "key": "0002e9ffc667c0e6e405a4093d4624ad84a864ddb8ad27a8fafb185944cd42ec",
+        "image_sha256": "c5edac8d80eccec5ed549cca25fed62a5424be5b5a524c3fcc4eef5d3f17a705",
         "cache_status": "built"
       },
-      "case_wall_seconds": 18.785494395,
+      "case_wall_seconds": 14.955017682999994,
       "loader_probe": {
         "i_binding": "%i",
         "parsed_i": "i",
@@ -12056,8 +12056,8 @@
       "schema_version": 1,
       "engine": "parity",
       "fixture_sha256": "8fafc09c31ce2c3d9d740c3d15f27528f339c1578c6db0666fbe88701a608573",
-      "python_report_sha256": "37a927e7f063cb3689c1dee31852d12785def29238870dad14a2d19efd5b77c1",
-      "source_bundle_sha256": "a16cdb54e6cbdbbd2b9fd193d84a4d764e653d09c4a6516197e108160007adb8",
+      "python_report_sha256": "b08962b3485dd69b06a144305a3b883ad1388c28918a10d04d5580cc54537ecc",
+      "source_bundle_sha256": "1c1293f05aeb57c5e0be326db74429ef942d57f19ef5deead93fe52e526dc38b",
       "pyodide_version": "0.28.3",
       "sympy_version": "1.13.3",
       "browser_versions": {
