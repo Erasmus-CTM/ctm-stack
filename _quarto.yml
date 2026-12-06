@@ -7,6 +7,11 @@ project:
     - index.qmd
     - examples.qmd
     - corpus.qmd
+    - native/index.qmd
+    - native/simple.qmd
+    - native/jsxgraph.qmd
+    - native/corpus.qmd
+    - native/python.qmd
     - docs/authoring.qmd
     - docs/backend-contract.qmd
     - docs/native-authoring.qmd
@@ -15,6 +20,8 @@ project:
     - docs/matrix-input.qmd
   resources:
     - questions/**
+    - native-questions/**
+    - reports/native/**
     - docs/audits/upstream-compiler-2026-10-27.md
     - docs/audits/upstream-compiler-2026-10-27/**
 
@@ -28,6 +35,18 @@ website:
         text: Worked questions
       - href: corpus.qmd
         text: Question corpus
+      - text: Native STACK
+        menu:
+          - href: native/index.qmd
+            text: Overview
+          - href: native/simple.qmd
+            text: Simple native questions
+          - href: native/jsxgraph.qmd
+            text: STACK XML with JSXGraph
+          - href: native/corpus.qmd
+            text: The STACK corpus on Maxima
+          - href: native/python.qmd
+            text: "Custom Python checkers (diverging development, not STACK)"
       - text: Authoring
         menu:
           - href: docs/authoring.qmd
@@ -72,8 +91,9 @@ ai-feedback:
   policy:
     stack: course-mathematics
 
-# This site shows the SymPy engine's subset (its CI stages no runtime-v3);
-# Maxima, the default elsewhere, is in docs/native-authoring.qmd.
+# The worked examples and the corpus show the SymPy engine's subset. The
+# pages under native/ select Maxima (runtime-v3, staged by CI) in their own
+# front matter; docs/native-authoring.qmd describes it.
 stack:
   cas: sympy
   source-panels: true

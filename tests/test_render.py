@@ -31,9 +31,15 @@ QUESTION = ROOT / "questions/polynomial-expansion.xml"
 
 @cache
 def render_site(project: Path = ROOT) -> Path:
+    # One render per project in a test session (cached). The site has native
+    # pages that Maxima prepares at build time, so a render takes minutes.
+    # CI renders once (pytest tests), then runs the browser files in separate
+    # processes against that output with CTM_STACK_REUSE_SITE=1.
+    if os.environ.get("CTM_STACK_REUSE_SITE") == "1" and (project / "_site/index.html").is_file():
+        return project / "_site"
     quarto = os.environ.get("QUARTO", "quarto")
     result = subprocess.run([quarto, "render"], cwd=project, env=ctm_parts.render_env(),
-                            text=True, capture_output=True, timeout=900)
+                            text=True, capture_output=True, timeout=5400)
     assert result.returncode == 0, result.stdout + "\n" + result.stderr
     return project / "_site"
 
@@ -54,7 +60,8 @@ def test_project_renders_cards_and_deployable_assets():
             assert len(payloads) == 1
             assert json.loads(payloads[0].text)["backend"]["question"]["name"]
         scripts = [node.attrs["src"].split("?", 1)[0] for node in doc.find("script")
-                   if "/ctm-stack-" in node.attrs.get("src", "") and "ctm-locale-" not in node.attrs.get("src", "")]
+                   if "/ctm-stack-" in node.attrs.get("src", "") and "ctm-locale-" not in node.attrs.get("src", "")
+                   and "/ctm-stack-native-" not in node.attrs.get("src", "") and "/ctm-stack-jsxgraph-" not in node.attrs.get("src", "")]
         assert len(scripts) == 1, qmd
         asset = page.parent / scripts[0]
         assert asset.is_file(), asset

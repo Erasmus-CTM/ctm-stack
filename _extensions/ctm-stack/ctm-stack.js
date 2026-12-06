@@ -30,6 +30,21 @@
       })().catch(function (error) { starting = null; throw error; });
       return starting;
     };
+    // Backends that start slowly (the native runtime) are warmed early: the
+    // adapter's files are fetched while the page is idle, and the worker starts
+    // when a card is in view for a moment or an input is focused. Never while a
+    // request is running or queued, and never more than one worker.
+    state.prefetch = function () {
+      if (descriptor.warm !== true) return;
+      state.start().then(function (a) { if (typeof a.prefetch === 'function') return a.prefetch(); }).catch(function () {});
+    };
+    state.warm = function (request) {
+      if (descriptor.warm !== true || state.active || state.queue.length) return;
+      state.start().then(function (a) {
+        if (state.active || state.queue.length || typeof a.warm !== 'function') return;
+        return a.warm(request);
+      }).catch(function () {});
+    };
     state.restart = async function (reason) {
       if (adapter && starting) await adapter.restart(reason); else { adapter = null; await state.start(); }
     };
@@ -250,6 +265,10 @@
       input.replaceWith(document.createTextNode('[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']'));
     });
     template.content.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item) { item.remove(); });
+    // A graph's code is data for its frame, not task text.
+    template.content.querySelectorAll('.stack-jsxgraph').forEach(function (board) {
+      board.replaceWith(document.createTextNode('[graph]'));
+    });
     return window.AIFeedback.contextText(template.content);
   }
 
@@ -443,6 +462,8 @@
         delete item.dataset.latex;
         delete item.dataset.state;
       });
+      // Inputs were set without events: graphs restart from their initial state.
+      card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'clear'}}));
     }
     function renderVariant() {
       var variant = variantAt();
@@ -472,6 +493,8 @@
     card.addEventListener('reset', function () { clear(); });
     async function act(type, button) {
       var resultBox = card.querySelector('.stack-result');
+      // A graph's last change must be in its input before the answers are read.
+      if (window.CTMStackBoards && card.querySelector('.stack-jsxgraph')) await window.CTMStackBoards.flush(card);
       if (type === 'grade') {
         checkedEvidence = null;
         if (feedbackHandle) feedbackHandle.reset('run');
@@ -537,6 +560,24 @@
         else button.disabled = false;
       }
     }
+    (function warming() {
+      var state = backendFor(card);
+      if (state.descriptor.warm !== true) return;
+      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
+      idle(function () { state.prefetch(); }, {timeout: 4000});
+      var warmNow = function () {
+        var value = variantAt();
+        if (value && value.plan) state.warm({type: 'warm', question: payload.backend.question, variant: value.plan, answers: {}});
+      };
+      card.addEventListener('focusin', warmNow);
+      if (window.IntersectionObserver) {
+        var dwell = 0;
+        new IntersectionObserver(function (entries) {
+          clearTimeout(dwell);
+          if (entries[entries.length - 1].isIntersecting) dwell = setTimeout(warmNow, 400);
+        }, {threshold: 0.1}).observe(card);
+      }
+    })();
     if (check) check.addEventListener('click', function () { act('grade', check); });
     if (validate) validate.addEventListener('click', function () { act('validate', validate); });
     var tests = card.querySelector('.stack-tests');
@@ -589,6 +630,7 @@
               if (editor && value.matrices && value.matrices[input.dataset.name]) editor.write(value.matrices[input.dataset.name]);
               else if (!editor) input.value = (value.answers || {})[input.dataset.name] || '';
             }); invalidate();
+            card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'restore'}}));
           } finally { restoring = false; }
         }, clear: clear});
     }

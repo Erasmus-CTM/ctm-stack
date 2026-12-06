@@ -85,7 +85,7 @@ export class QuestionCompiler {
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
-    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,questionEngine.written(v.source)])):plan.testInputs[full];
+    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,question.inputs.find(i=>i.name===k)?.type==='string'&&/^"(?:\\.|[^"\\])*"$/.test(v.source)?v.source.slice(1,-1).replace(/\\(.)/g,'$1'):questionEngine.written(v.source)])):plan.testInputs[full];
     const teacher=await this.engine.grade(question,plan,teacherInputs);
     if(teacher.status!=='graded'||Math.abs(teacher.score-1)>1e-8||Object.values(teacher.prts).some(p=>p.score!==1))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
     const probes=[];

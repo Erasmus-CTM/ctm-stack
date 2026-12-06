@@ -5,11 +5,20 @@
   'use strict';
   const registry=root.CTMStackAdapters=root.CTMStackAdapters||{};
   registry.maxima=function(descriptor){
-    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0;
+    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,prefetching=null;
     const pending=new Map();
+    // One worker at a time, and it goes after IDLE_MS without a request: a page
+    // with many cards never holds more than one Wasm heap, and a card left alone
+    // gives its memory back. The next request starts a worker again from the
+    // browser's cache.
+    const IDLE_MS=Number(descriptor.idleMs)>0?Number(descriptor.idleMs):120000;
+    function touch(){
+      clearTimeout(idleTimer);
+      idleTimer=setTimeout(()=>{if(!pending.size&&child)retire('Idle native runtime released');else touch();},IDLE_MS);
+    }
     const fault=(message,code='maxima-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
     function retire(reason){
-      epoch++;const old=child;child=null;ready=null;key=null;lastCheck=0;
+      epoch++;clearTimeout(idleTimer);const old=child;child=null;ready=null;key=null;lastCheck=0;
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
       pending.clear();old?.terminate();
       if(python){python.terminate(reason);python=null;}
@@ -25,7 +34,7 @@
     async function prepareRequest(request){
       lastRequest=request;
       const identity=JSON.stringify([request.question?.native?.questionHash,request.variant?.questionHash,request.variant?.seed,request.variant?.n,request.variant?.id,request.variant?.hash]);
-      if(ready&&key===identity)return ready;
+      if(ready&&key===identity){touch();return ready;}
       retire('Native question or variant changed');key=identity;
       const current=epoch;
       const base=root.CTMStackNativeAssets,checker=root.CTMCheckersStack;
@@ -93,12 +102,42 @@
       ready=Promise.all([native,checked()]).catch(error=>{
           if(current===epoch)retire(error);throw error;
         });
+      touch();
       return ready;
+    }
+    // Fetch the runtime files into the browser's cache while the page is idle, a
+    // few at a time and without starting anything. Workers then read them from
+    // the cache instead of the network.
+    function prefetch(){
+      if(prefetching)return prefetching;
+      const base=root.CTMStackNativeAssets;
+      if(!base||typeof root.fetch!=='function')return Promise.resolve();
+      prefetching=(async()=>{
+        const dir=new URL('runtime-v3/',base);
+        const response=await fetch(new URL('package.json',dir));
+        if(!response.ok)throw new Error('prefetch');
+        const spec=await response.json();
+        const urls=[...spec.runtimeAssets.map(item=>new URL('runtime/'+item.path,dir).href),...spec.stackFiles.map(item=>new URL('stack/'+item.path,dir).href)];
+        // The large files first: they decide the start-up time.
+        const order=[...spec.runtimeAssets].sort((a,b)=>b.bytes-a.bytes).map(item=>new URL('runtime/'+item.path,dir).href);
+        const queue=[...new Set([...order,...urls])];
+        const lane=async()=>{while(queue.length){const url=queue.shift();try{await (await fetch(url)).arrayBuffer();}catch(_){}}};
+        await Promise.all([lane(),lane(),lane(),lane()]);
+      })().catch(()=>{prefetching=null;});
+      return prefetching;
+    }
+    // Start the worker for a card before its first request, unless a request is
+    // already running: a warm-up never takes the worker from a learner's check.
+    async function warm(request){
+      if(pending.size&&ready)return;
+      try{await prepareRequest(request);}catch(_){}
     }
     return {
       isolationRequired:false,
       start:async()=>{},
       prepareRequest,
+      prefetch,
+      warm,
       request:async request=>{
         try{
           await prepareRequest(request);

@@ -1,0 +1,106 @@
+---
+title: "Custom Python checkers"
+subtitle: "Diverging development: native STACK with PythonChecker"
+stack:
+  cas: maxima
+---
+
+::: {.callout-warning appearance="default"}
+## Diverging development
+
+**PythonChecker is a CTM extension and is not part of STACK. These questions do not run in Moodle STACK.** Use this page only if you accept that the question files cannot be moved to Moodle.
+:::
+
+A PythonChecker is a short Python function that decides whether an answer has a property that is hard to write as a STACK answer test. Examples are a positive definite matrix, a basis, or a point on a line. The response tree still awards the marks. The question's other parts are ordinary STACK.
+
+Python loads only on this page. The other native pages never download it. Press **Validate answers**, then **Check answer**. The first check starts Maxima and Python, which takes longer than on the other pages.
+
+The question variants shown here are proposals. Nobody has approved them for teaching yet.
+
+## For teachers
+
+### A positive integer multiple
+
+```{.stack-question}
+#| label: py-multiple
+#| file: ../questions/python-checker.xml
+#| question: A positive integer multiple (PythonChecker)
+#| checker: |
+#|   def check(response, symbols):
+#|       student = response["answers"]["ans"]
+#|       divisor = response["variables"]["d"]
+#|       if student.is_Integer is not True:
+#|           return {"valid": False, "feedback": "Enter an integer value."}
+#|       correct = student > 0 and student % divisor == 0
+#|       return {"correct": bool(correct),
+#|               "feedback": "" if correct else "Use a positive integer multiple of the given number."}
+#| variants: 2
+#| review: true
+```
+
+### A point on a line {#a-point-on-a-line}
+
+A graphical question. Drag the point P onto the line. The Python check allows a small error, because a dragged point has decimal coordinates.
+
+```{.stack-question}
+#| label: py-point-on-line
+#| file: ../native-questions/graphical-python-checker.xml
+#| question: A point on a line (graphical PythonChecker)
+#| checker: |
+#|   def check(response, symbols):
+#|       point = response["answers"]["ans"]
+#|       try:
+#|           x, y = [float(v) for v in point]
+#|       except (TypeError, ValueError):
+#|           return {"valid": False, "feedback": "Give a point as [x,y]."}
+#|       k = float(response["variables"]["k"])
+#|       c = float(response["variables"]["c"])
+#|       return {"correct": abs(y - (k * x + c)) <= 0.25, "feedback": ""}
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/graphical-python-checker.xml)
+
+### A matrix with determinant one
+
+Three response trees, one for each condition. The matrix library supplies the checks.
+
+```{.stack-question}
+#| label: py-determinant-one
+#| file: ../questions/determinant-one.xml
+#| question: A nonidentity integer matrix with determinant one
+#| variants: 1
+#| review: true
+```
+
+### A positive definite matrix
+
+One Python check decides, and one response tree awards the marks.
+
+```{.stack-question}
+#| label: py-spd
+#| file: ../questions/symmetric-positive-definite.xml
+#| question: A positive definite matrix
+#| variants: 1
+#| review: true
+```
+
+### Symmetry and positive definiteness, scored separately
+
+A mixed response tree: two trees, each with its own Python check, each worth half.
+
+```{.stack-question}
+#| label: py-spd-prt
+#| file: ../questions/symmetric-positive-definite-prt.xml
+#| question: Hermitian symmetry and positive definiteness separately
+#| variants: 1
+#| review: true
+```
+
+## For developers
+
+- How a checker is written and what `response` contains: [Python checker API](../docs/python-checker-api.qmd).
+- The checker runs in Pyodide in the page. Maxima asks for it by message; no Maxima code is sent to Python and no Python code is sent to Maxima.
+- The `course-b-nullspace.xml` and `course-c-nullspace.xml` basis questions do not prepare on Maxima: they call `nullspace_basis`, which the native compiler does not support yet. They run on the [SymPy page](../examples.qmd#matrix-problems-from-ingmat-3a).
+- To keep a question portable to Moodle, do not use `PythonChecker` in it.

@@ -120,13 +120,45 @@ supported first-order function flags or `simp`, `numer`, `nouns`, `noeval`.
 Author-definition failures are checked before producing candidate evidence.
 
 Unsupported features stop the author build with a diagnostic. These include
-arbitrary author function definitions or execution, JSXGraph, external includes, general CASText blocks
+arbitrary author function definitions or execution, external includes, general CASText blocks
 such as `foreach`, CASText question-test inputs (`CT:`), and variable/input
-names that collide with protected native functions. An explicitly
+names that collide with protected native functions. JSXGraph is supported
+within the subset described next. An explicitly
 rejected feature is not a fallback to SymPy; select `cas: sympy` for such a
 question. This is an initial native question subset, not complete Moodle/STACK
 compatibility. The [per-backend conformance report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md)
 lists which example questions each backend prepares.
+
+### JSXGraph boards
+
+A `[[jsxgraph]]` block in the question text runs in a sandboxed frame. The
+[STACK XML with JSXGraph page](../native/jsxgraph.qmd) shows STACK's own examples.
+
+Supported:
+
+- Parameters `width`, `height`, `aspect-ratio` (not together with both size
+  parameters) and `input-ref-NAME`, where `NAME` is an algebraic, numerical or
+  string input of the question. A string input stores a whole drawing as JSON;
+  `stackjson_parse`, `stackmap_get` and `sublist` are available to author code.
+- Code that uses `JXG`, `stack_jxg` (STACK's binding library, the pinned
+  `stackjsxgraph.js`) and the three `stack_js` calls `request_access_to_input`,
+  `get_input_metadata` and `display_error`.
+- `{#...#}` values in the code, and `[[escape]]` blocks to show block text.
+
+Not supported, each a build error that names the question and the reason: a
+board in the general feedback, the specific feedback or a response-tree
+feedback; the `version`, `overridecss`, `overridejs` and `style` parameters;
+ES `import`; `MathJax` or `useMathJax` in board code; `{@...@}` inside a board;
+other `stack_js` members; a binding to a matrix, equation or other input type.
+
+The code is data in the page. It runs only in a frame with
+`sandbox="allow-scripts"` and no `allow-same-origin`, with a content security
+policy that allows no network, form or nested frame. The page accepts a message
+from the frame only if it comes from that frame's window and has the protocol,
+instance, generation, a bound input name and a bounded size. JSXGraph and the
+binding library are one pinned local copy per site, and the frame document is
+shared by every board (`_extensions/ctm-stack/jsxgraph/PROVENANCE.json`;
+`scripts/vendor-jsxgraph.py --check`).
 
 Every prepared seed must pass its XML tests and a full-mark teacher-vector
 check on every PRT. Wrong-answer probes are retained as author evidence.
@@ -137,6 +169,12 @@ Learners validate with the explicit button before grading. Instant validation
 is not enabled by this change. One question/variant owns a fresh worker heap;
 switching variants retires it. This proves state separation at the cost of
 runtime startup on a switch. Loading is outside the calculation clock.
+
+To hide that start-up, a page with native cards fetches the runtime files into
+the browser cache while idle, starts the worker for a card that has been in view
+for 400 ms or has focus (never while a request runs or waits), keeps one worker
+for the whole page, and terminates it after two minutes without a request. The
+[overview](../native/index.qmd#start-up-cost) gives measured times.
 The page needs neither cross-origin isolation nor SharedArrayBuffer. Ordinary native
 questions do not download or start Pyodide. Questions using PythonCheckers or
 declarative tests warm a private Pyodide worker before the calculation clock.

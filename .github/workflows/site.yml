@@ -49,6 +49,7 @@ jobs:
 
   site:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +58,10 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      # The native pages are prepared by Maxima in Node at build time.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
           version: 1.8.27
@@ -64,12 +69,14 @@ jobs:
         uses: ./.github/actions/ctm-dependencies
       - run: pip install -r requirements-dev.txt
       - run: python scripts/fetch-examples.py
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       - run: python -m pytest -q tests
       - run: python -m playwright install --with-deps chromium firefox webkit
       - name: STACK browser checks in Chromium, Firefox and WebKit
         run: |
           for browser in chromium firefox webkit; do
-            CTM_STACK_BROWSER="$browser" python -m pytest -q tests/browser.py tests/feedback_browser.py tests/backend_browser.py || exit 1
+            CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -131,3 +138,31 @@ jobs:
           publish_branch: gh-pages
           destination_dir: ${{ github.ref == 'refs/heads/main' && '.' || format('previews/{0}', github.ref_name) }}
           keep_files: true
+      - name: Measure what GitHub Pages sends for the native runtime
+        if: steps.head.outputs.current == 'true'
+        continue-on-error: true
+        run: |
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          path="${{ github.ref == 'refs/heads/main' && '' || format('previews/{0}/', github.ref_name) }}"
+          lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-native-*' | head -1)
+          echo "### Runtime files as GitHub Pages sends them" >> "$GITHUB_STEP_SUMMARY"
+          echo "Base: $base/$path$lib/runtime-v3/" >> "$GITHUB_STEP_SUMMARY"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$path$lib/runtime-v3/package.json" || true)
+            [ "$code" = 200 ] && break; sleep 20
+          done
+          echo '| File | Status | Content-Encoding | Content-Type | Bytes sent | Cache-Control |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          total=0
+          for f in package.json runtime/maxima.wasm runtime/maxima.js runtime/libecl.so runtime/maxima-slatec.fas runtime/share_files.js stack/stack/maxima/stackstrings.mac; do
+            url="$base/$path$lib/runtime-v3/$f"
+            out=$(curl -s -D - -o /tmp/body -H 'Accept-Encoding: gzip, br' -w 'SIZE %{size_download}\n' "$url" || true)
+            status=$(echo "$out" | head -1 | tr -d '\r')
+            enc=$(echo "$out" | grep -i '^content-encoding:' | cut -d' ' -f2- | tr -d '\r')
+            typ=$(echo "$out" | grep -i '^content-type:' | cut -d' ' -f2- | tr -d '\r')
+            cc=$(echo "$out" | grep -i '^cache-control:' | cut -d' ' -f2- | tr -d '\r')
+            size=$(echo "$out" | grep '^SIZE' | cut -d' ' -f2)
+            echo "| $f | $status | ${enc:-none} | $typ | $size | $cc |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Pages measurement: $base/$path$lib/runtime-v3/"
+          cat "$GITHUB_STEP_SUMMARY" | tail -12

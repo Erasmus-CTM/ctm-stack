@@ -122,3 +122,30 @@ test('a changed assigned identity replaces a sealed heap even for the same seed'
   assert.equal(old.terminated,true);assert.equal(p.workers.length,2);
   p.workers[1].reply({ok:true,result:{ready:true}});await loading;
 });
+
+test('warm-up starts the worker early, never takes it from a running request, and an idle worker is released',async()=>{
+  const p=setup();
+  const warming=p.adapter.warm(request(1));p.workers[0].reply({ok:true,result:{ready:true}});await warming;
+  assert.equal(p.workers.length,1);
+  // The request for the same card reuses the warm worker.
+  const same=p.adapter.prepareRequest(request(1));await same;assert.equal(p.workers.length,1);
+  // A running request keeps the worker: a warm-up for another card does nothing.
+  const running=p.adapter.request(request(1));await tick();
+  await p.adapter.warm(request(2));assert.equal(p.workers.length,1);assert.equal(p.workers[0].terminated,undefined);
+  p.workers[0].reply({ok:true,result:{score:1}});await running;
+  // After the idle time the worker is terminated; one more request starts a new one.
+  const idle=[...p.timers.values()].find(t=>t.ms===120000);assert.ok(idle,'an idle timer is set');
+  idle.fn();assert.equal(p.workers[0].terminated,true);
+  const again=p.adapter.prepareRequest(request(1));p.workers[1].reply({ok:true,result:{ready:true}});await again;
+  assert.equal(p.workers.length,2);
+});
+
+test('prefetch reads the package files once, a few at a time, and starts no worker',async()=>{
+  const seen=[];
+  const spec={runtimeAssets:[{path:'maxima.wasm',bytes:9},{path:'maxima.js',bytes:1}],stackFiles:[{path:'a.mac',bytes:1}]};
+  const p=setup({fetch:async url=>{seen.push(String(url));return {ok:true,json:async()=>spec,arrayBuffer:async()=>new ArrayBuffer(1)};}});
+  await p.adapter.prefetch();await p.adapter.prefetch();
+  assert.equal(p.workers.length,0);
+  assert.equal(seen.filter(u=>u.endsWith('package.json')).length,1);
+  assert.deepEqual(seen.filter(u=>!u.endsWith('package.json')).map(u=>u.split('/').slice(-2).join('/')),['runtime/maxima.wasm','runtime/maxima.js','stack/a.mac']);
+});

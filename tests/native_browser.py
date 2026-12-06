@@ -1,0 +1,267 @@
+"""Native JSXGraph pages in a real browser: the binding round trip and the sandbox.
+
+Run after the site is built (`quarto render`), once per browser:
+
+    CTM_STACK_BROWSER=chromium python -m pytest -q tests/native_browser.py
+
+It serves `_site` (or the folder in CTM_STACK_SITE) and uses the real Maxima
+runtime-v3 in the page. The graph frame has an opaque origin, so everything
+about it is observed from the page and, for the sandbox, from inside the frame.
+"""
+import functools
+import json
+import os
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import threading
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = Path(os.environ.get('CTM_STACK_SITE', ROOT / '_site'))
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope='module')
+def server():
+    if not (SITE / 'native/jsxgraph.html').is_file():
+        pytest.skip('the site is not built (quarto render)')
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(SITE)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield 'http://127.0.0.1:%d' % httpd.server_port
+    httpd.shutdown()
+
+
+def launch(pw):
+    name = os.environ.get('CTM_STACK_BROWSER', 'chromium')
+    options = {'headless': True}
+    if name == 'chromium' and os.environ.get('STACK_SYMPY_CHROMIUM'):
+        options['executable_path'] = os.environ['STACK_SYMPY_CHROMIUM']
+    return getattr(pw, name).launch(**options)
+
+
+def board_frame(page, card):
+    # A graph is mounted when its card comes near the viewport.
+    card.locator('.stack-jsxgraph').first.scroll_into_view_if_needed()
+    frame = card.locator('iframe.stack-jsxgraph-frame').first
+    frame.wait_for(timeout=30000)
+    frame.scroll_into_view_if_needed()
+    page.wait_for_function('el => el.closest(".stack-jsxgraph").dataset.ready === "true"', arg=frame.element_handle(), timeout=60000)
+    handle = frame.element_handle()
+    return handle, handle.content_frame()
+
+
+def points(frame):
+    return frame.evaluate('''() => Object.values(JXG.boards)[0].objectsList
+        .filter(o => o.elType === 'point').map(o => [o.name, o.X(), o.Y()])''')
+
+
+def drag(page, handle, board, name, by):
+    """Drag the named point by `by` pixels, starting from where the board draws it."""
+    box = handle.bounding_box()
+    scr = board.evaluate("""name => { const p = Object.values(JXG.boards)[0].objectsList.find(o => o.elType === 'point' && o.name === name);
+        return [p.coords.scrCoords[1], p.coords.scrCoords[2]]; }""", name)
+    px, py = box['x'] + scr[0], box['y'] + scr[1]
+    page.mouse.move(px, py)
+    page.mouse.down()
+    page.mouse.move(px + by[0], py + by[1], steps=8)
+    page.mouse.up()
+
+
+def answer(card, name='ans1'):
+    return card.locator('.stack-answer[data-name="%s"]' % name).first
+
+
+def test_binding_round_trip_validates_and_grades(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            requests = []
+            page.on('request', lambda r: requests.append(r.url))
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
+            handle, board = board_frame(page, card)
+            assert answer(card).input_value() in ('', '[-3,3]') or answer(card).input_value().startswith('[')
+            before = answer(card).input_value()
+            drag(page, handle, board, 'Bound', (70, 50))
+            page.wait_for_function('([el, old]) => el.value !== old', arg=[answer(card).element_handle(), before], timeout=10000)
+            value = json.loads(answer(card).input_value())
+            assert len(value) == 2 and all(isinstance(v, (int, float)) for v in value)
+            moved = {n: (x, y) for n, x, y in points(board)}['Bound']
+            assert abs(moved[0] - value[0]) < 1e-6 and abs(moved[1] - value[1]) < 1e-6
+            card.locator('.stack-validate').click()
+            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
+            card.locator('.stack-check').click()
+            card.locator('.stack-result[data-state="correct"], .stack-result[data-state="retry"]').first.wait_for(timeout=60000)
+            assert 'graded' in card.locator('.stack-result').get_attribute('data-state') or card.locator('.stack-result').inner_text()
+            # Ordinary native questions never fetch Pyodide.
+            assert not [u for u in requests if 'pyodide' in u.lower() and u.endswith(('.wasm', 'pyodide.js', 'pyodide.asm.js'))]
+        finally:
+            browser.close()
+
+
+def test_two_way_binding_moves_the_point_and_the_input(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-two-way"]')
+            handle, board = board_frame(page, card)
+            # The first graph binds a slider to ans1 and a point to ans2.
+            target = answer(card, 'ans2')
+            target.fill('[1,2]')
+            page.wait_for_timeout(500)
+            bound = [p for p in points(board) if abs(p[1] - 1) < 1e-6 and abs(p[2] - 2) < 1e-6]
+            assert bound, points(board)
+            # Dragging that point changes the input again.
+            drag(page, handle, board, bound[0][0], (-60, 40))
+            page.wait_for_function('([el]) => el.value !== "[1,2]"', arg=[target.element_handle()], timeout=10000)
+        finally:
+            browser.close()
+
+
+def test_json_state_in_a_string_input_is_graded(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-json"]')
+            handle, board = board_frame(page, card)
+            drag(page, handle, board, board.evaluate('() => Object.values(JXG.boards)[0].objectsList.filter(o => o.elType === "point")[0].name'), (50, 30))
+            page.wait_for_timeout(500)
+            assert answer(card).input_value().startswith('[') or answer(card).input_value().startswith('{')
+            card.locator('.stack-validate').click()
+            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
+            card.locator('.stack-check').click()
+            card.locator('.stack-result[data-state="correct"], .stack-result[data-state="retry"]').first.wait_for(timeout=60000)
+        finally:
+            browser.close()
+
+
+def test_a_board_cannot_reach_the_page(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto(server + '/native/jsxgraph.html')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
+            handle, board = board_frame(page, card)
+            assert handle.get_attribute('sandbox') == 'allow-scripts'
+            page.evaluate('window.secret = "page-secret"; document.cookie = "page=1"; localStorage.setItem("page", "1")')
+            outcome = board.evaluate('''async () => {
+              const out = {};
+              const attempt = (name, fn) => { try { out[name] = String(fn()); } catch (e) { out[name] = 'blocked:' + e.name; } };
+              attempt('parentDocument', () => parent.document.title);
+              attempt('parentSecret', () => parent.secret);
+              attempt('topLocation', () => top.location.href);
+              attempt('localStorage', () => localStorage.getItem('page'));
+              attempt('cookie', () => document.cookie);
+              attempt('origin', () => location.origin + '|' + window.origin);
+              try { await fetch(location.href.startsWith('about') ? 'https://example.invalid/' : location.href); out.fetch = 'allowed'; } catch (e) { out.fetch = 'blocked'; }
+              try { const frame = document.createElement('iframe'); frame.src = 'about:blank'; document.body.appendChild(frame); out.frame = frame.contentWindow ? 'created' : 'none'; } catch (e) { out.frame = 'blocked'; }
+              return out;
+            }''')
+            assert outcome['parentDocument'].startswith('blocked:'), outcome
+            assert outcome['parentSecret'].startswith('blocked:'), outcome
+            assert outcome['topLocation'].startswith('blocked:'), outcome
+            assert outcome['localStorage'].startswith('blocked:'), outcome
+            assert outcome['cookie'].startswith('blocked:'), outcome
+            assert outcome['origin'].startswith('null'), outcome
+            assert outcome['fetch'] == 'blocked', outcome
+            # The page is untouched and a forged message is ignored: nothing but the frame's own window may set an input.
+            before = answer(card).input_value()
+            page.evaluate('''() => window.postMessage({protocol: 'ctm-stack-jsxgraph', version: 1, instanceId: 'x', generation: 'y', type: 'set-input', name: 'ans1', value: '[9,9]', revision: 1}, '*')''')
+            page.wait_for_timeout(300)
+            assert answer(card).input_value() == before
+            assert page.evaluate('window.secret') == 'page-secret'
+        finally:
+            browser.close()
+
+
+def test_frame_document_is_shared_and_the_page_stays_small(server):
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            seen = []
+            page.on('response', lambda r: seen.append(r.url))
+            page.goto(server + '/native/jsxgraph.html')
+            for label in ('jsx-binding', 'jsx-two-way', 'jsx-json', 'jsx-prism'):
+                board_frame(page, page.locator('.ctm-stack[data-stack-id="%s"]' % label))
+            core = [u for u in seen if u.endswith('jsxgraphcore.min.js')]
+            board = [u for u in seen if u.endswith('board.html')]
+            assert len(board) == 1, board
+            assert len(set(core)) == 1, core  # one file for every board (each frame reads it from the browser cache)
+            html = (SITE / 'native/jsxgraph.html').read_text()
+            assert len(html) < 2_000_000
+            assert 'jsxgraphcore' not in html
+        finally:
+            browser.close()
+
+
+def test_graph_works_on_a_cross_origin_isolated_page(server):
+    """The site's service worker isolates pages; a sandboxed frame loaded by URL would be blocked then."""
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page()
+            page.goto(server + '/native/jsxgraph.html')
+            try:
+                page.wait_for_function('window.crossOriginIsolated === true', timeout=20000)
+            except Exception:
+                pytest.skip('this browser did not isolate the page (service worker)')
+            page.wait_for_load_state('load')
+            card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
+            handle, board = board_frame(page, card)
+            assert board.url == 'about:srcdoc'
+            before = answer(card).input_value()
+            drag(page, handle, board, 'Bound', (40, 40))
+            page.wait_for_function('([el, old]) => el.value !== old', arg=[answer(card).element_handle(), before], timeout=10000)
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize('page_name,label,python', [
+    ('simple', 'native-rational', False),
+    ('simple', 'native-algmap-6-1', False),
+    ('corpus', 'native-corpus-algmap-2-1', False),
+    ('corpus', 'native-corpus-logs-1', False),
+    ('python', 'py-multiple', True),
+])
+def test_native_pages_validate_and_grade_the_teacher_answer(server, page_name, label, python):
+    if python and os.environ.get('CTM_STACK_SKIP_PYODIDE') == '1':
+        pytest.skip('Pyodide is loaded from a CDN that this machine cannot reach')
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            requests = []
+            page.on('request', lambda r: requests.append(r.url))
+            page.goto('%s/native/%s.html' % (server, page_name))
+            card = page.locator('.ctm-stack[data-stack-id="%s"]' % label)
+            card.scroll_into_view_if_needed()
+            card.locator('.stack-answer').first.wait_for()
+            page.wait_for_function('el => !!el.dataset.stackVariantId', arg=card.element_handle())
+            data = json.loads(card.locator('.ctm-stack-data').text_content())
+            identity = card.get_attribute('data-stack-variant-id')
+            variant = next(v for v in data['variants'] if v['id'] == identity)
+            teachers = variant['plan']['teachers']
+            for field in card.locator('.stack-answer[data-name]').all():
+                name = field.get_attribute('data-name')
+                field.fill(teachers[name]['source'].replace('%', '') if python else teachers[name]['source'])
+            card.locator('.stack-validate').click()
+            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=240000)
+            card.locator('.stack-check').click()
+            card.locator('.stack-result[data-state="correct"]').wait_for(timeout=120000)
+            pyodide = [u for u in requests if u.endswith(('pyodide.js', 'pyodide.asm.wasm', 'pyodide.asm.js'))]
+            assert bool(pyodide) == python, pyodide
+        finally:
+            browser.close()

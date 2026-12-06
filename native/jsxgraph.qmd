@@ -1,0 +1,116 @@
+---
+title: "STACK XML with JSXGraph"
+subtitle: "Interactive graphs in native STACK questions"
+stack:
+  cas: maxima
+---
+
+These are STACK's own JSXGraph example questions, unchanged, running natively. Drag a point in the graph. The point's coordinates appear in the answer box. Press **Validate answers**, then **Check answer**. The graph is graded like any other answer.
+
+The question variants shown here are proposals. Nobody has approved them for teaching yet, so each card says so.
+
+## For teachers
+
+### 2. Binding: a point sets the input
+
+Drag the point named Bound. The input follows it. The first check on the page starts the Maxima runtime.
+
+```{.stack-question}
+#| label: jsx-binding
+#| file: ../native-questions/jsxgraph/2_Binding_what_does_it_mean.xml
+#| question: 2. "Binding", what does it mean?
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/jsxgraph/2_Binding_what_does_it_mean.xml)
+
+### 3. Two-way binding: the graph and the input follow each other
+
+Type new coordinates in the input and the point moves. Drag the point and the input changes.
+
+```{.stack-question}
+#| label: jsx-two-way
+#| file: ../native-questions/jsxgraph/3_Two-way_binding_what_does_that_mean.xml
+#| question: 3. "Two-way binding", what does that mean?
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/jsxgraph/3_Two-way_binding_what_does_that_mean.xml)
+
+### 4. JSON: a graph that stores a whole drawing
+
+This graph keeps a list of points as JSON text in a string input. The feedback counts the points by colour, using STACK's JSON functions.
+
+```{.stack-question}
+#| label: jsx-json
+#| file: ../native-questions/jsxgraph/4_JSON_and_complex_binding.xml
+#| question: 4. JSON and complex binding.
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/jsxgraph/4_JSON_and_complex_binding.xml)
+
+### A volume task from HELM
+
+```{.stack-question}
+#| label: jsx-prism
+#| file: ../native-questions/jsxgraph/HELM_27.3.2.10_volume_of_prism_task.xml
+#| question: Solid prism (from HELM: 27.3.2.10 volume of prism task)
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/jsxgraph/HELM_27.3.2.10_volume_of_prism_task.xml)
+
+A graph can also be graded by a Python check. That example is on the [Python checkers page](python.qmd#a-point-on-a-line), because Python checkers are not part of STACK.
+
+### Why a graph is safe to run
+
+The graph code in a question is written by the question author. It runs in a box that cannot reach the rest of the page, your answers, or the network. Only the point values go in and out, as text.
+
+## For developers
+
+### What is supported
+
+A `[[jsxgraph]]` block in the question text is supported when:
+
+- its parameters are `width`, `height`, `aspect-ratio` and `input-ref-NAME`, where NAME is a text input of the question (algebraic, numerical or string);
+- its content is code and `{#...#}` values only;
+- the code uses `JXG`, `stack_jxg` (STACK's binding library, the pinned file from STACK itself) and `stack_js.request_access_to_input`, `stack_js.get_input_metadata` and `stack_js.display_error`;
+- it does not use `import`, `MathJax`, other `stack_js` members, or custom `version`, `overridecss`, `overridejs` and `style` parameters.
+
+`[[escape]]` blocks are supported. Anything else in a block is a build error that names the question, the block and the reason; the page is never built with a graph that behaves differently from STACK.
+
+The build error list is in [Current capability boundary](../docs/native-authoring.qmd#current-capability-boundary).
+
+### How it runs
+
+1. The build keeps each block's code as data in the page. No script runs on the page itself.
+2. One shared file, `board.html`, is fetched once for the whole page and used as the document of each graph's frame. JSXGraph 1.12.2 and STACK's `stackjsxgraph.js` come from the pinned STACK revision, byte for byte, as local files (`_extensions/ctm-stack/jsxgraph/PROVENANCE.json`). They are not copied into each board.
+3. The frame has `sandbox="allow-scripts"` and no `allow-same-origin`. Its origin is opaque, so the code cannot read the parent page, storage or cookies. A content security policy gives it no network, no forms and no nested frames.
+4. The page and the frame talk by `postMessage`. The page accepts a message only from its own frame window, with the protocol name, version, instance id and generation, a known input name, a bounded size and a rate limit. A changed value is written to the real input, which then behaves like a typed answer.
+5. Before **Validate** and **Check**, the page asks the frame to flush its last change, so a drag is never missed.
+
+### Upstream JSXGraph questions
+
+STACK's documentation folder `Doc-Examples/Specialist-Tools-Docs/JSXgraphs` has 35 XML files. Four run natively and are above; their copies and provenance are in [`native-questions/jsxgraph`](https://github.com/Erasmus-CTM/ctm-stack/tree/main/native-questions/jsxgraph). The others fail for the reasons below. None fails because of the graph itself, except the one with a graph in a feedback text. Every reason is the first error the native compiler reports.
+
+| Reason | Questions |
+|---|---|
+| No input, or inputs that are not unique | 1. Basic, non bound example of a graph; Riemann sums (FAC 4.1.1) |
+| Graph in a response-tree feedback (only the question text is supported) | Author quickstart: Line parallel to graph |
+| Multiplication insertion mode 3 or 5 | Parabola - line intersection (FAC 3.2.1); Quartic (FAC 3.2.3); Area under graph (FAC 4.1.1); Meclib workshop P1, P1b, P2, P3, P4, P5, P6; FBD Workshop SP 2; fb_vars interactive tryout |
+| Question-variable syntax the native compiler does not read | Parabola, line tangent (FAC 3.2.1); Area between line and parabola (FAC 10.2.1, `rand_range`); Double integral rectangular area, trig function; Circles given centres; Ellipse, polar form |
+| A reserved name (`exp`) | Double integral over rectangular area; Double integral over a non-rectangular area |
+| Answer test not supported (`GTE`, `StringSloppy`) | Area under 1/x (FAC 4.3.2); fb_unidir unit test |
+| Question option not supported (`multiplicationsign` onum, `decimals` comma, empty `matrixparens`) | Polar curve creation 17.2.3.11, .12, .13; Meclib workshop P7; FBD Workshop SP 3 |
+| `allowwords` | QA 04a; JSXGraph and validation [TECH DEMO] |
+| Feedback style not supported | QA 05 fb_bar; fb_bar_name; STACK 22 FBD; FBD Workshop SP 1; fb_unit test suite; fb_vars unit test |
+| No response tree, or a unit input type | FBD Workshop SP 0; fb_unit interactive test |
+| The model answer has decimals but the input forbids them, so the question's own test fails | JSXGraph bind function doc (`stack_jxg.binding-demo-4.4`) |
+| Category marker, no question | gitsync_category |
+
+The Meclib files fall in several rows because each file holds several questions. A question appears under its first error only.

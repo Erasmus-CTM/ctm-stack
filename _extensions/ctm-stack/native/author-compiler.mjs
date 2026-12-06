@@ -21,14 +21,16 @@ const functions=new Set(('sqrt sin cos tan sec csc cot sinh cosh tanh sech csch 
   +'set setify listify union intersection setdifference member subsetp cardinality sort '
   +'determinant rank transpose invert ident zeromatrix diag_matrix echelon charpoly '
   +'rand rand_with_step rand_with_prohib random_subset random_permutation '
-  +'decimalplaces dispdp displaydp significantfigures dispsf').split(' '));
+  +'decimalplaces dispdp displaydp significantfigures dispsf '
+  // Data-only helpers for string inputs that carry JSON (STACK's own stackmap functions).
+  +'stackjson_parse stackmap_get sublist').split(' '));
 const aliases=Object.assign(Object.create(null),{ln:'log',cosec:'csc',cosech:'csch',arcsin:'asin',arccos:'acos',arctan:'atan',
   arcsec:'asec',arccot:'acot',arccsc:'acsc',arcsinh:'asinh',arccosh:'acosh',arctanh:'atanh',arcsech:'asech',arccoth:'acoth',arccsch:'acsch',
   arccosec:'acsc',arsinh:'asinh',arcosh:'acosh',artanh:'atanh',arsech:'asech',arcoth:'acoth',arcsch:'acsch'});
 const constants=new Map([['e','%e'],['pi','%pi'],['Pi','%pi'],['PI','%pi'],['i','%i']]);
 // These forms evaluate function arguments or syntax. They are supported only as
 // audited direct calls, never as callbacks hidden in a collection or variable.
-const syntaxFunctions=new Set('map sort apply subst substinpart ev at lambda block if makelist sum product'.split(' '));
+const syntaxFunctions=new Set('map sort sublist apply subst substinpart ev at lambda block if makelist sum product'.split(' '));
 const callbacks=new Set([...functions].filter(name=>!syntaxFunctions.has(name)));
 const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
 function fail(where,message){throw new Error(where+': '+message);}
@@ -72,7 +74,7 @@ function analyse(node,source,where,random=false){
       if(n.name.kind!=='MPIdentifier') fail(where,'dynamic function calls require a separate capability');
       const target=aliases[n.name.value]||n.name.value;
       if(!functions.has(target)||!random&&/^(rand|random|multiselqn)/.test(target)) fail(where,'unsupported native author call '+target);
-      const callbackAt=target==='map'?0:target==='sort'&&n.args.length>1?1:-1;
+      const callbackAt=target==='map'?0:target==='sort'&&n.args.length>1||target==='sublist'&&n.args.length>1?1:-1;
       if(callbackAt>=0)callback(n.args[callbackAt]);
       if(target==='lambda'){
         if(!asCallback||n.args.length!==2||n.args[0].kind!=='MPList')fail(where,'unsupported stored lambda: use an inline callback');
@@ -187,7 +189,7 @@ export function compileIR(question){
   const variables=keyval(question.variables,'question/variables',true),inputs=question.inputs.map(i=>safeName(i.name,'input'));
   if(inputs.some(n=>variables.names.includes(n)))fail('question','question variables collide with inputs');
   const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
-  let staticIndex=0;
+  let staticIndex=0,boards=0;
   const sourceText=JSON.stringify(question);
   let prefix;
   for(let nonce=0;nonce<10;nonce++) {
@@ -215,6 +217,12 @@ export function compileIR(question){
       }
       if(n.kind!=='CTPBlock')fail(where,'unsupported CASText node '+n.kind);
       if(n.name==='comment')return '""';
+      if(n.name==='escape'){
+        // Literal text: the old value attribute or the block's own content.
+        const value=n.params?.value;
+        return literal(value?String(value.value):String(n.children[0]?.value??''));
+      }
+      if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='latex'||n.name==='raw'){
         const text=n.children.map(c=>c.value).join(''),parsed=operand(text,where+'/'+n.name),value=parsed.text;
         parsed.read.forEach(key=>readOutput.add(key));
@@ -236,6 +244,53 @@ export function compileIR(question){
         return expression;
       }
       fail(where,'unsupported native CASText block '+n.name);
+    }
+    // A STACK JSXGraph block: the supported part of its parameters and code
+    // is checked here; the board itself is built in the page's sandboxed frame.
+    function board(n,where){
+      const fail2=message=>fail(where,'JSXGraph block: '+message);
+      if(where!=='question/questiontext')fail2('boards are supported in the question text only, not in feedback or the worked solution');
+      const units='vmin|vmax|rem|em|ex|px|cm|mm|in|pt|pc|ch|vh|vw|%';
+      const length=new RegExp('^(?:[0-9]+|[0-9]*\\.[0-9]+)(?:'+units+')$');
+      const params={};
+      for(const [key,value] of Object.entries(n.params||{}))params[key]=String(value.value);
+      const allowed=['width','height','aspect-ratio'];
+      const refs={};
+      for(const [key,value] of Object.entries(params)){
+        if(key.startsWith('input-ref-')){
+          const input=key.slice('input-ref-'.length),spec=question.inputs.find(i=>i.name===input);
+          if(!spec)fail2('input-ref-'+input+' names an input that this question does not have');
+          if(!['algebraic','numerical','string'].includes(spec.type))fail2('input '+input+' is a '+spec.type+' input; only text inputs (algebraic, numerical, string) can be bound to a board');
+          if(!/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(value)||['stack_js','stack_jxg','JXG','divid','BOARDID','arguments','eval'].includes(value)||Object.values(refs).includes(value))
+            fail2('input-ref-'+input+' must name a new JavaScript variable, not '+JSON.stringify(value));
+          refs[input]=value;
+        }else if(['version','overridecss','overridejs','style'].includes(key))
+          fail2('the '+key+' parameter is outside the supported subset: boards use the one pinned JSXGraph of this build');
+        else if(!allowed.includes(key))fail2('unknown parameter '+key+' (supported: '+allowed.join(', ')+', input-ref-<input>)');
+      }
+      for(const key of ['width','height'])if(key in params&&!length.test(params[key]))fail2(key+' needs a number and a CSS unit, for example 500px; found '+JSON.stringify(params[key]));
+      if('aspect-ratio' in params){
+        if(!/^[0-9]{1,4}(?:\.[0-9]{1,4})?(?:\s*\/\s*[0-9]{1,4}(?:\.[0-9]{1,4})?)?$/.test(params['aspect-ratio']))fail2('aspect-ratio must be a number or a fraction such as 4/3');
+        if('width' in params&&'height' in params)fail2('width, height and aspect-ratio together over-define the size');
+        if(!('width' in params||'height' in params))fail2('aspect-ratio needs a width or a height');
+      }
+      const code=[];
+      let plain='';
+      for(const child of n.children){
+        if(child.kind==='CTPRaw'){code.push(literal(child.value));plain+=child.value;}
+        else if(child.kind==='CTPBlock'&&child.name==='raw')code.push(visit(child));
+        else if(child.kind==='CTPBlock'&&child.name==='latex')fail2('{@...@} inside board code is not supported; use {#...#} to insert a value');
+        else fail2('only text and {#...#} values are supported inside the block, found '+(child.name?'[['+child.name+']]':child.kind));
+      }
+      // Comments and strings can mention these words; the check is deliberately plain.
+      const stripped=plain.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/(^|[^:])\/\/.*$/gm,'$1');
+      if(/(^|[;{}\s])import\s*(?:[\w$*{'"(])/.test(stripped))fail2('ES module imports are not supported in board code');
+      if(/(^|[^\w$.])(?:MathJax|useMathJax)\b/.test(stripped))fail2('TeX in board labels (MathJax) is not supported: the board frame loads no MathJax');
+      const unsupported=[...new Set([...stripped.matchAll(/\bstack_js\s*\.\s*([A-Za-z_]\w*)/g)].map(m=>m[1]))].filter(name=>!['request_access_to_input','get_input_metadata','display_error'].includes(name));
+      if(unsupported.length)fail2('stack_js.'+unsupported.join(', stack_js.')+' is not supported (supported: request_access_to_input, get_input_metadata, display_error)');
+      const id='board'+(boards++);
+      const meta={id,refs,width:params.width??null,height:params.height??null,aspect:params['aspect-ratio']??null};
+      return '["jsxgraph",'+quote(JSON.stringify(meta))+',["%root"'+code.map(part=>','+part).join('')+']]';
     }
     return 'castext_simplify('+list(tree.children)+')';
   }
