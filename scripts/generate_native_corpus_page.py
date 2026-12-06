@@ -30,6 +30,17 @@ SYMPY = {
 }
 
 
+# A pass that holds only for the seeds tried: the SymPy corpus page diagnoses it (corpus.qmd, AlgMap-8.10).
+CAVEATS = {
+    "algmap-8-10": (
+        "**A latent authoring bug in this question.** Its scoring tree requires `SingleFrac`, which rejects a "
+        "sum that simplifies to a product such as `7*(t+y)`; the authored tests 1 and 2 still expect full credit. "
+        "The seeds tried on Maxima happen not to draw such a variant, so it passes here. A variant that draws one fails on "
+        "Maxima too (the [SymPy corpus page](../corpus.qmd#algmap-8-10) has the diagnosis)."
+    ),
+}
+
+
 def maxima_state(row: dict) -> tuple[bool, str]:
     """(passes, plain reason) from one parity row's Maxima summary."""
     summary, detail = row["summary"]["maxima"], row["maxima"]
@@ -70,6 +81,7 @@ def generate() -> str:
     sympy_pass = sum(1 for e in entries if reports[e["id"]]["status"] == "qtests_pass")
     both = sum(1 for e in passing if reports[e["id"]]["status"] == "qtests_pass")
     only_maxima = len(passing) - both
+    caveats = [e for e in passing if e["id"] in CAVEATS and reports[e["id"]]["status"] != "qtests_pass"]
     out = [
         '---\ntitle: "The STACK corpus on Maxima"\nsubtitle: "The same 35 unchanged STACK exports, run on the native backend"\n'
         'stack:\n  cas: maxima\n---',
@@ -83,8 +95,12 @@ def generate() -> str:
         f"The other {len(blocked)} are listed with the reason they do not run yet.",
         "",
         f"On SymPy, {sympy_pass} of 35 pass. {both} pass on both, {only_maxima} pass only on Maxima, "
-        f"and {sympy_pass - both} pass only on SymPy. The cards show unapproved question variants in review mode: "
-        "nobody has approved these Maxima variants for teaching yet.",
+        f"and {sympy_pass - both} pass only on SymPy."
+        + (f" {'One' if len(caveats) == 1 else len(caveats)} of the {only_maxima} that pass only on Maxima "
+           f"({', '.join(e['question_name'] for e in caveats)}) passes only because the seeds tried avoid a known authoring bug "
+           "in the question, so it is not evidence of a Maxima capability; see its note below." if caveats else "")
+        + " The table covers seeds 1 to " + str(max(parity["seeds"])) + " of each backend; the cards show the first seed the question's XML deploys "
+        "(Moodle's own variant), as an unapproved variant in review mode: nobody has approved these Maxima variants for teaching yet.",
         "",
         "### All 35 questions",
         "",
@@ -95,7 +111,7 @@ def generate() -> str:
         ok, reason = state[entry["id"]]
         name = html.escape(entry["question_name"]).replace("|", r"\|")
         sym = SYMPY[reports[entry["id"]]["status"]]
-        mx = f"[Passes](#{entry['id']})" if ok else f"[Does not run](#{entry['id']})"
+        mx = (f"[Passes, with a caveat](#{entry['id']})" if entry["id"] in CAVEATS and ok else f"[Passes](#{entry['id']})") if ok else f"[Does not run](#{entry['id']})"
         out.append(f"| {name} | [{sym}](../corpus.qmd#{entry['id']}) | {mx} | [Download](../questions/corpus/{entry['file']}) |")
     out += ["", "### Try the questions that pass", "",
             "Press **Validate answers**, then **Check answer**. The first Maxima check on a page starts the runtime; later checks are quick.", ""]
@@ -105,6 +121,7 @@ def generate() -> str:
             "",
             f"{entry['topic'].replace('-', ' ').replace('_', ' ')} · {entry['input_count']} answer field{'s' if entry['input_count'] != 1 else ''} · {entry['qtest_count']} author test{'s' if entry['qtest_count'] != 1 else ''}.",
             "",
+            *([CAVEATS[entry["id"]], ""] if entry["id"] in CAVEATS else []),
             "```{.stack-question}",
             f"#| file: ../questions/corpus/{entry['file']}",
             f"#| question: {entry['question_name']}",
@@ -130,7 +147,7 @@ def generate() -> str:
         "",
         "### How the table was made",
         "",
-        f"`tests/native/parity.py` prepares every question with both backends for seeds 1 to {parity['seeds']}, "
+        f"`tests/native/parity.py` prepares every question with both backends for seeds 1 to {max(parity['seeds'])}, "
         "runs the question's own XML tests and the teacher answer, and records the result "
         f"([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). "
         f"SymPy {parity['sympy']}, Node {parity['node']}, ctm-checkers {parity['checkers']}; the run took {round(parity['seconds'] / 60)} minutes. "

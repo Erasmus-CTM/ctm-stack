@@ -1,4 +1,4 @@
-| Question | File | SymPy XML tests | Maxima XML tests | Verdict differences |
+| Question | File | SymPy XML tests | Maxima XML tests | Differences (XML tests, teacher vector, seeds accepted) |
 |---|---|---|---|---|
 | Boolean equivalence | `boolean-equivalence.xml` | 4/4 | 4/4 | – |
 | Bounded matrices | `bounded-matrices.xml` | 2/2 | 2/2 | – |
@@ -20,7 +20,7 @@
 | AlgMap-6.1 | `upstream/algmap-6-1.xml` | 2/2 | 2/2 | – |
 | 1.1.4.T2 BODMAS | `upstream/bodmas.xml` | 1/1 | not prepared: question/variables: unsupported Maxima syntax: | – |
 | 1.1.3.T1 Rounding to n Decimal Places | `upstream/rounding-three-dp.xml` | 2/2 | not prepared: question/variables: unsupported Maxima syntax: | – |
-| 7.3.26 (Write sim. eqns. with matrices) | `corpus/7-3-26-(Write-sim-eqns-with-matrices).xml` | not prepared: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on <ul> | 1/1 | – |
+| 7.3.26 (Write sim. eqns. with matrices) | `corpus/7-3-26-(Write-sim-eqns-with-matrices).xml` | rejects every seed: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on `<ul>` | 1/1 | – |
 | AlgMap-1.5 | `corpus/AlgMap-1-5.xml` | 2/2 | 2/2 | – |
 | AlgMap-1.6 | `corpus/AlgMap-1-6.xml` | 2/2 | 2/2 | – |
 | AlgMap-10.1 | `corpus/AlgMap-10-1.xml` | 2/2 | 2/2 | – |
@@ -29,24 +29,24 @@
 | AlgMap-12.1 | `corpus/AlgMap-12-1.xml` | not prepared: AlgMap-12.1: AlgMap-12.1: questionvariables/statement[3]: Unexpected character '.' (U+002E) at position 1 | 1/1 | – |
 | AlgMap-13.1 | `corpus/AlgMap-13-1-.xml` | 2/2 | 2/2 | – |
 | AlgMap-14.1 | `corpus/AlgMap-14-1.xml` | 3/3 | 3/3 | – |
-| AlgMap-15.1 | `corpus/AlgMap-15-1.xml` | not prepared: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1 | not prepared: question/prt/prt1/n/0/student: unsupported Maxima syntax: | – |
+| AlgMap-15.1 | `corpus/AlgMap-15-1.xml` | rejects every seed: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1 | not prepared: question/prt/prt1/n/0/student: unsupported Maxima syntax: | – |
 | AlgMap-2.1 | `corpus/AlgMap-2-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-2.5 | `corpus/AlgMap-2-5.xml` | 2/2 | 2/2 | – |
 | AlgMap-3.1 | `corpus/AlgMap-3-1.xml` | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | – |
-| AlgMap-3.3 | `corpus/AlgMap-3-3.xml` | not prepared: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
+| AlgMap-3.3 | `corpus/AlgMap-3-3.xml` | rejects every seed: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
 | AlgMap-4.1 | `corpus/AlgMap-4-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-4.13 | `corpus/AlgMap-4-13.xml` | 4/4 | 4/4 | – |
-| AlgMap-5.1 | `corpus/AlgMap-5-1.xml` | not prepared: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
+| AlgMap-5.1 | `corpus/AlgMap-5-1.xml` | rejects every seed: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
 | AlgMap-6.4 | `corpus/AlgMap-6-4.xml` | 3/3 | 3/3 | – |
 | AlgMap-6.7 | `corpus/AlgMap-6-7.xml` | 2/2 | 2/2 | – |
 | AlgMap-7.1 | `corpus/AlgMap-7-1.xml` | 2/2 | 2/2 | – |
-| AlgMap-7.10 | `corpus/AlgMap-7-10.xml` | not prepared: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported | not prepared: question/variables: reassigned question variable ta | – |
-| AlgMap-8.10 | `corpus/AlgMap-8-10.xml` | 2/4 (1/3 seeds accepted) | 4/4 | 1, 2 |
+| AlgMap-7.10 | `corpus/AlgMap-7-10.xml` | rejects every seed: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported | not prepared: question/variables: reassigned question variable ta | – |
+| AlgMap-8.10 | `corpus/AlgMap-8-10.xml` | 2/4 (1/3 seeds accepted) | 4/4 | 1, 2, seeds accepted |
 | AlgMap-8.5 | `corpus/AlgMap-8-5.xml` | 4/4 | 4/4 | – |
 | AlgMap-9.1 | `corpus/AlgMap-9-1.xml` | 1/1 | 1/1 | – |
 | AlgMap-9.6 | `corpus/AlgMap-9-6.xml` | 1/1 | 1/1 | – |
 | Complex_Convert_1 | `corpus/Complex_Convert_1.xml` | 2/2 | 2/2 | – |
-| Inequality_1 | `corpus/Inequality_1.xml` | not prepared: Inequality_1: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1 | 0/3 (0/3 seeds accepted) | – |
+| Inequality_1 | `corpus/Inequality_1.xml` | not prepared: Inequality_1: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1 | rejects every seed: Native compiler: seed=1: XML question tests failed | – |
 | Limits_1 | `corpus/Limits_1.xml` | not prepared: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported | not prepared: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported | – |
 | LinearAlgebra_elementary_1 | `corpus/LinearAlgebra_elementary_1.xml` | 2/2 | 2/2 | – |
 | LinearAlgebra_elementary_2 | `corpus/LinearAlgebra_elementary_2.xml` | 2/2 | 2/2 | – |

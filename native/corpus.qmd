@@ -11,7 +11,7 @@ Use the teacher track to see which questions run and to try them. The [developer
 
 This page runs the same 35 STACK questions as the [SymPy corpus page](../corpus.qmd), unchanged, on the native Maxima backend. **27 of 35 pass all their author tests on Maxima.** Each of them has a card below. The other 8 are listed with the reason they do not run yet.
 
-On SymPy, 23 of 35 pass. 23 pass on both, 4 pass only on Maxima, and 0 pass only on SymPy. The cards show unapproved question variants in review mode: nobody has approved these Maxima variants for teaching yet.
+On SymPy, 23 of 35 pass. 23 pass on both, 4 pass only on Maxima, and 0 pass only on SymPy. One of the 4 that pass only on Maxima (AlgMap-8.10) passes only because the seeds tried avoid a known authoring bug in the question, so it is not evidence of a Maxima capability; see its note below. The table covers seeds 1 to 3 of each backend; the cards show the first seed the question's XML deploys (Moodle's own variant), as an unapproved variant in review mode: nobody has approved these Maxima variants for teaching yet.
 
 ### All 35 questions
 
@@ -31,7 +31,7 @@ On SymPy, 23 of 35 pass. 23 pass on both, 4 pass only on Maxima, and 0 pass only
 | AlgMap-7.1 | [Passes](../corpus.qmd#algmap-7-1) | [Passes](#algmap-7-1) | [Download](../questions/corpus/AlgMap-7-1.xml) |
 | AlgMap-7.10 | [Cannot prepare](../corpus.qmd#algmap-7-10) | [Does not run](#algmap-7-10) | [Download](../questions/corpus/AlgMap-7-10.xml) |
 | AlgMap-8.5 | [Passes](../corpus.qmd#algmap-8-5) | [Passes](#algmap-8-5) | [Download](../questions/corpus/AlgMap-8-5.xml) |
-| AlgMap-8.10 | [Test mismatch](../corpus.qmd#algmap-8-10) | [Passes](#algmap-8-10) | [Download](../questions/corpus/AlgMap-8-10.xml) |
+| AlgMap-8.10 | [Test mismatch](../corpus.qmd#algmap-8-10) | [Passes, with a caveat](#algmap-8-10) | [Download](../questions/corpus/AlgMap-8-10.xml) |
 | AlgMap-9.1 | [Passes](../corpus.qmd#algmap-9-1) | [Passes](#algmap-9-1) | [Download](../questions/corpus/AlgMap-9-1.xml) |
 | AlgMap-9.6 | [Passes](../corpus.qmd#algmap-9-6) | [Passes](#algmap-9-6) | [Download](../questions/corpus/AlgMap-9-6.xml) |
 | AlgMap-10.1 | [Passes](../corpus.qmd#algmap-10-1) | [Passes](#algmap-10-1) | [Download](../questions/corpus/AlgMap-10-1.xml) |
@@ -180,6 +180,8 @@ Algebra Refresher / 08 Algebraic fractions · 1 answer field · 4 author tests.
 #### AlgMap-8.10 {#algmap-8-10}
 
 Algebra Refresher / 08 Algebraic fractions · 1 answer field · 4 author tests.
+
+**A latent authoring bug in this question.** Its scoring tree requires `SingleFrac`, which rejects a sum that simplifies to a product such as `7*(t+y)`; the authored tests 1 and 2 still expect full credit. The seeds tried on Maxima happen not to draw such a variant, so it passes here. A variant that draws one fails on Maxima too (the [SymPy corpus page](../corpus.qmd#algmap-8-10) has the diagnosis).
 
 ```{.stack-question}
 #| file: ../questions/corpus/AlgMap-8-10.xml
@@ -437,6 +439,6 @@ Features / input type sample questions. An input has its own options (for exampl
 
 ### How the table was made
 
-`tests/native/parity.py` prepares every question with both backends for seeds 1 to [1, 2, 3], runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.12.0.dev0; the run took 19 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
+`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.12.0.dev0; the run took 15 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
 
 The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method and the other 24 example questions. The XML files are the same unchanged exports; their source and licence are in the [manifest](../questions/corpus/manifest.json).
