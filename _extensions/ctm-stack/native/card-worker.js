@@ -35,7 +35,9 @@ async function handle(message){
       if(!engine||!session||!['validate','grade','tests'].includes(message.type))throw new Error('Unknown or uninitialized native card operation');
       const answers=message.answers;
       if(message.type!=='tests'&&(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.values(answers).some(v=>typeof v!=='string')))throw new Error('Expected a named text-only answer mapping');
-      result=message.type==='tests'?await engine.tests(question,variant):await engine[message.type](question,variant,answers);
+      const verified=message.verified;
+      if(verified!==undefined&&(!Array.isArray(verified)||verified.length>64||verified.some(v=>typeof v!=='string')))throw new Error('Expected a list of verified input names');
+      result=message.type==='tests'?await engine.tests(question,variant):await engine[message.type](question,variant,answers,message.type==='grade'?{verified:verified||[]}:{});
     }
     send({id:message.id,ok:true,result});
   }catch(error){

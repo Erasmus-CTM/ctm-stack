@@ -48,9 +48,13 @@ for(const m of popTable.matchAll(/^\s*'([A-Za-z0-9_]+)'\s*=>\s*\[([^\]]+)\]/gm))
 }
 // Catalogue entries are data. They are generated once, never executed by the
 // author tool. Exact PHP single-quoted literals only, with PHP escape rules.
+// Messages of the validators and the interval and units libraries that an input or an answer test of the supported
+// subset can send (stack_trans in validator.mac, intervals.mac, stackunits.mac, numericaltest.mac).
+const STACK_VALIDATION_MESSAGES=new Set(['Bad_assignment','CommaError','Equiv_Illegal_list','Equiv_Illegal_matrix','Equiv_Illegal_set','Interval_backwards',
+  'Interval_illegal_entries','Interval_notinterval','Interval_wrongnumargs','Lowest_Terms','TEST_FAILED_Q','ValidateVarsMissing','ValidateVarsSpurious','Variable_function']);
 const language=await blob('lang/en/qtype_stack.php'),messages={};
 for(const m of language.matchAll(/^\$string\['([A-Za-z0-9_]+)'\]\s*=\s*'((?:[^'\\]|\\.)*)'\s*;/gm)) {
-  if(m[1].startsWith('AT')||m[1].startsWith('irred_')||m[1].startsWith('FacForm_')||m[1]==='Subst'||m[1].startsWith('equiv_')||['true','false'].includes(m[1])) {
+  if(m[1].startsWith('AT')||m[1].startsWith('irred_')||m[1].startsWith('FacForm_')||m[1]==='Subst'||m[1].startsWith('equiv_')||['true','false'].includes(m[1])||STACK_VALIDATION_MESSAGES.has(m[1])) {
     messages[m[1]]=m[2].replace(/\\([\\'])/g,'$1');
   }
 }

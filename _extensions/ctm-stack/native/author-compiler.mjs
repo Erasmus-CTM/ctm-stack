@@ -321,6 +321,12 @@ export function compileIR(question){
     if(feedbackMath.length)math.push(scope([...fv.names,'simp'],['simp:'+bool(prt.autosimplify),fv.statement,'['+feedbackMath.join(',')+']']));
   }
   const texts={};for(const field of ['questiontext','generalfeedback','specificfeedback','questionnote'])texts[field]=casttext(question[field],'question/'+field);
+  // An input's syntax hint is CASText (STACK evaluates it per variant): its value fills the box
+  // (syntaxattribute 0) or is the placeholder (1). A matrix input's hint would fill its cells; not supported.
+  for(const input of question.inputs)if(String(input.syntaxhint||'').trim()){
+    if(input.type==='matrix')fail('input/'+input.name+'/syntaxhint','a syntax hint on a matrix input is not supported (STACK fills the cells with it)');
+    texts['hint:'+input.name]=casttext(input.syntaxhint,'input/'+input.name+'/syntaxhint');
+  }
   const testInputs='['+question.qtests.map(test=>map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
     if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
     if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];

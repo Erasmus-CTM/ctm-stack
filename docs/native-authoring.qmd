@@ -146,9 +146,32 @@ substituting: a new operator must be an allowlisted first-order function
 supported first-order function flags or `simp`, `numer`, `nouns`, `noeval`.
 Author-definition failures are checked before producing candidate evidence.
 
+Following STACK's PHP (commit 3338304), the native engine reads the question
+display options (`multiplicationsign`, `complexno`, `inversetrig`, `logicsymbol`, `matrixparens`,
+`sqrtsign`) and runs STACK's own setters before every CAS session, as
+`stack_options::get_cas_commands` does; the TeX of `2*3` and `2*x` (unsimplified), of `%i`
+and of matrices is compared with a stock Maxima that loads the unchanged STACK library
+(`tests/native/test_options_oracle.py`). The options `decimals` (`,`) and `scientificnotation` (`E`) stop the build: the owned runtime does not apply them to the TeX of numbers as STACK does. `[[BASIC-ALGEBRA]]`, `[[BASIC-TRIG]]`, `[[BASIC-CALCULUS]]` and
+`[[BASIC-MATRIX]]` in an input's forbidden words stand for STACK's lists, and words are exact and case
+sensitive (an operator, a function and a variable are named in the message as in STACK). `syntaxhint` is
+CASText evaluated per variant and fills the box (`syntaxattribute` 0) or is its placeholder (1); a hint on a
+matrix input is refused. Files embedded in the Moodle XML (`<file name encoding="base64">` and
+`@@PLUGINFILE@@/name`) are decoded at build time into the site beside the page (images and audio/video that
+Moodle serves, 2 MiB each, names without a path, SVG without scripts; nothing is fetched from a network).
+The string input honours `allowempty`; an empty text is otherwise blank, not graded. `hideanswer` is accepted
+because the card never shows a model answer. A STACK message that the build has no English text for is shown
+as the key and its arguments and reported as a build warning (it no longer stops grading).
+
+XML question tests compare as `stack_question_test_result`: an empty expected penalty is the question's penalty
+(0.1 unless set; a tree that scores 1 has no penalty, so STACK fails such a test and so do we), -1 for the expected
+score or penalty ignores it, a missing expected score never matches a score, scores and penalties are compared as
+continued fractions of accuracy 4 rounded to three places within 10E-6, and the expected note anchors with
+`[` and `)` as in STACK. Before this work a missing expected score was read as 0, an empty penalty as 0 and the
+comparison tolerance was 1e-8.
+
 Unsupported features stop the author build with a diagnostic. These include
-arbitrary author function definitions or execution, external includes, general CASText blocks
-such as `foreach`, CASText question-test inputs (`CT:`), and variable/input
+arbitrary author function definitions or execution, external includes, the general CASText block
+`foreach`, CASText question-test inputs (`CT:`), and variable/input
 names that collide with protected native functions. JSXGraph is supported
 within the subset described next. An explicitly
 rejected feature is not a fallback to SymPy; select `cas: sympy` for such a
@@ -203,8 +226,15 @@ check on every PRT. Wrong-answer probes are retained as author evidence.
 Question-test support is bounded by the importer and is not a claim to every
 Moodle test sentinel or expectation mode.
 
-Learners validate with the explicit button before grading. Instant validation
-is not enabled by this change. One question/variant owns a fresh worker heap;
+A learner can press **Check answer** at once, as in Moodle: STACK grades each
+response tree only when every input it reads has been answered and, for an input
+with `mustverify` (STACK's default), validated for its current text, which the
+first press does (the card then shows the interpretation of the answer and the
+second press grades it). A blank input is not graded and shows no message; an
+invalid input stops only the trees that read it. The input option `showvalidation`
+(0 message only for an invalid answer, 1 interpretation and variables, 2 interpretation,
+3 interpretation alone) is honoured. The **Validate answers** button remains. Instant
+validation is not enabled. One question/variant owns a fresh worker heap;
 switching variants retires it. This proves state separation at the cost of
 runtime startup on a switch. Loading is outside the calculation clock.
 
@@ -231,9 +261,13 @@ not the mathematical correctness of each answer test.
 
 The [adversarial audit](audits/upstream-compiler-2026-10-27.md) provides two
 reproduced upstream rendering defects and one score-precision concern, with
-raw evidence and standalone reproduction. Our backend preserves Maxima's
-three-decimal PRT score rather than applying upstream PHP's additional
-continued-fraction approximation. This compatibility difference is explicit.
+raw evidence and standalone reproduction. Since the STACK PHP parity work (batch 1) the native engine
+applies the same step as upstream PHP: the PRT's three-decimal score and
+penalty are read as `fix_to_continued_fraction(value, 4)`
+(`prt_evaluatable::unpack`), and XML question tests compare as
+`stack_question_test_result` does (below). Before, the engine kept the
+three-decimal value, which differs from STACK by up to 1e-4 in a score and in
+the question score.
 
 The native question CI also exercises actual installed Quarto cards, mixed
 backends, full/partial/zero grades, invalid input, XML tests, fresh variant

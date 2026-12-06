@@ -171,7 +171,12 @@ def request(payload):
         if os.environ.get('CTM_CHECKERS_WHEEL'):
             folder = Path(os.environ['CTM_CHECKERS_WHEEL']).resolve().parent
         try:
-            return resolve(payload,backend=NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot')))
+            backend = NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot'))
+            result = resolve(payload,backend=backend)
+            # Embedded question files are decoded at build time; the page's filter adds them to the site.
+            files = backend.file_resources()
+            if files and isinstance(result,dict):result = dict(result,nativeFiles=files)
+            return result
         except Exception as error:
             hint = 'cas' not in options and sympy_approvals(payload, error)
             if hint:

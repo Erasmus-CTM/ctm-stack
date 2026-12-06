@@ -43,7 +43,7 @@ jobs:
   compliance:
     name: Native STACK (ctm-checkers)
     needs: dependencies
-    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@8ece8a11036aa16006a092f97fe2a24c0f5bf12e # the ctm-checkers commit this run builds against (checked above)
+    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@dc5afaeb075098666c6a6cf75445ff2a2fc91fef # the ctm-checkers commit this run builds against (checked above)
     with:
       ctm-checkers-ref: ${{ needs.dependencies.outputs.ctm-checkers }}
 
@@ -76,7 +76,7 @@ jobs:
       - name: STACK browser checks in Chromium, Firefox and WebKit
         run: |
           for browser in chromium firefox webkit; do
-            CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
+            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py tests/native_card_php_parity.py || exit 1
           done
       - uses: actions/upload-artifact@v4
         if: always()

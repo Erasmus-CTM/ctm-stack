@@ -1,0 +1,205 @@
+"""STACK PHP parity (batch 1) against the real native engine (Maxima runtime-v3).
+
+PHP references (commit 3338304): question.php (has_necessary_prt_inputs, get_prt_result), stack/options.class.php
+(get_cas_commands), stack/input/inputbase.class.php (blank, mustverify, syntax hint), stack/cas/cassecurity.class.php
+(forbidden words), stack/questiontestresult.php (test comparison). The tests need a staged runtime-v3
+(CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
+import hashlib
+import re
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import zipfile
+from xml.sax.saxutils import escape
+import pytest
+
+ROOT=Path(__file__).resolve().parents[2]
+NATIVE=ROOT/'_extensions/ctm-stack/native'
+PACKAGE=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+FOLDER=os.environ.get('CTM_CHECKERS_FOLDER')
+pytestmark=pytest.mark.skipif(not(PACKAGE and (Path(PACKAGE)/'package.json').is_file() and FOLDER),
+    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+spec=importlib.util.spec_from_file_location('native_php_parity_engine',NATIVE/'compiler.py')
+compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
+
+
+def input_xml(name,tans,type='algebraic',**extra):
+    fields=dict(boxsize='15',strictsyntax='1',insertstars='0',syntaxhint='',syntaxattribute='0',forbidwords='',allowwords='',
+        forbidfloat='0',requirelowestterms='0',checkanswertype='0',mustverify='1',showvalidation='1',options='')
+    fields.update(extra)
+    return '<input><name>%s</name><type>%s</type><tans>%s</tans>%s</input>'%(name,type,escape(tans),
+        ''.join('<%s>%s</%s>'%(k,escape(v),k) for k,v in fields.items()))
+
+
+def prt_xml(name,sans,tans,test='AlgEquiv',penalty=None):
+    return ('<prt><name>%s</name><value>1.0</value><autosimplify>1</autosimplify><feedbackstyle>1</feedbackstyle>'
+        '<feedbackvariables><text/></feedbackvariables><node><name>0</name><answertest>%s</answertest><sans>%s</sans><tans>%s</tans>'
+        '<testoptions/><quiet>0</quiet><truescoremode>=</truescoremode><truescore>1</truescore><truepenalty/><truenextnode>-1</truenextnode>'
+        '<trueanswernote>%s-T</trueanswernote><truefeedback format="html"><text/></truefeedback><falsescoremode>=</falsescoremode>'
+        '<falsescore>0</falsescore><falsepenalty/><falsenextnode>-1</falsenextnode><falseanswernote>%s-F</falseanswernote>'
+        '<falsefeedback format="html"><text/></falsefeedback></node></prt>')%(name,test,sans,escape(tans),name,name)
+
+
+def question_xml(inputs,prts,*,text='',variables='',options='',qtests='',penalty='0.1',simplify='1'):
+    body=''.join('[[input:%s]] [[validation:%s]] [[feedback:%s]] '%(n,n,p) for n,p in inputs)
+    return ('<quiz><question type="stack"><name><text>Parity</text></name><questiontext format="html"><text>%s</text></questiontext>'
+        '<generalfeedback format="html"><text/></generalfeedback><defaultgrade>1</defaultgrade><penalty>%s</penalty><hidden>0</hidden>'
+        '<stackversion><text>2021072200</text></stackversion><questionvariables><text>%s</text></questionvariables>'
+        '<specificfeedback format="html"><text/></specificfeedback><questionnote format="moodle_auto_format"><text/></questionnote>'
+        '<questionsimplify>%s</questionsimplify><assumepositive>0</assumepositive><assumereal>0</assumereal>%s%s%s</question></quiz>')%(
+        escape(body+text),penalty,escape(variables),simplify,options,'%INPUTS%%PRTS%','%QTESTS%')
+
+
+def make(inputs,prts,**kwargs):
+    names=[re.search('<name>(.*?)</name>',i).group(1) for i in inputs]
+    labels=[re.search('<name>(.*?)</name>',p).group(1) for p in prts]
+    xml=question_xml(list(zip(names,labels)),prts,**kwargs)
+    xml=xml.replace('%INPUTS%%PRTS%',''.join(inputs)+''.join(prts)).replace('%QTESTS%',kwargs.get('qtests',''))
+    return xml
+
+
+def run(tmp_path,xml,scenarios,seed=1):
+    # The request is what NativeBackend sends the compiler (compile-question.mjs); scenarios run on the same engine.
+    path=tmp_path/'question.xml';path.write_text(xml)
+    from ctm_checkers.stack.importer import import_xml  # noqa: F401  (the frontend imports it)
+    question,source=compiler.model(path,'Parity')
+    compiled=compiler.compile_model(question)
+    folder=Path(FOLDER).resolve()
+    descriptor=json.loads((folder/'checkers.json').read_text())
+    wheel,wheel_hash=compiler.checker_part(folder)
+    admission=tmp_path/'admission';admission.mkdir(exist_ok=True)
+    with zipfile.ZipFile(wheel) as bundle:
+        for name in ('admission.js','admission-data.json'):(admission/name).write_bytes(bundle.read('ctm_checkers/stack/'+name))
+    request=dict(schema=1,question=question,compiled=compiled,sourceSha256=source,runtimeRoot=str(Path(PACKAGE).resolve()),
+        admissionRoot=str(admission),checkerWheelSha256=wheel_hash,
+        python={'executable':sys.executable,'paths':[str(folder/descriptor['wheel']),str(wheel)],
+                'baseWheelSha256':descriptor['sha256'],'version':list(sys.version_info[:3])},cache=None)
+    child=subprocess.run([os.environ.get('CTM_STACK_NODE','node'),str(ROOT/'tests/native/php-parity-engine.mjs')],
+        input=json.dumps(dict(request=request,seed=seed,scenarios=scenarios)),capture_output=True,text=True,timeout=300)
+    assert child.returncode==0,child.stderr[-3000:]
+    return json.loads(child.stdout)
+
+
+TWO=lambda **kw:make([input_xml('a','x+1',**kw.get('a',{})),input_xml('b','2*x',mustverify='0',**kw.get('b',{}))],
+    [prt_xml('pa','a','x+1'),prt_xml('pb','b','2*x')])
+
+
+def test_a_blank_input_leaves_its_tree_unattempted_and_the_others_graded(tmp_path):
+    xml=TWO(a={'mustverify':'0'})
+    out=run(tmp_path,xml,[
+        {'op':'grade','answers':{'a':'','b':'x*2'}},
+        {'op':'grade','answers':{'a':'x+','b':'x*2'}},
+        {'op':'grade','answers':{'a':'1+x','b':'x*2'}},
+        {'op':'grade','answers':{'a':'','b':''}},
+    ])['results']
+    blank,invalid,both,none=out
+    assert blank['status']=='graded' and blank['score']==0.5 and list(blank['prts'])==['pb'] and blank['unattempted']==['pa']
+    assert blank['inputs']['a']['blank'] is True and blank['inputs']['a']['feedback']==''
+    assert invalid['status']=='graded' and invalid['score']==0.5 and invalid['inputs']['a']['valid'] is False and invalid['unattempted']==['pa']
+    assert both['score']==1 and both['unattempted']==[]
+    assert none['status']=='invalid' and none['score']==0 and none['prts']=={}
+
+
+def test_mustverify_needs_the_text_to_be_validated_first(tmp_path):
+    out=run(tmp_path,TWO(),[
+        {'op':'grade','answers':{'a':'1+x','b':'x*2'}},
+        {'op':'grade','answers':{'a':'1+x','b':'x*2'},'options':{'verified':['a']}},
+        {'op':'grade','answers':{'a':'1+x','b':'x*2'},'options':{'acceptValid':True}},
+    ])['results']
+    first,second,accepted=out
+    assert first['score']==0.5 and first['unattempted']==['pa'] and first['inputs']['a']['state']=='valid'
+    assert second['score']==1 and second['inputs']['a']['state']=='score'
+    assert accepted['score']==1
+
+
+def test_when_nothing_can_be_graded_the_answer_is_not_graded_and_asks_for_verification(tmp_path):
+    xml=make([input_xml('a','x+1')],[prt_xml('pa','a','x+1')])
+    first,second=run(tmp_path,xml,[{'op':'grade','answers':{'a':'1+x'}},{'op':'grade','answers':{'a':'1+x'},'options':{'verified':['a']}}])['results']
+    assert first['status']=='invalid' and first['verify'] is True and first['prts']=={}
+    assert second['status']=='graded' and second['score']==1
+
+
+def test_a_tree_without_inputs_is_always_evaluated(tmp_path):
+    prt=prt_xml('constant','1','1')
+    xml=make([input_xml('a','x+1')],[prt_xml('pa','a','x+1')]).replace('</question>',prt+'</question>').replace('</question>','</question>')
+    out=run(tmp_path,xml,[{'op':'grade','answers':{'a':''}}])['results'][0]
+    assert 'constant' in out['prts'] and out['unattempted']==['pa']
+
+
+def test_question_options_change_the_tex_as_in_stock_stack(tmp_path):
+    # The question variable is not simplified, so its product keeps the multiplication sign of the option.
+    # Expected TeX is that of STACK's Maxima library run with the option's setter (make_multsgn etc.).
+    def question(options):
+        return make([input_xml('a','1')],[prt_xml('pa','a','1')],variables='p:2*3;q:2*x;M:matrix([1,2],[3,4]);z:%i*x;',
+            text=' {@p@} {@q@} {@M@} {@z@}',options=options,simplify='0')
+    cases={'':(r'2\cdot 3',r'2\cdot x',r'\left[\begin{array}',r'\mathrm{i}'),
+        '<multiplicationsign>cross</multiplicationsign>':(r'2\times 3',r'2\times x',None,None),
+        '<multiplicationsign>none</multiplicationsign>':(r'2 3',r'2 x',None,None),
+        '<matrixparens>(</matrixparens>':(None,None,r'\left(\begin{array}',None),
+        '<complexno>j</complexno>':(None,None,None,r'\mathrm{j}')}
+    scenarios=[{'op':'validate','answers':{'a':'1'}}]
+    for options,expected in cases.items():
+        html_text=run(tmp_path,question(options),scenarios)['plan']['question_html']
+        compact=html_text.replace(' ','')
+        for fragment in expected:
+            if fragment:assert fragment.replace(' ','') in compact,(options,fragment,html_text)
+
+
+def test_the_same_options_do_not_leak_between_questions(tmp_path):
+    xml=make([input_xml('a','1')],[prt_xml('pa','a','1')],variables='p:2*3;',text=' {@p@}',
+        options='<multiplicationsign>cross</multiplicationsign>',simplify='0')
+    assert r'\times' in run(tmp_path,xml,[])['plan']['question_html']
+    xml=make([input_xml('a','1')],[prt_xml('pa','a','1')],variables='p:2*3;',text=' {@p@}',simplify='0')
+    assert r'\cdot' in run(tmp_path,xml,[])['plan']['question_html']
+
+
+def test_string_input_blank_unless_allowempty(tmp_path):
+    xml=make([input_xml('s','""',type='string',options='allowempty'),input_xml('t','"abc"',type='string')],
+        [prt_xml('ps','s','""',test='AlgEquiv'),prt_xml('pt','t','"abc"',test='AlgEquiv')])
+    out=run(tmp_path,xml,[{'op':'grade','answers':{'s':'','t':'  '},'options':{'verified':True}},
+        {'op':'grade','answers':{'s':'','t':'abc'},'options':{'verified':True}}])['results']
+    assert out[0]['inputs']['t']['blank'] is True and out[0]['unattempted']==['pt'] and 'ps' in out[0]['prts']
+    assert out[1]['score']==1
+
+
+def test_forbidden_words_follow_stack(tmp_path):
+    xml=make([input_xml('a','x',forbidwords='[[BASIC-TRIG]], int, +')],[prt_xml('pa','a','x')])
+    out=run(tmp_path,xml,[{'op':'validate','answers':{'a':'sin(x)'}},{'op':'validate','answers':{'a':'SIN(x)'}},
+        {'op':'validate','answers':{'a':'x+1'}},{'op':'validate','answers':{'a':'x'}}])['results']
+    assert 'Forbidden function: sin.' in out[0]['inputs']['a']['feedback']
+    assert out[2]['inputs']['a']['valid'] is False and 'Forbidden operator: +.' in out[2]['inputs']['a']['feedback']
+    assert out[3]['inputs']['a']['valid'] is True
+
+
+def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):
+    for attribute,name in (('0','value'),('1','placeholder')):
+        xml=make([input_xml('a','x',syntaxhint='a "+" b',syntaxattribute=attribute)],[prt_xml('pa','a','x')])
+        html_text=run(tmp_path,xml,[])['plan']['question_html']
+        assert name+'="a &quot;+&quot; b"' in html_text,(attribute,html_text)
+
+
+def test_question_tests_compare_as_stack_does(tmp_path):
+    def qtest(score,penalty,note,answer='x+1'):
+        return ('<qtest><testcase>1</testcase><testinput><name>a</name><value>%s</value></testinput><expected><name>pa</name>'
+            '<expectedscore>%s</expectedscore><expectedpenalty>%s</expectedpenalty><expectedanswernote>%s</expectedanswernote></expected></qtest>')%(answer,score,penalty,note)
+    def verdict(tests,penalty='0.1'):
+        xml=make([input_xml('a','x+1')],[prt_xml('pa','a','x+1')],qtests=tests,penalty=penalty)
+        return run(tmp_path,xml,[{'op':'tests'}])['results'][0]['passed']
+    assert verdict(qtest('1','0','pa-T'))
+    # An empty expected penalty is the question's penalty (0.1), and a tree that scores 1 has penalty 0: PHP fails it too.
+    assert not verdict(qtest('1','','pa-T'))
+    assert not verdict(qtest('0.5','0','pa-T'))
+    assert verdict(qtest('-1','-1','pa-T'))                    # -1 ignores the score and the penalty
+    assert verdict(qtest('0','','pa-F',answer='x+2'))          # the question's default penalty 0.1 applies
+    assert not verdict(qtest('0','0','pa-F',answer='x+2'))
+    assert verdict(qtest('0','0.2','pa-F',answer='x+2'),penalty='0.2')
+
+
+def test_validator_messages_are_english_text_not_the_protocol(tmp_path):
+    xml = make([input_xml('a', '1/2', requirelowestterms='1', checkanswertype='1')], [prt_xml('pa', 'a', '1/2')])
+    out = run(tmp_path, xml, [{'op': 'validate', 'answers': {'a': '2/4'}}, {'op': 'validate', 'answers': {'a': 'x/y'}}])['results']
+    assert 'lowest terms' in out[0]['inputs']['a']['feedback'] and 'stack_trans' not in out[0]['inputs']['a']['feedback']
+    assert 'stack_trans' not in out[1]['inputs']['a']['feedback'] and out[1]['inputs']['a']['feedback']

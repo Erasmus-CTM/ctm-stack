@@ -29,8 +29,10 @@ Each question has the same buttons as elsewhere on this site: **Validate answers
 
 The native backend uses STACK's own Maxima code, at one fixed STACK version. It does not yet support every feature. A question that uses something unsupported stops the build with a message that names the question and the feature, so a question is never built with an unsupported feature unnoticed. It is not a promise that every graded answer equals Moodle's. These differences are known:
 
-- An empty text (string) input is a value and is graded, as the model answer of such a question can be empty; STACK may treat it as blank.
-- The input option `hideanswer` only hides the model answer in Moodle; the native compiler drops it, so the model answer is not hidden.
+- An empty text (string) input is blank and not graded, as in STACK, unless the input has the option `allowempty`. The input option `hideanswer` is accepted; the card never shows a model answer, so there is nothing to hide.
+- Each response tree is graded when the inputs it reads are answered and verified, as in STACK. The first **Check answer** validates an input with `mustverify` (STACK's default) and the second grades it; a blank or invalid input only holds back the trees that read it.
+- The question's display options (multiplication sign, complex unit, inverse trigonometric names, logic symbols, matrix brackets and square-root sign) are applied by STACK's own Maxima setters. The default multiplication sign is a dot, as in STACK; before, `2*3` was written with a thin space.
+- Not supported, and stopping the build with a reason: the question options decimal sign `,` and scientific notation `E`, the `[[foreach]]` block, an input's `allowempty` other than on a string input, a syntax hint on a matrix input, question files of types other than images and audio/video, and the other items listed on the [authoring page](../docs/native-authoring.qmd#current-capability-boundary).
 - A "passes" on the corpus page covers the seeds that were tried (1 to 3 of each backend), not every variant a question can draw. The cards show the first seed the question's XML deploys.
 
 The [corpus page](corpus.qmd) shows what that means for 35 real questions, and the [authoring page](../docs/native-authoring.qmd) lists the supported features.
