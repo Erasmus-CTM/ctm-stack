@@ -360,15 +360,76 @@ ul.task-list li input[type="checkbox"] {
 <h3 class="anchored" data-anchor-id="design">Design</h3>
 <ul>
 <li><strong>One worker per page.</strong> The adapter holds one worker and one Wasm heap, for the card in use. A different card or variant replaces it. Requests from every card go through one queue, so many runtimes are never started at once.</li>
-<li><strong>Early fetch.</strong> When the page is idle, the adapter fetches <code>package.json</code> and every file into the browser cache, four at a time, large files first. This starts nothing.</li>
-<li><strong>Early start.</strong> A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A warm-up never takes the worker from a running or queued request.</li>
+<li><strong>Early fetch.</strong> Five seconds after the page loads, when it is idle, the adapter fetches <code>package.json</code> and every file into the browser cache, four at a time, large files first. This starts nothing.</li>
+<li><strong>Early start.</strong> A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A question with a PythonChecker starts only on focus, so Python is not loaded just because the card is in view. A warm-up never takes the worker from a running or queued request.</li>
 <li><strong>Release.</strong> After two minutes without a request, the worker is terminated. The next check starts a new one from the browser cache.</li>
 <li><strong>No Pyodide.</strong> The adapter loads Pyodide only for a question with a PythonChecker. The browser test checks that a native page does not fetch <code>pyodide.js</code> or any Pyodide package.</li>
 </ul>
 </section>
 <section id="what-github-pages-sends" class="level3">
 <h3 class="anchored" data-anchor-id="what-github-pages-sends">What GitHub Pages sends</h3>
-<p>The publish job requests the runtime files from the published preview with <code>Accept-Encoding: gzip, br</code>, and writes status, <code>Content-Encoding</code>, <code>Content-Type</code>, bytes sent and <code>Cache-Control</code> for each of seven files into the job summary. The measured table for this build is in the <a href="https://github.com/Erasmus-CTM/ctm-stack/pulls">pull request</a> description.</p>
+<p>GitHub Pages compresses every runtime file with gzip, including the WebAssembly module and the files of unusual types. The publish job requested the files from this preview with <code>Accept-Encoding: gzip, br</code> and recorded what came back (cache time <code>max-age=600</code> for all):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Content-Type</th>
+<th>Stored</th>
+<th>Sent (gzip)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>runtime/maxima.wasm</code></td>
+<td><code>application/wasm</code></td>
+<td>20,629,568</td>
+<td>3,684,096</td>
+</tr>
+<tr class="even">
+<td><code>runtime/libecl.so</code></td>
+<td><code>application/octet-stream</code></td>
+<td>5,123,084</td>
+<td>1,343,756</td>
+</tr>
+<tr class="odd">
+<td><code>runtime/maxima-slatec.fas</code></td>
+<td><code>application/octet-stream</code></td>
+<td>5,424,862</td>
+<td>434,486</td>
+</tr>
+<tr class="even">
+<td><code>runtime/maxima.js</code></td>
+<td><code>application/javascript</code></td>
+<td>608,449</td>
+<td>135,962</td>
+</tr>
+<tr class="odd">
+<td><code>runtime/share_files.js</code></td>
+<td><code>application/javascript</code></td>
+<td>528,107</td>
+<td>29,507</td>
+</tr>
+<tr class="even">
+<td><code>package.json</code></td>
+<td><code>application/json</code></td>
+<td></td>
+<td>17,096</td>
+</tr>
+<tr class="odd">
+<td><code>stack/stack/maxima/stackstrings.mac</code></td>
+<td><code>application/octet-stream</code></td>
+<td></td>
+<td>6,214</td>
+</tr>
+</tbody>
+</table>
+<p>So a first visit downloads about 7 MB, not 45 MB. Pages caches for 10 minutes only, so a visitor returning later fetches the files again (the browser asks first and gets a short “not modified” answer when nothing changed).</p>
 </section>
 <section id="tests" class="level3">
 <h3 class="anchored" data-anchor-id="tests">Tests</h3>

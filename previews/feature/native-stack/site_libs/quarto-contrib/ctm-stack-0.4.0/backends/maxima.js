@@ -134,6 +134,9 @@
     // already running: a warm-up never takes the worker from a learner's check.
     async function warm(request){
       if(pending.size&&ready)return;
+      // A question with a PythonChecker loads Pyodide too: that waits for the learner (focus or a check),
+      // so a page where such a card is only in view downloads no Python.
+      if(request.question?.native?.python&&request.reason!=='focus')return;
       try{await prepareRequest(request);}catch(_){}
     }
     return {
