@@ -7,9 +7,10 @@ is prepared and graded natively. Native questions use the owned **runtime-v3**,
 with source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
 author preparation and learner grading. SymPy remains selectable: `cas: sympy`
 in a block, or `stack: cas: sympy` in the project or page settings. STACK cards
-are not part of offline or exam builds: ctm-libs stops a local-asset (offline
-or exam) build of a page with STACK questions, from its 1.0 review head on;
-ctm-stack itself does not check.
+are not part of offline or exam builds: with ctm-libs 1.0 (the Release 1.0
+review set), a local-asset (offline or exam) build of a page with STACK
+questions stops; earlier ctm-libs do not stop it, and ctm-stack itself does not
+check.
 
 ## Upgrading a course
 
@@ -86,8 +87,16 @@ A missing package is a build error that names the staging command and
 `stack: cas: sympy`. The default never falls back to SymPy.
 
 The usual `question-variants.py` generate/review/apply commands now use the
-selected backend. Maxima owns its seed sequence; these are not imported Moodle
-deployments. Approval is required by default. Preview proposals are visibly
+selected backend. Maxima proposes the XML's Moodle `<deployedseed>` entries first,
+in XML order, then its own seeds 1, 2, 3, ... (a card whose question has none, or
+no random variables, starts at 1). The same seed draws the same variant natively
+as in STACK, whose first step is `stack_randseed(seed)`; this was compared, for
+the question variables of the first deployed seeds of 34 example questions, with a
+stock Maxima 5.46 loading the unchanged STACK library
+(`tests/native/deployed-seeds.py`; no PHP or Moodle was run, and a seed does not
+reproduce a Moodle attempt's other state). SymPy still has its own seeds. A
+history that already holds seeds is offered the deployed ones next and keeps its
+approvals; its own sequence continues where it stopped. Approval is required by default. Preview proposals are visibly
 unapproved. Publication replays retained candidates, requires current approval,
 and checks source/history leases using the same producer as SymPy. A prose edit
 refreshes the display while preserving approval; changed mathematics or grading

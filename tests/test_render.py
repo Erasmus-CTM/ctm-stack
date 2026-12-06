@@ -447,6 +447,20 @@ def test_default_maxima_without_a_staged_runtime_stops_and_names_both_choices():
     assert 'ctm-stack-data' not in output and 'data-backend="sympy"' not in output
 
 
+def test_the_default_is_announced_once_per_page_at_a_level_quarto_shows():
+    notice = 'STACK cards without `cas:` use Maxima'
+    two = _card() + '\n' + _card(extra='#| label: second\n')
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, _ = _fixture_render(two, env=env, cas=None)
+    log = result.stdout + result.stderr
+    assert log.count(notice) == 1 and log.split(notice)[0].endswith('(W) ctm-stack: '), log
+    # Named by the project, or by the card, nothing is announced.
+    result, _ = _fixture_render(_card(), cas='sympy')
+    assert notice not in result.stdout + result.stderr
+    result, _ = _fixture_render(_card(extra='#| cas: sympy\n'), env=env, cas=None)
+    assert notice not in result.stdout + result.stderr
+
+
 def _course(project: Path, cas: str | None) -> Path:
     """A course project with one card without `cas:` (one variant), and `stack: cas:` if given."""
     shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
@@ -499,20 +513,59 @@ def test_a_request_without_backend_uses_the_projects_cas_not_a_default(tmp_path)
             assert result.returncode != 0 and "Stage the owned runtime-v3 package" in result.stderr, result.stderr
 
 
-def test_student_export_of_a_card_without_cas_follows_the_project_setting(tmp_path):
-    project = _course(tmp_path / "course", "sympy")
-    assert _variants(project, "generate25more").returncode == 0
-    review = _variants(project, "review")
+def _export_student_previews(tmp_path: Path, cas: str | None, env: dict[str, str]) -> str:
+    project = _course(tmp_path / "course", cas)
+    assert _variants(project, "generate25more", env=env).returncode == 0
+    review = _variants(project, "review", env=env)
     assert review.returncode == 0, review.stderr
     (tmp_path / "review.json").write_text(review.stdout)
     result = subprocess.run([sys.executable, "-I", str(project / "_extensions/ctm-stack/variants-review.py"),
         "--project", str(project), "--file", "test.qmd", "--label", "fixture-stack",
         "--export-student-previews", str(tmp_path / "students"), "--response-json", str(tmp_path / "review.json"),
-        "--url-prefix", "students/fixture-stack"], env=ctm_parts.render_env(), capture_output=True, text=True, timeout=330)
+        "--url-prefix", "students/fixture-stack"], env=env, capture_output=True, text=True, timeout=330)
     assert result.returncode == 0, result.stderr
     assert list(json.loads(result.stdout)["studentPreviews"]) == [record["id"] for record in json.loads(review.stdout)["records"]]
-    page = (tmp_path / "students/default/index.html").read_text()
+    return (tmp_path / "students/default/index.html").read_text()
+
+
+def test_student_export_of_a_card_without_cas_follows_the_project_setting(tmp_path):
+    page = _export_student_previews(tmp_path, "sympy", ctm_parts.render_env())
     assert 'data-backend="sympy"' in page and 'data-backend="maxima"' not in page
+
+
+def test_student_export_of_a_card_without_cas_is_native_by_default(tmp_path):
+    """The default path: no `stack: cas:` anywhere, so the export is Maxima's (the staged runtime-v3)."""
+    runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
+    if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None:
+        pytest.skip("the default (Maxima) export needs a staged runtime-v3 and Node")
+    page = _export_student_previews(tmp_path, None, dict(ctm_parts.render_env(), CTM_STACK_NATIVE_PACKAGE=runtime))
+    assert 'data-backend="maxima"' in page and 'data-backend="sympy"' not in page
+
+
+def test_native_generation_offers_the_xmls_deployed_seeds_first(tmp_path):
+    """Moodle's `<deployedseed>`s, in XML order, through the real producer; the owned sequence follows."""
+    runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
+    source = ROOT / "questions/corpus/AlgMap-4-1.xml"
+    if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None or not source.is_file():
+        pytest.skip("needs a staged runtime-v3, Node and the corpus examples")
+    import xml.etree.ElementTree as ET
+    deployed = [int(d.text) for d in ET.parse(source).getroot().find("question").findall("deployedseed")]
+    project = _course(tmp_path / "course", None)
+    shutil.copy2(source, project / "question.xml")
+    (project / "test.qmd").write_text(_card(extra="#| variants: 12\n").replace(
+        "Expand a product (form-sensitive)", ET.parse(source).getroot().find("question").findtext("name/text")))
+    env = dict(ctm_parts.render_env(), CTM_STACK_NATIVE_PACKAGE=runtime)
+    first = _variants(project, "generate25more", env=env)
+    assert first.returncode == 0, first.stderr
+    ids = [record["id"] for record in json.loads(first.stdout)["records"]]
+    assert ids[:len(deployed)] == [f"seed={seed}" for seed in deployed][:len(ids)], (ids, deployed)
+    assert ids[len(deployed):] == [f"seed={n}" for n in range(1, 1 + len(ids) - len(deployed))], ids
+    # More: the owned sequence goes on from 1, not after the largest deployed seed.
+    more = _variants(project, "generate25more", env=env)
+    assert more.returncode == 0, more.stderr
+    later = [record["id"] for record in json.loads(more.stdout)["records"]]
+    extra = [int(i[5:]) for i in later[len(ids):]]
+    assert later[:len(ids)] == ids and extra[0] == len(ids) - len(deployed) + 1 and extra == sorted(extra) and extra[-1] < 1000, later
 
 
 def test_sympy_approvals_under_the_maxima_default_name_stack_cas_sympy(tmp_path):
@@ -530,11 +583,23 @@ def test_sympy_approvals_under_the_maxima_default_name_stack_cas_sympy(tmp_path)
              "spec=importlib.util.spec_from_file_location('qv',sys.argv[1]);m=importlib.util.module_from_spec(spec)\n"
              "spec.loader.exec_module(m);m.install_imports()\n"
              "print(m.sympy_approvals(json.loads(sys.argv[2]),ValueError(m.PUBLISH_GATE)))\n")
-    payload = json.dumps({"projectRoot": str(project), "manifest": "_variants/fixture-stack.yml", "label": "fixture-stack"})
-    hint = subprocess.run([sys.executable, "-I", "-c", check, str(project / "_extensions/ctm-stack/question-variants.py"), payload],
-                          env=env, capture_output=True, text=True, timeout=60)
-    assert hint.returncode == 0, hint.stderr
-    assert "approved variants only for SymPy" in hint.stdout and "`stack: cas: sympy`" in hint.stdout, hint.stdout
+    payload = json.dumps({"projectRoot": str(project), "manifest": "_variants/fixture-stack.yml",
+                          "label": "fixture-stack", "file": "test.qmd"})
+
+    def hint_with(settings: str) -> str:
+        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n" + settings)
+        hint = subprocess.run([sys.executable, "-I", "-c", check, str(project / "_extensions/ctm-stack/question-variants.py"), payload],
+                              env=env, capture_output=True, text=True, timeout=120)
+        assert hint.returncode == 0, hint.stderr
+        return hint.stdout
+
+    # No setting: the default says so. An explicit `stack: cas: maxima` is not "the default".
+    unset = hint_with("")
+    assert "approved variants only for SymPy" in unset and "`stack: cas: sympy`" in unset, unset
+    assert "has no `cas:`" in unset and "(the default from ctm-stack 1.0)" in unset, unset
+    named = hint_with("stack:\n  cas: maxima\n")
+    assert "approved variants only for SymPy" in named and "`stack: cas: sympy`" in named, named
+    assert "this project sets `stack: cas: maxima`" in named and "default" not in named, named
     runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
     if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None:
         pytest.skip("the default (Maxima) build needs a staged runtime-v3 and Node")

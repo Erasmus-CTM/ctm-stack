@@ -122,7 +122,10 @@ local function render(block)
   -- This is the build registry. The card controller has no backend branch.
   local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
   if defaulted and not warnedDefault then
-    warnedDefault = true; quarto.log.info('ctm-stack: default CAS: maxima (native runtime-v3; stack: cas: sympy selects SymPy)')
+    warnedDefault = true
+    -- A warning, not info: Quarto shows only warnings and errors by default, and this is the switch
+    -- every course sees once. It is one line per page; a build does not fail on it.
+    quarto.log.warning('ctm-stack: STACK cards without `cas:` use Maxima (the default since 1.0); set `stack: cas: sympy` to keep SymPy.')
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true

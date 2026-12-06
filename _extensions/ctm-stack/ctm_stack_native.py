@@ -202,11 +202,24 @@ class NativeBackend:
         seed=start-1
         if notes and ('{@' not in question['questionnote'] and '{#' not in question['questionnote'] and '[[' not in question['questionnote']):
             return {'records':[],'skipped':[],'nextSeed':start}
-        for seed in range(start,start+attempt_limit):
+        # The XML's deployed seeds (Moodle's own) come first, in XML order: `stack_randseed(seed)` is
+        # the step STACK itself takes, and runtime-v3 draws the same variant for it (tests/native/deployed-seeds.py).
+        # The owned sequence 1, 2, 3, ... follows, and carries on from the largest owned seed retained: the
+        # caller's `start` follows the largest retained seed of any kind, which would jump to a deployed one.
+        deployed=[]
+        if random:
+            for value in question.get('deployedseeds',[]):
+                if type(value) is int and 1<=value<=2147483647 and value not in deployed:deployed.append(value)
+        owned=[int(i[5:]) for i in known if i.startswith('seed=') and i[5:].isdigit() and int(i[5:]) not in deployed]
+        first=max(owned,default=0)+1 if deployed else start
+        tried=set();following=first
+        for seed,is_owned in [*((d,False) for d in deployed),*((n,True) for n in range(first,first+attempt_limit))]:
             if time.monotonic()>deadline:
                 raise VariantError('Native STACK variant generation exceeded its aggregate budget')
-            if 'seed='+str(seed) in known:
+            if is_owned:following=seed+1
+            if 'seed='+str(seed) in known or seed in tried:
                 continue
+            tried.add(seed)
             row=resolve_seed(question,seed)
             if row['note'] in notes:
                 skipped.append({'id':row['id'],'reason':'repeated question note'})
@@ -214,7 +227,8 @@ class NativeBackend:
                 records.append(row);notes.add(row['note'])
             if len(records)==count or not random or not any(token in question['questionnote'] for token in ['{@','{#','[[']):
                 break
-        return {'records':records,'skipped':skipped,'nextSeed':seed+1}
+        # The next owned seed, whether the batch ended on a deployed seed or an owned one.
+        return {'records':records,'skipped':skipped,'nextSeed':following}
 
     def card_data(self,question,records,entries,*,identifier,review=False,identity_verifier=None):
         rows=classify(entries,records)['entries'];by_id={r['candidate']['id']:r for r in rows if r['candidate'] is not None}
