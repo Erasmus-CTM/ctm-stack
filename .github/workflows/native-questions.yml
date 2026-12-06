@@ -56,7 +56,7 @@ jobs:
           sudo apt-get update -qq
           apt-get --print-uris download libflite1 | tee "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
           grep -Fq 'https://archive.ubuntu.com/ubuntu/' "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
-          sudo apt-get install -y php-cli php-intl php-mbstring
+          sudo apt-get install -y php-cli php-intl php-mbstring maxima maxima-share
       - name: Stage the unchanged owned runtime-v3
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,9 +67,27 @@ jobs:
           git -C .cache/stack archive --format=tar.gz --prefix=moodle-qtype_stack-${{ steps.stack-pin.outputs.revision }}/ HEAD > "$RUNNER_TEMP/stack.tar.gz"
           python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source "$RUNNER_TEMP/stack.tar.gz" --output "$RUNNER_TEMP/native-v3-tarball"
           diff -r .cache/native-v3 "$RUNNER_TEMP/native-v3-tarball"
+      - name: Stage by --download (GitHub release and codeload) and compare
+        run: |
+          # The one path no earlier step runs: the real downloads. The result must be the package staged above.
+          python _extensions/ctm-stack/stage-native.py --download --output "$RUNNER_TEMP/dl"
+          diff -r .cache/native-v3 "$RUNNER_TEMP/dl"
+      - name: The Maxima default, with the staged package (nothing skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+        run: |
+          python scripts/fetch-examples.py
+          # Both halves must run: a skip means the staged package, the release files or Node was not found.
+          python -m pytest -q -rs tests/test_stage_native.py tests/test_render.py \
+            -k "sympy_approvals or default_maxima or default_is_announced or student_export or failed_staging or tarball or download or archive or deployed_seeds_first" \
+            > "$RUNNER_TEMP/default-tests.txt" || { cat "$RUNNER_TEMP/default-tests.txt"; exit 1; }
+          cat "$RUNNER_TEMP/default-tests.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/default-tests.txt"; then echo "::error::a test of the Maxima default was skipped"; exit 1; fi
+      - name: Moodle's deployed seeds draw the same variables natively as in a stock Maxima with STACK's library
+        run: python tests/native/deployed-seeds.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --stack-source .cache/stack --seeds 3 --output test-results/native-questions/deployed-seeds.json
       - name: Compiler invariants and adapter lifecycle controls
         run: |
-          python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_host_sympy.py
+          python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_host_sympy.py tests/native/test_deployed_seeds.py
           node tests/native/author-compiler.test.mjs
           node tests/native/pin.test.mjs
           node tests/native/card-adapter.test.mjs
