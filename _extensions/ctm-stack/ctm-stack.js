@@ -564,7 +564,8 @@
       var state = backendFor(card);
       if (state.descriptor.warm !== true) return;
       var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
-      idle(function () { state.prefetch(); }, {timeout: 4000});
+      // Not at once: a page left within seconds should not start a 45 MB download.
+      setTimeout(function () { idle(function () { state.prefetch(); }, {timeout: 4000}); }, 5000);
       var warmNow = function () {
         var value = variantAt();
         if (value && value.plan) state.warm({type: 'warm', question: payload.backend.question, variant: value.plan, answers: {}});

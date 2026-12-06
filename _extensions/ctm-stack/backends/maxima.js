@@ -112,16 +112,20 @@
       if(prefetching)return prefetching;
       const base=root.CTMStackNativeAssets;
       if(!base||typeof root.fetch!=='function')return Promise.resolve();
+      const stopper=typeof AbortController==='function'?new AbortController():null;
+      // Leaving the page cancels the downloads quietly.
+      if(stopper&&typeof root.addEventListener==='function')root.addEventListener('pagehide',()=>stopper.abort(),{once:true});
+      const signal=stopper?{signal:stopper.signal}:{};
       prefetching=(async()=>{
         const dir=new URL('runtime-v3/',base);
-        const response=await fetch(new URL('package.json',dir));
+        const response=await fetch(new URL('package.json',dir),signal);
         if(!response.ok)throw new Error('prefetch');
         const spec=await response.json();
         const urls=[...spec.runtimeAssets.map(item=>new URL('runtime/'+item.path,dir).href),...spec.stackFiles.map(item=>new URL('stack/'+item.path,dir).href)];
         // The large files first: they decide the start-up time.
         const order=[...spec.runtimeAssets].sort((a,b)=>b.bytes-a.bytes).map(item=>new URL('runtime/'+item.path,dir).href);
         const queue=[...new Set([...order,...urls])];
-        const lane=async()=>{while(queue.length){const url=queue.shift();try{await (await fetch(url)).arrayBuffer();}catch(_){}}};
+        const lane=async()=>{while(queue.length){const url=queue.shift();try{await (await fetch(url,signal)).arrayBuffer();}catch(_){if(signal.signal&&signal.signal.aborted)return;}}};
         await Promise.all([lane(),lane(),lane(),lane()]);
       })().catch(()=>{prefetching=null;});
       return prefetching;

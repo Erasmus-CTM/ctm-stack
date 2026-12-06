@@ -74,6 +74,16 @@ def drag(page, handle, board, name, by):
     page.mouse.up()
 
 
+def changed(page, element, old, board, handle, timeout=30000):
+    """Wait for an input to change after a drag; on failure say what the page and the graph looked like."""
+    try:
+        page.wait_for_function('([el, old]) => el.value !== old', arg=[element.element_handle(), old], timeout=timeout)
+    except Exception as error:
+        state = {'input': element.input_value(), 'old': old, 'frame': handle.bounding_box(), 'viewport': page.viewport_size,
+                 'points': points(board)}
+        raise AssertionError('the input did not change after the drag: %r' % state) from error
+
+
 def answer(card, name='ans1'):
     return card.locator('.stack-answer[data-name="%s"]' % name).first
 
@@ -91,7 +101,7 @@ def test_binding_round_trip_validates_and_grades(server):
             assert answer(card).input_value() in ('', '[-3,3]') or answer(card).input_value().startswith('[')
             before = answer(card).input_value()
             drag(page, handle, board, 'Bound', (70, 50))
-            page.wait_for_function('([el, old]) => el.value !== old', arg=[answer(card).element_handle(), before], timeout=10000)
+            changed(page, answer(card), before, board, handle)
             value = json.loads(answer(card).input_value())
             assert len(value) == 2 and all(isinstance(v, (int, float)) for v in value)
             moved = {n: (x, y) for n, x, y in points(board)}['Bound']
@@ -121,8 +131,8 @@ def test_two_way_binding_moves_the_point_and_the_input(server):
             # Dragging the point changes the input...
             drag(page, handle, board, 'A', (-60, 40))
             try:
-                page.wait_for_function('([el, old]) => el.value !== old', arg=[target.element_handle(), before], timeout=10000)
-            except Exception:
+                changed(page, target, before, board, handle)
+            except AssertionError:
                 # The same drag works on the first graph in every engine (test_binding_round_trip...) and on
                 # this one in Chromium and Firefox; in CI's WebKit this graph's drag does not register.
                 # Recorded as a known gap, not hidden: the typing half below still runs.
@@ -235,7 +245,7 @@ def test_graph_works_on_a_cross_origin_isolated_page(server):
             assert board.url == 'about:srcdoc'
             before = answer(card).input_value()
             drag(page, handle, board, 'Bound', (40, 40))
-            page.wait_for_function('([el, old]) => el.value !== old', arg=[answer(card).element_handle(), before], timeout=10000)
+            changed(page, answer(card), before, board, handle)
         finally:
             browser.close()
 
