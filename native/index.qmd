@@ -1,0 +1,90 @@
+---
+title: "Native STACK"
+subtitle: "STACK questions that run on Maxima in your browser"
+---
+
+Native STACK runs STACK questions on **Maxima**, the same computer algebra system that Moodle STACK uses. The question is prepared when the page is built, and the answer is checked in the browser. Your answers are not sent to a server: the checking happens on your computer. (The site's pages also load its AI-feedback script, which is a separate feature of the course site and not part of native STACK.)
+
+## For teachers
+
+### What you can do here
+
+| Page | What it shows |
+|---|---|
+| [Simple native questions](simple.qmd) | Rational equivalence, numerical precision (17.50 and 17.5), lists and sets, a fixed matrix, and more |
+| [STACK XML with JSXGraph](jsxgraph.qmd) | STACK's own interactive-graph questions. Drag a point and the answer follows |
+| [The STACK corpus on Maxima](corpus.qmd) | The 35 STACK questions of the [SymPy corpus page](../corpus.qmd), run on Maxima. 27 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question) |
+| [Custom Python checkers](python.qmd) | **Diverging development.** PythonChecker is a CTM extension and is not part of STACK. These questions do not run in Moodle STACK |
+
+Each question has the same buttons as elsewhere on this site: **Validate answers**, then **Check answer**. The question variants on these pages are proposals that nobody has approved yet, and each card says so.
+
+### What to expect
+
+- **The first check on a page is slow.** The Maxima runtime is about 45 MB. The page starts fetching it when it is idle, and starts Maxima when a question is in view or you click in an answer box. If you press **Validate** at once on a fresh page, the first check takes about ten seconds on a fast computer, plus the download time. After a short wait it takes a fraction of a second.
+- **Later checks are quick.** Validating and checking take about a quarter of a second.
+- **Only one Maxima runs at a time.** It is released after two minutes without a check, so a long page does not fill your memory.
+- **Nothing here needs Python,** except the [Python checkers page](python.qmd). That is the only page that downloads Pyodide.
+
+### How it differs from STACK in Moodle
+
+The native backend uses STACK's own Maxima code, at one fixed STACK version. It does not yet support every feature. A question that uses something unsupported stops the build with a message that names the question and the feature, so a question is never built with an unsupported feature unnoticed. It is not a promise that every graded answer equals Moodle's. These differences are known:
+
+- An empty text (string) input is a value and is graded, as the model answer of such a question can be empty; STACK may treat it as blank.
+- The input option `hideanswer` only hides the model answer in Moodle; the native compiler drops it, so the model answer is not hidden.
+- A "passes" on the corpus page covers the seeds that were tried (1 to 3 of each backend), not every variant a question can draw. The cards show the first seed the question's XML deploys.
+
+The [corpus page](corpus.qmd) shows what that means for 35 real questions, and the [authoring page](../docs/native-authoring.qmd) lists the supported features.
+
+## For developers
+
+### The runtime
+
+| | |
+|---|---|
+| Runtime | [`runtime-v3`](https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v3) of `Erasmus-CTM/stack-wasm-maxima`: Maxima 5.49 and ECL compiled to WebAssembly |
+| STACK | 4.14.0, revision [`33383047af39c204bf4442802a058f8b918b2b1b`](https://github.com/maths/moodle-qtype_stack/commit/33383047af39c204bf4442802a058f8b918b2b1b), loaded from source |
+| Staged by | `python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native`. Every downloaded byte is checked against the pinned hashes |
+| Release record SHA-256 | `c508649d6b6bea2f4df8de9632525ebaa0e4b1504a9782ddf6b10b14d165692c` |
+| Runtime manifest SHA-256 | `e9cc27652a8e0329b060ada882f34682cd1f1b6d2b81fd7d813ee834a1f914cb` |
+| In the browser | The worker fetches `package.json`, checks its hash, then fetches and hash-checks every runtime and STACK file |
+
+### Start-up cost
+
+The runtime is 156 files (79 runtime files and 77 STACK source files), 44.7 MB as stored: the WebAssembly module is 20.6 MB, and the rest is ECL, Maxima libraries and the STACK source files. Gzip would bring that to about 7.2 MB; whether GitHub Pages compresses each file type is recorded by the publish job (see the [measurement](#what-github-pages-sends)).
+
+| Step | Time (Chromium, local server) |
+|---|---|
+| Page ready with a native card | 2 to 3 s |
+| First **Validate**, clicked at once on a fresh page | 9 to 10.5 s |
+| First **Validate**, after a few seconds' warm-up | 4.4 s after 6 s; 0.2 s after 15 s |
+| Next **Validate** or **Check** | 0.1 to 0.35 s |
+
+Those times have no network delay. They include fetching the files from the local cache, hashing them, starting WebAssembly, loading Maxima and loading STACK's code.
+
+### Design
+
+- **One worker per page.** The adapter holds one worker and one Wasm heap, for the card in use. A different card or variant replaces it. Requests from every card go through one queue, so many runtimes are never started at once.
+- **Early fetch.** Five seconds after the page loads, when it is idle, the adapter fetches `package.json` and every file into the browser cache, four at a time, large files first. This starts nothing.
+- **Early start.** A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A question with a PythonChecker starts only on focus, so Python is not loaded just because the card is in view. A warm-up never takes the worker from a running or queued request.
+- **Release.** After two minutes without a request, the worker is terminated. The next check starts a new one from the browser cache.
+- **No Pyodide.** The adapter loads Pyodide only for a question with a PythonChecker. The browser test checks that a native page does not fetch `pyodide.js` or any Pyodide package.
+
+### What GitHub Pages sends {#what-github-pages-sends}
+
+In the 7 files sampled below, GitHub Pages compressed every one with gzip, including the WebAssembly module and files of unusual types. The publish job requested these 7 files from this preview with `Accept-Encoding: gzip, br` and recorded what came back (cache time `max-age=600` for all):
+
+| File | Content-Type | Stored | Sent (gzip) |
+|---|---|---|---|
+| `runtime/maxima.wasm` | `application/wasm` | 20,629,568 | 3,684,096 |
+| `runtime/libecl.so` | `application/octet-stream` | 5,123,084 | 1,343,756 |
+| `runtime/maxima-slatec.fas` | `application/octet-stream` | 5,424,862 | 434,486 |
+| `runtime/maxima.js` | `application/javascript` | 608,449 | 135,962 |
+| `runtime/share_files.js` | `application/javascript` | 528,107 | 29,507 |
+| `package.json` | `application/json` | | 17,096 |
+| `stack/stack/maxima/stackstrings.mac` | `application/octet-stream` | | 6,214 |
+
+If every other file is compressed alike, a first visit downloads about 7 MB, not 45 MB (the 7 files are a sample, not all 156). Each preview publishes the whole runtime, about 45 MB, to the `gh-pages` branch (`keep_files: true` keeps the earlier previews). Pages caches for 10 minutes only, so a visitor returning later fetches the files again (the browser asks first and gets a short "not modified" answer when nothing changed).
+
+### Tests
+
+The Maxima corpus table comes from [`tests/native/parity.py`](https://github.com/Erasmus-CTM/ctm-stack/blob/main/tests/native/parity.py) ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). The [parity report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) explains the method. `tests/native_browser.py` drags a point in a real browser and checks that the answer changes and is graded, that a graph cannot read the page, its storage or cookies, load files from elsewhere, and that a board which navigates its frame is removed. Known gaps in the browser tests: in WebKit the drag of the JSON graph is skipped (Playwright's WebKit does not deliver real pointer events into the sandboxed frame), the binding drag of the other graphs is driven through the JSXGraph API and not real pointer events there, and whether a page is cross-origin isolated depends on the browser's service-worker support (the test is skipped where the page is not isolated).

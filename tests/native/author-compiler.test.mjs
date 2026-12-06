@@ -105,3 +105,50 @@ test('ordinary strings remain data in variables, answers, labels and lambda coll
   const model=question('Question {@"red"@}');model.inputs=[{name:'ans',teacher:'"none"'}];
   assert.equal(compileIR(model).inputTeachers.ans,'"none"');
 });
+
+function board(params, code='var b = JXG.JSXGraph.initBoard(divid); stack_jxg.bind_point(aRef, b.create("point",[0,0]));', type='algebraic') {
+  const model = question('[[jsxgraph ' + params + ']]\n' + code + '\n[[/jsxgraph]] Q');
+  model.inputs = [{name: 'ans1', type, teacher: '[0,0]'}];
+  return model;
+}
+
+test('a JSXGraph block compiles to data, with its input binding and code', () => {
+  const compiled = compileIR(board("input-ref-ans1='aRef' width='300px' height='200px'"));
+  const text = compiled.texts.questiontext;
+  assert.ok(text.includes('"jsxgraph"'));
+  assert.ok(text.includes('aRef') && text.includes('300px') && text.includes('200px'));
+  assert.ok(JSON.stringify(compiled).includes('stack_jxg.bind_point'));
+});
+
+test('a JSXGraph block can be bound to a string input', () => {
+  assert.ok(compileIR(board("input-ref-ans1='aRef'", 'x', 'string')).texts.questiontext.includes('"jsxgraph"'));
+});
+
+test('JSXGraph blocks outside the supported subset fail with a precise reason', () => {
+  const reasons = [
+    ["input-ref-ans1='aRef' version='1.4.0'", undefined, /version parameter is outside the supported subset/],
+    ["input-ref-ans1='aRef' overridejs='x'", undefined, /overridejs/],
+    ["input-ref-ans2='aRef'", undefined, /names an input that this question does not have/],
+    ["input-ref-ans1='aRef' width='wide'", undefined, /width needs a number and a CSS unit/],
+    ["input-ref-ans1='aRef' bogus='1'", undefined, /unknown parameter bogus/],
+    ["input-ref-ans1='stack_jxg'", undefined, /must name a new JavaScript variable/],
+    ["input-ref-ans1='aRef'", 'import x from "y";', /ES module imports/],
+    ["input-ref-ans1='aRef'", 'board.create("text",[0,0,"$x$"]); MathJax.typeset();', /MathJax/],
+    ["input-ref-ans1='aRef'", 'stack_js.request_access_to_input(aRef); stack_js.get_iframe_id(1);', /stack_js\.get_iframe_id is not supported/],
+    ["input-ref-ans1='aRef'", 'var a = {@x@};', /use \{#\.\.\.#\}/],
+  ];
+  for (const [params, code, pattern] of reasons) {
+    assert.throws(() => compileIR(board(params, code)), pattern, params + ' ' + code);
+  }
+});
+
+test('a JSXGraph block is allowed in the question text only', () => {
+  const model = board("input-ref-ans1='aRef'");
+  model.generalfeedback = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(model), /question text only/);
+});
+
+test('an escape block shows the text of a block without making one', () => {
+  const compiled = compileIR(question('[[escape value="[[jsxgraph]]"/]]'));
+  assert.ok(!compiled.texts.questiontext.includes('"jsxgraph"'));
+});

@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -30,9 +31,15 @@ QUESTION = ROOT / "questions/polynomial-expansion.xml"
 
 @cache
 def render_site(project: Path = ROOT) -> Path:
+    # One render per project in a test session (cached). The site has native
+    # pages that Maxima prepares at build time, so a render takes minutes.
+    # CI renders once (pytest tests), then runs the browser files in separate
+    # processes against that output with CTM_STACK_REUSE_SITE=1.
+    if os.environ.get("CTM_STACK_REUSE_SITE") == "1" and (project / "_site/index.html").is_file():
+        return project / "_site"
     quarto = os.environ.get("QUARTO", "quarto")
     result = subprocess.run([quarto, "render"], cwd=project, env=ctm_parts.render_env(),
-                            text=True, capture_output=True, timeout=900)
+                            text=True, capture_output=True, timeout=5400)
     assert result.returncode == 0, result.stdout + "\n" + result.stderr
     return project / "_site"
 
@@ -53,7 +60,8 @@ def test_project_renders_cards_and_deployable_assets():
             assert len(payloads) == 1
             assert json.loads(payloads[0].text)["backend"]["question"]["name"]
         scripts = [node.attrs["src"].split("?", 1)[0] for node in doc.find("script")
-                   if "/ctm-stack-" in node.attrs.get("src", "") and "ctm-locale-" not in node.attrs.get("src", "")]
+                   if "/ctm-stack-" in node.attrs.get("src", "") and "ctm-locale-" not in node.attrs.get("src", "")
+                   and "/ctm-stack-native-" not in node.attrs.get("src", "") and "/ctm-stack-jsxgraph-" not in node.attrs.get("src", "")]
         assert len(scripts) == 1, qmd
         asset = page.parent / scripts[0]
         assert asset.is_file(), asset
@@ -191,7 +199,8 @@ def test_unsupported_question_stops_quarto_build():
         project = Path(temporary)
         shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
         ctm_parts.install(project)
-        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n")
+        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n"
+                                             "stack:\n  cas: sympy\n")
         (project / "test.qmd").write_text("```{.stack-question}\n#| file: missing.xml\n"
                                            "#| question: Missing\n#| label: missing\n```\n")
         result = subprocess.run([os.environ.get("QUARTO", "quarto"), "render"],
@@ -219,10 +228,12 @@ def test_h1_failed_declarative_case_names_the_actual_test_in_quarto():
 def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, owner: str = "",
                     filters: tuple[str, ...] = ("ctm-stack",),
                     files: dict[str, str | None] | None = None,
-                    env: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess, str]:
+                    env: dict[str, str] | None = None,
+                    cas: str | None = "sympy") -> tuple[subprocess.CompletedProcess, str]:
     """Renders test.qmd in a project with ctm-stack and (`parts`) ctm-libs and
     (`checkers`) ctm-checkers, flat or under an `owner` folder as `quarto add` installs them;
-    `files` are written last, so they can replace installed files."""
+    `files` are written last, so they can replace installed files. The project
+    selects SymPy (`stack: cas:`) unless `cas` is None, the default (Maxima)."""
     with tempfile.TemporaryDirectory(dir=ROOT.parent, prefix="stack_feedback_render_") as temporary:
         project = Path(temporary)
         ext = project / "_extensions"
@@ -232,7 +243,8 @@ def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, o
             ctm_parts.install(project, owner, checkers=checkers)
         (project / "_quarto.yml").write_text(
             "project:\n  type: default\n" + ("filters:\n" + "".join(
-                f"  - {name}\n" for name in filters) if filters else "filters: []\n"))
+                f"  - {name}\n" for name in filters) if filters else "filters: []\n")
+            + (f"stack:\n  cas: {cas}\n" if cas else ""))
         shutil.copy2(QUESTION, project / "question.xml")
         (project / "test.qmd").write_text(source)
         for name, content in (files or {}).items():
@@ -418,10 +430,186 @@ def test_lua_shell_uses_api_two_and_stack_settings_without_source_panels():
 
 
 def test_maxima_selection_stops_at_build_without_a_runtime_fallback():
-    result, output = _fixture_render(_card(extra='#| cas: maxima\n'))
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, output = _fixture_render(_card(extra='#| cas: maxima\n'), env=env)
     assert result.returncode != 0
     assert 'Stage the owned runtime-v3 package' in result.stdout + result.stderr
     assert 'ctm-stack-data' not in output
+
+
+def test_default_maxima_without_a_staged_runtime_stops_and_names_both_choices():
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, output = _fixture_render(_card(), env=env, cas=None)
+    log = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert 'python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native' in log, log
+    assert 'stack: cas: sympy' in log
+    assert 'ctm-stack-data' not in output and 'data-backend="sympy"' not in output
+
+
+def test_the_default_is_announced_once_per_page_at_a_level_quarto_shows():
+    notice = 'STACK cards without `cas:` use Maxima'
+    two = _card() + '\n' + _card(extra='#| label: second\n')
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
+    result, _ = _fixture_render(two, env=env, cas=None)
+    log = result.stdout + result.stderr
+    assert log.count(notice) == 1 and log.split(notice)[0].endswith('(W) ctm-stack: '), log
+    # Named by the project, or by the card, nothing is announced.
+    result, _ = _fixture_render(_card(), cas='sympy')
+    assert notice not in result.stdout + result.stderr
+    result, _ = _fixture_render(_card(extra='#| cas: sympy\n'), env=env, cas=None)
+    assert notice not in result.stdout + result.stderr
+
+
+def _course(project: Path, cas: str | None) -> Path:
+    """A course project with one card without `cas:` (one variant), and `stack: cas:` if given."""
+    shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
+    ctm_parts.install(project)
+    (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n"
+                                         + (f"stack:\n  cas: {cas}\n" if cas else ""))
+    shutil.copy2(QUESTION, project / "question.xml")
+    (project / "test.qmd").write_text(_card(extra="#| variants: 1\n"))
+    return project
+
+
+def _variants(project: Path, *arguments: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-I", str(project / "_extensions/ctm-stack/question-variants.py"),
+                           *arguments, "--project", str(project), "--file", "test.qmd", "--label", "fixture-stack"],
+                          env=env or ctm_parts.render_env(), capture_output=True, text=True, timeout=330)
+
+
+def _approve_first(project: Path) -> None:
+    generated = _variants(project, "generate25more")
+    assert generated.returncode == 0, generated.stderr
+    response = json.loads(generated.stdout)
+    record = response["records"][0]
+    decision = project / "decision.json"
+    decision.write_text(json.dumps({"version": 1, "label": "fixture-stack", "action": "decide",
+        "baseHash": response["baseHash"], "manifest": "_variants/fixture-stack.yml",
+        "decision": {"id": record["id"], "hash": record["hash"], "status": "approved", "by": "test"}}))
+    applied = _variants(project, "apply", str(decision))
+    assert applied.returncode == 0, applied.stderr
+
+
+def test_a_request_without_backend_uses_the_projects_cas_not_a_default(tmp_path):
+    """A version-1 request without `backend` (the student export sends one) is
+    resolved with `stack: cas:` as the build resolves it; neither side assumes."""
+    block = _card(extra="#| variants: 1\n").split("\n")[1:-2]
+    env = {key: value for key, value in ctm_parts.render_env().items() if key != "CTM_STACK_NATIVE_PACKAGE"}
+    for cas in ("sympy", None):
+        project = _course(tmp_path / str(cas), cas)
+        request = {"version": 1, "action": "resolve", "source": "\n".join(block), "question": "",
+                   "options": dict(line[3:].split(": ", 1) for line in block),
+                   "projectRoot": str(project), "file": "test.qmd", "sourceFile": "test.qmd",
+                   "label": "fixture-stack", "manifest": "_variants/fixture-stack.yml",
+                   "approval": "required", "renderMode": "review"}
+        result = subprocess.run([sys.executable, "-I", str(project / "_extensions/ctm-stack/question-variants.py"), "--stdin"],
+                                input=json.dumps(request), env=env, capture_output=True, text=True, timeout=330)
+        assert "backend mismatch" not in result.stderr, result.stderr
+        if cas:
+            assert result.returncode == 0, result.stderr
+            assert json.loads(result.stdout)["payload"]["backend"]["id"] == "sympy"
+        else:
+            assert result.returncode != 0 and "Stage the owned runtime-v3 package" in result.stderr, result.stderr
+
+
+def _export_student_previews(tmp_path: Path, cas: str | None, env: dict[str, str]) -> str:
+    project = _course(tmp_path / "course", cas)
+    assert _variants(project, "generate25more", env=env).returncode == 0
+    review = _variants(project, "review", env=env)
+    assert review.returncode == 0, review.stderr
+    (tmp_path / "review.json").write_text(review.stdout)
+    result = subprocess.run([sys.executable, "-I", str(project / "_extensions/ctm-stack/variants-review.py"),
+        "--project", str(project), "--file", "test.qmd", "--label", "fixture-stack",
+        "--export-student-previews", str(tmp_path / "students"), "--response-json", str(tmp_path / "review.json"),
+        "--url-prefix", "students/fixture-stack"], env=env, capture_output=True, text=True, timeout=330)
+    assert result.returncode == 0, result.stderr
+    assert list(json.loads(result.stdout)["studentPreviews"]) == [record["id"] for record in json.loads(review.stdout)["records"]]
+    return (tmp_path / "students/default/index.html").read_text()
+
+
+def test_student_export_of_a_card_without_cas_follows_the_project_setting(tmp_path):
+    page = _export_student_previews(tmp_path, "sympy", ctm_parts.render_env())
+    assert 'data-backend="sympy"' in page and 'data-backend="maxima"' not in page
+
+
+def test_student_export_of_a_card_without_cas_is_native_by_default(tmp_path):
+    """The default path: no `stack: cas:` anywhere, so the export is Maxima's (the staged runtime-v3)."""
+    runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
+    if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None:
+        pytest.skip("the default (Maxima) export needs a staged runtime-v3 and Node")
+    page = _export_student_previews(tmp_path, None, dict(ctm_parts.render_env(), CTM_STACK_NATIVE_PACKAGE=runtime))
+    assert 'data-backend="maxima"' in page and 'data-backend="sympy"' not in page
+
+
+def test_native_generation_offers_the_xmls_deployed_seeds_first(tmp_path):
+    """Moodle's `<deployedseed>`s, in XML order, through the real producer; the owned sequence follows."""
+    runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
+    source = ROOT / "questions/corpus/AlgMap-4-1.xml"
+    if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None or not source.is_file():
+        pytest.skip("needs a staged runtime-v3, Node and the corpus examples")
+    import xml.etree.ElementTree as ET
+    deployed = [int(d.text) for d in ET.parse(source).getroot().find("question").findall("deployedseed")]
+    project = _course(tmp_path / "course", None)
+    shutil.copy2(source, project / "question.xml")
+    (project / "test.qmd").write_text(_card(extra="#| variants: 12\n").replace(
+        "Expand a product (form-sensitive)", ET.parse(source).getroot().find("question").findtext("name/text")))
+    env = dict(ctm_parts.render_env(), CTM_STACK_NATIVE_PACKAGE=runtime)
+    first = _variants(project, "generate25more", env=env)
+    assert first.returncode == 0, first.stderr
+    ids = [record["id"] for record in json.loads(first.stdout)["records"]]
+    assert ids[:len(deployed)] == [f"seed={seed}" for seed in deployed][:len(ids)], (ids, deployed)
+    assert ids[len(deployed):] == [f"seed={n}" for n in range(1, 1 + len(ids) - len(deployed))], ids
+    # More: the owned sequence goes on from 1, not after the largest deployed seed.
+    more = _variants(project, "generate25more", env=env)
+    assert more.returncode == 0, more.stderr
+    later = [record["id"] for record in json.loads(more.stdout)["records"]]
+    extra = [int(i[5:]) for i in later[len(ids):]]
+    assert later[:len(ids)] == ids and extra[0] == len(ids) - len(deployed) + 1 and extra == sorted(extra) and extra[-1] < 1000, later
+
+
+def test_sympy_approvals_under_the_maxima_default_name_stack_cas_sympy(tmp_path):
+    """Upgrading: a card without `cas:` approved under SymPy builds with Maxima,
+    which does not replay SymPy tapes; the stop says how to keep the approvals."""
+    project = _course(tmp_path / "course", "sympy")
+    _approve_first(project)
+    env = ctm_parts.render_env()
+    env.pop("CTM_VARIANTS", None)
+    published = subprocess.run([os.environ.get("QUARTO", "quarto"), "render"], cwd=project, env=env,
+                               capture_output=True, text=True, timeout=300)
+    assert published.returncode == 0, published.stdout + published.stderr
+    # The message, from the wrapper's own reading of the retained history.
+    check = ("import importlib.util,json,sys\n"
+             "spec=importlib.util.spec_from_file_location('qv',sys.argv[1]);m=importlib.util.module_from_spec(spec)\n"
+             "spec.loader.exec_module(m);m.install_imports()\n"
+             "print(m.sympy_approvals(json.loads(sys.argv[2]),ValueError(m.PUBLISH_GATE)))\n")
+    payload = json.dumps({"projectRoot": str(project), "manifest": "_variants/fixture-stack.yml",
+                          "label": "fixture-stack", "file": "test.qmd"})
+
+    def hint_with(settings: str) -> str:
+        (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n" + settings)
+        hint = subprocess.run([sys.executable, "-I", "-c", check, str(project / "_extensions/ctm-stack/question-variants.py"), payload],
+                              env=env, capture_output=True, text=True, timeout=120)
+        assert hint.returncode == 0, hint.stderr
+        return hint.stdout
+
+    # No setting: the default says so. An explicit `stack: cas: maxima` is not "the default".
+    unset = hint_with("")
+    assert "approved variants only for SymPy" in unset and "`stack: cas: sympy`" in unset, unset
+    assert "has no `cas:`" in unset and "(the default from ctm-stack 1.0)" in unset, unset
+    named = hint_with("stack:\n  cas: maxima\n")
+    assert "approved variants only for SymPy" in named and "`stack: cas: sympy`" in named, named
+    assert "this project sets `stack: cas: maxima`" in named and "default" not in named, named
+    runtime = os.environ.get("CTM_STACK_NATIVE_PACKAGE") or str(ROOT / ".cache/native-v3")
+    if not (Path(runtime) / "package.json").is_file() or shutil.which(os.environ.get("CTM_STACK_NODE", "node")) is None:
+        pytest.skip("the default (Maxima) build needs a staged runtime-v3 and Node")
+    (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n")
+    result = subprocess.run([os.environ.get("QUARTO", "quarto"), "render"], cwd=project,
+                            env=dict(env, CTM_STACK_NATIVE_PACKAGE=runtime), capture_output=True, text=True, timeout=300)
+    log = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "at least one current approved variant" in log and "approved variants only for SymPy" in log, log
+    assert "set `stack: cas: sympy` in the project settings" in log, log
 
 
 def test_feedback_auto_is_on_but_block_false_overrides_it():

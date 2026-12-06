@@ -2,10 +2,35 @@
 title: "Native STACK preparation and cards"
 ---
 
-Select `cas: maxima` in a STACK block, or set `stack.cas: maxima` in the project
-or page settings. Native questions use the owned **runtime-v3**, with
-source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
-author preparation and learner grading. The SymPy backend remains available.
+`cas: maxima` is the default for online builds: a STACK block without `cas:`
+is prepared and graded natively. Native questions use the owned **runtime-v3**,
+with source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
+author preparation and learner grading. SymPy remains selectable: `cas: sympy`
+in a block, or `stack: cas: sympy` in the project or page settings. STACK cards
+are not part of offline or exam builds: with ctm-libs 1.0 (the Release 1.0
+review set), a local-asset (offline or exam) build of a page with STACK
+questions stops; earlier ctm-libs do not stop it, and ctm-stack itself does not
+check.
+
+## Upgrading a course
+
+**Before upgrading, set `stack: cas: sympy` in the project to keep
+SymPy-approved variants, or re-review under Maxima.** A card without `cas:`
+now builds with Maxima. Its history keeps the SymPy proposals and decisions,
+but Maxima never replays a SymPy tape, so a card approved under SymPy has no
+current approved variant and the build stops:
+
+```text
+required variants publishing needs at least one current approved variant.
+_variants/<label>.yml has approved variants only for SymPy, and this card has no `cas:`, ...
+```
+
+A move to Maxima is one-way: generate and review the card's variants under
+Maxima (`question-variants.py ... generate25more`, then review and apply);
+the same history cannot return to SymPy. Six of the example questions are
+prepared by SymPy only and need `cas: sympy`: `course-b-nullspace`,
+`course-c-nullspace`, `finite-collections`, `finite-author-helpers`, `bodmas`
+and `rounding-three-dp`.
 
 The author path uses Python for the PRT compiler and the common variant review
 workflow, Node for the pinned JavaScript grammar frontend and Wasm runner, and
@@ -17,31 +42,85 @@ remains in Maxima.
 
 ## Stage runtime-v3
 
-Use Node 22 or 24 and Python with the installed CTM checker wheels and native
-authoring distribution. Obtain `maxima-runtime-v3.json` and
-`maxima-runtime-v3.tar.gz` from the owned runtime-v3 GitHub Release, and check out
-STACK at the exact revision above. From the component source:
+A native build needs Node 22 or 24 (`node`, or the one `CTM_STACK_NODE`
+names), the build's Python with CTM Assessment's checker wheels (CI uses
+Python 3.12) and a staged runtime-v3 package. Staging needs Python 3.9.17,
+3.10.12, 3.11.4 or 3.12+, whose `tarfile` has extraction filters; it stops on
+an older patch level. Stage it once per project, in
+the project folder:
 
 ```bash
-python scripts/stage-native.py --release /path/to/release-files \
+python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+```
+
+Use the path of the installed extension; when no package is staged, the build
+stops with this command for the project. It downloads `maxima-runtime-v3.json`
+and `maxima-runtime-v3.tar.gz` from the owned runtime-v3 GitHub Release (about
+7 MB) and STACK's source tarball at the pinned revision (about 52 MB), and
+prints the staged folder (about 44 MB). The build uses the package
+`CTM_STACK_NATIVE_PACKAGE` names when it is set, which wins over
+`_ctm-stack-native/` in the project. Quarto neither
+renders nor publishes that folder; a page copies only the runtime files it
+uses. Keep it out of version control, and stage it the same way in CI.
+
+Staging verifies the release record against `native/release.json`, the archive,
+manifest and every runtime/STACK file, and extracts the archive bytes it
+verified. Integrity rests on these pinned hashes; downloads are also capped
+at 256 MiB each and follow redirects only to GitHub's hosts (`github.com`,
+`codeload.github.com`, `objects.githubusercontent.com` and
+`release-assets.githubusercontent.com`). It does not rebuild or modify the
+runtime, change the release record format, or change the release archive
+layout. An existing folder is never overwritten: remove it to stage again.
+Staging claims the new folder atomically and, if it fails, removes it and any
+parent folders it created.
+Without a network, give the files instead: `--release` names a folder with
+the two release files and `--stack-source` a STACK checkout or source tarball
+at the pin. From the component source, as CI does:
+
+```bash
+python _extensions/ctm-stack/stage-native.py --release /path/to/release-files \
   --stack-source /path/to/pinned-stack --output /path/to/new-native-package
 export CTM_STACK_NATIVE_PACKAGE=/path/to/new-native-package
 ```
 
-Staging verifies the release record, archive, manifest and every runtime/STACK
-file. It does not rebuild or modify the runtime, change the release record
-format, or change the release archive layout. A missing package is a build
-error. Set `CTM_STACK_NODE` if Node is not available as `node`.
+A missing package is a build error that names the staging command and
+`stack: cas: sympy`. The default never falls back to SymPy.
+
+Publishing a site with native questions copies the staged runtime into it:
+about 45 MB (156 files). The site workflow publishes each branch preview to
+`gh-pages` with `keep_files: true`, so every preview of a branch that has native
+pages adds about that much to the branch.
 
 The usual `question-variants.py` generate/review/apply commands now use the
-selected backend. Maxima owns its seed sequence; these are not imported Moodle
-deployments. Approval is required by default. Preview proposals are visibly
+selected backend. Maxima proposes the XML's Moodle `<deployedseed>` entries first,
+in XML order, then its own seeds 1, 2, 3, ... (a card whose question has none, or
+no random variables, starts at 1). The same seed draws the same variant natively
+as in STACK, whose first step is `stack_randseed(seed)`; this was compared, for
+the question variables of the first deployed seeds of 25 distinct Moodle-exported
+example questions (75 seeds, 378 values; 32 questions, 96 seeds and 417 values
+with the project examples, whose seeds were typed in), with a
+stock Maxima 5.46 loading the unchanged STACK library
+(`tests/native/deployed-seeds.py`; no PHP or Moodle was run, and a seed does not
+reproduce a Moodle attempt's other state). A deployed seed whose XML tests fail is
+skipped with a message in the batch's skipped list, and generation goes on. SymPy still has its own seeds. A
+history that already holds seeds is offered the deployed ones next and keeps its
+approvals; its own sequence continues where it stopped. Approval is required by default. Preview proposals are visibly
 unapproved. Publication replays retained candidates, requires current approval,
 and checks source/history leases using the same producer as SymPy. A prose edit
 refreshes the display while preserving approval; changed mathematics or grading
 requires review. Cached native results bind the runtime, STACK pin, compiler,
 checker admission wheel, question, seed and Node version; caches do not approve
 variants.
+
+Planned work: a rejection is recorded against a seed's id (`seed=N`), and
+`history.publication` in ctm-checkers treats every candidate whose entry is
+rejected as rejected, including one whose content hash differs from the
+rejected record (a "changed" row). A rejection made on a SymPy variant
+`seed=N` therefore also keeps out an unrelated Maxima variant `seed=N` of the
+same question. The rule belongs in ctm-checkers (a rejection should apply to
+the same content hash only), not in this repository, whose dependency pin
+stays as it is; until then, review the Maxima variants again after a backend
+switch.
 
 ## Current capability boundary
 
@@ -68,11 +147,56 @@ supported first-order function flags or `simp`, `numer`, `nouns`, `noeval`.
 Author-definition failures are checked before producing candidate evidence.
 
 Unsupported features stop the author build with a diagnostic. These include
-arbitrary author function definitions or execution, JSXGraph, external includes, general CASText blocks
+arbitrary author function definitions or execution, external includes, general CASText blocks
 such as `foreach`, CASText question-test inputs (`CT:`), and variable/input
-names that collide with protected native functions. An explicitly
-rejected feature is not a fallback to SymPy. This is an initial native question
-subset, not complete Moodle/STACK compatibility.
+names that collide with protected native functions. JSXGraph is supported
+within the subset described next. An explicitly
+rejected feature is not a fallback to SymPy; select `cas: sympy` for such a
+question. This is an initial native question subset, not complete Moodle/STACK
+compatibility. The [per-backend conformance report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md)
+lists which example questions each backend prepares.
+
+### JSXGraph boards
+
+A `[[jsxgraph]]` block in the question text runs in a sandboxed frame. The
+[STACK XML with JSXGraph page](../native/jsxgraph.qmd) shows STACK's own examples.
+
+Supported:
+
+- Parameters `width`, `height`, `aspect-ratio` (not together with both size
+  parameters) and `input-ref-NAME`, where `NAME` is an algebraic, numerical or
+  string input of the question. A string input stores a whole drawing as JSON;
+  `stackjson_parse`, `stackmap_get` and `sublist` are available to author code.
+- Code that uses `JXG`, `stack_jxg` (STACK's binding library, the pinned
+  `stackjsxgraph.js`) and the three `stack_js` calls `request_access_to_input`,
+  `get_input_metadata` and `display_error`.
+- `{#...#}` values in the code, and `[[escape]]` blocks to show block text.
+
+Not supported, each a build error that names the question and the reason: a
+board in the general feedback, the specific feedback or a response-tree
+feedback; the `version`, `overridecss`, `overridejs` and `style` parameters;
+ES `import`; `MathJax` or `useMathJax` in board code; `{@...@}` inside a board;
+other `stack_js` members; a binding to a matrix, equation or other input type.
+
+The code is data in the page. It runs only in a frame with
+`sandbox="allow-scripts"` and no `allow-same-origin`, with a content security
+policy that blocks fetch, XHR, forms, nested frames and every subresource
+outside the site. The board's code can still set its frame's location; the page
+then removes the frame, shows an error and posts nothing more (the request of
+that one navigation cannot be prevented). A board can also slow the page down in
+engines that run the frame on the page's thread. The page accepts a message
+from the frame only if it comes from that frame's window and has the protocol,
+instance, generation, a bound input name and a bounded size. JSXGraph and the
+binding library are one pinned local copy per site, and the frame document is
+shared by every board (`_extensions/ctm-stack/stack-board/PROVENANCE.json`;
+`scripts/vendor-jsxgraph.py --check`).
+
+The sandboxed STACK board frame uses STACK's pinned JSXGraph 1.12.2 build,
+carried in `_extensions/ctm-stack/stack-board/` (with `NOTICE` and the licence
+texts of what it vendors: JSXGraph is LGPL-3.0-or-later or MIT, STACK's
+`stackjsxgraph.js` GPL-3.0-or-later). This is separate from the JSXGraph of the
+jsxgraph-quarto component, which `{jsxgraph}` blocks use. The two never share a
+page context: the board runs in its own sandboxed frame.
 
 Every prepared seed must pass its XML tests and a full-mark teacher-vector
 check on every PRT. Wrong-answer probes are retained as author evidence.
@@ -83,6 +207,12 @@ Learners validate with the explicit button before grading. Instant validation
 is not enabled by this change. One question/variant owns a fresh worker heap;
 switching variants retires it. This proves state separation at the cost of
 runtime startup on a switch. Loading is outside the calculation clock.
+
+To hide that start-up, a page with native cards fetches the runtime files into
+the browser cache while idle, starts the worker for a card that has been in view
+for 400 ms or has focus (never while a request runs or waits), keeps one worker
+for the whole page, and terminates it after two minutes without a request. The
+[overview](../native/index.qmd#start-up-cost) gives measured times.
 The page needs neither cross-origin isolation nor SharedArrayBuffer. Ordinary native
 questions do not download or start Pyodide. Questions using PythonCheckers or
 declarative tests warm a private Pyodide worker before the calculation clock.

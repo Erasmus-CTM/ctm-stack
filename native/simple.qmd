@@ -1,0 +1,140 @@
+---
+title: "Simple native questions"
+subtitle: "STACK questions that run on the native Maxima backend"
+stack:
+  cas: maxima
+  source-panels: true
+---
+
+Every question on this page is prepared and checked by Maxima, the same program that Moodle STACK uses. Press **Validate answers**, then **Check answer**. The first check on the page starts the Maxima runtime and takes a few seconds. After that, checks are quick.
+
+The question variants shown here are proposals. Nobody has approved them for teaching yet, so each card says so.
+
+## For teachers
+
+### Equivalent rational expressions
+
+Any expression that equals the answer is accepted, in any form. Try a different but equal fraction.
+
+```{.stack-question}
+#| label: native-rational
+#| file: ../questions/rational-equivalence.xml
+#| question: Equivalent rational expression
+#| variants: 2
+#| review: true
+```
+
+[Download XML](../questions/rational-equivalence.xml)
+
+### Numerical precision: 17.50 and 17.5
+
+The answer 17.5 and the answer 17.50 are the same number. This question asks for two decimal places, so it checks the written form as well. Try both.
+
+```{.stack-question}
+#| label: native-numerical
+#| file: ../questions/numerical-measurement.xml
+#| question: Rectangle and triangle measurements
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../questions/numerical-measurement.xml)
+
+### Lists and sets
+
+Order matters in a list and not in a set. Duplicates are removed in a set.
+
+```{.stack-question}
+#| label: native-collections
+#| file: ../questions/nested-collections.xml
+#| question: Nested finite collections
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../questions/nested-collections.xml)
+
+### A fixed matrix
+
+The numbers do not change. Choose the size, fill every cell, and enter a matrix equal to the one shown. An equal entry such as x+x is accepted for 2*x.
+
+```{.stack-question}
+#| label: native-fixed-matrix
+#| file: ../native-questions/fixed-matrix.xml
+#| question: A fixed matrix
+#| variants: 1
+#| review: true
+```
+
+[Download XML](../native-questions/fixed-matrix.xml)
+
+### More questions that Maxima prepares
+
+These come from the same example set as the [SymPy examples](../examples.qmd). They need no extra settings.
+
+#### Boolean equivalence
+
+```{.stack-question}
+#| label: native-boolean
+#| file: ../questions/boolean-equivalence.xml
+#| question: Boolean equivalence
+#| variants: 1
+#| review: true
+```
+
+#### Hyperbolic equivalence
+
+```{.stack-question}
+#| label: native-hyperbolic
+#| file: ../questions/hyperbolic-equivalence.xml
+#| question: Hyperbolic equivalence
+#| variants: 1
+#| review: true
+```
+
+#### Expand a product (the form matters)
+
+```{.stack-question}
+#| label: native-expansion
+#| file: ../questions/polynomial-expansion.xml
+#| question: Expand a product (form-sensitive)
+#| variants: 1
+#| review: true
+```
+
+#### Zero product equations
+
+```{.stack-question}
+#| label: native-zero-product
+#| file: ../questions/zero-product.xml
+#| question: Zero product equations
+#| variants: 1
+#| review: true
+```
+
+#### Rank and pivot columns
+
+```{.stack-question}
+#| label: native-rank-pivots
+#| file: ../questions/course-b-rank-pivots.xml
+#| question: Rank and pivot columns of B
+#| variants: 1
+#| review: true
+```
+
+#### An algebra question from the STACK library
+
+```{.stack-question}
+#| label: native-algmap-6-1
+#| file: ../questions/upstream/algmap-6-1.xml
+#| question: AlgMap-6.1
+#| variants: 1
+#| review: true
+```
+
+## For developers
+
+- Each card is built on your computer or in CI: Maxima prepares the variant, runs the question's own tests and the full-mark answer, and the page keeps the result. In the browser the same Maxima checks the answer.
+- `cas: maxima` is the default on this site branch. These pages also set it in their front matter.
+- Some examples in the same set do not run on Maxima yet. [The parity report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) says which and why. For instance, `finite-collections.xml` uses a name that the native compiler reserves, so this page uses `nested-collections.xml`.
+- The runtime and its start-up cost are described on the [overview page](index.qmd#start-up-cost).

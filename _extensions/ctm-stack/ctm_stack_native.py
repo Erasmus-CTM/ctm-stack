@@ -20,6 +20,9 @@ import sys
 from ctm_variants.model import candidate, snapshot, classify, digest, VariantError
 
 HERE=Path(__file__).resolve().parent
+# A project's staged runtime-v3 (stage-native.py --download --output ...).
+# Quarto neither renders nor copies a folder whose name starts with _.
+PROJECT_PACKAGE='_ctm-stack-native'
 spec=importlib.util.spec_from_file_location('_ctm_owned_maxima_compiler',HERE/'native/compiler.py')
 compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
 
@@ -28,8 +31,13 @@ class NativeBackend:
     id='maxima'
     supports_authored_tests=True
 
-    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None):
-        self.runtime_root=Path(runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE',HERE/'native/runtime-v3')).resolve()
+    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None):
+        self.project_root=Path(project_root or os.getcwd()).resolve()
+        runtime_root=runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+        if not runtime_root:
+            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v3']
+            runtime_root=next((p for p in candidates if (p/'package.json').is_file()),candidates[0])
+        self.runtime_root=Path(runtime_root).resolve()
         self.checker_folder=Path(checker_folder or os.environ.get('CTM_CHECKERS_FOLDER',HERE.parent/'ctm-checkers')).resolve()
         self.cache=cache
         self.child=None;self.sequence=0;self.records={}
@@ -54,7 +62,21 @@ class NativeBackend:
         if hasattr(self,'errors'):
             self.errors.close();del self.errors
 
+    def require_package(self):
+        if (self.runtime_root/'package.json').is_file():return
+        def shown(path):
+            try:relative=os.path.relpath(path,self.project_root)
+            except ValueError:return path.as_posix()   # another Windows drive
+            return path.as_posix() if relative.startswith('..') else Path(relative).as_posix()
+        command=f'python {shown(HERE/"stage-native.py")} --download --output {PROJECT_PACKAGE}'
+        named=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+        raise VariantError('Stage the owned runtime-v3 package for cas: maxima'
+            +(f' (CTM_STACK_NATIVE_PACKAGE names {named}, which holds none)' if named else '')
+            +f': run `{command}` in the project folder, or set CTM_STACK_NATIVE_PACKAGE to a staged package;'
+            ' or build with SymPy: `stack: cas: sympy` in the project or page settings (`#| cas: sympy` for one card)')
+
     def load_question(self,source,question_name,options,*,authored_tests=None):
+        self.require_package()
         tests=authored_tests
         if tests is None and 'tests' in options:
             from ctm_checkers.math_exercise.authored import _tests
@@ -68,8 +90,7 @@ class NativeBackend:
     def _open(self,question):
         if self.child is not None:
             return
-        if not (self.runtime_root/'package.json').is_file():
-            raise VariantError('Stage the owned runtime-v3 package and set CTM_STACK_NATIVE_PACKAGE for native author builds')
+        self.require_package()
         import zipfile
         wheel,wheel_hash=compiler.checker_part(self.checker_folder)
         self.temporary=tempfile.TemporaryDirectory(prefix='ctm-native-admission-')
@@ -181,19 +202,42 @@ class NativeBackend:
         seed=start-1
         if notes and ('{@' not in question['questionnote'] and '{#' not in question['questionnote'] and '[[' not in question['questionnote']):
             return {'records':[],'skipped':[],'nextSeed':start}
-        for seed in range(start,start+attempt_limit):
+        # The XML's deployed seeds (Moodle's own) come first, in XML order: `stack_randseed(seed)` is
+        # the step STACK itself takes, and runtime-v3 draws the same variant for it (tests/native/deployed-seeds.py).
+        # The owned sequence 1, 2, 3, ... follows, and carries on from the largest owned seed retained: the
+        # caller's `start` follows the largest retained seed of any kind, which would jump to a deployed one.
+        deployed=[]
+        if random:
+            for value in question.get('deployedseeds',[]):
+                if type(value) is int and 1<=value<=2147483647 and value not in deployed:deployed.append(value)
+        owned=[int(i[5:]) for i in known if i.startswith('seed=') and i[5:].isdigit() and int(i[5:]) not in deployed]
+        first=max(owned,default=0)+1 if deployed else start
+        tried=set();following=first;failed=[]
+        for seed,is_owned in [*((d,False) for d in deployed),*((n,True) for n in range(first,first+attempt_limit))]:
             if time.monotonic()>deadline:
                 raise VariantError('Native STACK variant generation exceeded its aggregate budget')
-            if 'seed='+str(seed) in known:
+            if is_owned:following=seed+1
+            if 'seed='+str(seed) in known or seed in tried:
                 continue
-            row=resolve_seed(question,seed)
+            tried.add(seed)
+            try:row=resolve_seed(question,seed)
+            except VariantError as error:
+                # A Moodle seed whose XML tests (or teacher vector) fail here is skipped and said so; the
+                # owned sequence still raises, as before. Only that seed's own diagnostic is skipped, not a
+                # stopped or timed-out compiler.
+                if is_owned or not str(error).startswith('seed='+str(seed)+':'):raise
+                failed.append(error)
+                skipped.append({'id':'seed='+str(seed),'reason':'deployed seed skipped: '+str(error)[:300]})
+                continue
             if row['note'] in notes:
                 skipped.append({'id':row['id'],'reason':'repeated question note'})
             else:
                 records.append(row);notes.add(row['note'])
             if len(records)==count or not random or not any(token in question['questionnote'] for token in ['{@','{#','[[']):
                 break
-        return {'records':records,'skipped':skipped,'nextSeed':seed+1}
+        if failed and not records:raise failed[0]
+        # The next owned seed, whether the batch ended on a deployed seed or an owned one.
+        return {'records':records,'skipped':skipped,'nextSeed':following}
 
     def card_data(self,question,records,entries,*,identifier,review=False,identity_verifier=None):
         rows=classify(entries,records)['entries'];by_id={r['candidate']['id']:r for r in rows if r['candidate'] is not None}

@@ -2,10 +2,10 @@
 title: "STACK backend contract"
 ---
 
-CTM STACK builds one card shell in Lua. `cas: sympy` is the provisional default;
-`cas: maxima` uses the owned runtime-v3 package for preparation and grading.
-A native author build needs Node and a staged package; missing resources stop
-the build. A mixed-backend
+CTM STACK builds one card shell in Lua. `cas: maxima`, the default, uses the
+owned runtime-v3 package for preparation and grading; `cas: sympy` selects the
+SymPy backend. A native author build needs Node and a staged package; missing
+resources stop the build, and the default never falls back to SymPy. A mixed-backend
 page is noted once at build time. Each backend generates its own variants:
 SymPy seeds use Python's RNG and do not reproduce Moodle's deployed seeds.
 

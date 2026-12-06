@@ -160,16 +160,69 @@ def current_source(payload):
 def request(payload):
     from ctm_variants.stack_component import request as resolve
     options,_ = parse_source(payload.get('source',''))
-    if options.get('cas',payload.get('backend','sympy')) == 'maxima':
+    # The filter always names the backend. Another caller (the student export)
+    # gets the project's `stack: cas:` here, never a default of its own; the
+    # component would otherwise assume SymPy against the Maxima default.
+    if 'cas' not in options and 'backend' not in payload:
+        payload = dict(payload, backend=configured_backend(payload))
+    if options.get('cas',payload.get('backend','maxima')) == 'maxima':
         from ctm_stack_native import NativeBackend
         folder = next((p for p in _folders() if (p/'checkers.json').is_file()), None)
         if os.environ.get('CTM_CHECKERS_WHEEL'):
             folder = Path(os.environ['CTM_CHECKERS_WHEEL']).resolve().parent
-        return resolve(payload,backend=NativeBackend(checker_folder=folder))
+        try:
+            return resolve(payload,backend=NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot')))
+        except Exception as error:
+            hint = 'cas' not in options and sympy_approvals(payload, error)
+            if hint:
+                raise ValueError(str(error) + hint) from error
+            raise
     return resolve(payload)
 
+PUBLISH_GATE = 'required variants publishing needs at least one current approved variant'
+
+def sympy_approvals(payload, error):
+    """Name the setting when only SymPy approvals keep a card publishing.
+
+    A card without `cas:` builds with Maxima, the default since 1.0. Its
+    SymPy replay tapes are kept but never replayed under Maxima, so a course
+    reviewed under SymPy loses every current approval on upgrade.
+    """
+    if PUBLISH_GATE not in str(error):
+        return None
+    try:
+        from ctm_variants import history
+        from ctm_variants.producer import inside
+        value, _ = history.load(inside(payload['projectRoot'], payload['manifest']), payload['label'])
+    except Exception:
+        return None
+    approved = {entry['snapshot'].get('grading', {}).get('backend')
+                for entry in value['decisions'] if entry['status'] == 'approved'}
+    if 'sympy' not in approved or 'maxima' in approved:
+        return None
+    try:
+        backend, named = configured_cas(payload)
+        explicit = named and backend == 'maxima'
+    except Exception:
+        explicit = None
+    if explicit:
+        why = 'and this project sets `stack: cas: maxima`, so the card builds with Maxima, which does not replay SymPy approvals.'
+    elif explicit is None:
+        why = 'and this card builds with Maxima, which does not replay SymPy approvals.'
+    else:
+        why = ('and this card has no `cas:`, so it builds with Maxima (the default from ctm-stack 1.0),'
+               ' which does not replay SymPy approvals.')
+    return ('. ' + payload['manifest'] + ' has approved variants only for SymPy, ' + why +
+        ' To keep them, set `stack: cas: sympy` in the project settings (or `#| cas: sympy` on the card);'
+        ' otherwise generate and review its variants again under Maxima (a move to Maxima is one-way)')
+
 def configured_backend(payload):
-    """Resolve file-command defaults with the same ctm-libs settings reader.
+    return configured_cas(payload)[0]
+
+def configured_cas(payload):
+    """(backend, whether a `stack: cas:` setting names it).
+
+    Resolve file-command defaults with the same ctm-libs settings reader.
 
     Quarto supplies merged metadata; the canonical reader restores individual
     settings hidden by a nearer section map. Do not infer the engine from a
@@ -201,9 +254,10 @@ def configured_backend(payload):
         input=json.dumps({'projectDirectory':project.get('dir',str(root)),'inputFile':str(source),
             'profiles':profiles,'sections':['stack'],'documentMeta':{'stack':metadata.get('stack',{})}}).encode(),timeout=30))
     if settings.get('errors'):raise ValueError('; '.join(settings['errors']))
-    backend=settings.get('settings',{}).get('stack',{}).get('cas',{}).get('value','sympy')
+    entry=settings.get('settings',{}).get('stack',{}).get('cas')
+    backend=entry.get('value','maxima') if entry else 'maxima'
     if backend not in ('sympy','maxima'):raise ValueError('stack.cas must be sympy or maxima')
-    return backend
+    return backend, bool(entry)
 
 def file_request(payload, command):
     """Build the same version-1 request from current source and explicit files.

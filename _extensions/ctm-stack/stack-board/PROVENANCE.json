@@ -1,0 +1,28 @@
+{
+ "repository": "maths/moodle-qtype_stack",
+ "revision": "33383047af39c204bf4442802a058f8b918b2b1b",
+ "path": "corsscripts/",
+ "files": {
+  "jsxgraphcore.min.js": {
+   "sha256": "4a7e1ac3303d76f9ae84a4205e275beef5b45354b3e39f6037c30bf2743c975b",
+   "bytes": 961680
+  },
+  "jsxgraph.min.css": {
+   "sha256": "3d24edaf681ab6c04b17b9893d6c33777ba27894d29051d482fdfd0f7c0d071b",
+   "bytes": 1973
+  },
+  "stackjsxgraph.js": {
+   "sha256": "38ab0158bcc15995a49f5270efec090161fb2e116a4d9dd8d49755e95649edf7",
+   "bytes": 19367
+  }
+ },
+ "derived": {
+  "stackjsxgraph.classic.js": {
+   "from": "stackjsxgraph.js",
+   "sha256": "8149713fd7bf1b530284431c90324d483b62d4fe4e3cfb013443f4a0ab0d3d93",
+   "bytes": 19389,
+   "change": "module exports dropped; the text is wrapped in a function returning stack_jxg, declared as a global"
+  }
+ },
+ "jsxgraph": "1.12.2"
+}

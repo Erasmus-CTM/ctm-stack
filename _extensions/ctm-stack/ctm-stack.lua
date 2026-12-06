@@ -77,6 +77,19 @@ local function nativeResources(runtime)
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),
     scripts={{path=quarto.utils.resolve_path('native/runtime-config.js'),afterBody=true}},resources=resources})
 end
+-- Boards of STACK JSXGraph blocks: one host script and one shared frame
+-- document (with the pinned JSXGraph files) per site, not per board.
+local boardsInstalled = false
+local function boardResources()
+  if boardsInstalled then return end
+  boardsInstalled = true
+  local resources = {}
+  for _, name in ipairs({'board.html','frame.js','jsxgraphcore.min.js','jsxgraph.min.css','stackjsxgraph.classic.js'}) do
+    resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('stack-board/' .. name)}
+  end
+  quarto.doc.add_html_dependency({name='ctm-stack-jsxgraph',version=version(),
+    scripts={{path=quarto.utils.resolve_path('stack-board/host.js'),afterBody=true}},resources=resources})
+end
 local function authoredSource(block)
   local longest=0; for ticks in block.text:gmatch('`+') do longest=math.max(longest,#ticks) end
   local fence=string.rep('`',math.max(3,longest+1)); local attrs={'.stack-question'}
@@ -104,11 +117,15 @@ local function render(block)
   seenLabels[opts.label] = true
   if not opts.file or opts.file == '' then fail('#| file: is required') end
   if not opts.question or opts.question == '' then fail('#| question: is required') end
-  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='sympy'})
+  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
   if cas ~= 'sympy' and cas ~= 'maxima' then fail('cas must be sympy or maxima') end
   -- This is the build registry. The card controller has no backend branch.
-  if not opts.cas and not ctm.settings.string('stack','cas') and not warnedDefault then
-    warnedDefault = true; quarto.log.info('ctm-stack: default CAS: sympy (provisional)')
+  local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
+  if defaulted and not warnedDefault then
+    warnedDefault = true
+    -- A warning, not info: Quarto shows only warnings and errors by default, and this is the switch
+    -- every course sees once. It is one line per page; a build does not fail on it.
+    quarto.log.warning('ctm-stack: STACK cards without `cas:` use Maxima (the default since 1.0); set `stack: cas: sympy` to keep SymPy.')
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true
@@ -137,7 +154,10 @@ local function render(block)
       return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
     end
-    fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail)
+    -- The default never falls back to SymPy; say how to choose it.
+    fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail
+      .. (defaulted and not detail:find('stack: cas: sympy',1,true)
+        and '\n(cas: maxima is the default; `#| cas: sympy` on the card or `stack: cas: sympy` in the settings selects SymPy)' or ''))
   end
   local resolved = pandoc.json.decode(output)
   if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end
@@ -145,6 +165,9 @@ local function render(block)
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
+  for _, variant in ipairs(payload.variants) do
+    if variant.display.question_html:find('class="stack-jsxgraph"', 1, true) then boardResources(); break end
+  end
   local attrs = ' class="ctm-stack" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
     .. '" data-lang="' .. documentLanguage .. '" data-stop-after="' .. tostring(ctm.runtime.stopAfter('stack')) .. '"'
   local validation = opts.validation or ctm.settings.choice('stack','validation',{'instant','button'},{default='instant'})
@@ -173,7 +196,7 @@ local function render(block)
     .. (payload.review and '<button type="button" class="stack-tests">' .. escape(text('testsButton')) .. '</button>' or '')
   local descriptor = firstBackend and '<script type="application/json" class="ctm-stack-backend" data-backend="' .. cas .. '">'
     .. json({id=cas,version=ctm.checkers.require('ctm-stack','1.1').version,adapter='backends/' .. cas .. '.js',
-      runtimeHash=cas == 'maxima' and nativePackageHash or nil,requires={isolation=false}}) .. '</script>' or ''
+      runtimeHash=cas == 'maxima' and nativePackageHash or nil,warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
   local sourcePanels = bool(opts,'source-panels',ctm.settings.bool('stack','source-panels',{default=false}))
   local source = sourcePanels and '<div class="stack-source-panels">'
     .. sourcePanel(text('showSource'),'markdown',authoredSource(block))

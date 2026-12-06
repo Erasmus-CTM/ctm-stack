@@ -1,0 +1,182 @@
+"""The staging tool's own guards (_extensions/ctm-stack/stage-native.py).
+
+Staging itself, from a checkout and from a source tarball, is the
+native-questions workflow's step; these checks need no network.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "_extensions/ctm-stack/stage-native.py"
+RELEASE = ROOT / ".cache/release"
+
+
+def test_downloads_follow_redirects_only_to_github_over_https():
+    handler = runpy.run_path(str(TOOL))["GitHubRedirects"]()
+    request = urllib.request.Request("https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/download/runtime-v3/x")
+    for url in ("https://release-assets.githubusercontent.com/x", "https://objects.githubusercontent.com/x",
+                "https://codeload.github.com/x"):
+        assert handler.redirect_request(request, None, 302, "Found", {}, url) is not None
+    for url in ("https://example.org/x", "http://github.com/x", "https://github.com.example.org/x"):
+        with pytest.raises(OSError, match="only HTTPS to GitHub hosts"):
+            handler.redirect_request(request, None, 302, "Found", {}, url)
+
+
+def test_a_tarfile_without_extraction_filters_stops_naming_the_patch_levels(tmp_path):
+    code = ("import runpy,sys,tarfile\ndel tarfile.data_filter\ntool,output=sys.argv[1:]\n"
+            "sys.argv=['stage-native.py','--download','--output',output]\n"
+            "runpy.run_path(tool,run_name='__main__')\n")
+    result = subprocess.run([sys.executable, "-I", "-c", code, str(TOOL), str(tmp_path / "out")],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+" in result.stderr, result.stderr
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.skipif(not (RELEASE / "maxima-runtime-v3.tar.gz").is_file(), reason="needs the runtime-v3 release files in .cache/release")
+def test_failed_staging_leaves_no_folder_and_an_existing_one_is_never_used(tmp_path):
+    broken = tmp_path / "stack.tar.gz"
+    broken.write_bytes(b"not a tarball")
+    output = tmp_path / "new/parents/package"
+    result = subprocess.run([sys.executable, str(TOOL), "--release", str(RELEASE), "--stack-source", str(broken),
+                             "--output", str(output)], capture_output=True, text=True, timeout=120)
+    assert result.returncode != 0
+    assert not (tmp_path / "new").exists() and sorted(tmp_path.iterdir()) == [broken]
+    # A folder that appears after the first check is refused at the claim.
+    claimed = tmp_path / "claimed"
+    claimed.mkdir()
+    (claimed / "keep").write_text("")
+    with pytest.raises(ValueError, match="never overwritten"):
+        runpy.run_path(str(TOOL))["stage"](RELEASE, broken, claimed)
+    assert [path.name for path in claimed.iterdir()] == ["keep"]
+
+
+# The tarball and download guards, with a local server and tarballs built here.
+import http.server
+import io
+import tarfile
+import threading
+import time
+
+
+def _tool():
+    return runpy.run_path(str(TOOL))
+
+
+def _tarball(path, members):
+    with tarfile.open(path, "w:gz") as bundle:
+        for name, body in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            bundle.addfile(info, io.BytesIO(body))
+    return path
+
+
+def _inventory(files):
+    return [{"path": name, "bytes": len(body), "sha256": ""} for name, body in files.items()]
+
+
+def test_archive_files_reads_only_inventory_members_of_the_inventory_size(tmp_path):
+    tool = _tool()
+    good = {"stack/maxima/a.mac": b"a:1;", "stack/maxima/b.lisp": b"(b)"}
+    prefixed = {"moodle-qtype_stack-x/" + name: body for name, body in good.items()}
+    assert tool["archive_files"](_tarball(tmp_path / "ok.tgz", prefixed), _inventory(good)) == list(good.items())
+    extra = _tarball(tmp_path / "extra.tgz", prefixed | {"moodle-qtype_stack-x/stack/maxima/c.mac": b"c:2;"})
+    with pytest.raises(ValueError, match="not in the source inventory: moodle-qtype_stack-x/stack/maxima/c.mac"):
+        tool["archive_files"](extra, _inventory(good))
+    bigger = _tarball(tmp_path / "bigger.tgz", dict(prefixed, **{"moodle-qtype_stack-x/stack/maxima/a.mac": b"a:1;" * 1000}))
+    with pytest.raises(ValueError, match="differs in size from the source inventory: .*a.mac"):
+        tool["archive_files"](bigger, _inventory(good))
+    duplicated = tmp_path / "dup.tgz"
+    with tarfile.open(duplicated, "w:gz") as bundle:
+        for _ in range(2):
+            info = tarfile.TarInfo("moodle-qtype_stack-x/stack/maxima/a.mac")
+            info.size = 4
+            bundle.addfile(info, io.BytesIO(b"a:1;"))
+    with pytest.raises(ValueError, match="not in the source inventory"):
+        tool["archive_files"](duplicated, _inventory({"stack/maxima/a.mac": b"a:1;"}))
+    missing = _tarball(tmp_path / "missing.tgz", {"moodle-qtype_stack-x/stack/maxima/a.mac": b"a:1;"})
+    with pytest.raises(ValueError, match="differs from the committed source inventory"):
+        tool["archive_files"](missing, _inventory(good))
+
+
+def test_archive_files_bounds_the_unpacked_size_and_member_count(tmp_path):
+    tool = _tool()
+    archive = _tarball(tmp_path / "many.tgz", {f"x/docs/{n}.txt": b"0123456789" for n in range(20)})
+    tool["archive_files"].__globals__["ARCHIVE_LIMIT"] = 100
+    with pytest.raises(ValueError, match="larger than a STACK source tree"):
+        tool["archive_files"](archive, [])
+    tool["archive_files"].__globals__["ARCHIVE_LIMIT"] = 10**9
+    tool["archive_files"].__globals__["ARCHIVE_MEMBERS"] = 5
+    with pytest.raises(ValueError, match="larger than a STACK source tree"):
+        tool["archive_files"](archive, [])
+
+
+class _Server:
+    """Serves one canned misbehaviour of a download."""
+
+    def __init__(self, behaviour):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "1000")
+                self.end_headers()
+                try:
+                    if behaviour == "truncated":
+                        self.wfile.write(b"x" * 10)
+                    else:
+                        for _ in range(1000):
+                            self.wfile.write(b"x"); self.wfile.flush(); time.sleep(0.05)
+                except OSError:
+                    pass
+                self.close_connection = True
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/file"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def __enter__(self):
+        return self.url
+
+    def __exit__(self, *exc):
+        self.server.shutdown(); self.server.server_close()
+
+
+def test_a_truncated_download_is_a_clean_error(tmp_path):
+    download = _tool()["download"]
+    with _Server("truncated") as url, pytest.raises(OSError, match=r"could not download .*IncompleteRead"):
+        download(url, tmp_path / "f")
+
+
+def test_a_download_that_trickles_stops_at_the_total_deadline(tmp_path):
+    download = _tool()["download"]
+    started = time.monotonic()
+    with _Server("trickle") as url, pytest.raises(OSError, match="not complete within the time allowed"):
+        download(url, tmp_path / "f", deadline=time.monotonic() + 1)
+    assert time.monotonic() - started < 20
+
+
+@pytest.mark.parametrize("behaviour", ["truncated", "trickle"])
+def test_a_failed_download_leaves_no_folders_behind(tmp_path, monkeypatch, behaviour):
+    tool = _tool()
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    monkeypatch.setattr(sys, "argv", ["stage-native.py", "--release", str(tmp_path), "--download", "--output", str(tmp_path / "out/pkg")])
+    with _Server(behaviour) as url:
+        tool["main"].__globals__.update(STACK_TARBALL=url, DOWNLOAD_SECONDS=1)
+        with pytest.raises(SystemExit, match="stage-native: could not download"):
+            tool["main"]()
+    assert list(scratch.iterdir()) == [] and not (tmp_path / "out").exists()

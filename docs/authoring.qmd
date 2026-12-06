@@ -14,12 +14,29 @@ matrix condition or positive definiteness, see [Python answer tests](python-chec
 ### Start with a native export {#start-with-a-native-export}
 
 CTM STACK is a part of CTM Assessment. Install CTM Assessment in your Quarto project and SymPy in the Python environment that Quarto uses. CTM Assessment brings the STACK engine (ctm-checkers) and the guided
-hints (AI feedback):
+hints (AI feedback). Cards use native Maxima by default, so also stage its
+runtime-v3 once in the project folder (Node 22 or 24 builds the cards; see the
+[runtime-v3 authoring guide](native-authoring.qmd#stage-runtime-v3)):
 
 ```bash
 quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz
 python -m pip install 'sympy==1.13.3'
+python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
 ```
+
+To use SymPy instead, without the runtime or Node, set `stack: cas: sympy` in
+`_quarto.yml` (or `#| cas: sympy` on one card). This site's cards use SymPy.
+
+::: {.callout-important}
+## Upgrading a course
+
+Before upgrading, set `stack: cas: sympy` in the project to keep
+SymPy-approved variants, or re-review under Maxima. A card without `cas:` now
+builds with Maxima, which does not replay approvals made under SymPy, so it
+stops publishing ("required variants publishing needs at least one current
+approved variant", followed by the setting to choose). A move to Maxima is
+one-way: its variants are generated and reviewed again.
+:::
 
 Add the question filter to `_quarto.yml`:
 
@@ -44,9 +61,9 @@ This page sits in `docs/`, so its filename starts with `../questions/`. A page
 at the project root would use `questions/`. The stable `label` identifies the
 card and its review history. `variants` is a proposal batch size, default 25.
 SymPy generates its own seeds starting at 1; Moodle's deployed seeds do not
-carry over. Equal question notes produce one proposal. Maxima owns its own
-seed generation. Select `cas: maxima` for the native producer described in the
-[runtime-v3 authoring guide](native-authoring.qmd); it uses the same review and
+carry over. Equal question notes produce one proposal. Maxima, the default
+backend, owns its own seed generation; its native producer is described in the
+[runtime-v3 authoring guide](native-authoring.qmd) and uses the same review and
 approval workflow.
 
 Generate candidates from the current source, then inspect their live student
@@ -156,8 +173,9 @@ python -m http.server --directory _site 8000
 ```
 
 Serve the page over HTTP, including locally. Opening an HTML file directly is
-not a reliable way to run browser workers. The first answer check downloads
-Pyodide and SymPy, so learners need network access. Grading then runs in the
+not a reliable way to run browser workers. A native card loads the page's
+runtime-v3 files; a SymPy card (and a native card with Python checks) downloads
+Pyodide and SymPy on the first answer check, so learners need network access. Grading then runs in the
 browser. The page does not provide Moodle's attempt history or persistence.
 
 While adapting a question, `diagnostics: true` displays a build problem in the
@@ -194,6 +212,7 @@ block. File paths are relative to the containing `.qmd` page.
 | `context` | `auto` | Nearby prose, `none`, or comma-separated context IDs. |
 | `feedback-language` | Document `lang` | Language for AI explanations. |
 | `feedback-policy` | Inherited policy | Name of a policy loaded by CTM Assessment's AI feedback. |
+| `cas` | `maxima`; `stack: cas:` in the settings | Backend: native Maxima (runtime-v3) or `sympy`. |
 | `label` | Required, unique on the page | Stable exercise key for variant history, saved answers and policy overrides. |
 | `checker` | Omitted | Trusted `check(response, symbols)` source; see the [checker API](python-checker-api.qmd). |
 | `checker-value` | `1` | Positive weight of the implicit `checker` response tree. |
@@ -205,7 +224,8 @@ The extension requires CTM Assessment (with ctm-checkers 0.2.0 or later;
 0.10.0 or later stops on question options it does not read, applies numerical tests and
 `checkanswertype` to answers that are not numbers or not of the teacher's type, and
 treats an answer a test cannot decide as false, below),
-Python 3.9+, SymPy 1.13.3, Quarto 1.8.27+ and HTML output with JavaScript.
+Python 3.9+, SymPy 1.13.3, Quarto 1.8.27+ and HTML output with JavaScript;
+native Maxima cards also need Node 22 or 24 and a staged runtime-v3.
 Set `STACK_SYMPY_PYTHON` to the Python interpreter to use
 when Quarto's default interpreter is not the required environment.
 
