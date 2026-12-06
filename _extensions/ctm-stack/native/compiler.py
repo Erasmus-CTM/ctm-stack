@@ -38,8 +38,22 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None):
     selected = [q for q in tree.findall('question') if q.get('type')=='stack' and q.findtext('name/text')==question_name]
     if len(selected)!=1:
         raise ValueError('STACK XML must contain exactly one selected question')
+    # STACK `string` inputs carry text that is not a mathematical expression
+    # (for example the JSON a board stores). The structural importer knows
+    # algebraic inputs only: import those as algebraic and restore the type.
+    # The input option `hideanswer` only hides the model answer in Moodle; this
+    # card never shows one, so it is not kept.
+    strings=set()
+    for element in selected[0].findall('input'):
+        kind=element.find('type')
+        if kind is not None and (kind.text or '').strip()=='string':
+            strings.add((element.findtext('name') or '').strip());kind.text='algebraic'
+        options=element.find('options')
+        if options is not None and (options.text or '').strip()=='hideanswer':options.text=''
     question = import_xml('<quiz>'+ET.tostring(selected[0],encoding='unicode')+'</quiz>',
                           checker=checker,checker_value=checker_value,tests=tests)[0]
+    for item in question['inputs']:
+        if item['name'] in strings:item['type']='string'
     if tests is not None:
         if not isinstance(tests,list) or not tests or len(tests)>100:raise ValueError('Native tests require 1–100 declarative cases')
         names=[item['name'] for item in question['inputs']]
@@ -69,7 +83,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None):
     texts += [n[b]['feedback'] for p in question['prts'] for n in p['nodes'] for b in ['true','false']]
     for text in texts:
         blocks = re.findall(r'\[\[\s*/?\s*([A-Za-z][\w-]*)(?=[:\s/\]])',text)
-        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','foreach','comment'}
+        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','foreach','comment','escape','jsxgraph'}
         if unsupported:
             raise UnsupportedQuestion(question_name,'CASText','Unsupported native block(s): '+', '.join(sorted(unsupported)))
     return question, sha(raw)

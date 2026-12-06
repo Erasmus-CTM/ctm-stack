@@ -58,6 +58,19 @@
     for (const [key, text] of Object.entries(compiled.language.latexReplacements)) value = value.split(key).join(text);
     return value.replace(/\n /g, '').replace(/\n/g, '').replace(/ {4}/g, ' ').replace(/ {3}/g, ' ').replace(/ {2}/g, ' ');
   }
+  // A STACK string input is text, not an expression: one Maxima string literal.
+  const maximaString = text => '"' + String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const textLatex = text => '\\texttt{' + String(text).slice(0, 80).replace(/[\\{}$&#^_%~]/g, c =>
+    ({'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'}[c] || '\\' + c)).replace(/\s/g, ' ') + (String(text).length > 80 ? '\\ldots' : '') + '}';
+  // A board's code travels as data in a script element that is never run;
+  // the page puts it into its sandboxed frame.
+  function boardHTML(meta, code) {
+    if (!meta || typeof meta !== 'object' || typeof meta.id !== 'string' || !/^board[0-9]+$/.test(meta.id) || typeof code !== 'string') throw fault('Malformed native board', 'runtime');
+    const data = JSON.stringify({version: 1, code, refs: meta.refs || {}, width: meta.width ?? null, height: meta.height ?? null, aspect: meta.aspect ?? null})
+      .replace(/[<>&\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    return '<div class="stack-jsxgraph" data-board="' + meta.id + '"><script type="application/json" class="stack-jsxgraph-code">' + data
+      + '</script><p class="stack-jsxgraph-note">This question has an interactive graph; it needs JavaScript.</p></div>';
+  }
   function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]') {
     const unmask=s=>s.replace(/QMCHAR/g,'?');
     let nodes = 0;
@@ -72,6 +85,10 @@
       if (v[0] === 'ctm_python_feedback' && v.length === 2 && typeof v[1] === 'string') return escape(v[1]);
       if (v[0] === 'smlt' && v.length === 2) { const text=tidy(v[1], compiled); return masked?unmask(text):text; }
       if (v[0] === 'ioblock' && v.length === 3) { const text=io(v); return masked?unmask(text):text; }
+      if (v[0] === 'jsxgraph' && v.length === 3 && typeof v[1] === 'string') {
+        let meta; try { meta = JSON.parse(v[1]); } catch (error) { throw fault('Malformed native board', 'runtime'); }
+        return boardHTML(meta, render(v[2], depth + 1, true));
+      }
       if (v[0] === '%strans' && v.length === 2) {
         if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
         const description = root.NativeFeedback.describe(v[1], compiled.language);
@@ -176,6 +193,13 @@
       const c = question.native.compiled, admitted = {}, inputs = {};
       const questionVariables = Object.keys(variant.env), authorNames = [...questionVariables, ...question.native.feedbackNames];
       for (const input of question.inputs) {
+        if (input.type === 'string') {
+          // Text is kept as typed. An empty string is a value (a model answer can be one).
+          const text = String(answers[input.name] ?? '');
+          if (text.length > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'};
+          else admitted[input.name] = {source:maximaString(text),raw:text,canonical:text};
+          continue;
+        }
         const raw = String(answers[input.name] ?? '').trim();
         let feedback = '';
         if (!raw) feedback = 'Enter an answer';
@@ -202,6 +226,7 @@
       const rows = [];
       for (const input of question.inputs) {
         const entry = admitted[input.name]; if (!entry) continue;
+        if (input.type === 'string') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
         const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
           + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
         const filename = '"/ctm/tmp/native-validation.txt"';
@@ -351,7 +376,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,learnerSource,casttext,quote,testAnswerNote,written};
+  const api = {Engine,learnerSource,casttext,quote,testAnswerNote,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);
