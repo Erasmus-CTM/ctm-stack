@@ -1,6 +1,6 @@
 {
-"comment": "Variables a question variable may not write: boundp symbols of stock Maxima 5.46 ('maxima'), top-level variables of STACK's Maxima library at the pin ('stack'), further symbols bound on runtime-v3 with the STACK library loaded ('runtime'), and option variables of Maxima and its packages that are unbound until set ('options'). The security map's option variables the author may set (variable feature 's', and domain) are removed in author-compiler.mjs.",
-"maxima": [
+"comment": "Variables a question variable may not write: boundp symbols of stock Maxima 5.46 ('maxima'), top-level variables of STACK's Maxima library at the pin ('stack'), further symbols bound on runtime-v3 with the STACK library loaded ('runtime'), and option variables of Maxima and its packages that are unbound until set ('options'). The security map's option variables the author may set (variable feature 's', and domain) are removed in author-compiler.mjs. 'protectedFunctions': the library functions that the run-time checks themselves call (%_C, %_E, _EC and, transitively, what their bodies call); an author definition of one of them is refused, because the check would then run the author's code.",
+"maxima":[
 "%",
 "%e_to_numlog",
 "%edispflag",
@@ -389,7 +389,7 @@
 "zn_primroot_pretest",
 "zn_primroot_verbose"
 ],
-"stack": [
+"stack":[
 "%ERR",
 "%FEEDBACK",
 "%NOTES",
@@ -429,7 +429,7 @@
 "tex_plain_atoms",
 "tree_texlist"
 ],
-"runtime": [
+"runtime":[
 "askexp",
 "ibase",
 "lbfgs_ncorrections",
@@ -448,7 +448,7 @@
 "stats_numer",
 "us_ascii_only"
 ],
-"options": [
+"options":[
 "adapth_depth",
 "adapth_tol",
 "adaptive_tol",
@@ -482,5 +482,17 @@
 "rombergtol",
 "sinnpiflag",
 "texput_style"
+],
+"protectedFunctions":[
+"%_C",
+"%_E",
+"_APPEND_ERR",
+"_EC",
+"all_ops",
+"is_stackmap",
+"safe_op",
+"stackmap_get",
+"stackmap_has_key",
+"stackmap_set"
 ]
 }

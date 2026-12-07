@@ -8,7 +8,7 @@
   const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   function fault(message, kind = 'author') { return Object.assign(new Error(message), {kind, code: 'maxima-question'}); }
   function name(value) {
-    if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(value) || value.startsWith('ctm_')) throw fault('Unsafe native variable name');
+    if (typeof value !== 'string' || !(/^[A-Za-z][A-Za-z0-9_]*$/.test(value) || /^%[A-Za-z][A-Za-z0-9]*$/.test(value)) || value.startsWith('ctm_')) throw fault('Unsafe native variable name');
     return value;
   }
   // Maxima strings use literal control characters, not JSON's \n/\u escapes.
@@ -18,6 +18,13 @@
     return parts.length > 1 ? 'sconcat(' + parts.join(',') + ')' : parts[0] || '""';
   }
   const bool = x => x ? 'true' : 'false';
+  // The symbol of the compact (2) and symbolic (3) feedback styles: the class of the score is correct, incorrect or
+  // partiallycorrect (Moodle's graded states, with the thresholds 0.000001 and 0.999999).
+  const scoreSymbol = fraction => {
+    const kind = fraction <= 0.000001 ? ['incorrect', 'red', '\u2717', 'Incorrect'] : fraction >= 0.999999 ? ['correct', 'green', '\u2713', 'Correct']
+      : ['partiallycorrect', 'orange', '\u25D0', 'Partially correct'];
+    return '<span class="' + kind[0] + '"><span style="font-size: 1.5em; color:' + kind[1] + ';" role="img" aria-label="' + kind[3] + '">' + kind[2] + '</span></span>';
+  };
   const map = pairs => '["stack_map"' + pairs.map(([k, v]) => ',[' + quote(k) + ',' + v + ']').join('') + ']';
   const block = (locals, values) => 'block([' + [...new Set(locals)].join(',') + '],' + values.filter(Boolean).join(',') + ')';
   const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
@@ -259,11 +266,14 @@
     program(question, variant, expressions) {
       this.check(question, variant);
       const c = question.native.compiled, options = questionOptions(question);
-      const locals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
+      const engineLocals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
         'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
-        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name)),
-        ...Object.keys(c.variables.references.write).map(name)];
+        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name))];
+      // A question variable of the name of one of the program's own locals (simp, assume_pos, ...) is that local: the
+      // author's assignment changes it for the rest of the program, as in STACK's session, and it ends with the block.
+      const taken = new Set(engineLocals.map(l => l.split(':')[0]));
+      const locals = [...engineLocals, ...Object.keys(c.variables.references.write).filter(n => !taken.has(n)).map(name)];
       const functions=Object.values(c.prts).map(p => {
         const identifier=p.function||p.sig.split('(')[0];
         if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(identifier))throw fault('Malformed compiled PRT function');
@@ -275,7 +285,11 @@
         // text is evidence for the checker, never a native state checkpoint.
         setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement);
       } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement);
-      return block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
+      const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
+      // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
+      // it is read), and STACK runs them before everything else: the rest of the program is read afterwards.
+      const preamble = c.variables.preamble || [];
+      return preamble.length ? '(' + preamble.join(',') + ',eval_string(' + quote(text) + '))' : text;
     }
     async prepare(question, seed) {
       if (!Number.isInteger(seed) || seed < 1 || seed > 2147483647) throw fault('Invalid native seed');
@@ -476,8 +490,14 @@
         // stack_prt_evaluatable::unpack reads the score and the penalty as continued fractions of accuracy 4.
         const [path, , , feedback, notes] = raw, fraction = fixToContinuedFraction(raw[1], 4), penalty = fixToContinuedFraction(raw[2], 4);
         const answerNotes=path.flatMap((test,index)=>[test[2],notes[index]].filter(n=>typeof n==='string'&&n.trim()).map(n=>n.trim()));
+        // Feedback style of the tree: 0 formative and 1 standard show the feedback of the visited nodes (the standard
+        // statement of the question is not rendered by this engine), 2 compact puts a symbol of the score before it and 3 is
+        // the symbol alone.
+        const style = c.prts[prt.name].feedbackStyle ?? 1;
+        let shown = casttext(feedback,c,undefined,report);
+        if (style === 2 || style === 3) shown = scoreSymbol(fraction) + (style === 2 ? shown : '');
         prts[prt.name] = {score:fraction, penalty:fraction === 1 ? 0 : penalty,
-          feedback:casttext(feedback,c,undefined,report), notes, answerNotes, note:notes.join(' | '), path};
+          feedback:shown, notes, answerNotes, note:notes.join(' | '), path};
         score += total ? fraction * prt.value / total : 0;
       }
       if(checkerRuns){

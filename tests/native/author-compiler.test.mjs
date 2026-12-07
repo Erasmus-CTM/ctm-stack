@@ -51,7 +51,7 @@ test('inline mathematics closes before the next expression', () => {
 
 test('author execution and scope mutation fail closed', () => {
   for(const source of ['x:system("id");', 'x:load("evil");', 'x:kill(all);',
-      'ctm_score:1;', 'x::1;', 'f(x):=x;', 'x:assume(y>0);',
+      'ctm_score:1;', 'x::1;', 'x:declare(y,integer);',
       'x:map(kill,[a]);', 'x:map(\'system,["id"]);', 'x:ctm_score;']) {
     assert.throws(()=>compileIR(question('{@x@}',source)),undefined,source);
   }
@@ -84,14 +84,11 @@ test('function authority uses an explicit allowlist including every callback pos
     `f:eval_string_lisp;a:map(f,[${lisp}]);`,
     `f:eval_string_lisp;a:f(${lisp});`,
     `f:[eval_string_lisp];a:map(first(f),[${lisp}]);`,
-    `f:["eval_string_lisp"];a:map(first(f),[${lisp}]);`,
     `f:concat("eval_string","_lisp");a:map(f,[${lisp}]);`,
-    `f:sconcat("eval_string","_lisp");a:map(f,[${lisp}]);`,
     `a:subst(eval_string_lisp,sin,sin(${lisp}));`,
     `a:map(subst,[[1,x,x]]);`,
     `a:ev(1,eval_string_lisp);`,
     `a:substinpart(eval_string_lisp,sin(${lisp}),0);`,
-    `f:lambda([x],x);a:map(f,[1]);`,
     `a:map(lambda([sin],map(sin,[${lisp}])),[eval_string_lisp]);`,
     `a:makelist(map(sin,[${lisp}]),sin,[eval_string_lisp]);`,
     `a:'map(sin,[1]);`,
@@ -103,7 +100,7 @@ test('function authority uses an explicit allowlist including every callback pos
 test('author calls follow the teacher security rule of the pinned security map', () => {
   for(const ok of ['a:binomial(5,2);','a:partfrac(1/(x^2-1),x);','a:trigexpand(sin(2*x));','a:is_prime_like(3);'])
     assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
-  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:assume(x>0);','a:declare(x,integer);','a:apply(sin,[1]);','a:eval_string_lisp("1");'])
+  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:declare(x,integer);','a:eval_string_lisp("1");'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
 });
 
@@ -122,11 +119,32 @@ test('a trailing comment after the last statement needs no separator and is acce
 });
 
 test('function values, bound names and head builders are refused (function-valued arguments reach no forbidden symbol)', () => {
-  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:map(lambda([g],g("1")),[1]);','a:every(kill,[all]);',
+  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:every(kill,[all]);',
     'a:verbify("eval_string");','a:ev(psubst([f=eval_string],f("1")));',"a:sublist_indices([1],'eval_string);",'a:every(?print,[1]);'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
   assert.ok(compileIR(question('{@a@}','a:binomial(5,2);')).variables.statement.includes('%_C(binomial)'));
   assert.ok(!compileIR(question('{@a@}',"a:'int(x,x);")).variables.statement.includes('%_C('));
+});
+
+test('function values, lambdas and bound names compile and are checked on the callee value at run time', () => {
+  const lisp='"(progn (defun ctmx () 42) (ctmx))"';
+  for(const [source,needle] of [
+    ['f:lambda([x],x+1);a:map(f,[1]);','%_C(f)'],
+    ['a:map(lambda([g],g("1")),[1]);','%_C(g)'],
+    ['a:apply(sin,[1]);','%_C(apply)'],
+    ['f:["eval_string_lisp"];a:map(first(f),['+lisp+']);','%_C(ctm_c)'],
+    ['f(x):=x^2;a:f(3);','local(f)'],
+    ['b:sin;a:b(0);','%_C(b)'],
+    ['a:assume(x>0);','%_C(assume)'],
+    ['h(n):=(assume(n>0),n);a:h(x);','local(h)'],
+    ['f:sconcat("eval_string","_lisp");a:map(f,['+lisp+']);','%_C(f)'],
+  ]){
+    const compiled=compileIR(question('{@a@}',source));
+    assert.ok(compiled.variables.statement.includes(needle),source+' -> '+compiled.variables.statement);
+  }
+  // A function name given literally as the callee is refused at build as well.
+  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);"])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
 });
 
 test('names are normalised before any security decision, and written names must be ordinary symbols', () => {

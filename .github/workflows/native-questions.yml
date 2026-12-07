@@ -110,6 +110,10 @@ jobs:
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
         run: node tests/native/author-safety.test.mjs
+      - name: Two questions in one worker do not see each other's orderings, facts, definitions, variables or simp (never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+        run: node tests/native/author-isolation.test.mjs
       - name: Independent Python emitter and upstream adversarial audit
         run: |
           mkdir -p test-results/native-questions

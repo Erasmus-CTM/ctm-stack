@@ -10,7 +10,17 @@
     constructor(message) { super(message); this.kind = 'cas'; this.code = 'maxima-cas'; }
   }
   function open({scope, execute, bytes, manifest, stackFiles, startup, onOutput = () => {}, locateFile = path => path, gcFreeSpaceDivisor}) {
-    let output = '', cursor = 0, eof = 0, poisoned = false, started = false;
+    let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false;
+    // Two Maxima definitions in one text: the baseline of the context facts, and the function that ends the effects of a program
+    // that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols they renamed; kill
+    // removes what is left of the renaming.
+    const ISOLATION = ['ctm_facts0:facts()',
+      'ctm_isolation_end():=block([ctm_o,ctm_d],'
+      + 'ctm_o:errcatch(unorder()),'
+      + 'if listp(ctm_o) and length(ctm_o)=1 and listp(ctm_o[1]) and length(ctm_o[1])>0 then errcatch(apply(kill,ctm_o[1])),'
+      + 'ctm_d:errcatch(setdifference(setify(facts()),setify(ctm_facts0))),'
+      + 'if listp(ctm_d) and length(ctm_d)=1 and not emptyp(ctm_d[1]) then errcatch(forget(listify(ctm_d[1]))),'
+      + 'true)'];
     if (gcFreeSpaceDivisor !== undefined) {
       if (!Number.isInteger(gcFreeSpaceDivisor) || gcFreeSpaceDivisor < 1 || gcFreeSpaceDivisor > 10000) throw new TypeError('Invalid GC diagnostic divisor');
       startup += '\n:lisp (defun maxima::$ctm_gc_stats () (cons (quote (maxima::mlist)) (multiple-value-list (si::gc-stats t))))\n';
@@ -117,8 +127,16 @@
           throw new TypeError('Invalid trusted Maxima program');
         }
         output = '';
+        // The question program may order symbols or add facts to the Maxima context (ordergreat, orderless, assume,
+        // declare); both outlive the program. ctm_isolation_end ends them after every program, whatever the program did.
+        // The facts that the library itself holds at start are the baseline and stay.
+        if (!isolationReady) {
+          for (const text of ISOLATION) lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
+          output = ''; isolationReady = true;
+        }
         const command = 'block([%ERR:["stack_map"],%NOTES:["stack_map"],%FEEDBACK:["stack_map"],%stmt:"ctm-native",_ctm_result],'
           + '_ctm_result:ctm_classified_errcatch(' + expression + '),'
+          + 'ctm_isolation_end(),'
           + 'if length(%ERR)>1 then _ctm_result:["learner"],'
           + 'ctm_emit(sconcat("CTMSTACK-RESULT|",stackjson_stringify(_ctm_result))))';
         try {

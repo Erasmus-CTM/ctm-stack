@@ -21,7 +21,7 @@ def quote(value):
 
 
 def identifier(value):
-    if not isinstance(value,str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]*',value) or value.startswith('ctm_'):
+    if not isinstance(value,str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]*|%[A-Za-z][A-Za-z0-9]*',value) or value.startswith('ctm_'):
         raise ValueError('Invalid PRT identifier')
     return value
 
@@ -81,6 +81,8 @@ class ResponseTree:
     simplify: bool
     penalty: object
     start: str = '0'
+    # Feedback variables of the name of a question variable or an input: copies that start with that value.
+    feedback_inherited: tuple = ()
 
 
 def tree_from_model(model,parsed,traits):
@@ -102,7 +104,8 @@ def tree_from_model(model,parsed,traits):
                 source.get(side+'Penalty',branch.get('penalty'))))
         nodes.append(Decision(node['name'],predicate,*branches,node['quiet']))
     return ResponseTree(model['name'],tuple(nodes),tuple(parsed['required']),tuple(parsed['feedbackNames']),
-        parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'])
+        parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'],
+        feedback_inherited=tuple(parsed.get('feedbackInherited',())))
 
 
 def topological(tree):
@@ -167,7 +170,8 @@ def compile_tree(tree):
         'ctm_active:'+quote(tree.start),'ctm_test','ctm_caught','ctm_delta','simp',
         '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]']
     if continuations:internal.append('ctm_saved')
-    locals_=internal+[identifier(n) for n in tree.feedback_names]
+    inherited=set(tree.feedback_inherited)
+    locals_=internal+[identifier(n)+(':'+n if n in inherited else '') for n in tree.feedback_names if n!='simp']
     body=['simp:'+('true' if tree.simplify else 'false')]
 
     def checked(expression,where):
@@ -246,7 +250,8 @@ def compile_ir(question,parsed):
     if parsed.get('schema')!=1:
         raise ValueError('Unknown compiler IR schema')
     parsed=dict(parsed)
-    parsed['prts']={model['name']:compile_tree(tree_from_model(model,parsed['prts'][model['name']],parsed['answerTests']))
+    parsed['prts']={model['name']:{**compile_tree(tree_from_model(model,parsed['prts'][model['name']],parsed['answerTests'])),
+                                   'feedbackStyle':parsed['prts'][model['name']].get('feedbackStyle',1)}
                     for model in question['prts']}
     parsed.pop('answerTests')
     return parsed
