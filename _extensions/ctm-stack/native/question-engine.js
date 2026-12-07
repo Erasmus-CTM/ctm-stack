@@ -271,7 +271,7 @@
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
         '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name))];
       // A question variable of the name of one of the program's own locals (simp, assume_pos, ...) is that local: the
-      // author's assignment changes it for the rest of the program, as in STACK's session, and it ends with the block.
+      // author's assignment changes it for the rest of the program, and it ends with the block.
       const taken = new Set(engineLocals.map(l => l.split(':')[0]));
       const locals = [...engineLocals, ...Object.keys(c.variables.references.write).filter(n => !taken.has(n)).map(name)];
       const functions=Object.values(c.prts).map(p => {
@@ -287,7 +287,7 @@
       } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
-      // it is read), and STACK runs them before everything else: the rest of the program is read afterwards.
+      // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
       const preamble = c.variables.preamble || [];
       return preamble.length ? '(' + preamble.join(',') + ',eval_string(' + quote(text) + '))' : text;
     }

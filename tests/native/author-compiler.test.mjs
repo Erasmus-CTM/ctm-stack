@@ -104,6 +104,15 @@ test('author calls follow the teacher security rule of the pinned security map',
     assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
 });
 
+test('definers whose effect no program end resets are refused in teacher code', () => {
+  for(const bad of ['infix("+++");','prefix("pp");','postfix("qq");','nary("rr");','matchfix("<<",">>");','nofix("tt");',
+    'let(aa*bb,cc);','a:letsimp(aa*bb);','remlet(aa*bb);','defstruct(pt(xx,yy));','array(bb,5);','use_fast_arrays:true;',
+    'a:newcontext(cc);','tellsimp(sin(1),2);','defrule(r1,aa,bb);','gradef(ff(x),2*x);','define_variable(vv,1,integer);','mode_declare(a,fixnum);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported|reserved|forbid|refus|security/i,bad);
+  // a hashed array that the program creates is allowed: the end of the program removes it (author-isolation.test.mjs)
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','b[1]:2;a:b[1];')));
+});
+
 test('a missing statement separator is inserted where the parser stops, as STACK does', () => {
   for(const source of ['a:1\nb:2\nc:a+b','a:1 b:2','a:1+\n2\nb:3']){
     const compiled=compileIR(question('{@b@}',source));

@@ -206,9 +206,15 @@ What a question may do:
   read after it, so the program runs the ordering statements first and reads the rest of the question afterwards (`eval_string` of
   text the compiler wrote). Every program is followed by `ctm_isolation_end` (in `direct-runtime.js`): `unorder()` and `kill` of the
   symbols it returns end the ordering, and `forget` removes the facts that the program added to the context (the facts the library
-  holds at start stay). `tests/native/author-isolation.test.mjs` runs two questions one after the other in one worker: the first
+  holds at start stay), and `kill` removes the hashed arrays that the program made (`b[i]:x` on a name that is not a list). What is reset is
+  exactly this: orderings, context facts, hashed arrays; functions, lambdas and variables are block locals and end with the program.
+  `tests/native/author-isolation.test.mjs` runs two questions one after the other in one worker: the first
   orders symbols, assumes (as a statement, as a value and inside a function), declares, defines functions, binds lambdas and
-  variables and turns `simp` off, and the second sees none of it.
+  variables, fills hashed arrays and turns `simp` off, and the second sees none of it. Definers whose effect lives in a table that
+  no program end resets reliably are refused instead: operator definitions (`infix`, `prefix`, `postfix`, `nary`, `matchfix`,
+  `nofix`), let rules (`let`, `letsimp`, `remlet`), `defstruct`, `array` and `use_fast_arrays`, `newcontext`, `tellsimp`,
+  `tellsimpafter`, `defrule`, `gradef`, `matchdeclare`, `define_variable` and `mode_declare`. A browser question runs in a fresh
+  worker anyway; the reset matters where one worker evaluates several questions.
 - `'sum(...)` and `'product(...)` held forms, `makelist(expr, n)`, `block(s:0, ...)` without a list of locals.
 
 How it stays inside the sandbox. The call wrapper is kept: every call of a function the author names runs through `%_C`

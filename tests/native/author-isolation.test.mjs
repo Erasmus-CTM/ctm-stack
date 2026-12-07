@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Isolation between two questions that share one Maxima worker. The first question writes, orders, assumes, declares,
-// defines and changes simp; the second question, compiled and run afterwards in the same worker, must see none of it.
+// defines, fills hashed arrays and changes simp; the second question, compiled and run afterwards in the same worker, must see none of it.
 // Runs on the staged runtime-v3 and never skips.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -15,9 +15,9 @@ if (isMainThread) {
   const {compileIR} = await import(N + 'author-compiler.mjs');
   const programs = [
     // first question: changes everything a question may change
-    ['first', 'ordergreat(zi,zj);assume(zx>0);dw:assume(zy>0);hw(n):=(assume(zz>0),n);dz:hw(1);declare(zn,integer);declare(zk,even);zf(x):=x+1;zg:lambda([x],x+2);zv:5;simp:false;exp:3;e:4;a:zf(zv)+zg(1)+zi+zj;b:zx+zn+zk;'],
+    ['first', 'ordergreat(zi,zj);assume(zx>0);dw:assume(zy>0);hw(n):=(assume(zz>0),n);dz:hw(1);declare(zn,integer);declare(zk,even);zf(x):=x+1;zg:lambda([x],x+2);zv:5;zb[1]:7;zb[2]:8;zc[3]:9;simp:false;exp:3;e:4;a:zf(zv)+zg(1)+zi+zj;b:zx+zn+zk;'],
     // second question: observes
-    ['second', 'a1:zf(2);a2:zv;a3:zi+zj;a4:1;a5:is(zx>0);a12:is(zy>0);a13:is(zz>0);a6:sin(%pi*zn);a7:cos(%pi*zk);a8:exp+e;a9:1+1;a10:sin(0);a11:zg(1);'],
+    ['second', 'a1:zf(2);a2:zv;a3:zi+zj;a4:1;a5:is(zx>0);a12:is(zy>0);a13:is(zz>0);a6:sin(%pi*zn);a7:cos(%pi*zk);a8:exp+e;a9:1+1;a10:sin(0);a11:zg(1);a14:zb[1];a15:zb[2]+zc[3];'],
   ].map(([name, v]) => [name, compileIR(question(v)), v]);
   const result = await new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, programs: programs.map(([n, c]) => [n, c])}});
@@ -37,6 +37,8 @@ if (isMainThread) {
   assert.equal(s.a8, 'exp+%e', 'a written name of the first question is still set: ' + s.a8);
   assert.equal(s.a9, '2', 'simp of the first question is still off');
   assert.equal(s.a11, 'zg(1)', 'a lambda of the first question is still bound');
+  assert.equal(s.a14, 'zb[1]', 'a hashed array made by the first question (zb[1]:7) is still there: ' + s.a14);
+  assert.equal(s.a15, 'zc[3]+zb[2]', 'a hashed array made by the first question is still there: ' + s.a15);
   assert.equal(result.after.simp, 'true');
   assert.equal(result.after.baseline, 'true', 'the library facts present at start were lost');
   console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s));
@@ -67,3 +69,4 @@ if (isMainThread) {
   parentPort.postMessage(out);
   process.exit(0);
 }
+

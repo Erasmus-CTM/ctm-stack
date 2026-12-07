@@ -44,6 +44,10 @@ const CONTEXT_FEATURES=new Set(['constant','integer','noninteger','even','odd','
 // assume(...) may be called anywhere (its facts are forgotten with the rest, see above); the ordering functions and declare act on
 // symbols and are statements of the question and feedback variables only.
 for(const name of [...CONTEXT_ORDER,'declare'])FORBIDDEN_SYMBOLS.add(name);
+// Definers whose effect lives in a table of the Maxima session that no program end resets reliably: operator definitions
+// (they change the parser and the printer), let rules, structures, array declarations and rule definitions. Teacher code
+// cannot call them, so a question cannot leave one behind for the next question in the same worker.
+for(const name of ['nary','prefix','postfix','matchfix','nofix','infix','let','letsimp','remlet','defstruct','array','use_fast_arrays','newcontext','tellsimp','tellsimpafter','defrule','gradef','matchdeclare','define_variable','mode_declare','modedeclare','sethash','remarray','let_rule_packages','default_let_rule_package','linenum','setcheck'])FORBIDDEN_SYMBOLS.add(name);
 // Functions that build or replace the head of an expression from a value: a symbol they put at the head is not seen by
 // the call wrapper. (The functions that STACK's 996 handles through their function argument, map, maplist, apply, fullmap,
 // fullmapl, matrixmap, outermap, scanmap and sublist, check that argument at run time here too.)
@@ -112,8 +116,8 @@ function parse(source,where){
   if(typeof source!=='string'||source.length>20000) fail(where,'author expression exceeds its text bound');
   try{return maximaParser.parse(source);}catch(error){fail(where,'unsupported Maxima syntax: '+error.message);}
 }
-// STACK reads keyvals with parse_and_insert_missing_semicolons (utils.php:231-260): where the parser stops
-// because a statement separator is missing, it inserts one before the token it stopped at and parses again.
+// This engine reads keyval text with missing statement separators written out: where the parser stops because a separator
+// is missing, one is inserted before the token it stopped at and the text is parsed again.
 function parseWithInsertedSemicolons(source,where){
   let text=source;
   for(let inserted=0;inserted<2000;inserted++){
@@ -127,7 +131,7 @@ function parseWithInsertedSemicolons(source,where){
   }
   fail(where,'author text exceeds its statement bound');
 }
-// The keyval text as STACK's parser reads it, with the missing statement separators written out.
+// The keyval text with the missing statement separators written out.
 export function withSemicolons(source){return parseWithInsertedSemicolons(source,'keyval').source;}
 
 // The function-definition name of a definition `f(x):=...` or `f[n]:=...`, else null.

@@ -119,7 +119,7 @@ def test_the_call_of_a_node_is_the_call_php_builds(tmp_path):
             refused += 1
             continue
         php_call = re.sub(r'\s+', '', row['call'])
-        # The options go through STACK's 995 rewriting as every ev does: ev(x,simp) is ev(%_E(x),simp), which PHP adds when it compiles.
+        # Every ev call is compiled with its payload wrapped: ev(x,simp) becomes ev(%_E(x),simp); the comparison strips the wrapper.
         native = re.sub(r'\s+', '', call).replace('%_C', '')
         while re.search(r'%_E\([^()]*\)', native):
             native = re.sub(r'%_E\(([^()]*)\)', r'\1', native)
