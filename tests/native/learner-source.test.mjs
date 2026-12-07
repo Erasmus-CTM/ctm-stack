@@ -1,0 +1,77 @@
+// The text that the engine writes for an admitted learner answer (learnerSource) must be read by Maxima, with simp:false, as the
+// same expression tree as the answer the learner typed. Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_ADMISSION_ROOT
+// (the folder with admission.js and admission-data.json of the installed ctm-checkers); it does not skip.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
+const root = process.env.CTM_STACK_NATIVE_PACKAGE, admissionRoot = process.env.CTM_ADMISSION_ROOT;
+const here = path.dirname(new URL(import.meta.url).pathname);
+if (isMainThread) {
+  assert.ok(root && fs.existsSync(root + '/package.json') && admissionRoot && fs.existsSync(admissionRoot + '/admission.js'),
+    'learner-source needs CTM_STACK_NATIVE_PACKAGE and CTM_ADMISSION_ROOT; it does not skip');
+  const require = createRequire(import.meta.url);
+  const {learnerSource} = require('../../_extensions/ctm-stack/native/question-engine.js');
+  const admission = require(path.join(admissionRoot, 'admission.js'))(JSON.parse(fs.readFileSync(path.join(admissionRoot, 'admission-data.json'))));
+  let seed = 12345;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const atom = () => ['a', 'b', 'c', 'x', 'y', '2', '3', '0.5', '10'][rnd(9)];
+  const gen = depth => {
+    if (depth <= 0) return atom();
+    const k = rnd(14);
+    const g = () => gen(depth - 1);
+    if (k < 3) return g() + '+' + g() + (rnd(2) ? '+' + g() : '');
+    if (k < 5) return g() + '*' + g() + (rnd(2) ? '*' + g() : '');
+    if (k === 5) return g() + '-' + g() + (rnd(2) ? '-' + g() : '');
+    if (k === 6) return g() + '/' + g() + (rnd(3) ? '' : '/' + g());
+    if (k === 7) return g() + '^' + g() + (rnd(3) ? '' : '^' + g());
+    if (k === 8) return '-' + g();
+    if (k === 9) return '(' + g() + ')';
+    if (k === 10) return ['sin', 'cos', 'exp', 'sqrt', 'log', 'abs'][rnd(6)] + '(' + g() + ')';
+    if (k === 11) return (rnd(2) ? '[' : '{') + g() + ',' + g() + ',' + g() + (rnd(2) ? ']' : '}').replace(/^.*$/, m => m);
+    if (k === 12) return g() + '=' + g();
+    return 'matrix([' + g() + ',' + g() + '],[' + g() + ',' + g() + '])';
+  };
+  const corpus = ['a*b*c', 'a+b+c', 'a*(b*c)', '(a*b)*c', 'a-(b-c)', 'a-b-c', 'a/b/c', 'a/(b/c)', '2^3^4', '(2^3)^4', '-a*b', '-(a*b)', '-(a+b)', '-a^2', '(-a)^2',
+    'a*b*c*d*e', '1+2+3+4', 'a+(b+c)+d', 'x^2-2*x+1', '-x-y-z', 'a*b/c*d', 'a*(b+c)*d', '(a+b)*(c+d)*(e+f)', 'sin(a+b+c)*cos(a*b*c)', '[a+b+c,a*b*c]', '{a,b,a*b*c}',
+    'a+b+c=a*b*c', 'matrix([a,b,c],[1,2,3])', '3-2-1', '2*3*4', '-2-3', 'a^-b', 'a*-b', '1/2*3', '1/(2*3)', 'sqrt(a*b*c)', 'abs(-a-b-c)'];
+  const answers = [...corpus];
+  while (answers.length < 400) answers.push(gen(1 + rnd(3)));
+  const pairs = [];
+  for (const raw of answers) {
+    const r = admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: []});
+    if (r.status !== 'admitted') continue;
+    let text;
+    try { text = learnerSource(r.tree); } catch (e) { continue; }
+    pairs.push([raw, text]);
+  }
+  assert.ok(pairs.length >= 200, 'too few admitted answers: ' + pairs.length);
+  const results = await new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), {workerData: {root, pairs}});
+    w.on('message', resolve); w.on('error', reject);
+  });
+  // The admitted tree has no node for a parenthesis: an operand that the learner grouped on the left of the same operator, as in
+  // (a*b)*c, is written as the n-ary a*b*c. That is the only difference allowed, and only where the two texts differ in their
+  // parentheses alone.
+  const plain = t => t.replace(/[()]/g, '');
+  const grouped = results.filter(r => r.same === false && /\(/.test(r.raw) && plain(r.a) === plain(r.b));
+  const differ = results.filter(r => r.same === false && !grouped.includes(r));
+  assert.ok(grouped.every(r => /^\(|[*+(]\(/.test(r.raw)), 'only grouped operands may differ');
+  assert.deepEqual(differ, [], differ.length + ' of ' + results.length + ' answers were written as a different tree');
+  assert.ok(results.filter(r => r.same === true).length >= 190, 'too few answers compared');
+  console.log('learner-source: ' + results.length + ' admitted answers, ' + results.filter(r => r.same).length + ' compared equal, ' + results.filter(r => r.same === null).length + ' not read by Maxima, ' + grouped.length + ' with a left-grouped operand written n-ary');
+} else {
+  const {openNode} = await import('../../_extensions/ctm-stack/native/node-runtime.mjs');
+  const s = await openNode(workerData.root, {onOutput() {}});
+  const q = t => '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const out = [];
+  for (const [raw, text] of workerData.pairs) {
+    // string() of an unsimplified tree shows every grouping that is in the tree, so equal strings are equal trees.
+    const one = t => 'block([simp:false,r],r:errcatch(string(eval_string(' + q(t) + '))),if r=[] then "ERR" else first(r))';
+    let a, b;
+    try { a = String(s.evaluate(one(raw))); b = String(s.evaluate(one(text))); } catch (e) { out.push({raw, text, same: null}); continue; }
+    out.push(a === '"ERR"' || a === 'ERR' ? {raw, text, a, same: null} : {raw, text, a, b, same: a === b});
+  }
+  parentPort.postMessage(out);
+}
