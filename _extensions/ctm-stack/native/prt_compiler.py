@@ -57,6 +57,9 @@ class Branch:
     next_node: str | None
     note: str
     feedback: str | None
+    # The branch's own penalty (prt.class.php:705-730, 803-830): None takes the question's penalty, a number is
+    # used as written, a string is a Maxima expression evaluated when the branch is taken.
+    penalty: object = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +98,8 @@ def tree_from_model(model,parsed,traits):
         for side in ['true','false']:
             branch=node[side]
             branches.append(Branch(branch['mode'],branch['score'],None if branch['next']==-1 else str(branch['next']),
-                branch['note'],source[side+'Feedback']))
+                branch['note'],source[side+'Feedback'],
+                source.get(side+'Penalty',branch.get('penalty'))))
         nodes.append(Decision(node['name'],predicate,*branches,node['quiet']))
     return ResponseTree(model['name'],tuple(nodes),tuple(parsed['required']),tuple(parsed['feedbackNames']),
         parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'])
@@ -116,6 +120,8 @@ def topological(tree):
             if branch.mode not in ('=','+','-','*'):
                 raise ValueError('Unknown PRT score mode: '+branch.mode)
             numeric(branch.score)
+            if branch.penalty is not None and not isinstance(branch.penalty,str):
+                numeric(branch.penalty)
             if branch.next_node is not None:
                 if branch.next_node not in nodes:
                     raise ValueError('PRT has a dangling next node')
@@ -159,7 +165,10 @@ def compile_tree(tree):
     signature=function+'('+','.join(arguments)+')'
     internal=['ctm_score:0','ctm_penalty:0','ctm_feedback:""','ctm_path:[]','ctm_notes:[]',
         'ctm_active:'+quote(tree.start),'ctm_test','ctm_caught','ctm_delta','simp',
-        '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]']
+        '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]',
+        # STACK evaluates each tree in a session of its own (question.php get_prt_result), so what a test sets for the rest
+        # of its session (`ATEquiv` with the option `assumereal` or `calculus` writes these three) must not reach another tree.
+        'assume_pos:assume_pos','assume_real:assume_real','stack_calculus:stack_calculus']
     if continuations:internal.append('ctm_saved')
     locals_=internal+[identifier(n) for n in tree.feedback_names]
     body=['simp:'+('true' if tree.simplify else 'false')]
@@ -195,7 +204,7 @@ def compile_tree(tree):
             if test.required_options is True or test.required_options=='optional' and test.options:
                 if not test.options:
                     raise ValueError('Answer-test options are required for '+test.name)
-                args.append('ev('+test.options+',simp)')
+                args.append(test.options)     # the author compiler wrote the call ev(<options>,simp), as prt.class.php:622 does
             if test.requires_raw:
                 args.append('stackmap_get_ifexists(_INPUT_STRING,'+quote(test.raw_name)+')')
             expression='AT'+test.name+'('+','.join(args)+')'
@@ -209,9 +218,15 @@ def compile_tree(tree):
         branches=[]
         for branch in [node.on_true,node.on_false]:
             score='ctm_delta' if branch.mode=='=' else 'ctm_score'+branch.mode+'ctm_delta'
+            # Every branch assigns the PRT's penalty (never combines it): the branch's own penalty, else the question's.
+            penalty=tree.penalty if branch.penalty is None else branch.penalty
             actions=['ctm_notes:endcons('+quote(branch.note)+',ctm_notes)','ctm_delta:'+numeric(branch.score),
-                'ctm_score:'+score,'ctm_penalty:'+numeric(tree.penalty),
-                'ctm_active:'+('false' if branch.next_node is None else quote(branch.next_node))]
+                'ctm_score:'+score]
+            if isinstance(penalty,str):
+                actions.extend(checked('ctm_penalty:'+penalty,'node '+node.id+' penalty'))
+            else:
+                actions.append('ctm_penalty:'+numeric(penalty))
+            actions.append('ctm_active:'+('false' if branch.next_node is None else quote(branch.next_node)))
             if branch.feedback:
                 actions.append('simp:'+('true' if tree.simplify else 'false'))
                 actions.extend(checked('ctm_feedback:castext_concat(ctm_feedback,'+branch.feedback+')','node '+node.id+' feedback'))

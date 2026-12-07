@@ -77,7 +77,8 @@ foreach ($request['graphs'] ?? [] as $graph) {
             foreach (['mode' => 'scoremode', 'score' => 'score', 'next' => 'nextnode', 'note' => 'answernote'] as $from => $to) {
                 $n->{$side.$to} = $branch[$from] === null ? '-1' : (string)$branch[$from];
             }
-            $n->{$side.'penalty'} = '';
+            // A branch's own penalty (null: the question's penalty applies, prt.class.php:741-757).
+            $n->{$side.'penalty'} = ($branch['penalty'] ?? null) === null ? '' : (string)$branch['penalty'];
             $n->{$side.'feedback'} = '';
             $n->{$side.'feedbackformat'} = FORMAT_HTML;
         }

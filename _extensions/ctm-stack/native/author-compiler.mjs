@@ -8,15 +8,28 @@ import maximaParser from './maxima-parser.cjs';
 import castextParser from './castext-parser.cjs';
 const data=JSON.parse(await fs.readFile(new URL('./compiler-data.json',import.meta.url)));
 const globals=JSON.parse(await fs.readFile(new URL('./maxima-globals.json',import.meta.url)));
-// Written names the author may not use: every symbol bound in Maxima or in STACK's library, and the option variables
-// that stay unbound until set (modulus, ibase, obase, ...). The option variables the pinned security map lets an
-// author set (variable feature 's') and domain are ordinary math options: they stay writable, as simp and assume_pos
-// are, because a question variable is a block local and the setting ends with the block.
+// Written names the author may not use: every symbol bound in Maxima or in STACK's library (`maxima`, `stack` and
+// `runtime` of maxima-globals.json; `modulus`, `ibase` and `obase` are in `runtime`), the option variables that stay
+// unbound until set (`options`: lognumer, poly_*, romberg*, ...), the variables the security map forbids ('f'), and the
+// option variables whose value Maxima applies as a function. The option variables the pinned security map lets an
+// author set (variable feature 's') and domain are ordinary math options: they stay writable, as assume_pos is,
+// because a question variable is a block local and the setting ends with the block.
 const WRITE_FORBIDDEN=new Set([...globals.maxima,...globals.stack,...(globals.runtime||[])]);
 for(const [name,entry] of Object.entries(data.security))if(entry.variable==='s'&&!entry.function)WRITE_FORBIDDEN.delete(name);
 WRITE_FORBIDDEN.delete('domain');
 // Option variables that stay unbound until set change every later evaluation, whatever the security map says of them.
 for(const name of globals.options||[])WRITE_FORBIDDEN.add(name);
+// Option variables whose value Maxima applies as a function: matrix_element_* (every matrix product, sum and transpose),
+// errorfun and sortfun, logconcoeffp (logcontract's predicate), the linear solvers of the linearalgebra package. Set to a
+// symbol such as eval_string, a later ordinary call would run it: no author may write one, whether the security map marks
+// it 's' or omits it. (This is our own rule: STACK's teacher level may read them.)
+export const FUNCTION_OPTIONS=['matrix_element_mult','matrix_element_add','matrix_element_transpose','errorfun','sortfun',
+  'logconcoeffp','linear_solver','modular_linear_solver'];
+for(const name of FUNCTION_OPTIONS)WRITE_FORBIDDEN.add(name);
+// The security map's forbidden variables ('f'): STACK's 998 filter reads every variable of a teacher text, a written one
+// included, with is_allowed_to_read, which returns false for them (cassecurity.class.php:322); is_allowed_to_write
+// repeats that (cassecurity.class.php:398). No exception: STACK refuses `key`, `title`, `grid`, ... for its authors too.
+for(const [name,entry] of Object.entries(data.security))if(entry.variable==='f')WRITE_FORBIDDEN.add(name);
 // STACK runs its 150_replace_unicode_letters before every security filter; so does this compiler: every identifier is
 // normalised first and every decision, and the emitted text, use the normalised name.
 const norm=value=>{let v=value;for(const [old,replacement] of data.replacements)if(v.includes(old))v=v.split(old).join(replacement);return v;};
@@ -418,9 +431,22 @@ export function compileIR(question){
       if(!data.answerTests[node.test]&&node.test!=='PythonChecker')fail(where,'unsupported native answer test '+node.test);
       const student=operand(node.student,where+'/student');
       const teacher=node.teacher?operand(node.teacher,where+'/teacher'):{text:'""',read:new Set()};
-      const options=node.options&&node.test!=='PythonChecker'?operand(node.options,where+'/options'):{text:'',read:new Set()};
+      // prt.class.php:641-648: STACK protects the names of two Maxima variables in the test options before parsing them.
+      const optionText=node.options?node.options.split('assume_pos').join('assumepos').split('assume_real').join('assumereal'):'';
+      // The options are part of the call only for a test that takes them (prt.class.php:615-624, controller.class.php:84-130):
+      // always for a test that requires them, and when given for one that allows them. The call is ev(<options>,simp), so the
+      // text is read as that call, with any further arguments the author wrote; every other test ignores its options.
+      const traits=data.answerTests[node.test];
+      const takesOptions=traits&&(traits.options===true||traits.options==='optional'&&optionText.trim()!=='');
+      const options=takesOptions&&optionText.trim()!==''?operand('ev('+optionText+',simp)',where+'/options'):{text:'',read:new Set()};
       for(const part of [student,teacher,options])part.read.forEach(n=>{if(inputs.includes(n))required.add(n);});
       const value={student:student.text,teacher:teacher.text,options:options.text};
+      // A branch penalty that is not a number is a CAS expression (prt.class.php:705-730, 803-830).
+      for(const branch of ['true','false'])if(typeof node[branch].penalty==='string'){
+        const penalty=operand(node[branch].penalty,where+'/'+branch+'penalty');
+        penalty.read.forEach(n=>{if(inputs.includes(n))required.add(n);});
+        value[branch+'Penalty']=penalty.text;
+      }
       for(const branch of ['true','false'])value[branch+'Feedback']=node[branch].feedback?.trim()
         ?casttext(' '+node[branch].feedback,where+'/'+branch+'feedback',feedbackMath,required):null;
       parsedNodes[node.name]=value;

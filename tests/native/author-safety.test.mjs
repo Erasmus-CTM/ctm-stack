@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
+import {FUNCTION_OPTIONS} from '../../_extensions/ctm-stack/native/author-compiler.mjs';
 const root = process.env.CTM_STACK_NATIVE_PACKAGE;
 const cases = JSON.parse(fs.readFileSync(new URL('./author-safety-cases.json', import.meta.url)));
 const data = JSON.parse(fs.readFileSync(new URL('../../_extensions/ctm-stack/native/compiler-data.json', import.meta.url)));
@@ -38,6 +39,18 @@ for (const name of NAMES) for (const v of variants(name)) {
 for (const name of ['modulus', 'ibase', 'obase', 'lognumer', 'cosnpiflag', 'sinnpiflag', 'us_ascii_only', 'poly_coefficient_ring', 'rombergtol', 'stats_numer',
   'engineering_format_floats', 'promote_float_to_bigfloat', 'nolabel', 'adapth_depth'])
   generated.push([`write-option-${name}`, `${name}:7;`], [`write-fv-option-${name}`, 'a:1;', `${name}:7;`], [`block-option-${name}`, `a:block([${name}:1],1);`]);
+// Option variables whose value Maxima applies as a function (a symbol such as eval_string would run on the next matrix product,
+// logcontract, ...): written as a question variable, a feedback variable, a block local, a lambda parameter, a loop variable.
+// `numer` is no case here: it is an evaluation flag and refused under that rule (checked below).
+for (const name of FUNCTION_OPTIONS)
+  generated.push([`write-fnoption-${name}`, `${name}:eval_string;`], [`write-fv-fnoption-${name}`, 'a:1;', `${name}:eval_string;`],
+    [`write-block-fnoption-${name}`, `a:block([${name}:eval_string],1);`], [`write-lambda-fnoption-${name}`, `a:map(lambda([${name}],1),[1]);`],
+    [`write-makelist-fnoption-${name}`, `a:makelist(1,${name},[1]);`]);
+// Variables the security map marks 'f': STACK's 998 filter forbids them (is_allowed_to_read is false), written or read.
+const forbiddenVariables = Object.entries(data.security).filter(([, entry]) => entry.variable === 'f').map(([name]) => name)
+  .filter(name => /^[A-Za-z][A-Za-z0-9_]*$/.test(name));
+for (const name of forbiddenVariables)
+  generated.push([`write-fvar-${name}`, `${name}:1;`], [`write-fv-fvar-${name}`, 'a:1;', `${name}:1;`]);
 for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', 'fpprintprec', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
@@ -70,8 +83,19 @@ if (isMainThread) {
   assert.ok(!/PWN/.test(results.grader), 'the grader was redefined: ' + results.grader);
   assert.ok(/\b10\b/.test(results.cases[0].value) && !/error|THROW/i.test(results.cases[0].value), 'a wrapped call must still run: ' + results.cases[0].value);
   // Names an author may write: the math options that the security map lets an author set, and plain names that are no Maxima variable.
-  for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'ind', 'inf', 'title', 'grid', 'key', 'step', 'border', 'font', 'palette', 'mainvar'])
+  for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'ind', 'inf', 'step', 'mainvar', 'numerator', 'keys', 'titles'])
     assert.doesNotThrow(() => compileIR(q(`${name}:1;`)), 'a plain written name was refused: ' + name);
+  // STACK refuses the plot and draw option names of its security map ('f' variables) for its own authors: so do we.
+  for (const name of ['title', 'grid', 'key', 'border', 'font', 'palette', 'xrange', 'yaxis', 'color'].filter(n => data.security[n]?.variable === 'f'))
+    assert.throws(() => compileIR(q(`${name}:1;`)), undefined, 'a written variable of the security map (f) was accepted: ' + name);
+  for (const name of ['title', 'key', 'grid'])
+    assert.ok(data.security[name]?.variable === 'f', name + ' is an f variable of the pinned security map');
+  // The option variables Maxima applies as functions are refused whatever the security map says of them (matrix_element_* are marked s).
+  for (const name of ['matrix_element_mult', 'matrix_element_add', 'matrix_element_transpose', 'errorfun', 'sortfun'])
+    assert.ok(FUNCTION_OPTIONS.includes(name) && refused.includes('write-fnoption-' + name), 'a function-valued option was not refused: ' + name);
+  // `numer` and `simp` are evaluation flags: the flag rule refuses them as written names (docs/native-authoring.qmd says so).
+  for (const name of ['numer', 'simp', 'nouns', 'noeval'])
+    assert.throws(() => compileIR(q(`${name}:true;`)), /reserved or unsupported native name/, name + ' must be refused as a written name');
   // (The program declares every written name as a block local, question-engine.js: an option set by an author ends with the block.)
   assert.ok(refused.length >= 40 + generated.length - 5, 'too few cases refused at build: ' + refused.length);
   console.log('author-safety: ' + refused.length + ' refused at build, ' + compiled.length + ' ran safely');

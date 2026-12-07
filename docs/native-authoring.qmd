@@ -131,6 +131,38 @@ validation, feedback, conditionals and comments. Learner expressions use the
 same pinned JavaScript admission implementation as the checker payload, with
 an additional native serialization allowlist before Maxima evaluation.
 
+**Answer tests (STACK PHP parity, batch 3).** Every answer test of STACK's controller
+(`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,
+`UnitsAbsolute`, `UnitsStrictAbsolute`, `UnitsRelative`, `UnitsStrictRelative`: they need STACK's units
+declaration, `stack_unit_si_declare(true)`, and the units input, `question.php:410-420`) and `Validator`
+(the pinned library has no `ATValidator`). A node is the call that `prt.class.php:603-637` builds:
+`AT<name>(sans, tans[, ev(options,simp)][, raw])`, run under the `simp` value of the controller's table
+(`controller.class.php:84-130`, compared with PHP in `tests/native/test_php_parity_batch3.py`). The options are part of
+the call only for a test that requires them (always) or allows them (when written: `SubstEquiv`, `Equiv`,
+`EquivFirst`); a missing required option stops the build, as STACK's compile does (`ev(,simp)` does not read:
+"Error in ... answertest parameters"); a test that takes no options ignores what is written (`AlgEquiv` with
+`[y,NOCONST]`). The text is read as the call `ev(<options>,simp)`, so a second argument is an evaluation flag
+and follows the flag rule of `ev` above (`x, y` of a `FacForm` is refused). `assume_pos` and `assume_real` in the
+options are written `assumepos` and `assumereal` first (`prt.class.php:641-648`). The raw argument of `NumSigFigs`, `NumDecPlaces` and `SigFigsStrict` is
+`stackmap_get_ifexists(_INPUT_STRING, "<sans>")`: the text of the input when `sans` names one, `und` otherwise (the
+library's `stackmap_get_ifexists`), so these tests need `sans` to be an input name, in STACK and here. The test's result `[valid, result, note, feedback]` is read as `prt.class.php:687-696` reads it: the
+branch is chosen by `result` alone, the note joins the path, the feedback is added unless the node is quiet.
+The form tests `EqualComAss`, `FacForm`, `SingleFrac` and `LowestTerms` no longer need `sans` to be an input
+name: STACK passes any expression, and so does this engine (the SymPy engine still needs the input). What the
+oracle shows to differ from STACK's table is listed in `tests/native/test_php_parity_batch3.py`
+(`KNOWN_DIFFERENCES`) and in "Answer-test oracle" below.
+
+**The penalty of a branch.** Each branch of a node may carry its own penalty (`<truepenalty>`,
+`<falsepenalty>`). As in `prt.class.php:705-730` and `:803-830` the branch taken assigns the tree's penalty (it is
+never added): the branch's own value when written, the question's penalty when empty; a number as written (after
+`fix_approximate_thirds`, `questiontype.php:448-474`), any other text a CAS expression evaluated when the
+branch is taken. The tree's penalty is then rounded to three decimals within 0 and 1 as the score is
+(`prt.class.php:523-525`), read as a continued fraction of accuracy 4, and 0 when the tree's score is 1
+(`prt.evaluatable.class.php:158-215`); a value that is no number is an error of the tree. The native card shows one
+attempt: the sum over tries (`question.php:1254-1297`, `compute_final_grade`) belongs to Moodle's behaviours and is
+not computed here. `tests/native/oracle/adversarial.py` runs 120 graphs with random branch penalties through the
+unmodified PHP compiler and through ours against one independent reference.
+
 Statements of question and feedback variables are separated as STACK separates them: where the
 parser stops because a `;` is missing (a new line, or a space), one is inserted before the token it
 stopped at and parsing goes on (`utils.php:231-260`). A computed question-test input is written by
@@ -157,12 +189,19 @@ parameter, iteration variable, block local); and the head builders `verbify`, `n
 text use the normalised name; a name whose normalisation would add anything but letters, digits, `_` or `%` is refused.
 A written name (question or feedback variable, lambda parameter, iteration variable, block local) must be an ordinary
 symbol: no Maxima system variable (the `boundp` symbols of Maxima 5.46 and of runtime-v3 with the STACK library loaded,
-`maxima-globals.json`), no option variable of Maxima or its packages that is unbound until set (`modulus`, `ibase`, `obase`,
-`lognumer`, `poly_*`, `romberg*`, ...), no top-level variable of the STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...) and
-no function name. The mathematical option variables that an author may set stay writable (`domain`, `realonly`, `logabs`,
-`powerdisp`, `radexpand`, `numer`, ... : the variables the pinned security map marks `s`); the program declares every written name as a
+`maxima-globals.json`), no option variable of Maxima or its packages that is unbound until set (`lognumer`, `poly_*`,
+`romberg*`, ...; `modulus`, `ibase` and `obase` are listed with the runtime's own variables), no top-level variable of the
+STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...), no function name, and no variable that the pinned security map marks
+`'f'` (`key`, `title`, `grid`, `font`, `palette`, `xrange`, ...): STACK's 998 filter and `is_allowed_to_write` refuse them for
+its own authors (`cassecurity.class.php:322,398`), and there is no exception. `simp`, `numer`, `nouns` and `noeval` are
+refused as written names too, by the evaluation-flag rule (a question variable `numer:true` stops the build; the supported
+form is `ev(expr, numer)`). Our own rule refuses the option variables whose value Maxima applies as a function, whatever the
+security map says of them (`matrix_element_mult`, `matrix_element_add`, `matrix_element_transpose`, `errorfun`, `sortfun`,
+`logconcoeffp`, `linear_solver`, `modular_linear_solver`): set to `eval_string`, the next matrix product or `logcontract`
+would call it. The mathematical option variables that an author may set stay writable (`domain`, `realonly`, `logabs`,
+`powerdisp`, `radexpand`, ... : the variables the pinned security map marks `s`); the program declares every written name as a
 block local, so such a setting ends with the question's evaluation. Plain names that are no Maxima variable (`in`, `constant`,
-`real`, `title`, `step`, ...) are allowed. Question variables are block
+`real`, `step`, ...) are allowed. Question variables are block
 locals of the program and Maxima locals are dynamic, so writing `FORBIDDEN_SYMBOLS_SET` would empty `%_C`'s set for the
 whole evaluation; the refusal is what keeps the backstop out of the author's reach. `at` is an ordinary function (a
 forbidden name inside the substitution is refused as above) and the option keywords of `plot` (`box`, `axes`, ...) are not function values. Strings stay data. The first argument of `lreduce`, `rreduce`, `tree_reduce` and `xreduce` is a callback position, as `map`'s is, and no forbidden name is ever a value, `eval` included. The first argument of `lreduce`, `rreduce`, `tree_reduce` and `xreduce` is a callback position, as `map`'s is, and no forbidden name is ever a value (`eval` included). A
@@ -294,6 +333,34 @@ questions do not download or start Pyodide. Questions using PythonCheckers or
 declarative tests warm a private Pyodide worker before the calculation clock.
 It never uses `mainPyodide`; Stop and variant changes retire both workers. Pages containing only SymPy cards
 do not load the native runtime package.
+
+### Answer-test oracle {#answer-test-oracle}
+
+STACK's own test suite keeps a table of expected results for every answer test (`tests/fixtures/answertestfixtures.class.php`
+and `equivfixtures.class.php`: name, options, student answer, teacher answer, expected score, expected answer note;
+2480 rows at the pin, dumped to `tests/native/answertest-php-fixtures.json.gz`). `tests/native/answertest_oracle.py` makes
+each row a node of a generated question, grades it on runtime-v3 and compares as
+`stack_answertest_test_data::run_test` does (`answertestfixtures.class.php:3350-3430`): a score of 0 or 1 equals the result,
+-2 and -3 are known maths failures, -1 is a test that must fail (here: invalid result, or a question that does not
+build), and the answer note is equal. A test that reads the raw text of the answer gets an input of its own (`sans`
+must name an input: `stackmap_get_ifexists(_INPUT_STRING, ...)` gives `und` for another name, in STACK too). The
+table drives the old controller (`stack_ans_test_controller`), a response tree does not, so three kinds of rows have no
+counterpart in a tree and are reported as `na`: a test run with default options (`NumRelative` and
+`NumAbsolute` with empty options: STACK's compile of `ev(,simp)` fails) and the strings that the controller's `preprepare`
+builds for `String`, `StringSloppy`, `SRegExp` and `Levenshtein` from texts that are not strings. The note of a -1 row
+that the controller's wrapper writes before the test runs (`TEST_FAILED-Empty TA.`, `STACKERROR_OPTION.`) is not compared.
+
+Of the 2285 rows of the tests that run (the six units tests and `Validator` are left out), 2220 agree, none differs,
+27 are `na`, 34 are refused at build time (the text uses `assume`, `declare`, `f(x):=...`, `ev` flags such as
+`radexpand:all`, a dynamic call such as `"+"(a,b,c)` or a name such as `i`: the author-side subset of
+this guide) and 4 stop in runtime-v3 with "incomplete result" (`int(f(x)*%e^(-i*x*xi), x, -inf, inf)` as a noun in
+`AlgEquiv`; a stock Maxima with the same library answers at once: `KNOWN_DIFFERENCES` in
+`tests/native/test_php_parity_batch3.py`). CI runs a fixed subset of about every fifth row and the first row of each test
+that must fail (`test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them`); the whole table is
+`python tests/native/answertest_oracle.py OUT.json` with `CTM_CHECKERS_FOLDER` and `CTM_STACK_NATIVE_PACKAGE` set.
+The oracle found, among other things, that a global that a test sets (`assume_real` by `ATEquiv` with the option
+`assumereal`) reached the next response tree of the question; every tree now has its own copy, as every tree has its own
+session in STACK.
 
 ## Compiler and audit
 
