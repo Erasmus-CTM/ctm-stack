@@ -2,9 +2,9 @@
 |---|---|---|---|---|
 | Boolean equivalence | `boolean-equivalence.xml` | 4/4 | 4/4 | – |
 | Bounded matrices | `bounded-matrices.xml` | 2/2 | 2/2 | – |
-| A basis for the null space of B | `course-b-nullspace.xml` | 5/5 | not prepared: input/ans/teacher: unsupported native author call nullspace_basis | – |
+| A basis for the null space of B | `course-b-nullspace.xml` | 5/5 | rejects every seed: Native compiler: Native matrix teacher exceeds its shape bound | – |
 | Rank and pivot columns of B | `course-b-rank-pivots.xml` | 4/4 | 4/4 | – |
-| A basis for the null space of C | `course-c-nullspace.xml` | 9/9 | not prepared: input/ans/teacher: unsupported native author call nullspace_basis | – |
+| A basis for the null space of C | `course-c-nullspace.xml` | 9/9 | rejects every seed: Native compiler: Native matrix teacher exceeds its shape bound | – |
 | A nonidentity integer matrix with determinant one | `determinant-one.xml` | 7/7 | 7/7 | – |
 | Finite author helpers | `finite-author-helpers.xml` | 4/4 | not prepared: input: reserved or unsupported native name sequence | – |
 | Finite scalar collections | `finite-collections.xml` | 4/4 | not prepared: input: reserved or unsupported native name sequence | – |
@@ -18,8 +18,8 @@
 | A positive definite matrix | `symmetric-positive-definite.xml` | 14/14 | 14/14 | – |
 | Zero product equations | `zero-product.xml` | 4/4 | 4/4 | – |
 | AlgMap-6.1 | `upstream/algmap-6-1.xml` | 2/2 | 2/2 | – |
-| 1.1.4.T2 BODMAS | `upstream/bodmas.xml` | 1/1 | not prepared: question/variables: unsupported Maxima syntax: | – |
-| 1.1.3.T1 Rounding to n Decimal Places | `upstream/rounding-three-dp.xml` | 2/2 | not prepared: question/variables: unsupported Maxima syntax: | – |
+| 1.1.4.T2 BODMAS | `upstream/bodmas.xml` | 1/1 | 1/1 | – |
+| 1.1.3.T1 Rounding to n Decimal Places | `upstream/rounding-three-dp.xml` | 2/2 | 2/2 | – |
 | 7.3.26 (Write sim. eqns. with matrices) | `corpus/7-3-26-(Write-sim-eqns-with-matrices).xml` | rejects every seed: 7.3.26 (Write sim. eqns. with matrices): questiontext: unsupported HTML attribute 'style' on `<ul>` | 1/1 | – |
 | AlgMap-1.5 | `corpus/AlgMap-1-5.xml` | 2/2 | 2/2 | – |
 | AlgMap-1.6 | `corpus/AlgMap-1-6.xml` | 2/2 | 2/2 | – |
