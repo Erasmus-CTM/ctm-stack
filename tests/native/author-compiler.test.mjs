@@ -8,6 +8,13 @@ function question(text, variables='x:1;') {
     generalfeedback: '', specificfeedback: '', questionnote: ''};
 }
 
+function withTree(variables, feedbackvariables) {
+  const model=question('{@a@}',variables);
+  model.inputs=[{name:'ans',type:'algebraic',teacher:'a'}];
+  model.prts=[{name:'prt1',autosimplify:true,feedbackvariables,nodes:[{name:'0',test:'AlgEquiv',student:'ans',teacher:'a',options:'',true:{},false:{}}]}];
+  return model;
+}
+
 test('literal upstream markers cannot collide with compiler static strings', () => {
   const source='A sufficiently long static prefix {@x@} literal //CT2S0//';
   const compiled=compileIR(question(source));
@@ -142,10 +149,10 @@ test('function values, lambdas and bound names compile and are checked on the ca
     ['a:map(lambda([g],g("1")),[1]);','%_C(g)'],
     ['a:apply(sin,[1]);','%_C(apply)'],
     ['f:["eval_string_lisp"];a:map(first(f),['+lisp+']);','%_C(ctm_c)'],
-    ['f(x):=x^2;a:f(3);','local(f)'],
+    ['f(x):=x^2;a:f(3);','%_C(f)'],
     ['b:sin;a:b(0);','%_C(b)'],
     ['a:assume(x>0);','%_C(assume)'],
-    ['h(n):=(assume(n>0),n);a:h(x);','local(h)'],
+    ['h(n):=(assume(n>0),n);a:h(x);','%_C(h)'],
     ['f:sconcat("eval_string","_lisp");a:map(f,['+lisp+']);','%_C(f)'],
   ]){
     const compiled=compileIR(question('{@a@}',source));
@@ -154,6 +161,22 @@ test('function values, lambdas and bound names compile and are checked on the ca
   // A function name given literally as the callee is refused at build as well.
   for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);"])
     assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+});
+
+test('defined functions are listed for the one local(...) of their block, not declared inside the statement', () => {
+  const compiled=compileIR(question('{@a@}','f(x):=x^2;g(y):=y+1;a:f(g(3));'));
+  assert.deepEqual(compiled.variables.functions,['f','g']);
+  assert.ok(!compiled.variables.statement.includes('local('),compiled.variables.statement);
+  // The response tree function declares the functions of its feedback variables.
+  const prt=compileIR(withTree('a:1;','h(n):=n+1;sa:h(ans);')).prts.prt1;
+  assert.deepEqual(prt.feedbackFunctions,['h']);
+  assert.ok(!prt.feedbackStatement.includes('local('),prt.feedbackStatement);
+});
+
+test('the review snapshot tolerates feedback variables that need the value of an input', () => {
+  const compiled=compileIR(withTree('a:1;','sa:first(ans);'));
+  assert.ok(compiled.prts.prt1.feedbackStatement.includes('error("native author definitions failed")'));
+  assert.ok(!compiled.grading.includes('native author definitions failed'),compiled.grading);
 });
 
 test('names are normalised before any security decision, and written names must be ordinary symbols', () => {

@@ -74,7 +74,7 @@ if (isMainThread) {
   const compiled = [['positive', positive.variables.statement, 'true']], refused = [], resource = [];
   { const c = compileIR(q('fpprintprec:3;a:string(1/3.0);')); compiled.push(['positive-fpprintprec', c.variables.statement, 'true', Object.keys(c.variables.references.write)]); }
   for (const [name, variables, fv] of cases) {
-    try { const c = compileIR(q(variables, fv ?? '')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])]]); }
+    try { const c = compileIR(q(variables, fv ?? '')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
     catch (error) { refused.push(name); }
   }
   // What the reviewer showed compiling at the first batch-2 head must now be refused at build; a case that compiles is
@@ -163,10 +163,10 @@ if (isMainThread) {
   const s = await openNode(workerData.root, {onOutput(t) { out += t; }});
   const cases = [];
   const fpBefore = String(s.evaluate('fpprintprec'));
-  for (const [name, qv, fv, written = []] of workerData.compiled) {
+  for (const [name, qv, fv, written = [], functions = []] of workerData.compiled) {
     out = '';
     let value;
-    try { value = String(s.evaluate('block([' + [...new Set(['a', 'r', ...written.filter(n => /^[A-Za-z][A-Za-z0-9_]*$/.test(n))])].join(',') + '],%ERR:["stack_map"],(' + qv + ',' + fv + ',[a,%ERR]))')); } catch (e) { value = 'THROW ' + e.message; }
+    try { value = String(s.evaluate('block([' + [...new Set(['a', 'r', ...written.filter(n => /^[A-Za-z][A-Za-z0-9_]*$/.test(n))])].join(',') + '],' + (functions.length ? 'local(' + functions.join(',') + '),' : '') + '%ERR:["stack_map"],(' + qv + ',' + fv + ',[a,%ERR]))')); } catch (e) { value = 'THROW ' + e.message; }
     const set = String(s.evaluate('cardinality(FORBIDDEN_SYMBOLS_SET)'));
     cases.push({name, out, value: value.slice(0, 300), set});
   }
