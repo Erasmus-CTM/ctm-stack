@@ -152,7 +152,15 @@ answers, CASText, question tests): a symbol of `FORBIDDEN_SYMBOLS_SET` or of the
 that reaches Lisp (`eval_string`, `parse_string`, names with `lisp`), as a value, a quoted symbol or a head; a function name that is not one of
 the pure callbacks passed as a value; a call whose head is a name the text binds (question variable, input, lambda
 parameter, iteration variable, block local); and the head builders `verbify`, `nounify`, `concat`, `psubst`, `sublis`,
-`opsubst`, `substpart`, `at`, `buildq`, `apply1`, `apply2`, `applyb1` and the map functions that take a function by name. Strings stay data. A
+`opsubst`, `substpart`, `at`, `buildq`, `apply1`, `apply2`, `applyb1` and the map functions that take a function by name. Every name is normalised first
+(STACK's `150_replace_unicode_letters`, so `ℯval_string` is `eval_string`; call heads too), and all checks and the emitted
+text use the normalised name; a name whose normalisation would add anything but letters, digits, `_` or `%` is refused.
+A written name (question or feedback variable, lambda parameter, iteration variable, block local) must be an ordinary
+symbol: no Maxima system variable (the `boundp` symbols of Maxima 5.46, `maxima-globals.json`), no top-level variable of the
+STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...), no security-map name, no `%`-name or all-capitals name. Question variables are block
+locals of the program and Maxima locals are dynamic, so writing `FORBIDDEN_SYMBOLS_SET` would empty `%_C`'s set for the
+whole evaluation; the refusal is what keeps the backstop out of the author's reach. `at` is an ordinary function (a
+forbidden name inside the substitution is refused as above) and the option keywords of `plot` (`box`, `axes`, ...) are not function values. Strings stay data. A
 function-valued argument that a legitimate question needs is refused here; `tests/native/author-safety.test.mjs`
 runs the known attacks on the real runtime and fails if one of them reaches a forbidden function.
 
