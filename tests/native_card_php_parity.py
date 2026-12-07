@@ -155,7 +155,7 @@ def test_an_embedded_file_is_served_beside_the_page(opened):
     page = opened('main')
     item = card(page)
     # The card's own image, not another element of the page that has the same id.
-    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.src.startsWith('http://127.0.0.1') && i.complete && i.naturalWidth > 0; }',
+    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.src.startsWith("http://127.0.0.1") && i.complete && i.naturalWidth > 0; }',
         timeout=60000)
     assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
 
