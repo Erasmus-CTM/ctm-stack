@@ -250,5 +250,55 @@
  [
   "define-lib",
   "a:define(ATAlgEquiv(sa,ta),[true,true,\"PWN\",\"\"]);"
+ ],
+ [
+  "eval-every",
+  "a:every(eval,[1]);"
+ ],
+ [
+  "eval-lreduce",
+  "a:lreduce(eval,[1,2]);"
+ ],
+ [
+  "eval-rreduce",
+  "a:rreduce(eval,[1,2]);"
+ ],
+ [
+  "eval-tree-reduce",
+  "a:tree_reduce(eval,[1,2]);"
+ ],
+ [
+  "eval-xreduce",
+  "a:xreduce(eval,[1,2]);"
+ ],
+ [
+  "eval-at",
+  "a:at(g(1),g=eval);"
+ ],
+ [
+  "eval-at-fv",
+  "a:1;",
+  "r:at(g(1),g=eval);"
+ ],
+ [
+  "eval-quoted",
+  "a:every('eval,[1]);"
+ ],
+ [
+  "lreduce-forbidden-callback",
+  "a:lreduce(print,[1,2]);"
+ ],
+ [
+  "lreduce-bound-callback",
+  "g:1;",
+  "a:lreduce(g,[1,2]);"
+ ],
+ [
+  "allowed-domain",
+  "domain:complex;a:1;"
+ ],
+ [
+  "allowed-powerdisp",
+  "powerdisp:true;a:1;"
  ]
 ]

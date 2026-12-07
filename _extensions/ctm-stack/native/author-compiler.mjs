@@ -8,7 +8,15 @@ import maximaParser from './maxima-parser.cjs';
 import castextParser from './castext-parser.cjs';
 const data=JSON.parse(await fs.readFile(new URL('./compiler-data.json',import.meta.url)));
 const globals=JSON.parse(await fs.readFile(new URL('./maxima-globals.json',import.meta.url)));
-const WRITE_FORBIDDEN=new Set([...globals.maxima,...globals.stack]);
+// Written names the author may not use: every symbol bound in Maxima or in STACK's library, and the option variables
+// that stay unbound until set (modulus, ibase, obase, ...). The option variables the pinned security map lets an
+// author set (variable feature 's') and domain are ordinary math options: they stay writable, as simp and assume_pos
+// are, because a question variable is a block local and the setting ends with the block.
+const WRITE_FORBIDDEN=new Set([...globals.maxima,...globals.stack,...(globals.runtime||[])]);
+for(const [name,entry] of Object.entries(data.security))if(entry.variable==='s'&&!entry.function)WRITE_FORBIDDEN.delete(name);
+WRITE_FORBIDDEN.delete('domain');
+// Option variables that stay unbound until set change every later evaluation, whatever the security map says of them.
+for(const name of globals.options||[])WRITE_FORBIDDEN.add(name);
 // STACK runs its 150_replace_unicode_letters before every security filter; so does this compiler: every identifier is
 // normalised first and every decision, and the emitted text, use the normalised name.
 const norm=value=>{let v=value;for(const [old,replacement] of data.replacements)if(v.includes(old))v=v.split(old).join(replacement);return v;};
@@ -53,6 +61,8 @@ for(const name of ['eval_string','parse_string','kill','remvalue','reset','remfu
 const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','buildq','apply1','apply2','applyb1','funmake','concat','scanmap','fullmap','fullmapl','maplist','matrixmap','outermap','apply']);
 const PLOT_OPTIONS=new Set(['box','axes','grid','legend','xlabel','ylabel','style','color','nticks','logx','logy','xtics','ytics','same_xy','same_xyz']);
 const lispLike=name=>/^\?|lisp|^eval_string|^parse_string|^ev_string|^to_lisp/i.test(name);
+// Functions whose first argument is applied to the elements of a list, as map's is.
+const REDUCERS=new Set(['lreduce','rreduce','tree_reduce','xreduce']);
 const unsafeSymbol=name=>FORBIDDEN_SYMBOLS.has(name)||lispLike(name);
 // Names the author's own text binds (question variables, inputs, lambda parameters, iteration variables, block locals):
 // calling one of them would call whatever function it holds.
@@ -76,9 +86,9 @@ function safeName(value,where,allowFunction=false){
   // A written name (question or feedback variable, lambda parameter, iteration variable, block local) is a block local
   // of the program, and Maxima locals are dynamic: writing FORBIDDEN_SYMBOLS_SET, values, functions, ratprint, %ERR ...
   // would change what %_C and the grading code see. A written name must be an ordinary symbol that is no known
-  // Maxima or STACK global of any kind, no entry of the security map, .
-  if(!allowFunction&&((data.security[value]&&(data.security[value].variable==='f'||Object.keys(data.security[value]).some(k=>k!=='variable'))||data.security[value]?.globalyforbiddenvariable)||WRITE_FORBIDDEN.has(value)||FORBIDDEN_SYMBOLS.has(value)||lispLike(value)))
-    fail(where,'a written name must not be a Maxima or STACK global, a security-map name or a reserved word: '+value);
+  // Maxima or STACK variable (maxima-globals.json), no function of the security map and no reserved word.
+  if(!allowFunction&&(data.security[value]?.globalyforbiddenvariable||WRITE_FORBIDDEN.has(value)||FORBIDDEN_SYMBOLS.has(value)||lispLike(value)))
+    fail(where,'a written name must not be a Maxima or STACK variable, a function name or a reserved word: '+value);
   return value;
 }
 function children(node){
@@ -155,7 +165,7 @@ function analyse(node,source,where,random=false){
       if(target==='lambda'&&n.args[0]?.kind==='MPList')for(const p of n.args[0].items)if(p.kind==='MPIdentifier')bound.add(p.value);
       if(['makelist','sum','product','create_list'].includes(target)&&n.args[1]?.kind==='MPIdentifier')bound.add(n.args[1].value);
       if(target==='block'&&n.args[0]?.kind==='MPList')for(const p of n.args[0].items)if(p.kind==='MPIdentifier')bound.add(p.value);
-      const callbackAt=target==='map'?0:target==='sort'&&n.args.length>1||target==='sublist'&&n.args.length>1?1:-1;
+      const callbackAt=target==='map'||REDUCERS.has(target)?0:target==='sort'&&n.args.length>1||target==='sublist'&&n.args.length>1?1:-1;
       if(callbackAt>=0)callback(n.args[callbackAt]);
       if(target==='lambda'){
         if(!asCallback||n.args.length!==2||n.args[0].kind!=='MPList')fail(where,'unsupported stored lambda: use an inline callback');
@@ -199,7 +209,7 @@ function analyse(node,source,where,random=false){
     if(n.kind==='MPIdentifier'){
       // A symbol that STACK's library forbids, or a function name that is not one of the pure callbacks, is never a value:
       // passed to every, map, a lambda or ev it would be called, which no static check follows.
-      if(unsafeSymbol(n.value)&&!data.security[n.value]?.evflag)fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
+      if(unsafeSymbol(n.value))fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
       {const entry=data.security[n.value];
        if(!n.plotOption&&entry&&entry.function&&!entry.variable&&!entry.constant&&!entry.evflag&&!functions.has(aliases[n.value]||n.value))
          fail(where,'a function name is used as a value: '+n.value);}

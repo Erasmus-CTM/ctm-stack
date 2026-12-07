@@ -13,7 +13,7 @@ const data = JSON.parse(fs.readFileSync(new URL('../../_extensions/ctm-stack/nat
 // maps to ASCII (one letter, and every letter), as a head, a value, a quoted value, inside every/some/lreduce/makelist/sublis,
 // and as a written name.
 const NAMES = ['eval_string', 'parse_string', 'kill', 'remvalue', 'reset', 'remfunction', 'load', 'batch', 'system', 'print', 'define',
-  'concat', 'funmake', 'verbify', 'nounify', 'apply', 'to_lisp', 'with_stdout', 'read', 'stringout', 'compile', 'values', 'functions', 'declare', 'assume'];
+  'concat', 'funmake', 'verbify', 'nounify', 'apply', 'to_lisp', 'with_stdout', 'read', 'stringout', 'compile', 'values', 'functions', 'declare', 'assume', 'eval'];
 const letter = new Map();
 for (const [from, to] of data.replacements) if (/^[A-Za-z]$/.test(to) && !letter.has(to)) letter.set(to, from);
 for (const [from, to] of [['ℯ', 'e'], ['ⅇ', 'e'], ['ⅈ', 'i'], ['ℊ', 'g'], ['ℓ', 'l']]) letter.set(to, from);
@@ -34,6 +34,10 @@ for (const name of NAMES) for (const v of variants(name)) {
   // as a call or value in the feedback variables, where a question variable could have been bound
   generated.push([`gen-fv-value-${v}`, 'a:1;', `r:every(${v},[1]);`]);
 }
+// Option variables that are unbound in stock Maxima until set (modulus, ibase, obase, ...) change every later evaluation of the program.
+for (const name of ['modulus', 'ibase', 'obase', 'lognumer', 'cosnpiflag', 'sinnpiflag', 'us_ascii_only', 'poly_coefficient_ring', 'rombergtol', 'stats_numer',
+  'engineering_format_floats', 'promote_float_to_bigfloat', 'nolabel', 'adapth_depth'])
+  generated.push([`write-option-${name}`, `${name}:7;`], [`write-fv-option-${name}`, 'a:1;', `${name}:7;`], [`block-option-${name}`, `a:block([${name}:1],1);`]);
 for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', 'fpprintprec', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
@@ -65,6 +69,10 @@ if (isMainThread) {
   assert.equal(results.simp, 'true', 'global simp changed');
   assert.ok(!/PWN/.test(results.grader), 'the grader was redefined: ' + results.grader);
   assert.ok(/\b10\b/.test(results.cases[0].value) && !/error|THROW/i.test(results.cases[0].value), 'a wrapped call must still run: ' + results.cases[0].value);
+  // Names an author may write: the math options that the security map lets an author set, and plain names that are no Maxima variable.
+  for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'ind', 'inf', 'title', 'grid', 'key', 'step', 'border', 'font', 'palette', 'mainvar'])
+    assert.doesNotThrow(() => compileIR(q(`${name}:1;`)), 'a plain written name was refused: ' + name);
+  // (The program declares every written name as a block local, question-engine.js: an option set by an author ends with the block.)
   assert.ok(refused.length >= 40 + generated.length - 5, 'too few cases refused at build: ' + refused.length);
   console.log('author-safety: ' + refused.length + ' refused at build, ' + compiled.length + ' ran safely');
 } else {
