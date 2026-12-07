@@ -31,6 +31,36 @@
   const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['i','%i'],['%i','%i']]);
   // Convert native display vocabulary, preserving quoted string contents.
   const written=text=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')?token:token.replace(/^%/,'').replace(/^noun/,''));
+  // The operators that a composed matrix(...) text contributes by its own structure.
+  const STRUCTURAL_OPERATORS = ['(', ')', '[', ']', '{', '}', ','];
+  // The cells of a composed matrix([a,b],[c,d]) text (the card writes it, an XML test input is one), or null.
+  function matrixCells(text) {
+    const split = (body) => {
+      const parts = []; let depth = 0, from = 0, quoted = false;
+      for (let at = 0; at < body.length; at++) {
+        const ch = body[at];
+        if (quoted) { if (ch === '\\') at++; else if (ch === '"') quoted = false; continue; }
+        if (ch === '"') quoted = true;
+        else if ('([{'.includes(ch)) depth++;
+        else if (')]}'.includes(ch)) { if (--depth < 0) return null; }
+        else if (ch === ',' && depth === 0) { parts.push(body.slice(from, at)); from = at + 1; }
+      }
+      if (depth !== 0 || quoted) return null;
+      parts.push(body.slice(from));
+      return parts;
+    };
+    const match = /^matrix\s*\(([\s\S]*)\)$/.exec(text.trim());
+    const rows = match && split(match[1]);
+    if (!rows) return null;
+    const cells = [];
+    for (const row of rows) {
+      const inner = /^\s*\[([\s\S]*)\]\s*$/.exec(row);
+      const parts = inner && split(inner[1]);
+      if (!parts) return null;
+      cells.push(...parts);
+    }
+    return cells;
+  }
   function learnerSource(tree) {
     let count = 0;
     function visit(n, depth) {
@@ -301,7 +331,18 @@
         const raw = String(answers[input.name] ?? '').trim();
         let feedback = '';
         if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
-        const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords||[]});
+        // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
+        // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
+        // never counts as a forbidden operator; each cell is checked with all the forbidden words.
+        const forbiddenWords = input.forbiddenWords || [];
+        const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
+        const cells = structural.length ? matrixCells(raw) : null;
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
+        let result = this.admission.admitExpression(raw, checkOptions);
+        if (result.status === 'admitted' && cells) {
+          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');
+          if (rejected.length) result = {...result, status:rejected[0].status, feedback:[...new Set(rejected.map(r => r.feedback))].join(' ')};
+        }
         if (result.status !== 'admitted') feedback = result.feedback;
         else {
           try {
@@ -512,7 +553,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,learnerSource,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {Engine,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);
