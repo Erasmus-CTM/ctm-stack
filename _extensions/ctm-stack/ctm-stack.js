@@ -358,11 +358,13 @@
     // STACK's mustverify: an input is scored only after the same text was validated (Moodle posts it
     // twice). The native card remembers, per input, the text that was last found valid.
     var lastValid = {};
-    // STACK compares what it validated with the contents of the response, which carry no meaning in their
-    // leading, trailing or repeated white space: such a difference alone does not ask for a new validation.
+    // STACK compares
+    // the two as raw strings, `$validator === $this->contents_to_maxima($contents)` (input/inputbase.class.php:1010),
+    // where the validator is the text the validation saw and the contents are the response as it was posted
+    // (response_to_contents, :1754-1765, which does not trim): any difference, white space included, asks for
+    // a new validation.
     function sameText(a, b) {
-      var normal = function (text) { return String(text).trim().replace(/[ \t\r\n]+/g, ' '); };
-      return normal(a) === normal(b);
+      return String(a) === String(b);
     }
     card.stackInputs = Object.fromEntries(payload.common.inputs.map(function (input) { return [input.name, input]; }));
     var checkedEvidence = null;
@@ -371,6 +373,9 @@
     var check = card.querySelector('.stack-check');
     var validate = card.querySelector('.stack-validate');
     if (check) check.disabled = true;
+    // A cell is written as the student typed it, so that the engine can check each cell on its own (STACK
+    // validates a matrix input cell by cell). A cell that cannot be one entry (unbalanced parentheses, or a
+    // comma, bracket or brace outside parentheses) becomes (), which the parser rejects.
     function cellSource(raw) {
       var depth = 0;
       for (var i = 0; i < raw.length; i++) {
@@ -379,7 +384,7 @@
         else if (ch === ')') { if (--depth < 0) return '()'; }
         else if (ch === '[' || ch === ']' || ch === '{' || ch === '}' || ch === ',' && depth === 0) return '()';
       }
-      return depth === 0 ? '(' + raw + ')' : '()';
+      return depth === 0 && raw.trim() ? raw.trim() : '()';
     }
     function readAnswers() {
       var answers = {};
@@ -391,7 +396,6 @@
         if (!value.raw.some(function (cell) { return cell.trim(); })) { answers[input.dataset.name] = ''; return; }
         var rows = [];
         for (var r = 0; r < value.rows; r++) {
-          // Parentheses keep raw commas/brackets inside their own scalar cell.
           // Incomplete cells become () and are rejected by the bounded parser.
           rows.push('[' + value.raw.slice(r * value.cols, (r + 1) * value.cols)
             .map(cellSource).join(',') + ']');

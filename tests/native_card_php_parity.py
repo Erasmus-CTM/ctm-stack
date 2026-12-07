@@ -137,10 +137,14 @@ def test_mustverify_per_tree_results_and_hint(opened):
     assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
     item.locator('.stack-check').click()
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
-    # White space alone does not ask for the validation again; another text does.
+    # The comparison is on the raw text (inputbase.class.php:1010): white space alone asks for the validation again.
     item.locator('.stack-answer[data-name="a"]').fill('  1+x ')
     item.locator('.stack-check').click()
+    item.locator('.stack-validation[data-name="a"]').filter(has_text='nterpreted').wait_for(timeout=60000)
+    assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
+    item.locator('.stack-check').click()
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
+    # Another text asks again too.
     item.locator('.stack-answer[data-name="a"]').fill('x+1')
     item.locator('.stack-check').click()
     item.locator('.stack-validation[data-name="a"]').filter(has_text='nterpreted').wait_for(timeout=60000)
@@ -151,7 +155,7 @@ def test_an_embedded_file_is_served_beside_the_page(opened):
     page = opened('main')
     item = card(page)
     # The card's own image, not another element of the page that has the same id.
-    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.complete && i.naturalWidth > 0; }',
+    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.src.startsWith("http://127.0.0.1") && i.complete && i.naturalWidth > 0; }',
         timeout=60000)
     assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
 

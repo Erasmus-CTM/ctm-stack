@@ -299,9 +299,31 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: input/ans/teacher: unsupported native author call nullspace_basis"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
    },
    "summary": {
     "sympy": {
@@ -320,9 +342,19 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 5,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": false,
+      "4": false,
+      "5": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "differences": []
    }
@@ -526,9 +558,35 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: input/ans/teacher: unsupported native author call nullspace_basis"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     },
+     {
+      "seed": 2,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     },
+     {
+      "seed": 3,
+      "accepted": false,
+      "rejected": "Native compiler: Native matrix teacher exceeds its shape bound"
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9"
+    ]
    },
    "summary": {
     "sympy": {
@@ -551,9 +609,23 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 9,
+     "testsPassed": 0,
+     "passed": {
+      "1": false,
+      "2": false,
+      "3": false,
+      "4": false,
+      "5": false,
+      "6": false,
+      "7": false,
+      "8": false,
+      "9": false
+     },
+     "seedsAccepted": 0,
+     "seeds": 3,
+     "teacherFull": false
     },
     "differences": []
    }
@@ -2333,9 +2405,36 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: unsupported Maxima syntax: Expected \"!!\", \"!\", \"#\", \"#pm#\", \"%and\", \"%or\", \"(\", \"*\", \"**\", \"+\", \"+-\", \",\", \"-\", \".\", \"/\", \":\", \"::\", \"::=\", \":=\", \"<\", \"<=\", \"=\", \">\", \">=\", \"@@IS@@\", \"@@Is@@\", \"[\", \"^\", \"^^\", \"and\", \"implies\", \"nand\", \"nor\", \"nounadd\", \"nounand\", \"noundiv\", \"nouneq\", \"nounmul\", \"nounor\", \"nounpow\", \"or\", \"xnor\", \"xor\", \"~\", [;$], or end of input but \"a\" found."
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true
+      }
+     }
+    ],
+    "tests": [
+     "1"
+    ]
    },
    "summary": {
     "sympy": {
@@ -2350,9 +2449,15 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 1,
+     "testsPassed": 1,
+     "passed": {
+      "1": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -2401,9 +2506,40 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: unsupported Maxima syntax: Expected \"!!\", \"!\", \"#\", \"#pm#\", \"%and\", \"%or\", \"(\", \"*\", \"**\", \"+\", \"+-\", \",\", \"-\", \".\", \"/\", \":\", \"::\", \"::=\", \":=\", \"<\", \"<=\", \"=\", \">\", \">=\", \"@@IS@@\", \"@@Is@@\", \"[\", \"^\", \"^^\", \"and\", \"implies\", \"nand\", \"nor\", \"nounadd\", \"nounand\", \"noundiv\", \"nouneq\", \"nounmul\", \"nounor\", \"nounpow\", \"or\", \"xnor\", \"xor\", \"~\", [;$], or end of input but \"t\" found."
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
    },
    "summary": {
     "sympy": {
@@ -2419,9 +2555,16 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -6244,5 +6387,5 @@
    }
   }
  ],
- "seconds": 776
+ "seconds": 913
 }

@@ -29,12 +29,16 @@ test('absent feedback and question notes compile as empty strings', () => {
   assert.equal(compiled.texts.questionnote,'""');
 });
 
-test('literal question-test decimals preserve raw precision', () => {
+test('computed question-test inputs go through stack_dispvalue as STACK does', () => {
   const model=question('Question {@x@}');
   model.qtests=[{inputs:{ans:'17.50'}}];
   const compiled=compileIR(model);
-  assert.ok(compiled.testInputs.includes('"17.50"'));
-  assert.ok(!compiled.testInputs.includes('string(17.50)'));
+  assert.ok(compiled.testInputs.includes('stack_dispvalue(ctm_tv)'));
+  assert.ok(compiled.testInputs.includes('simp:false'));
+  assert.ok(compiled.testInputs.includes('fpprintprec:12'));
+  assert.ok(!compiled.testInputs.includes('unary_minus_sort'));
+  model.qtests=[{inputs:{ans:'RAW:17.50'}}];
+  assert.ok(compileIR(model).testInputs.includes('"17.50"'));
 });
 
 test('inline mathematics closes before the next expression', () => {
@@ -94,6 +98,46 @@ test('function authority uses an explicit allowlist including every callback pos
     `numer:eval_string_lisp;a:ev(${lisp},numer);`,
     `a:map(lambda([numer],ev(${lisp},numer)),[eval_string_lisp]);`,
   ])assert.throws(()=>compileIR(question('{@a@}',source)),undefined,source);
+});
+
+test('author calls follow the teacher security rule of the pinned security map', () => {
+  for(const ok of ['a:binomial(5,2);','a:partfrac(1/(x^2-1),x);','a:trigexpand(sin(2*x));','a:is_prime_like(3);'])
+    assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
+  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:assume(x>0);','a:declare(x,integer);','a:apply(sin,[1]);','a:eval_string_lisp("1");'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
+});
+
+test('a missing statement separator is inserted where the parser stops, as STACK does', () => {
+  for(const source of ['a:1\nb:2\nc:a+b','a:1 b:2','a:1+\n2\nb:3']){
+    const compiled=compileIR(question('{@b@}',source));
+    assert.ok(compiled.variables.statement.includes('b:'),source);
+  }
+  assert.ok(compileIR(question('{@b@}','a:1\nb:2')).variables.statement.split('_EC(').length===3);
+  assert.throws(()=>compileIR(question('{@b@}','a:1 ) b:2')),/unsupported Maxima syntax/);
+});
+
+test('a trailing comment after the last statement needs no separator and is accepted, as in STACK', () => {
+  assert.doesNotThrow(()=>compileIR(question('{@b@}','a:1\nb:2\n/* trailing comment */')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:1\n/* trailing comment */')));
+});
+
+test('function values, bound names and head builders are refused (function-valued arguments reach no forbidden symbol)', () => {
+  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:map(lambda([g],g("1")),[1]);','a:every(kill,[all]);',
+    'a:verbify("eval_string");','a:ev(psubst([f=eval_string],f("1")));',"a:sublist_indices([1],'eval_string);",'a:every(?print,[1]);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+  assert.ok(compileIR(question('{@a@}','a:binomial(5,2);')).variables.statement.includes('%_C(binomial)'));
+  assert.ok(!compileIR(question('{@a@}',"a:'int(x,x);")).variables.statement.includes('%_C('));
+});
+
+test('names are normalised before any security decision, and written names must be ordinary symbols', () => {
+  for(const bad of ['a:every(ℯval_string,["1"]);','a:every(\'ℯval_string,["1"]);','a:ℯval_string("1");','a:some(ℯval_string,["1"]);','a:makelist(g("1"),g,[ℯval_string]);','a:every(ⅇval_string,[1]);','a:ℓisp(1);',
+    'FORBIDDEN_SYMBOLS_SET:{};','values:1;','functions:1;','stardisp:true;','ratprint:false;','%ERR:1;','a:block([FORBIDDEN_SYMBOLS_SET:1],1);','a:map(lambda([values],1),[1]);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+  assert.doesNotThrow(()=>compileIR(question('{@ta@}','ta:1;sa:2;')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:ev(at(x+1,x=1));')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:plot(x,[x,0,1],[box,false]);')));
+  assert.throws(()=>compileIR(question('{@a@}','a:plot(x,[x,0,1],[kill,false]);')));
+  assert.throws(()=>compileIR(question('{@a@}','a:ev(at(f("1"),f=eval_string));')));
 });
 
 test('ordinary strings remain data in variables, answers, labels and lambda collections',()=>{

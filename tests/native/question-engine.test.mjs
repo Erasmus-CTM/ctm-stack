@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-const {Engine,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+const {Engine,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
 
 test('question test notes use ordered subsequences with explicit anchoring',()=>{
   for(const [expected,actual,passed] of [
@@ -58,6 +58,13 @@ test('a board is page data: its code cannot close the script element or run on t
 test('a string input keeps its text as a Maxima string',()=>{
   assert.equal(maximaString('say "hi" \\ now'),'"say \\"hi\\" \\\\ now"');
   assert.equal(maximaString(''),'""');
+});
+
+test('a matrix input is checked cell by cell, so a forbidden structural word does not reject every matrix',()=>{
+  assert.deepEqual(matrixCells('matrix([1,2*(x+1)],[f(a,b),[3]])'),['1','2*(x+1)','f(a,b)','[3]']);
+  assert.deepEqual(matrixCells('matrix([a,"b,c"])'),['a','"b,c"']);
+  assert.equal(matrixCells('matrix([1,2]'),null);
+  assert.equal(matrixCells('x+1'),null);
 });
 
 test('continued-fraction scores and question-test comparison are those of STACK PHP',()=>{
