@@ -85,6 +85,17 @@ jobs:
           if grep -q SKIPPED "$RUNNER_TEMP/default-tests.txt"; then echo "::error::a test of the Maxima default was skipped"; exit 1; fi
       - name: Moodle's deployed seeds draw the same variables natively as in a stock Maxima with STACK's library
         run: python tests/native/deployed-seeds.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --stack-source .cache/stack --seeds 3 --output test-results/native-questions/deployed-seeds.json
+      - name: STACK PHP parity (batch 1) - engine against the real runtime, display options against a stock Maxima with STACK's library
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_SOURCE: ${{ github.workspace }}/.cache/stack
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+        run: |
+          export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
+          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_options_oracle.py \
+            > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
+          cat "$RUNNER_TEMP/php-parity.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
       - name: The vendored JSXGraph files are STACK's own, at the pin
         run: python scripts/vendor-jsxgraph.py .cache/stack --check
       - name: Compiler invariants and adapter lifecycle controls

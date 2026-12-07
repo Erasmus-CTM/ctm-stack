@@ -161,7 +161,7 @@
         try{
           await prepareRequest(request);
           if(!['validate','grade','tests'].includes(request.type))throw fault('Unknown native card request');
-          return {ok:true,result:await rpc({type:request.type,answers:request.answers||{}},30000)};
+          return {ok:true,result:await rpc({type:request.type,answers:request.answers||{},verified:request.verified},30000)};
         }catch(error){return {ok:false,error:{kind:error.kind==='author'?'author':'runtime',code:error.code||'maxima-card',message:String(error.message||error),restarted:false}};}
       },
       stop:async reason=>{retire(reason||'Stopped by the learner');return {restarted:false};},

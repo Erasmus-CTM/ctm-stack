@@ -77,6 +77,21 @@ local function nativeResources(runtime)
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),
     scripts={{path=quarto.utils.resolve_path('native/runtime-config.js'),afterBody=true}},resources=resources})
 end
+-- Files embedded in a question (decoded by the build, see ctm_stack_native.file_resources): each is a
+-- resource of a dependency whose script registers the served URLs in window.CTMStackFiles.
+local function fileResources(files)
+  if type(files) ~= 'table' or type(files.root) ~= 'string' or type(files.files) ~= 'table' or type(files.script) ~= 'string'
+      or type(files.tag) ~= 'string' or not files.tag:match('^[a-f0-9]+$') or not files.script:match('^files%-[a-f0-9]+%.js$') then
+    fail('native producer returned invalid question files')
+  end
+  local resources = {}
+  for _, name in ipairs(files.files) do
+    if type(name) ~= 'string' or not name:match('^[0-9a-f]+%-[A-Za-z0-9._-]+$') or name:find('..',1,true) then fail('unsafe question file name') end
+    resources[#resources+1] = {name=name,path=pandoc.path.join({files.root,name})}
+  end
+  quarto.doc.add_html_dependency({name='ctm-stack-files-' .. files.tag,version=version(),
+    scripts={{path=pandoc.path.join({files.root,files.script}),afterBody=true}},resources=resources})
+end
 -- Boards of STACK JSXGraph blocks: one host script and one shared frame
 -- document (with the pinned JSXGraph files) per site, not per board.
 local boardsInstalled = false
@@ -161,6 +176,7 @@ local function render(block)
   end
   local resolved = pandoc.json.decode(output)
   if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end
+  if cas == 'maxima' and resolved.nativeFiles then fileResources(resolved.nativeFiles) end
   for _,warning in ipairs(resolved.warnings or {}) do quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. warning) end
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)

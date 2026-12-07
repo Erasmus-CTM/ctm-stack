@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-const {Engine,testAnswerNote,casttext,boardHTML,maximaString}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+const {Engine,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
 
 test('question test notes use ordered subsequences with explicit anchoring',()=>{
   for(const [expected,actual,passed] of [
@@ -19,7 +19,7 @@ test('question test notes use ordered subsequences with explicit anchoring',()=>
 test('six equally weighted full marks remain exactly full marks',async()=>{
   const prts=Array.from({length:6},(_,i)=>({name:'p'+i,value:1}));
   const compiled={prts:Object.fromEntries(prts.map(p=>[p.name,{sig:p.name+'()'}])),statics:{}};
-  const question={prts,native:{compiled}};
+  const question={prts,inputs:[],native:{compiled}};
   let fractions=[1,1,1,1,1,1];
   const engine=new Engine(async()=>Object.fromEntries(prts.map((p,i)=>[p.name,[[],fractions[i],0,'',[]]])));
   // Isolate the weighted grade contract from the separately qualified native
@@ -58,4 +58,40 @@ test('a board is page data: its code cannot close the script element or run on t
 test('a string input keeps its text as a Maxima string',()=>{
   assert.equal(maximaString('say "hi" \\ now'),'"say \\"hi\\" \\\\ now"');
   assert.equal(maximaString(''),'""');
+});
+
+test('continued-fraction scores and question-test comparison are those of STACK PHP',()=>{
+  // Values of stack_utils::fix_to_continued_fraction($v, 4) and round(..., 3), run with php 8.3 on the pinned source.
+  for(const [value,fixed,rounded] of [[0.3333333,0.3333333333333333,0.333],[0.66667,0.6666666666666666,0.667],[0.1,0.1,0.1],
+    [0.0005,0.0005,0.001],[0.99996,1,1],[0.12345,0.12345679012345678,0.123],[0.8,0.8,0.8],[1.0000049,1,1],[0.0004999,0.0005,0.001]]){
+    assert.ok(Math.abs(fixToContinuedFraction(value,4)-fixed)<1e-15,String(value));
+    assert.equal(phpRound(fixToContinuedFraction(value,4),3),rounded,String(value));
+  }
+  const actual={score:0.3333333,penalty:0.1,answerNotes:['prt1-1-F','prt1-2-T']};
+  const run=(expected,penalty=0.1,got=actual)=>prtOutcome('prt1',expected,got,penalty).passed;
+  assert.ok(run({score:'0.333',penalty:'0.1',note:'prt1-2-T'}));
+  assert.ok(!run({score:'0.34',penalty:'0.1',note:'prt1-2-T'}));
+  // An empty expected penalty is the question's penalty; -1 ignores a score or a penalty.
+  assert.ok(run({score:'0.333',penalty:null,note:'prt1-2-T'}));
+  assert.ok(!run({score:'0.333',penalty:null,note:'prt1-2-T'},0.2));
+  assert.ok(run({score:'-1',penalty:'-1',note:'prt1-2-T'}));
+  assert.ok(!run({score:null,penalty:'0.1',note:'prt1-2-T'}));
+  // A response tree that did not run matches the note NULL only.
+  assert.ok(run({score:null,penalty:null,note:'NULL'},0.1,null));
+  assert.ok(!run({score:'0',penalty:'0',note:'prt1-1-T'},0.1,null));
+  assert.deepEqual(answerNoteMatches('[b|c]',['a','b','c']),[false,['The first answer note should be b, but was a']]);
+});
+
+test('a STACK message without an English text degrades visibly and is reported, not raised',async()=>{
+  const require=createRequire(import.meta.url);
+  require('../../_extensions/ctm-stack/native/feedback.js');
+  const pin=require('../../_extensions/ctm-stack/native/stack-pin.js');
+  const language={schema:1,stackRevision:pin,language:'en',messages:{Known:'A known message {$a->m0}.'}};
+  const compiled={statics:{},language};
+  const report=[];
+  const known=casttext(['%root',['%strans',"stack_trans('Known', !quot!x!quot!); !NEWLINE! "]],compiled,undefined,report);
+  assert.match(known,/A known message x\./);assert.deepEqual(report,[]);
+  const unknown=casttext(['%root',['%strans',"stack_trans('Unknown_Key'); !NEWLINE! "]],compiled,undefined,report);
+  assert.match(unknown,/untranslated/);assert.match(unknown,/Unknown_Key/);
+  assert.equal(report.length,1);assert.match(report[0],/unknown translation key: Unknown_Key/);
 });

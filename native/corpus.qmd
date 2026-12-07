@@ -431,7 +431,7 @@ Topics / Inequalities. It prepares, but its own tests give no score from the res
 
 #### Numerical input (min sf) {#numerical-input-min-sf}
 
-Features / input type sample questions. An input has its own options (for example a minimum of significant figures), which the native backend does not support yet.
+Features / input type sample questions. The native compiler rejects it: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, allowempty)
 
 [Download original XML](../questions/corpus/Numerical_input_min_sf.xml)
 
@@ -439,6 +439,6 @@ Features / input type sample questions. An input has its own options (for exampl
 
 ### How the table was made
 
-`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.12.0.dev0; the run took 15 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
+`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.13.0.dev0; the run took 13 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
 
 The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method and the other 24 example questions. The XML files are the same unchanged exports; their source and licence are in the [manifest](../questions/corpus/manifest.json).

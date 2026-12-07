@@ -71,7 +71,10 @@ def run(project,output,*,engine='chromium',executable=None):
                 report['checks'].append('wrong response earns zero')
                 for source in ['load("evil")','block([x],x:1)','1.2']:
                     answer(source,'invalid')
-                    assert card.locator('.stack-check').is_disabled()
+                    # As in Moodle, Check is available once there is an answer; an invalid one is not graded.
+                    assert not card.locator('.stack-check').is_disabled()
+                    card.locator('.stack-check').click()
+                    card.locator('.stack-result[data-state="invalid"]').wait_for(timeout=60000)
                 answer(selected()['plan']['teachers']['ans']['source'],'valid','correct')
                 report['checks'].append('forbidden calls, assignment and floats rejected; valid response recovers')
                 card.locator('.stack-tests').click()

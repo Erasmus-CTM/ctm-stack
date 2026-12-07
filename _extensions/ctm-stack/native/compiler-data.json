@@ -8706,6 +8706,16 @@
   "messages": {
     "true": "True",
     "false": "False",
+    "Variable_function": "The following appear in your expression as both a variable and a function: {$a->m0}.  Please clarify your input.  Either insert <code>*</code> symbols to remove functions, or make all occurrences functions.",
+    "Lowest_Terms": "Your answer contains fractions that are not written in lowest terms.  Please cancel factors and try again.",
+    "Equiv_Illegal_set": "Sets are not allowed when reasoning by equivalence.",
+    "Equiv_Illegal_list": "Lists are not allowed when reasoning by equivalence.",
+    "Equiv_Illegal_matrix": "Matrices are not allowed when reasoning by equivalence.",
+    "CommaError": "Your answer contains commas which are not part of a list, set or matrix.  <ul><li>If you meant to type in a list, please use <tt>{...}</tt>,</li><li>If you meant to type in a set, please use <tt>{...}</tt>.</li></ul>",
+    "Bad_assignment": "When listing the values of a variable you should do so in the following way: {$a->m0}.  Please modify your input.",
+    "ValidateVarsSpurious": "These variables are not needed: {$a->m0}.",
+    "ValidateVarsMissing": "These variables are missing: {$a->m0}.",
+    "TEST_FAILED_Q": "The answer test failed to execute correctly: please alert your teacher. ",
     "AT_MissingOptions": "Missing option when executing the test. ",
     "AT_InvalidOptions": "Option field is invalid. {$a->errors}",
     "AT_EmptySA": "Attempted to execute an answer test with an empty student answer, probably a CAS validation problem when authoring the question.",
@@ -8863,7 +8873,11 @@
     "equiv_NOR": "nor",
     "equiv_XOR": "xor",
     "equiv_XNOR": "xnor",
-    "equiv_IMPLIES": "implies"
+    "equiv_IMPLIES": "implies",
+    "Interval_notinterval": "An interval was expected, but instead we have {$a->m0}.",
+    "Interval_wrongnumargs": "Interval construction must have exactly two arguments, so this must be an error: {$a->m0}.",
+    "Interval_backwards": "When constructing a real interval the end points must be ordered. {$a->m0} should be {$a->m1}.",
+    "Interval_illegal_entries": "The following should not appear during construction of real sets: {$a->m0}"
   },
   "answerTests": {
     "AlgEquiv": {

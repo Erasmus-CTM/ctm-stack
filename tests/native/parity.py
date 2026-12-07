@@ -41,8 +41,15 @@ CHECKERS = {'python-checker.xml': '''def check(response, symbols):
 '''}
 
 
+def local_paths(text):
+    """The report is committed: a path of the machine that ran it becomes a path inside the repository
+    (examples/..., or the file's name) and never names a folder of that machine."""
+    text = re.sub(r'(?:/[^\s:/]+)+/(examples/stack/[^\s:]+)', r'\1', text)
+    return re.sub(r'/(?:tmp|home|root|Users|var|private|mnt|opt|usr)(?:/[^\s:/]+)*/([^\s:/]+)', r'\1', text)
+
+
 def short(error):
-    text = str(error).strip()
+    text = local_paths(str(error).strip())
     return text.split(': {')[0][:600] if 'question tests failed' in text else text[:600]
 
 

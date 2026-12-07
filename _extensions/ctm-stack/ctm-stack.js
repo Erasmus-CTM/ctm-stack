@@ -5,6 +5,13 @@
   function t(card, key, args) {
     return window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
   }
+  // Texts of STACK's own validation display (lang/en/qtype_stack.php, GPL-3.0-or-later,
+  // studentValidation_invalidAnswer and studentValidation_listofvariables). The catalogue
+  // of ctm-libs may not hold them: the English text is the fallback.
+  function tx(card, key, args, fallback) {
+    var value = window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
+    return value === undefined ? fallback : value;
+  }
   function backendFor(card) {
     var id = card.dataset.backend;
     if (backends.has(id)) return backends.get(id);
@@ -144,7 +151,22 @@
       } else if (part.message) target.appendChild(document.createTextNode(structuredMessage(card, part.message)));
     });
   }
+  // Files embedded in the question are served beside the page by the build; the question text holds the
+  // placeholder ctm-stack-file:<name> (no network, no Moodle URL), which is replaced by that URL.
+  function resolveFiles(element) {
+    var files = window.CTMStackFiles || {};
+    element.querySelectorAll('[src^="ctm-stack-file:"],[href^="ctm-stack-file:"],[poster^="ctm-stack-file:"]').forEach(function (item) {
+      ['src', 'href', 'poster'].forEach(function (attribute) {
+        var value = item.getAttribute(attribute);
+        if (value && value.indexOf('ctm-stack-file:') === 0) {
+          var url = files[value.slice('ctm-stack-file:'.length)];
+          if (url) item.setAttribute(attribute, url);
+        }
+      });
+    });
+  }
   function math(element) {
+    resolveFiles(element);
     // MathJax's document state is shared across cards and is not reentrant.
     mathQueue = mathQueue.catch(function () {}).then(async function () {
       var mj = await ensureMathJax();
@@ -177,13 +199,41 @@
     return element;
   }
 
+  // One input's validation message as STACK's render_validation shows it. STACK's showvalidation:
+  // 0 shows a message only for an invalid answer, 1 the interpretation and the variables found,
+  // 2 the interpretation, 3 the interpretation alone (compact). A blank input shows nothing.
+  function inputValidation(card, spec, name, detail, validation) {
+    var mode = spec && spec.showvalidation === false ? 0 : spec && spec.validationstyle || 1;
+    clearMath(validation);
+    validation.dataset.state = detail.blank ? 'blank' : detail.valid ? 'valid' : 'invalid';
+    validation.dataset.latex = detail.latex || '';
+    var text = '';
+    if (detail.blank) text = '';
+    else if (detail.valid) {
+      if (mode === 0) text = '';
+      else if (mode === 3) text = detail.latex ? '\\(' + detail.latex + '\\)' : '';
+      else {
+        text = t(card, 'interpretedAs', {latex: detail.latex});
+        if (mode === 1 && detail.lvars) text += ' ' + tx(card, 'variablesFound', {variables: '\\( ' + detail.lvars + ' \\)'},
+          'The variables found in your answer were: \\( ' + detail.lvars + ' \\)');
+      }
+    } else {
+      var reason = structuredMessage(card, detail.message) || detail.feedback || '';
+      text = native(card) ? tx(card, 'invalidAnswer', {}, 'This answer is invalid.') + (reason ? ' ' + reason : '') : reason;
+    }
+    validation.textContent = text;
+    math(validation);
+  }
+  function native(card) { return card.dataset.backend === 'maxima'; }
+
   function showGrade(card, result) {
     var output = card.querySelector('.stack-result');
     clearMath(output);
     output.replaceChildren();
     output.dataset.state = result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : 'retry';
     if (result.status === 'invalid') {
-      output.appendChild(node('p', 'stack-verdict', t(card, 'checkInput')));
+      output.appendChild(node('p', 'stack-verdict', native(card) && result.verify ? tx(card, 'validatedSubmitAgain', {},
+        'Your answers are valid. Check them, then press Check again.') : t(card, 'checkInput')));
     } else {
       output.appendChild(node('p', 'stack-verdict', result.score >= 1 ? t(card, 'correct') :
         result.score > 0 ? t(card, 'partial', {pct: Math.round(result.score * 100)}) : t(card, 'retry')));
@@ -192,13 +242,15 @@
     Object.keys(inputResults).forEach(function (name) {
       var detail = inputResults[name];
       var item = card.querySelector('.stack-answer[data-name="' + CSS.escape(name) + '"]');
-      if (item) item.setAttribute('aria-invalid', detail.valid === false ? 'true' : 'false');
+      if (item) item.setAttribute('aria-invalid', detail.valid === false && !detail.blank ? 'true' : 'false');
       var validation = card.querySelector('.stack-validation[data-name="' + CSS.escape(name) + '"]');
-      if (detail.feedback && validation) {
+      var spec = card.stackInputs && card.stackInputs[name];
+      if (native(card) && validation) inputValidation(card, spec, name, detail, validation);
+      else if (detail.feedback && validation) {
         clearMath(validation);
         validation.textContent = structuredMessage(card, detail.message) || detail.feedback;
       }
-      else if (detail.feedback) output.appendChild(node('p', 'stack-input-feedback', name + ': ' + detail.feedback));
+      else if (detail.feedback && !detail.blank) output.appendChild(node('p', 'stack-input-feedback', name + ': ' + detail.feedback));
     });
     Object.keys(result.prts || {}).forEach(function (name) {
       var detail = result.prts[name];
@@ -228,12 +280,13 @@
       var detail = result.inputs[name];
       var input = card.querySelector('.stack-answer[data-name="' + CSS.escape(name) + '"]');
       var validation = card.querySelector('.stack-validation[data-name="' + CSS.escape(name) + '"]');
-      if (input) input.setAttribute('aria-invalid', detail.valid ? 'false' : 'true');
+      if (input) input.setAttribute('aria-invalid', detail.valid || detail.blank ? 'false' : 'true');
       if (!validation) {
         validation = node('span', 'stack-validation');
         output.appendChild(node('p', '', name + ': '));
         output.appendChild(validation);
       }
+      if (native(card)) { inputValidation(card, card.stackInputs && card.stackInputs[name], name, detail, validation); return; }
       validation.dataset.state = detail.valid ? 'valid' : 'invalid';
       validation.dataset.latex = detail.latex || '';
       clearMath(validation);
@@ -302,6 +355,16 @@
     }
     var version = 0;
     var validatedSnapshot = null;
+    // STACK's mustverify: an input is scored only after the same text was validated (Moodle posts it
+    // twice). The native card remembers, per input, the text that was last found valid.
+    var lastValid = {};
+    // STACK compares what it validated with the contents of the response, which carry no meaning in their
+    // leading, trailing or repeated white space: such a difference alone does not ask for a new validation.
+    function sameText(a, b) {
+      var normal = function (text) { return String(text).trim().replace(/[ \t\r\n]+/g, ' '); };
+      return normal(a) === normal(b);
+    }
+    card.stackInputs = Object.fromEntries(payload.common.inputs.map(function (input) { return [input.name, input]; }));
     var checkedEvidence = null;
     var feedbackHandle = null;
     var matrixEditors = new Map();
@@ -324,6 +387,8 @@
         var editor = matrixEditors.get(input);
         if (!editor) { answers[input.dataset.name] = input.value; return; }
         var value = editor.read();
+        // A matrix with every cell empty is a blank answer (STACK does not grade it).
+        if (!value.raw.some(function (cell) { return cell.trim(); })) { answers[input.dataset.name] = ''; return; }
         var rows = [];
         for (var r = 0; r < value.rows; r++) {
           // Parentheses keep raw commas/brackets inside their own scalar cell.
@@ -378,7 +443,7 @@
       validatedSnapshot = null;
       checkedEvidence = null;
       if (feedbackHandle) feedbackHandle.cancel({ clearOutput: true });
-      if (check) check.disabled = true;
+      if (check) check.disabled = native(card) ? !hasAnswers() : true;
       clearPresentation();
     }
     var variantAt = function () {
@@ -446,10 +511,12 @@
       validatedSnapshot = null;
       checkedEvidence = null;
       if (feedbackHandle) feedbackHandle.reset();
+      lastValid = {};
       if (check) check.disabled = true;
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
         var editor = matrixEditors.get(item);
-        if (editor) editor.reset(); else item.value = '';
+        // A syntax hint with syntaxattribute 0 is the box's initial text.
+        if (editor) editor.reset(); else item.value = item.defaultValue;
         item.removeAttribute('aria-invalid');
       });
       var output = card.querySelector('.stack-result');
@@ -484,6 +551,8 @@
       if (approval) approval.textContent = variant.proposal ? t(card,'unapprovedVariant') : '';
       card.dispatchEvent(new CustomEvent('ctm-stack:variant-accepted',{bubbles:true,detail:{label:card.dataset.ctmId || payload.id,variant:identity()}}));
     }
+    // The file registry's script loads after the body: resolve again when the page is complete.
+    if (document.readyState === 'complete') resolveFiles(card); else window.addEventListener('load', function () { resolveFiles(card); });
     card.addEventListener('input', function (event) {
       if (event.target.matches('.stack-answer[data-name]')) {
         invalidate();
@@ -503,7 +572,7 @@
       var variant = variantAt();
       var answers = readAnswers();
       var snapshot = JSON.stringify(answers);
-      if (type === 'grade' && validatedSnapshot !== snapshot) {
+      if (type === 'grade' && !native(card) && validatedSnapshot !== snapshot) {
         if (check) check.disabled = true;
         message(resultBox, t(card, 'validateFirst'), 'invalid');
         return;
@@ -512,7 +581,8 @@
       message(resultBox, type === 'grade' ? t(card, 'checking', {backend: card.dataset.backend}) :
         type === 'validate' ? t(card, 'parsing') : t(card, 'runningTests'), 'loading');
       try {
-        var result = await evaluate(card, {type: type, question: payload.backend.question, variant: variant.plan, answers: answers}, function (stop) {
+        var verified = native(card) ? Object.keys(answers).filter(function (name) { return answers[name] !== '' && lastValid[name] !== undefined && sameText(lastValid[name], answers[name]); }) : undefined;
+        var result = await evaluate(card, {type: type, question: payload.backend.question, variant: variant.plan, answers: answers, verified: verified}, function (stop) {
           var button = node('button', 'stack-stop', t(card, 'stop')); button.type = 'button';
           button.addEventListener('click', function () { button.disabled = true; stop(); });
           card.querySelector('.stack-actions').appendChild(button);
@@ -520,6 +590,12 @@
         });
         if (result && result.superseded) return;
         if (generation !== version || JSON.stringify(readAnswers()) !== snapshot) return;
+        if (native(card) && result.inputs && type !== 'tests') {
+          // The inputs found valid are verified for their current text (STACK's second post).
+          Object.keys(answers).forEach(function (name) {
+            if (result.inputs[name] && result.inputs[name].valid === true) lastValid[name] = answers[name]; else delete lastValid[name];
+          });
+        }
         if (type === 'grade') {
           showGrade(card, result);
           checkedEvidence = { identity: responseIdentity(), summary: safeCheckEvidence(card, result) };
@@ -528,7 +604,7 @@
         else if (type === 'validate') {
           showValidation(card, result);
           validatedSnapshot = result.status === 'valid' ? snapshot : null;
-          if (check) check.disabled = validatedSnapshot === null;
+          if (check) check.disabled = native(card) ? !hasAnswers() : validatedSnapshot === null;
         } else showTests(card, result);
         if (type === 'grade' || type === 'validate') {
           matrixEditors.forEach(function (editor, host) {
@@ -556,7 +632,7 @@
           }
         }
       } finally {
-        if (type === 'grade') button.disabled = validatedSnapshot !== JSON.stringify(readAnswers());
+        if (type === 'grade') button.disabled = native(card) ? !hasAnswers() : validatedSnapshot !== JSON.stringify(readAnswers());
         else button.disabled = false;
       }
     }

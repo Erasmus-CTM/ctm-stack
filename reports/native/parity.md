@@ -54,7 +54,7 @@
 | LinearAlgebra_elementary_4 | `corpus/LinearAlgebra_elementary_4.xml` | 2/2 | 2/2 | – |
 | Logs_1 | `corpus/Logs_1.xml` | 3/3 | 3/3 | – |
 | Matrices_find det 2*2 | `corpus/Matrices_find-det-2-2.xml` | not prepared: Matrices_find det 2*2: Matrices_find det 2*2: questionvariables/statement[5]: Function determinant is not allo | 2/2 | – |
-| Numerical input (min sf) | `corpus/Numerical_input_min_sf.xml` | not prepared: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported | not prepared: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported | – |
+| Numerical input (min sf) | `corpus/Numerical_input_min_sf.xml` | not prepared: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported | not prepared: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, all | – |
 | 7.3.26 (Write sim. eqns. with matrices) (presentation teaching copy) | `corrected/7-3-26-(Write-sim-eqns-with-matrices).xml` | 1/1 | 1/1 | – |
 | AlgMap-1.5 (corrected teaching copy) | `corrected/AlgMap-1-5.xml` | 2/2 | 2/2 | – |
 | AlgMap-2.5 (corrected teaching copy) | `corrected/AlgMap-2-5.xml` | 3/3 | 3/3 | – |

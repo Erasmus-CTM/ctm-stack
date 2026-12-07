@@ -321,6 +321,12 @@ export function compileIR(question){
     if(feedbackMath.length)math.push(scope([...fv.names,'simp'],['simp:'+bool(prt.autosimplify),fv.statement,'['+feedbackMath.join(',')+']']));
   }
   const texts={};for(const field of ['questiontext','generalfeedback','specificfeedback','questionnote'])texts[field]=casttext(question[field],'question/'+field);
+  // An input's syntax hint is CASText (STACK evaluates it per variant): its value fills the box
+  // (syntaxattribute 0) or is the placeholder (1). A matrix input's hint would fill its cells; not supported.
+  for(const input of question.inputs)if(String(input.syntaxhint||'').trim()){
+    if(input.type==='matrix')fail('input/'+input.name+'/syntaxhint','a syntax hint on a matrix input is not supported (STACK fills the cells with it)');
+    texts['hint:'+input.name]=casttext(input.syntaxhint,'input/'+input.name+'/syntaxhint');
+  }
   const testInputs='['+question.qtests.map(test=>map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
     if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
     if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
@@ -330,7 +336,8 @@ export function compileIR(question){
     // native Maxima below; this branch performs no mathematical calculation.
     if(/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return [key,quote(value.trim())];
     let text;try{text=operand(value,'question test').text;}catch(error){return [key,quote(value)];}
-    return [key,exact(text)];
+    // STACK writes a computed test input with stack_dispvalue, whose unary_minus_sort turns (-4)*x into -4*x.
+    return [key,'block([ctm_print_value:unary_minus_initial_sum(unary_minus_sort('+text+')),fpprintprec:0],string(ctm_print_value))'];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];

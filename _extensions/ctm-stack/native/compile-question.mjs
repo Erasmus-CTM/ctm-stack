@@ -86,15 +86,17 @@ export class QuestionCompiler {
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
     const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,question.inputs.find(i=>i.name===k)?.type==='string'&&/^"(?:\\.|[^"\\])*"$/.test(v.source)?v.source.slice(1,-1).replace(/\\(.)/g,'$1'):questionEngine.written(v.source)])):plan.testInputs[full];
-    const teacher=await this.engine.grade(question,plan,teacherInputs);
-    if(teacher.status!=='graded'||Math.abs(teacher.score-1)>1e-8||Object.values(teacher.prts).some(p=>p.score!==1))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
+    const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
+    if(teacher.status!=='graded'||teacher.unattempted?.length||Math.abs(teacher.score-1)>1e-8||Object.values(teacher.prts).some(p=>p.score!==1))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
     const probes=[];
     for(const input of question.inputs)if(input.type==='algebraic')for(const answer of ['0','1']) {
       if(answer===teacherInputs[input.name])continue;
-      const result=await this.engine.grade(question,plan,{...teacherInputs,[input.name]:answer});
+      const result=await this.engine.grade(question,plan,{...teacherInputs,[input.name]:answer},{acceptValid:true,teacher:true});
       probes.push({input:input.name,answer,result,warning:result.score===1});
     }
-    const record={seed,plan,teacherInputs,tests:{passed:true,qtests:tests,teacher,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
+    // Messages of STACK that this build has no English text for: shown visibly on the card, reported to the build.
+    const warnings=[...new Set([...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result.warnings||[])])];
+    const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
     if(filename) {
       await fs.mkdir(this.cache,{recursive:true});
       const temp=filename+'.'+process.pid+'.tmp';

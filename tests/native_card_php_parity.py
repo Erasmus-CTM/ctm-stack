@@ -1,0 +1,173 @@
+"""The native card in a real browser: STACK's per-tree grading, mustverify, showvalidation, syntax hint, embedded files.
+
+Builds a one-page project with the component under test (a Quarto render with the staged Maxima runtime:
+CTM_STACK_NATIVE_PACKAGE, as CI's other native pages), serves it and drives the card with Playwright.
+
+    CTM_STACK_BROWSER=chromium python -m pytest -q tests/native_card_php_parity.py
+"""
+import base64
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import zlib
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / 'native'))
+import ctm_parts  # noqa: E402
+from test_php_parity_engine import input_xml, prt_xml, make  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file()), reason='needs a staged runtime-v3')
+
+
+def png():
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 3, 2, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(b'\0' + b'\xff\0\0' * 3 + b'\0' + b'\0\xff\0' * 3)) + chunk(b'IEND', b''))
+
+
+def feedback(name, sans, tans, text):
+    return prt_xml(name, sans, tans).replace('<truefeedback format="html"><text/>',
+        '<truefeedback format="html"><text>%s</text>' % text)
+
+
+def project(tmp, questions):
+    """questions: {label: xml}. Returns the rendered site folder."""
+    folder = tmp / 'project'
+    (folder / '_extensions').mkdir(parents=True)
+    shutil.copytree(ROOT / '_extensions/ctm-stack', folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
+    ctm_parts.install(folder, '')
+    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nfilters:\n  - ctm-stack\n')
+    # One page per question: every card boots its own Maxima, and several on one page starve a small CI runner.
+    for label, xml in questions.items():
+        (folder / (label + '.xml')).write_text(xml)
+        (folder / (label + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\n'
+            '```{.stack-question}\n#| label: %s\n#| file: %s.xml\n#| question: Parity\n#| variants: 1\n```\n' % (label, label))
+    env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
+    result = subprocess.run([os.environ.get('QUARTO', 'quarto'), 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return folder / '_site'
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve(site):
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(site)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+@pytest.fixture(scope='module')
+def site(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp('card')
+    xml = make([input_xml('a', 'x+1'), input_xml('b', '2*x', mustverify='0', syntaxhint='2*x', syntaxattribute='1')],
+        [feedback('pa', 'a', 'x+1', 'Part a is right.'), feedback('pb', 'b', '2*x', 'Part b is right.')],
+        text=' <img id="pic" src="@@PLUGINFILE@@/pic.png">')
+    xml = xml.replace('</question>', '<questiontext-file/></question>')
+    xml = xml.replace('<questiontext-file/>', '')
+    xml = xml.replace('</questiontext>', '<file name="pic.png" path="/" encoding="base64">%s</file></questiontext>' % base64.b64encode(png()).decode(), 1)
+    modes = {}
+    for mode in ('0', '2', '3'):
+        modes['mode' + mode] = make([input_xml('a', 'x+1', mustverify='0', showvalidation=mode)], [feedback('pa', 'a', 'x+1', 'ok')])
+    return serve(project(tmp, {'main': xml, **modes}))
+
+
+@pytest.fixture()
+def opened(site):
+    with sync_playwright() as pw:
+        browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
+
+        def open_page(label):
+            page = browser.new_page()
+            page.log = []
+            page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
+            page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+            page.on('requestfailed', lambda request: page.log.append('requestfailed: %s' % request.url))
+            page.goto('http://127.0.0.1:%d/%s.html' % (site.server_port, label), wait_until='domcontentloaded')
+            return page
+        yield open_page
+        browser.close()
+
+
+def card(page):
+    item = page.locator('.ctm-stack[data-backend="maxima"]').first
+    item.locator('.stack-answer').first.wait_for(timeout=240000)
+    try:
+        # By selector, not by a handle: the card element may be replaced while it starts.
+        page.wait_for_function('() => !!document.querySelector(\'.ctm-stack[data-backend="maxima"]\')?.dataset.stackVariantId', timeout=240000)
+    except Exception as error:
+        raise AssertionError('the card never got a variant: %s\n%s\n%s' % (item.inner_text()[:600], '\n'.join(page.log[-30:]), error)) from None
+    return item
+
+
+def test_mustverify_per_tree_results_and_hint(opened):
+    page = opened('main')
+    item = card(page)
+    b = item.locator('.stack-answer[data-name="b"]')
+    assert b.get_attribute('placeholder') == '2*x' and b.input_value() == ''
+    # The check button needs no earlier validation, only an answer.
+    assert item.locator('.stack-check').is_disabled()
+    item.locator('.stack-answer[data-name="b"]').fill('x*2')
+    assert not item.locator('.stack-check').is_disabled()
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Part b is right.').wait_for(timeout=120000)
+    # a is blank: its tree is not graded, and it shows no message.
+    assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
+    assert item.locator('.stack-validation[data-name="a"]').inner_text().strip() == ''
+    # a needs verification (mustverify): the first check validates it, the second grades it.
+    item.locator('.stack-answer[data-name="a"]').fill('1+x')
+    item.locator('.stack-check').click()
+    item.locator('.stack-validation[data-name="a"]').filter(has_text='nterpreted').wait_for(timeout=60000)
+    assert 'The variables found in your answer were' in item.locator('.stack-validation[data-name="a"]').inner_text()
+    assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
+    # White space alone does not ask for the validation again; another text does.
+    item.locator('.stack-answer[data-name="a"]').fill('  1+x ')
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Part a is right.').wait_for(timeout=60000)
+    item.locator('.stack-answer[data-name="a"]').fill('x+1')
+    item.locator('.stack-check').click()
+    item.locator('.stack-validation[data-name="a"]').filter(has_text='nterpreted').wait_for(timeout=60000)
+    assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
+
+
+def test_an_embedded_file_is_served_beside_the_page(opened):
+    page = opened('main')
+    item = card(page)
+    # The card's own image, not another element of the page that has the same id.
+    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.complete && i.naturalWidth > 0; }',
+        timeout=60000)
+    assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
+
+
+@pytest.mark.parametrize('mode', ['0', '2', '3'])
+def test_showvalidation_modes(opened, mode):
+    # 0: no message for a valid answer, 3: the interpretation alone, 2: the interpretation without the variables.
+    if True:
+        page = opened('mode' + mode)
+        item = card(page)
+        item.locator('.stack-answer').fill('1+x')
+        item.locator('.stack-check').click()
+        item.locator('.stack-feedback[data-name="pa"]').filter(has_text='ok').wait_for(timeout=120000)
+        text = item.locator('.stack-validation[data-name="a"]').inner_text()
+        if mode == '0':
+            assert text.strip() == ''
+        else:
+            assert 'variables found' not in text
+            assert ('interpreted' in text.lower()) == (mode == '2')
