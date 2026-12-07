@@ -143,6 +143,19 @@ name of the construct. Running the author's text in Maxima as STACK does (its `%
 and the replay of context-changing statements) is the next step; it needs a port of STACK's 995/996/998
 filters, which this batch measured but did not write.
 
+A call of a function the author names runs through STACK's own `%_C` (`996_call_modification.filter.php`; the
+library's `%_C` and `%_E` are in `stack/maxima/utils.mac:256-270` and check `FORBIDDEN_SYMBOLS_SET`); quoted (noun) calls are not
+wrapped, as there. STACK's run-time check follows only the head of a call, so a function value handed to `every`, `map`, a
+lambda, `sublist_indices`, `ev(psubst(...))` and the like could still be called without it. A static net therefore
+refuses, wherever it occurs and in every channel (question and feedback variables, node expressions, teacher
+answers, CASText, question tests): a symbol of `FORBIDDEN_SYMBOLS_SET` or of the security map's `'f'` functions, or one
+that reaches Lisp (`eval_string`, `parse_string`, names with `lisp`), as a value, a quoted symbol or a head; a function name that is not one of
+the pure callbacks passed as a value; a call whose head is a name the text binds (question variable, input, lambda
+parameter, iteration variable, block local); and the head builders `verbify`, `nounify`, `concat`, `psubst`, `sublis`,
+`opsubst`, `substpart`, `at`, `buildq`, `apply1`, `apply2`, `applyb1` and the map functions that take a function by name. Strings stay data. A
+function-valued argument that a legitimate question needs is refused here; `tests/native/author-safety.test.mjs`
+runs the known attacks on the real runtime and fails if one of them reaches a forbidden function.
+
 Author calls follow STACK's teacher-level rule: a function is refused when the pinned
 `security-map.json` marks it `'f'` (`cassecurity.class.php`, `998_security.filter.php`); every other
 function may be called. Our own additional refusals, with reasons, are: the functions that change
