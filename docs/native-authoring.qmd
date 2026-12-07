@@ -131,9 +131,17 @@ validation, feedback, conditionals and comments. Learner expressions use the
 same pinned JavaScript admission implementation as the checker payload, with
 an additional native serialization allowlist before Maxima evaluation.
 
-Author execution uses an explicit function allowlist independent of STACK's
-security-map completeness. `map` and custom `sort` callbacks must be literal
-allowlisted first-order functions or inline lambdas. Function names obtained
+Author calls follow STACK's teacher-level rule: a function is refused when the pinned
+`security-map.json` marks it `'f'` (`cassecurity.class.php`, `998_security.filter.php`); every other
+function may be called. Our own additional refusals, with reasons, are: the functions that change
+the Maxima context outside a block (`assume`, `declare`, `matchdeclare`, `tellsimp`, `tellsimpafter`,
+`ordergreat`, `orderless`, `texput`, ... : the native program does not yet replay them as STACK does);
+`apply`, `fullmap`, `scanmap` and kin (their argument names a function, and STACK checks that name at
+run time with `%_C`, which the native text rewriting does not do); names that reach Lisp
+(`eval_string_lisp`, `parse_string`, ...); and a question variable that is also called as a function
+(it could hold the name of a forbidden function). The runtime file system is in memory and a call stops after 30 s,
+so file input/output is not a host risk, and the `'f'` list already forbids it. `map` and custom `sort` callbacks must be literal
+first-order functions or inline lambdas. Function names obtained
 through variables, lists, strings, `concat` or `sconcat` do not grant executable
 authority. Stored lambdas, syntax forms passed as callbacks, `apply` and `at`
 remain outside this subset. Strings such as `"none"`, `"red"` and `"real"` are
@@ -230,7 +238,7 @@ A learner can press **Check answer** at once, as in Moodle: STACK grades each
 response tree only when every input it reads has been answered and, for an input
 with `mustverify` (STACK's default), validated for its current text, which the
 first press does (the card then shows the interpretation of the answer and the
-second press grades it; a change of white space alone does not ask again). A blank input is not graded and shows no message; an
+second press grades it; the text must be identical, white space included). A blank input is not graded and shows no message; an
 invalid input stops only the trees that read it. The input option `showvalidation`
 (0 message only for an invalid answer, 1 interpretation and variables, 2 interpretation,
 3 interpretation alone) is honoured. The **Validate answers** button remains. Instant

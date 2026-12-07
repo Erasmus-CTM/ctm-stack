@@ -29,12 +29,16 @@ test('absent feedback and question notes compile as empty strings', () => {
   assert.equal(compiled.texts.questionnote,'""');
 });
 
-test('literal question-test decimals preserve raw precision', () => {
+test('computed question-test inputs go through stack_dispvalue as STACK does', () => {
   const model=question('Question {@x@}');
   model.qtests=[{inputs:{ans:'17.50'}}];
   const compiled=compileIR(model);
-  assert.ok(compiled.testInputs.includes('"17.50"'));
-  assert.ok(!compiled.testInputs.includes('string(17.50)'));
+  assert.ok(compiled.testInputs.includes('stack_dispvalue(ctm_tv)'));
+  assert.ok(compiled.testInputs.includes('simp:false'));
+  assert.ok(compiled.testInputs.includes('fpprintprec:12'));
+  assert.ok(!compiled.testInputs.includes('unary_minus_sort'));
+  model.qtests=[{inputs:{ans:'RAW:17.50'}}];
+  assert.ok(compileIR(model).testInputs.includes('"17.50"'));
 });
 
 test('inline mathematics closes before the next expression', () => {
@@ -94,6 +98,22 @@ test('function authority uses an explicit allowlist including every callback pos
     `numer:eval_string_lisp;a:ev(${lisp},numer);`,
     `a:map(lambda([numer],ev(${lisp},numer)),[eval_string_lisp]);`,
   ])assert.throws(()=>compileIR(question('{@a@}',source)),undefined,source);
+});
+
+test('author calls follow the teacher security rule of the pinned security map', () => {
+  for(const ok of ['a:binomial(5,2);','a:partfrac(1/(x^2-1),x);','a:trigexpand(sin(2*x));','a:is_prime_like(3);'])
+    assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
+  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:assume(x>0);','a:declare(x,integer);','a:apply(sin,[1]);','a:eval_string_lisp("1");'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
+});
+
+test('a missing statement separator is inserted where the parser stops, as STACK does', () => {
+  for(const source of ['a:1\nb:2\nc:a+b','a:1 b:2','a:1+\n2\nb:3']){
+    const compiled=compileIR(question('{@b@}',source));
+    assert.ok(compiled.variables.statement.includes('b:'),source);
+  }
+  assert.ok(compileIR(question('{@b@}','a:1\nb:2')).variables.statement.split('_EC(').length===3);
+  assert.throws(()=>compileIR(question('{@b@}','a:1 ) b:2')),/unsupported Maxima syntax/);
 });
 
 test('ordinary strings remain data in variables, answers, labels and lambda collections',()=>{

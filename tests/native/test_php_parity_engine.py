@@ -174,6 +174,17 @@ def test_forbidden_words_follow_stack(tmp_path):
     assert out[3]['inputs']['a']['valid'] is True
 
 
+def test_matrix_input_is_checked_per_cell_when_structural_words_are_forbidden(tmp_path):
+    # input/matrix/matrix.class.php:310-335 validates each cell; the composed matrix(...) text is not checked.
+    xml=make([input_xml('a','matrix([1,2],[3,4])',type='matrix',forbidwords='(, ), [, ], ,')],[prt_xml('pa','a','matrix([1,2],[3,4])')])
+    out=run(tmp_path,xml,[{'op':'validate','answers':{'a':'matrix([1,2],[3,4])'}},
+        {'op':'validate','answers':{'a':'matrix([1,2*(x+1)],[3,4])'}},
+        {'op':'validate','answers':{'a':'matrix([1,sin(x)],[3,4])'}}])['results']
+    assert out[0]['inputs']['a']['valid'] is True
+    assert out[1]['inputs']['a']['valid'] is False and 'Forbidden operator' in out[1]['inputs']['a']['feedback']
+    assert out[2]['inputs']['a']['valid'] is False
+
+
 def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):
     for attribute,name in (('0','value'),('1','placeholder')):
         xml=make([input_xml('a','x',syntaxhint='a "+" b',syntaxattribute=attribute)],[prt_xml('pa','a','x')])

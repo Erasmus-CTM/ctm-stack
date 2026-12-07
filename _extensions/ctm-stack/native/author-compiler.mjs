@@ -11,6 +11,7 @@ const quote=s=>'"'+String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
 const bool=x=>x?'true':'false';
 const map=pairs=>'["stack_map"'+Object.entries(pairs).map(([k,v])=>',['+quote(k)+','+v+']').join('')+']';
 const scope=(locals,steps)=>'block(['+[...new Set(locals)].join(',')+'],'+steps.filter(Boolean).join(',')+')';
+const dispvalue=expression=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression+',if stringp(ctm_tv) then ctm_tv else stack_dispvalue(ctm_tv))';
 const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
 const ec=(expression,where)=>'_EC(errcatch('+expression+'),'+quote(where)+')';
 const functions=new Set(('sqrt sin cos tan sec csc cot sinh cosh tanh sech csch coth exp log ln abs '
@@ -33,6 +34,21 @@ const constants=new Map([['e','%e'],['pi','%pi'],['Pi','%pi'],['PI','%pi'],['i',
 const syntaxFunctions=new Set('map sort sublist apply subst substinpart ev at lambda block if makelist sum product'.split(' '));
 const callbacks=new Set([...functions].filter(name=>!syntaxFunctions.has(name)));
 const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
+// STACK's teacher-level function rule (cassecurity.class.php): a call is refused when the pinned security map
+// marks its function 'f'; everything else is allowed. Three further refusals are ours, see docs/native-authoring.qmd:
+// functions that change the Maxima context outside a block (contextvariable/blockexternal features), and functions
+// that call a function named by their argument (argumentasfunction/mapfunction), whose argument this transpiler
+// cannot yet check the way STACK's %_C does at run time.
+function callRefusal(name){
+  // Not in STACK's list, but reaches Lisp evaluation through Maxima's own function table.
+  if(/lisp|^eval_string|^parse_string|^ev_string/i.test(name))return 'evaluates Lisp or Maxima text';
+  const entry=data.security[name];
+  if(!entry)return '';
+  if(entry.function==='f')return 'forbidden by the security map';
+  if(entry.contextvariable||entry.blockexternal)return 'changes the Maxima context outside the question block';
+  if((entry.mapfunction||entry.argumentasfunction)&&!functions.has(name))return 'applies a function named by its argument';
+  return '';
+}
 function fail(where,message){throw new Error(where+': '+message);}
 function safeName(value,where,allowFunction=false){
   if(typeof value!=='string'||!/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||value.startsWith('ctm_')||!allowFunction&&constants.has(value)
@@ -45,6 +61,21 @@ function children(node){
 function parse(source,where){
   if(typeof source!=='string'||source.length>20000) fail(where,'author expression exceeds its text bound');
   try{return maximaParser.parse(source);}catch(error){fail(where,'unsupported Maxima syntax: '+error.message);}
+}
+// STACK reads keyvals with parse_and_insert_missing_semicolons (utils.php:231-260): where the parser stops
+// because a statement separator is missing, it inserts one before the token it stopped at and parses again.
+function parseWithInsertedSemicolons(source,where){
+  let text=source;
+  for(let inserted=0;inserted<2000;inserted++){
+    try{return {root:maximaParser.parse(text),source:text};}
+    catch(error){
+      const at=error.location?.start?.offset;
+      const wants=Array.isArray(error.expected)&&error.expected.some(e=>e.type==='class'&&String(e.parts?.join?.('')||e.description||'').includes(';'));
+      if(!wants||typeof at!=='number'||at<=0||at>=text.length)fail(where,'unsupported Maxima syntax: '+error.message);
+      text=text.slice(0,at)+';'+text.slice(at);
+    }
+  }
+  fail(where,'author text exceeds its statement bound');
 }
 function analyse(node,source,where,random=false){
   const read=new Set(),calls=new Set();let replacements=[],count=0;
@@ -73,7 +104,8 @@ function analyse(node,source,where,random=false){
     if(n.kind==='MPFunctionCall'){
       if(n.name.kind!=='MPIdentifier') fail(where,'dynamic function calls require a separate capability');
       const target=aliases[n.name.value]||n.name.value;
-      if(!functions.has(target)||!random&&/^(rand|random|multiselqn)/.test(target)) fail(where,'unsupported native author call '+target);
+      if(!random&&/^(rand|random|multiselqn)/.test(target)) fail(where,'unsupported native author call '+target);
+      {const why=functions.has(target)?'':callRefusal(target);if(why)fail(where,'unsupported native author call '+target+': '+why);}
       const callbackAt=target==='map'?0:target==='sort'&&n.args.length>1||target==='sublist'&&n.args.length>1?1:-1;
       if(callbackAt>=0)callback(n.args[callbackAt]);
       if(target==='lambda'){
@@ -147,8 +179,9 @@ function operand(source,where,random=false){
   if(items.length!==1||items[0].kind!=='MPStatement'||items[0].flags.length)fail(where,'expected one author expression without evaluation flags');
   return analyse(items[0].expression,source,where,random);
 }
-function keyval(source,where,random=false){
-  const root=parse(source,where),write=[],steps=[],called=new Set(),read=new Set();
+function keyval(original,where,random=false){
+  if(typeof original!=='string'||original.length>20000) fail(where,'author expression exceeds its text bound');
+  const {root,source}=parseWithInsertedSemicolons(original,where),write=[],steps=[],called=new Set(),read=new Set();
   for(const [at,statement] of root.items.entries()){
     if(statement.kind==='MPComment')continue;
     const node=statement.expression;
@@ -159,6 +192,8 @@ function keyval(source,where,random=false){
     rhs.calls.forEach(c=>called.add(c));rhs.read.forEach(n=>read.add(n));
     write.push(key);steps.push(ec(key+':'+rhs.text,where+'/'+at));
   }
+  // A variable used as a function name could hold the name of any function; STACK catches that at run time (%_C).
+  for(const name of called)if(write.includes(name))fail(where,'a question variable is also called as a function: '+name);
   return {names:write,random:[...called].some(c=>/^(rand|random|multiselqn)/.test(c)),statement:steps.length?'('+steps.join(',')+',if length(%ERR)>1 then error("native author definitions failed") else true)':null,
     references:{write:Object.fromEntries(write.map(n=>[n,true])),read:Object.fromEntries([...read].map(n=>[n,true]))}};
 }
@@ -330,14 +365,10 @@ export function compileIR(question){
   const testInputs='['+question.qtests.map(test=>map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
     if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
     if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
-    // Literal decimals are student text, including significant trailing zeros.
-    // Serializing a native float would turn 17.50 into 17.5 before NumDecPlaces
-    // sees its raw input. Expressions involving variables still evaluate in
-    // native Maxima below; this branch performs no mathematical calculation.
-    if(/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return [key,quote(value.trim())];
+    // STACK evaluates a computed test input with simp:false and prints it with its own
+    // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
     let text;try{text=operand(value,'question test').text;}catch(error){return [key,quote(value)];}
-    // STACK writes a computed test input with stack_dispvalue, whose unary_minus_sort turns (-4)*x into -4*x.
-    return [key,'block([ctm_print_value:unary_minus_initial_sum(unary_minus_sort('+text+')),fpprintprec:0],string(ctm_print_value))'];
+    return [key,dispvalue(text)];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];

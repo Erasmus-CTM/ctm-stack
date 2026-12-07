@@ -1,0 +1,48 @@
+import fs from 'node:fs';
+import readline from 'node:readline';
+import {QuestionCompiler} from '../../_extensions/ctm-stack/native/compile-question.mjs';
+import {NodeMaximaSession} from '../../_extensions/ctm-stack/native/node-session.mjs';
+const [,, input, output, shard, shards]=process.argv;
+const out=fs.createWriteStream(output,{flags:'a'});
+const root=process.env.CTM_STACK_NATIVE_PACKAGE;
+if(!root)throw new Error('set CTM_STACK_NATIVE_PACKAGE to the native runtime package folder');
+let shared=new NodeMaximaSession(root);
+const lines=readline.createInterface({input:fs.createReadStream(input)});
+let i=0,done=0;
+const race=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('driver deadline '+ms+' ms')),ms))]);
+for await(const line of lines){
+  if(!line.trim())continue;
+  if((i++)%Number(shards)!==Number(shard))continue;
+  const row=JSON.parse(line);
+  const res={key:row.key,group:row.group};
+  const t0=Date.now();
+  if(row.compile_error){res.error='compile: '+row.compile_error;out.write(JSON.stringify(res)+'\n');continue;}
+  let c;
+  try{
+    c=await QuestionCompiler.open(row.request);
+    c.session=shared;
+    try{
+      const rec=await race(c.seed(1),150000);
+      res.ok=true;res.unatt=rec.tests.teacher.unattempted;res.warn=rec.warnings;res.teacher=rec.tests.teacher.score;res.qtests=rec.tests.qtests.results.length;
+      res.warnings=rec.tests.wrongProbes.filter(p=>p.warning).length;
+    }catch(e){
+      res.ok=false;
+      const m=String(e&&e.message||e);
+      res.error=m.slice(0,600);
+      const j=m.indexOf('XML question tests failed: ');
+      if(j>=0){
+        try{
+          const t=JSON.parse(m.slice(j+'XML question tests failed: '.length));
+          res.failedTests=t.results.filter(r=>!r.passed).map(r=>({testcase:r.testcase,checks:r.checks.filter(x=>!x.passed).map(x=>({prt:x.prt,actual:{score:r.actual.prts?.[x.prt]?.score,penalty:r.actual.prts?.[x.prt]?.penalty,note:r.actual.prts?.[x.prt]?.note},status:r.actual.status,inputs:Object.fromEntries(Object.entries(r.actual.inputs||{}).map(([k,v])=>[k,v.valid===false?v.feedback:'valid']))}))}));
+          res.nTests=t.results.length;
+        }catch(x){res.error=m.slice(0,300);}
+      }
+    }
+  }catch(e){res.ok=false;res.error='open: '+String(e&&e.message||e).slice(0,400);}
+  finally{try{await c?.checker?.close();}catch(e){}}
+  res.ms=Date.now()-t0;
+  out.write(JSON.stringify(res)+'\n');
+  if(++done%30===0)await shared.stop('periodic restart');
+}
+await shared.stop();out.end();
+process.exit(0);
