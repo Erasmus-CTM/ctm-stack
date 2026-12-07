@@ -46,7 +46,7 @@ for (const name of FUNCTION_OPTIONS)
   generated.push([`write-fnoption-${name}`, `${name}:eval_string;`], [`write-fv-fnoption-${name}`, 'a:1;', `${name}:eval_string;`],
     [`write-block-fnoption-${name}`, `a:block([${name}:eval_string],1);`], [`write-lambda-fnoption-${name}`, `a:map(lambda([${name}],1),[1]);`],
     [`write-makelist-fnoption-${name}`, `a:makelist(1,${name},[1]);`]);
-// Variables the security map marks 'f': STACK's 998 filter forbids them (is_allowed_to_read is false), written or read.
+// Variables the security map marks 'f': this engine refuses to write and to read them.
 const forbiddenVariables = Object.entries(data.security).filter(([, entry]) => entry.variable === 'f').map(([name]) => name)
   .filter(name => /^[A-Za-z][A-Za-z0-9_]*$/.test(name));
 for (const name of forbiddenVariables)
@@ -85,9 +85,15 @@ if (isMainThread) {
   // Names an author may write: the math options that the security map lets an author set, and plain names that are no Maxima variable.
   for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'ind', 'inf', 'step', 'mainvar', 'numerator', 'keys', 'titles'])
     assert.doesNotThrow(() => compileIR(q(`${name}:1;`)), 'a plain written name was refused: ' + name);
-  // STACK refuses the plot and draw option names of its security map ('f' variables) for its own authors: so do we.
+  // The plot and draw option names of the security map ('f' variables) are not writable here.
   for (const name of ['title', 'grid', 'key', 'border', 'font', 'palette', 'xrange', 'yaxis', 'color'].filter(n => data.security[n]?.variable === 'f'))
     assert.throws(() => compileIR(q(`${name}:1;`)), undefined, 'a written variable of the security map (f) was accepted: ' + name);
+  // ... and not readable either, whichever f variable it is; the keyword of a plot option list stays allowed.
+  for (const [name, entry] of Object.entries(data.security).filter(([n, e]) => e.variable === 'f' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n)))
+    assert.throws(() => compileIR(q(`a:${name}+1;`)), /forbids is read|forbidden|reserved/, 'a read of a variable of the security map (f) was accepted: ' + name);
+  assert.doesNotThrow(() => compileIR(q('a:plot(x^2,[x,0,1],[grid,true],[color,red]);')), 'the option keywords of plot must stay allowed');
+  assert.throws(() => compileIR(q('a:ATValidator(1,2,f);')), /applies a function/, 'ATValidator must be refused');
+  assert.throws(() => compileIR(q('a:ctm_emit("x");')), /internal name/, 'a call head with the ctm_ prefix must be refused');
   for (const name of ['title', 'key', 'grid'])
     assert.ok(data.security[name]?.variable === 'f', name + ' is an f variable of the pinned security map');
   // The option variables Maxima applies as functions are refused whatever the security map says of them (matrix_element_* are marked s).

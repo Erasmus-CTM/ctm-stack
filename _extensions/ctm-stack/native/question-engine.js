@@ -260,7 +260,7 @@
       this.check(question, variant);
       const c = question.native.compiled, options = questionOptions(question);
       const locals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
-        'assume_real:' + bool(question.assumereal), 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
+        'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
         '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name)),
         ...Object.keys(c.variables.references.write).map(name)];

@@ -166,24 +166,33 @@ def test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_gra
     finally:
         if oracle.SERVER:
             oracle.SERVER[0].close()
-    bad = []
+    refusals = {tuple(row) for row in json.loads((HERE / 'answertest-expected-refusals.json').read_text())}
+    bad, ok = [], 0
     for row, outcome in zip(rows, outcomes):
         status, why = oracle.verdict(row, outcome)
-        # A refusal at build time ("ValueError": the text uses what the native compiler does not accept, see
-        # docs/native-authoring.qmd) is not a different result; 'na' rows have no counterpart in a response tree.
-        refused = status == 'error' and why.startswith('ValueError')
-        if status not in ('ok', 'na') and not refused and (row['name'], row['sans'], row['tans'], row['options']) not in KNOWN_DIFFERENCES:
+        key = (row['name'], row['options'], row['sans'], row['tans'])
+        # Only a refusal at build time that is listed (docs/native-authoring.qmd: the author-side subset) is not a difference;
+        # a different refusal, a difference or an error fails.
+        listed = (status == 'error' and why.startswith('ValueError') and key in refusals) or key in KNOWN_DIFFERENCES
+        if status in ('ok', 'na'):
+            ok += 1
+        elif not listed:
             bad.append((row['name'], row['options'], row['sans'], row['tans'], row['score'], row['note'], why))
     assert not bad, json.dumps(bad[:20], indent=1)
+    assert ok >= SUBSET_OK_FLOOR, 'rows that agree: %d' % ok
+
+
+SUBSET_OK_FLOOR = 293   # rows of the CI subset (299) that agree with PHP or have no counterpart in a tree; the other 6 are listed refusals
 
 
 # Rows of the PHP table on which the native engine differs from PHP, with the reason (see docs/native-authoring.qmd).
+# (name, options, student answer, teacher answer) of a row.
 KNOWN_DIFFERENCES = {
     # runtime-v3 returns "an incomplete result" for these noun integrals with infinite limits; a stock Maxima with the same
     # library answers at once (expected scores 0, 1 and -3).
-    ('AlgEquiv', 'F(xi)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', ''),
-    ('AlgEquiv', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', ''),
-    ('AlgEquiv', 'int(f(t)*%e^(-i*t*xi), t, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', ''),
+    ('AlgEquiv', '', 'F(xi)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
+    ('AlgEquiv', '', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
+    ('AlgEquiv', '', 'int(f(t)*%e^(-i*t*xi), t, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
 }
 
 
@@ -218,3 +227,35 @@ def test_a_penalty_that_is_not_a_number_is_an_error_of_the_tree_and_an_empty_one
     assert fine['prts']['p']['score'] == 1 and fine['prts']['p']['penalty'] == 0   # the branch not taken is not evaluated
     xml = engine.make([engine.input_xml('a', 'x+1')], [node_xml('AlgEquiv', 'a', 'x+1', '')], penalty='0.2')
     assert engine.run(tmp_path, xml, [wrong])['results'][0]['prts']['p']['penalty'] == 0.2
+
+
+@needs_runtime
+def test_a_global_set_by_one_tree_reaches_the_later_trees_of_the_same_grading_only(tmp_path):
+    # STACK instantiates one CAS session for all trees of a question (question.php:1416-1503), and ATEquiv with the option
+    # `assumereal` writes the global assume_real (assessment.mac:2665): the next tree sees it. A later grading starts again.
+    sys.path.insert(0, str(HERE))
+    import test_php_parity_engine as engine
+    inputs = [engine.input_xml('a', '[x=1]'), engine.input_xml('b', '[x^3=1,x=1]')]
+    p = node_xml('Equiv', 'a', '[x=1]', 'assume_real')
+    q = node_xml('Equiv', 'b', '[x^3=1,x=1]', '').replace('<name>p</name>', '<name>q</name>')
+    scenario = {'op': 'grade', 'answers': {'a': '[x=1]', 'b': '[x^3=1,x=1]'}, 'options': {'acceptValid': True}}
+    first = engine.run(tmp_path, engine.make(inputs, [p, q]), [scenario, scenario])['results']
+    for result in first:
+        assert result['prts']['q']['score'] == 1 and 'ASSUMEREALVARS' in str(result['prts']['q']['answerNotes'])
+    second = engine.run(tmp_path, engine.make(inputs, [q, p]), [scenario, scenario])['results']
+    for result in second:
+        assert 'ASSUMEREALVARS' not in str(result['prts']['q']['answerNotes'])
+
+
+@needs_php
+def test_a_penalty_with_a_non_ascii_digit_is_a_build_error_as_it_is_no_number_in_php(tmp_path):
+    # PHP's is_numeric() reads ASCII digits only; text that is no number is a CAS expression (prt.class.php:705-730), and
+    # the Arabic-Indic digit three is no expression either.
+    import test_php_parity_engine as engine
+    for text in ('٣', '٣.5', '1٣'):
+        xml = engine.make([engine.input_xml('ans1', 'x^2')], [node_xml('AlgEquiv', 'ans1', 'x^2', '', true_penalty=text)])
+        path = tmp_path / 'q.xml'
+        path.write_text(xml)
+        with pytest.raises(ValueError, match='truepenalty: unsupported Maxima syntax'):
+            question, _ = compiler.model(path, 'Parity')
+            compiler.compile_model(question)

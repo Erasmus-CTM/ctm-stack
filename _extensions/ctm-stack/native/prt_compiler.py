@@ -165,10 +165,7 @@ def compile_tree(tree):
     signature=function+'('+','.join(arguments)+')'
     internal=['ctm_score:0','ctm_penalty:0','ctm_feedback:""','ctm_path:[]','ctm_notes:[]',
         'ctm_active:'+quote(tree.start),'ctm_test','ctm_caught','ctm_delta','simp',
-        '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]',
-        # STACK evaluates each tree in a session of its own (question.php get_prt_result), so what a test sets for the rest
-        # of its session (`ATEquiv` with the option `assumereal` or `calculus` writes these three) must not reach another tree.
-        'assume_pos:assume_pos','assume_real:assume_real','stack_calculus:stack_calculus']
+        '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]']
     if continuations:internal.append('ctm_saved')
     locals_=internal+[identifier(n) for n in tree.feedback_names]
     body=['simp:'+('true' if tree.simplify else 'false')]

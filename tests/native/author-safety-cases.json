@@ -342,5 +342,41 @@
  [
   "write-grid-f-variable",
   "grid:true;a:1;"
+ ],
+ [
+  "read-key-f-variable",
+  "a:key+1;"
+ ],
+ [
+  "read-title-f-variable",
+  "a:title;"
+ ],
+ [
+  "read-double-underscore",
+  "a:__;"
+ ],
+ [
+  "read-underscore",
+  "a:_;"
+ ],
+ [
+  "read-values-variable",
+  "a:values;"
+ ],
+ [
+  "call-ATValidator",
+  "a:ATValidator(1,2,eval_string);"
+ ],
+ [
+  "value-ATValidator",
+  "a:map(ATValidator,[1]);"
+ ],
+ [
+  "call-ctm-head",
+  "a:ctm_emit(\"x\");"
+ ],
+ [
+  "call-ctm-head-in-list",
+  "a:[ctm_emit(\"x\")];"
  ]
 ]

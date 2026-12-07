@@ -135,7 +135,7 @@ an additional native serialization allowlist before Maxima evaluation.
 (`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,
 `UnitsAbsolute`, `UnitsStrictAbsolute`, `UnitsRelative`, `UnitsStrictRelative`: they need STACK's units
 declaration, `stack_unit_si_declare(true)`, and the units input, `question.php:410-420`) and `Validator`
-(the pinned library has no `ATValidator`). A node is the call that `prt.class.php:603-637` builds:
+(it applies a function that the teacher names, `apply(SO,[SA])`, which the native engine does not accept). A node is the call that `prt.class.php:603-637` builds:
 `AT<name>(sans, tans[, ev(options,simp)][, raw])`, run under the `simp` value of the controller's table
 (`controller.class.php:84-130`, compared with PHP in `tests/native/test_php_parity_batch3.py`). The options are part of
 the call only for a test that requires them (always) or allows them (when written: `SubstEquiv`, `Equiv`,
@@ -151,6 +151,12 @@ The form tests `EqualComAss`, `FacForm`, `SingleFrac` and `LowestTerms` no longe
 name: STACK passes any expression, and so does this engine (the SymPy engine still needs the input). What the
 oracle shows to differ from STACK's table is listed in `tests/native/test_php_parity_batch3.py`
 (`KNOWN_DIFFERENCES`) and in "Answer-test oracle" below.
+
+`SRegExp` matches with Maxima's `regex_match`, whose pattern is written by the
+author and which can backtrack without bound on a pattern such as `(a|aa)*c` (about 1.8 s for 22 letters, growing about
+1.6 times per letter). The calculation runs in the card's own worker: **Stop**, or the calculation ceiling, retires that
+worker (`backends/maxima.js`, `stop` and `restart`) and the card prepares a new one for the next request, so only the
+student's own page is held up. Keep patterns free of nested repetition.
 
 **The penalty of a branch.** Each branch of a node may carry its own penalty (`<truepenalty>`,
 `<falsepenalty>`). As in `prt.class.php:705-730` and `:803-830` the branch taken assigns the tree's penalty (it is
@@ -192,8 +198,8 @@ symbol: no Maxima system variable (the `boundp` symbols of Maxima 5.46 and of ru
 `maxima-globals.json`), no option variable of Maxima or its packages that is unbound until set (`lognumer`, `poly_*`,
 `romberg*`, ...; `modulus`, `ibase` and `obase` are listed with the runtime's own variables), no top-level variable of the
 STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...), no function name, and no variable that the pinned security map marks
-`'f'` (`key`, `title`, `grid`, `font`, `palette`, `xrange`, ...): STACK's 998 filter and `is_allowed_to_write` refuse them for
-its own authors (`cassecurity.class.php:322,398`), and there is no exception. `simp`, `numer`, `nouns` and `noeval` are
+`'f'` (`key`, `title`, `grid`, `font`, `palette`, `xrange`, `_`, `__`, ...): this engine refuses to write them, and to
+read them too (the option keywords that open a list argument of `plot` are the one exception). `simp`, `numer`, `nouns` and `noeval` are
 refused as written names too, by the evaluation-flag rule (a question variable `numer:true` stops the build; the supported
 form is `ev(expr, numer)`). Our own rule refuses the option variables whose value Maxima applies as a function, whatever the
 security map says of them (`matrix_element_mult`, `matrix_element_add`, `matrix_element_transpose`, `errorfun`, `sortfun`,
@@ -358,9 +364,10 @@ this guide) and 4 stop in runtime-v3 with "incomplete result" (`int(f(x)*%e^(-i*
 `tests/native/test_php_parity_batch3.py`). CI runs a fixed subset of about every eighth row and the first row of each test
 that must fail (`test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them`); the whole table is
 `python tests/native/answertest_oracle.py OUT.json` with `CTM_CHECKERS_FOLDER` and `CTM_STACK_NATIVE_PACKAGE` set.
-The oracle found, among other things, that a global that a test sets (`assume_real` by `ATEquiv` with the option
-`assumereal`) reached the next response tree of the question; every tree now has its own copy, as every tree has its own
-session in STACK.
+A global that a test sets (`assume_real` by `ATEquiv` with the option `assumereal`) reaches the later trees of the same
+grading, as in STACK, where all trees of a question share one CAS session (`question.php:1416-1503`); it never reaches
+the next grading (the program declares `assume_pos`, `assume_real` and `stack_calculus` as its own locals). The oracle
+therefore runs each `Equiv` and `EquivFirst` row as a question of its own.
 
 ## Compiler and audit
 

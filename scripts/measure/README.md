@@ -14,7 +14,7 @@ full-mark check pass.
 3. Keep the rows that have a `request` in `OUT/run.jsonl` and run, on two shards (the machine needs about
    2 CPUs and 7 GB), `node scripts/measure/dyn.mjs OUT/run.jsonl OUT/dyn-0.jsonl 0 2` and the same with `1 2`.
    One shared Maxima session is restarted every 30 questions; a question is cut off after 150 s.
-4. `python scripts/measure/compare.py INVENTORY.json.gz OUT [BASELINE_DYN.jsonl ...]`.
+4. `python scripts/measure/compare.py INVENTORY.json.gz OUT [BASELINE_DYN.jsonl ...]` (`AFTER_JSON` writes the summary, `AFTER_QUESTIONS` one row per question: build, run, pass, first error).
 
 The median is about 1.6 s per question. The sources are the ctm-checkers examples, ctm-stack's native
 questions, STACK's `samplequestions` and its `tests/behat` files.

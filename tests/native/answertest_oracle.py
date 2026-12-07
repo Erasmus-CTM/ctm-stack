@@ -32,7 +32,7 @@ import test_php_parity_engine as engine  # noqa: E402
 
 FIXTURES = HERE / 'answertest-php-fixtures.json.gz'
 # What the native engine does not run (see docs/native-authoring.qmd): the Units tests need the units declaration and
-# the units input; `Validator` has no function in the pinned library.
+# the units input; `Validator` applies a function that the teacher names (`apply(SO,[SA])`, stackmaxima.mac:1810) and is not supported natively.
 SKIPPED = {'Units', 'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'Validator'}
 
 
@@ -41,7 +41,9 @@ def load():
 
 
 RAW_TESTS = {'SigFigsStrict', 'NumSigFigs', 'NumDecPlaces'}
-STRING_TESTS = {'String', 'StringSloppy', 'SRegExp', 'Levenshtein'}
+# The controller's preprepare turns the texts of these tests into strings (controller.class.php:222-227).
+STRING_TESTS = {'String', 'StringSloppy', 'RegExp'}
+SESSION_WRITERS = {'Equiv', 'EquivFirst'}
 
 
 def node_xml(name, row, sans=None):
@@ -163,9 +165,25 @@ def run_rows(rows, work=None, size=16):
                 return attempt(group[:at]) + [{'error': text}] + attempt(group[at + 1:])
             middle = len(group) // 2
             return attempt(group[:middle]) + attempt(group[middle:])
-    outcomes = []
-    for start in range(0, len(rows), size):
-        outcomes.extend(attempt(rows[start:start + size]))
+    # STACK's table runs each row in a session of its own (the fixture is per test), a question's trees share one session
+    # (question.php:1416-1503). Only ATEquiv and ATEquivFirst write session globals (assume_real, assume_pos,
+    # stack_calculus: assessment.mac:2665-2666, 2703-2704), so those rows get a question of their own; the others share one.
+    groups, current = [], []
+    for index, row in enumerate(rows):
+        if row['name'] in SESSION_WRITERS:
+            groups.append([index])
+        else:
+            current.append(index)
+            if len(current) == size:
+                groups.append(current)
+                current = []
+    if current:
+        groups.append(current)
+    results = [None] * len(rows)
+    for group in groups:
+        for index, outcome in zip(group, attempt([rows[i] for i in group])):
+            results[index] = outcome
+    outcomes = results
     return outcomes
 
 
