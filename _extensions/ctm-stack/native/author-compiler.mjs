@@ -76,8 +76,8 @@ function safeName(value,where,allowFunction=false){
   // A written name (question or feedback variable, lambda parameter, iteration variable, block local) is a block local
   // of the program, and Maxima locals are dynamic: writing FORBIDDEN_SYMBOLS_SET, values, functions, ratprint, %ERR ...
   // would change what %_C and the grading code see. A written name must be an ordinary symbol that is no known
-  // Maxima or STACK global of any kind, no entry of the security map, and no all-capitals STACK-style name.
-  if(!allowFunction&&(data.security[value]||WRITE_FORBIDDEN.has(value)||FORBIDDEN_SYMBOLS.has(value)||lispLike(value)||/^[A-Z][A-Z0-9_]+$/.test(value)))
+  // Maxima or STACK global of any kind, no entry of the security map, .
+  if(!allowFunction&&((data.security[value]&&(data.security[value].variable==='f'||Object.keys(data.security[value]).some(k=>k!=='variable'))||data.security[value]?.globalyforbiddenvariable)||WRITE_FORBIDDEN.has(value)||FORBIDDEN_SYMBOLS.has(value)||lispLike(value)))
     fail(where,'a written name must not be a Maxima or STACK global, a security-map name or a reserved word: '+value);
   return value;
 }

@@ -157,7 +157,7 @@ parameter, iteration variable, block local); and the head builders `verbify`, `n
 text use the normalised name; a name whose normalisation would add anything but letters, digits, `_` or `%` is refused.
 A written name (question or feedback variable, lambda parameter, iteration variable, block local) must be an ordinary
 symbol: no Maxima system variable (the `boundp` symbols of Maxima 5.46, `maxima-globals.json`), no top-level variable of the
-STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...), no security-map name, no `%`-name or all-capitals name. Question variables are block
+STACK library (`FORBIDDEN_SYMBOLS_SET`, `%ERR`, ...), no security-map name. Question variables are block
 locals of the program and Maxima locals are dynamic, so writing `FORBIDDEN_SYMBOLS_SET` would empty `%_C`'s set for the
 whole evaluation; the refusal is what keeps the backstop out of the author's reach. `at` is an ordinary function (a
 forbidden name inside the substitution is refused as above) and the option keywords of `plot` (`box`, `axes`, ...) are not function values. Strings stay data. A
