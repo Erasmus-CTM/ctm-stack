@@ -7,7 +7,7 @@
  ],
  "sympy": "1.13.3",
  "node": "v22.23.5",
- "checkers": "0.12.0.dev0",
+ "checkers": "0.13.0.dev0",
  "questions": [
   {
    "file": "boolean-equivalence.xml",
@@ -3043,7 +3043,7 @@
    "sympy": {
     "prepared": false,
     "seeds": [],
-    "error": "UnsupportedQuestion: AlgMap-12.1: authoring names: _ctm-checkers-source/examples/stack/corpus/AlgMap-12-1.xml: AlgMap-12.1: questionvariables/statement[3]: Unexpected character '.' (U+002E) at position 1"
+    "error": "UnsupportedQuestion: AlgMap-12.1: authoring names: examples/stack/corpus/AlgMap-12-1.xml: AlgMap-12.1: questionvariables/statement[3]: Unexpected character '.' (U+002E) at position 1"
    },
    "maxima": {
     "prepared": true,
@@ -4978,7 +4978,7 @@
    "sympy": {
     "prepared": false,
     "seeds": [],
-    "error": "UnsupportedQuestion: Inequality_1: authoring names: _ctm-checkers-source/examples/stack/corpus/Inequality_1.xml: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1"
+    "error": "UnsupportedQuestion: Inequality_1: authoring names: examples/stack/corpus/Inequality_1.xml: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1"
    },
    "maxima": {
     "prepared": true,
@@ -5718,7 +5718,7 @@
    "sympy": {
     "prepared": false,
     "seeds": [],
-    "error": "UnsupportedQuestion: Matrices_find det 2*2: authoring names: _ctm-checkers-source/examples/stack/corpus/Matrices_find-det-2-2.xml: Matrices_find det 2*2: questionvariables/statement[5]: Function determinant is not allowed; use determinant*(...) for multiplication"
+    "error": "UnsupportedQuestion: Matrices_find det 2*2: authoring names: examples/stack/corpus/Matrices_find-det-2-2.xml: Matrices_find det 2*2: questionvariables/statement[5]: Function determinant is not allowed; use determinant*(...) for multiplication"
    },
    "maxima": {
     "prepared": true,
@@ -5789,7 +5789,7 @@
    "maxima": {
     "prepared": false,
     "seeds": [],
-    "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported"
+    "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, allowempty)"
    },
    "summary": {
     "sympy": {
@@ -6244,5 +6244,5 @@
    }
   }
  ],
- "seconds": 900
+ "seconds": 776
 }
