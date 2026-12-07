@@ -446,7 +446,7 @@ visual context through the shared extension; diagrams are not collected implicit
 
 PRTs are acyclic response-tree graphs with `=`, `+`, `-` branch score operations,
 feedback, notes and weighted aggregation. Branch-specific penalties are not
-supported. Native `<qtest>` cases check scores, initial-attempt penalty and
+supported by the SymPy engine; native Maxima supports them. Native `<qtest>` cases check scores, initial-attempt penalty and
 ordered answer notes, including anchored notes and `NULL`. The browser has no
 Moodle attempt state. For custom predicates, also select the checker filename
 on CLI tests; see the [Python guide](python-checker-api.qmd#for-developers).

@@ -57,6 +57,15 @@ summary={'method':'runtime-v3 seed=1 (QuestionCompiler.seed), scripts/measure; b
   'unblocked_by_any_gap':{g:dict(zip(('blocked','built','ran','passed'),t)) for g,t in anyg.items() if t[1]},
   'unblocked_by_first_gap':{g:{'blocked':t[0],'built':t[1],'ran':t[2],'passed':t[3]} for g,t in table.items() if t[1]}}
 if os.environ.get('AFTER_JSON'):json.dump(summary,open(os.environ['AFTER_JSON'],'w'),indent=1)
+if os.environ.get('AFTER_QUESTIONS'):
+    # One row per question, so that "no question that passed before is lost" can be checked from committed data:
+    # [file, question, build, run, pass, first error of a failing question].
+    rows=[]
+    for k in sorted(req):
+        st=state(k);r=dyn.get(k,{})
+        err=(req[k].get('compile_error') if st=='no-build' else (r.get('error') or ''))
+        rows.append([k[0],k[1],st!='no-build',st in('pass','fail-test'),st=='pass',(err or '')[:160]])
+    json.dump(rows,open(os.environ['AFTER_QUESTIONS'],'w'),ensure_ascii=False)
 base=set()
 for f in sys.argv[3:]:
     for l in open(f):

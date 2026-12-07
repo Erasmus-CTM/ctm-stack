@@ -31,12 +31,12 @@ def corpus():
             alternative = rng.choice(targets)
             branches = [prt.Branch(rng.choice(['=', '+', '-', '*']),
                 rng.choice([0, .1, .2, .333, .5, .618, .999, 1, 1.2, -.2]),
-                target, str(index)+side, None)
+                target, str(index)+side, None, rng.choice([None, None, 0, .25, .5, 1, 1.5, -.5]))
                 for target, side in [(following, 'T'), (alternative, 'F')]]
             nodes.append(prt.Decision(str(index), prt.NativeTest('AlgEquiv', str(index),
                 '1', '', '', False, True, False), *branches, False))
             encoded.append({side: {'mode': branch.mode, 'score': branch.score,
-                'next': branch.next_node, 'note': branch.note}
+                'next': branch.next_node, 'note': branch.note, 'penalty': branch.penalty}
                 for side, branch in zip(('true', 'false'), branches)})
         tree = prt.ResponseTree('audit', tuple(nodes), (), (), None, True,
             rng.choice([0, .1, .333, .618, 1.2]))

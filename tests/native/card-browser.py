@@ -44,9 +44,10 @@ def run(project,output,*,engine='chromium',executable=None):
                 card=page.locator('.ctm-stack[data-backend="maxima"]').first
                 control=page.locator('.ctm-stack[data-backend="sympy"] .stack-answer').first
                 if control.count():control.fill('x+1')
-                card.locator('.stack-answer').wait_for()
+                # A cold start of the runtime takes minutes on a loaded runner (WebKit last): wait by selector, not by a handle.
+                card.locator('.stack-answer').wait_for(timeout=240000)
                 data=json.loads(card.locator('.ctm-stack-data').text_content())
-                page.wait_for_function('el=>!!el.dataset.stackVariantId',arg=card.element_handle())
+                page.wait_for_function('()=>!!document.querySelector(\'.ctm-stack[data-backend="maxima"]\')?.dataset.stackVariantId',timeout=240000)
 
                 def selected():
                     identity=card.get_attribute('data-stack-variant-id')
@@ -85,7 +86,7 @@ def run(project,output,*,engine='chromium',executable=None):
                     old_id=selected()['id']
                     page.once('dialog',lambda dialog:dialog.accept())
                     card.locator('.stack-new-variant').click()
-                    page.wait_for_function('({el,id})=>el.dataset.stackVariantId!==id',arg={'el':card.element_handle(),'id':old_id})
+                    page.wait_for_function('id=>document.querySelector(\'.ctm-stack[data-backend="maxima"]\')?.dataset.stackVariantId!==id',arg=old_id,timeout=240000)
                     answer(selected()['plan']['teachers']['ans']['source'],'valid','correct')
                     workers=page.evaluate('nativeWorkers.filter(w=>w.url.includes("card-worker.js"))')
                     assert len(workers)>=2 and workers[-2]['terminated'],workers

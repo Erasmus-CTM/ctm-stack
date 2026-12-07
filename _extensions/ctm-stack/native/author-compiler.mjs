@@ -8,15 +8,27 @@ import maximaParser from './maxima-parser.cjs';
 import castextParser from './castext-parser.cjs';
 const data=JSON.parse(await fs.readFile(new URL('./compiler-data.json',import.meta.url)));
 const globals=JSON.parse(await fs.readFile(new URL('./maxima-globals.json',import.meta.url)));
-// Written names the author may not use: every symbol bound in Maxima or in STACK's library, and the option variables
-// that stay unbound until set (modulus, ibase, obase, ...). The option variables the pinned security map lets an
-// author set (variable feature 's') and domain are ordinary math options: they stay writable, as simp and assume_pos
-// are, because a question variable is a block local and the setting ends with the block.
+// Written names the author may not use: every symbol bound in Maxima or in STACK's library (`maxima`, `stack` and
+// `runtime` of maxima-globals.json; `modulus`, `ibase` and `obase` are in `runtime`), the option variables that stay
+// unbound until set (`options`: lognumer, poly_*, romberg*, ...), the variables the security map forbids ('f'), and the
+// option variables whose value Maxima applies as a function. The option variables the pinned security map lets an
+// author set (variable feature 's') and domain are ordinary math options: they stay writable, as assume_pos is,
+// because a question variable is a block local and the setting ends with the block.
 const WRITE_FORBIDDEN=new Set([...globals.maxima,...globals.stack,...(globals.runtime||[])]);
 for(const [name,entry] of Object.entries(data.security))if(entry.variable==='s'&&!entry.function)WRITE_FORBIDDEN.delete(name);
 WRITE_FORBIDDEN.delete('domain');
 // Option variables that stay unbound until set change every later evaluation, whatever the security map says of them.
 for(const name of globals.options||[])WRITE_FORBIDDEN.add(name);
+// Option variables whose value Maxima applies as a function: matrix_element_* (every matrix product, sum and transpose),
+// errorfun and sortfun, logconcoeffp (logcontract's predicate), the linear solvers of the linearalgebra package. Set to a
+// symbol such as eval_string, a later ordinary call would run it: no author may write one, whether the security map marks
+// it 's' or omits it.
+export const FUNCTION_OPTIONS=['matrix_element_mult','matrix_element_add','matrix_element_transpose','errorfun','sortfun',
+  'logconcoeffp','linear_solver','modular_linear_solver'];
+for(const name of FUNCTION_OPTIONS)WRITE_FORBIDDEN.add(name);
+// The variables the pinned security map marks 'f' (`key`, `title`, `grid`, `_`, `__`, ...) are neither written nor read
+// by an author of this engine (reads: see the identifier rule below; the option keywords of a plot list are exempt).
+for(const [name,entry] of Object.entries(data.security))if(entry.variable==='f')WRITE_FORBIDDEN.add(name);
 // STACK runs its 150_replace_unicode_letters before every security filter; so does this compiler: every identifier is
 // normalised first and every decision, and the emitted text, use the normalised name.
 const norm=value=>{let v=value;for(const [old,replacement] of data.replacements)if(v.includes(old))v=v.split(old).join(replacement);return v;};
@@ -56,6 +68,7 @@ const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
 // %_E check) and the functions the security map marks 'f', plus the symbols that reach Lisp or change global state.
 const FORBIDDEN_SYMBOLS=new Set(["%th", "adapth_depth", "alias", "aliases", "alphabetic", "appendfile", "apropos", "assume_external_byte_order", "backtrace", "batch", "barsplot", "batchload", "boxchar", "boxplot", "bug_report", "build_info", "catch", "chdir", "close", "closefile", "compfile", "compile", "compile_file", "concat", "current_let_rule_package", "data_file_name", "deactivate", "debugmode", "define", "define_variable", "del_cmd", "demo", "dependencies", "describe", "dimacs_export", "dimacs_import", "entermatrix", "error", "error_size", "error_syms", "errormsg", "eval_string", "example", "feature", "featurep", "features", "file_name", "file_output_append", "file_search", "file_search_demo", "file_search_lisp", "file_search_maxima", "file_search_tests", "file_search_usage", "file_type", "filename_merge", "flength", "FORBIDDEN_SYMBOLS_SET", "fortindent", "fortran", "fortspaces", "fposition", "freshline", "functions", "fundef", "funmake", "grind", "gnuplot_cmd", "gnuplot_file_name", "gnuplot_out_file", "gnuplot_preamble", "gnuplot_ps_term_command", "gnuplot_term", "inchar", "infeval", "infolists", "kill", "killcontext", "labels", "leftjust", "ldisp", "ldisplay", "lisp", "linechar", "linel", "linenum", "linsolvewarn", "load", "load_pathname", "loadfile", "loadprint", "macroexpand", "macroexpand1", "macroexpansion", "macros", "manual_demo", "maxima_tempdir", "maxima_userdir", "mkdir", "multiplot_mode", "myoptions", "newline", "nolabels", "opena", "opena_binary", "openr", "openr_binary", "openw", "openw_binary", "outchar", "packagefile", "parse_string", "pathname_directory", "pathname_name", "pathname_type", "pickapart", "piece", "playback", "plotdf", "print", "print_graph", "printf", "printfile", "prompt", "psfile", "quit", "read", "read_array", "read_binary_array", "read_binary_list", "read_binary_matrix", "read_hashed_array", "read_list", "read_matrix", "read_nested_list", "read_xpm", "readline", "readonly", "refcheck", "rembox", "remvalue", "remfunction", "reset", "rmxchar", "room", "run_testsuite", "run_viewer", "save", "savedef", "scatterplot", "starplot", "stemplot", "set_plot_option", "setup_autoload", "setcheck", "setcheckbreak", "setval", "showtime", "sparse6_export", "sparse6_import", "splice", "sprint", "status", "stringout", "supcontext", "system", "tcl_output", "terminal", "tex", "testsuite_files", "throw", "time", "timer", "timer_devalue", "timer_info", "to_lisp", "trace", "trace_options", "transcompile", "translate", "translate_file", "transrun", "ttyoff", "untimer", "untrace", "user_preamble", "values", "with_stdout", "write_binary_data", "write_data", "writefile", "%_ce_rem"]);
 for(const [name,entry] of Object.entries(data.security))if(entry.function==='f')FORBIDDEN_SYMBOLS.add(name);
+FORBIDDEN_SYMBOLS.add('ATValidator');
 for(const name of ['eval_string','parse_string','kill','remvalue','reset','remfunction','remove','remarray','remrule','set_random_state','make_random_state','verbify','nounify','concat','funmake','define','compile','translate','apply','eval','buildq','killcontext','supcontext','activate','deactivate','declare','assume','forget','put','qput','alias','ordergreat','orderless','unorder','stack_randseed','remrule','depends','gensym','make_string_input_stream','make_string_output_stream','get_output_stream_string','prederror','sequal_lisp'])FORBIDDEN_SYMBOLS.add(name);
 // Functions that build or replace the head of an expression from a value.
 const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','buildq','apply1','apply2','applyb1','funmake','concat','scanmap','fullmap','fullmapl','maplist','matrixmap','outermap','apply']);
@@ -70,6 +83,9 @@ let authorNames=new Set();
 function callRefusal(name){
   // Not in STACK's list, but reaches Lisp evaluation through Maxima's own function table.
   if(lispLike(name))return 'evaluates Lisp or Maxima text';
+  // The compiler's own namespace, and the answer test that applies a function the teacher names (apply(SO,[SA]), stackmaxima.mac:1810).
+  if(name.startsWith('ctm_'))return 'is an internal name of the native compiler';
+  if(name==='ATValidator')return 'applies a function named by its argument';
   if(FORBIDDEN_SYMBOLS.has(name))return 'forbidden at run time by the STACK library (FORBIDDEN_SYMBOLS_SET) or by this compiler';
   if(HEAD_BUILDERS.has(name))return 'builds or replaces a function head from a value';
   const entry=data.security[name];
@@ -210,6 +226,9 @@ function analyse(node,source,where,random=false){
       // A symbol that STACK's library forbids, or a function name that is not one of the pure callbacks, is never a value:
       // passed to every, map, a lambda or ev it would be called, which no static check follows.
       if(unsafeSymbol(n.value))fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
+      // A variable that the pinned security map marks 'f' (key, title, `_`, `__`, ...) is refused when read, as when written;
+      // only the option keywords that open a list argument of plot are exempt (marked above).
+      if(!n.plotOption&&data.security[n.value]?.variable==='f')fail(where,'a variable that the security map forbids is read: '+n.value);
       {const entry=data.security[n.value];
        if(!n.plotOption&&entry&&entry.function&&!entry.variable&&!entry.constant&&!entry.evflag&&!functions.has(aliases[n.value]||n.value))
          fail(where,'a function name is used as a value: '+n.value);}
@@ -418,9 +437,22 @@ export function compileIR(question){
       if(!data.answerTests[node.test]&&node.test!=='PythonChecker')fail(where,'unsupported native answer test '+node.test);
       const student=operand(node.student,where+'/student');
       const teacher=node.teacher?operand(node.teacher,where+'/teacher'):{text:'""',read:new Set()};
-      const options=node.options&&node.test!=='PythonChecker'?operand(node.options,where+'/options'):{text:'',read:new Set()};
+      // prt.class.php:641-648: STACK protects the names of two Maxima variables in the test options before parsing them.
+      const optionText=node.options?node.options.split('assume_pos').join('assumepos').split('assume_real').join('assumereal'):'';
+      // The options are part of the call only for a test that takes them (prt.class.php:615-624, controller.class.php:84-130):
+      // always for a test that requires them, and when given for one that allows them. The call is ev(<options>,simp), so the
+      // text is read as that call, with any further arguments the author wrote; every other test ignores its options.
+      const traits=data.answerTests[node.test];
+      const takesOptions=traits&&(traits.options===true||traits.options==='optional'&&optionText.trim()!=='');
+      const options=takesOptions&&optionText.trim()!==''?operand('ev('+optionText+',simp)',where+'/options'):{text:'',read:new Set()};
       for(const part of [student,teacher,options])part.read.forEach(n=>{if(inputs.includes(n))required.add(n);});
       const value={student:student.text,teacher:teacher.text,options:options.text};
+      // A branch penalty that is not a number is a CAS expression (prt.class.php:705-730, 803-830).
+      for(const branch of ['true','false'])if(typeof node[branch].penalty==='string'){
+        const penalty=operand(node[branch].penalty,where+'/'+branch+'penalty');
+        penalty.read.forEach(n=>{if(inputs.includes(n))required.add(n);});
+        value[branch+'Penalty']=penalty.text;
+      }
       for(const branch of ['true','false'])value[branch+'Feedback']=node[branch].feedback?.trim()
         ?casttext(' '+node[branch].feedback,where+'/'+branch+'feedback',feedbackMath,required):null;
       parsedNodes[node.name]=value;

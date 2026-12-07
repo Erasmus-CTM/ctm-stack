@@ -34,7 +34,7 @@ def run(project,output,engine='chromium',executable=None):
                 control=page.locator('[data-stack-id="sympy-control"] .stack-answer');control.fill('x+1')
                 def payload(card):return json.loads(card.locator('.ctm-stack-data').text_content())
                 def selected(card):
-                    page.wait_for_function('el=>!!el.dataset.stackVariantId',arg=card.element_handle())
+                    page.wait_for_function('el=>!!el.dataset.stackVariantId',arg=card.element_handle(),timeout=240000)
                     return next(row for row in payload(card)['variants'] if row['id']==card.get_attribute('data-stack-variant-id'))
                 def answer(card,text,state='correct'):
                     card.locator('.stack-answer').fill(text);card.locator('.stack-validate').click()
@@ -75,7 +75,7 @@ def run(project,output,engine='chromium',executable=None):
                 report['checks'].append('Stop interrupts a Python runaway, preserves answers and permits a fresh attempt')
                 previous=card.get_attribute('data-stack-variant-id')
                 page.once('dialog',lambda dialog:dialog.accept());card.locator('.stack-new-variant').click()
-                page.wait_for_function('({el,previous})=>el.dataset.stackVariantId!==previous',arg={'el':card.element_handle(),'previous':previous})
+                page.wait_for_function('({el,previous})=>el.dataset.stackVariantId!==previous',arg={'el':card.element_handle(),'previous':previous},timeout=240000)
                 answer(card,selected(card)['plan']['teachers']['ans']['source'])
                 assert page.evaluate('probe.workers.filter(w=>w.url.includes("card-worker.js")&&w.terminated).length')>=2
                 report['checks'].append('variant changes replace the native/Python context')

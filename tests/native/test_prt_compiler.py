@@ -30,12 +30,14 @@ def example():
 
 def expected(tree,verdicts):
     """Independent path specification: no compiler ordering or native calls."""
-    nodes={node.id:node for node in tree.nodes};key=tree.start;score=Decimal(0);notes=[];visited=[]
+    nodes={node.id:node for node in tree.nodes};key=tree.start;score=Decimal(0);notes=[];visited=[];penalty=Decimal(str(tree.penalty))
     while key is not None:
         assert key not in visited
         visited.append(key);node=nodes[key]
         branch=node.on_true if verdicts[int(key)] else node.on_false
         value=Decimal(str(branch.score))
+        # prt.class.php:705-730: every branch assigns the PRT's penalty, its own or the question's; the last branch taken counts.
+        penalty=Decimal(str(tree.penalty if branch.penalty is None else branch.penalty))
         if branch.mode=='=':score=value
         elif branch.mode=='+':score+=value
         elif branch.mode=='-':score-=value
@@ -43,7 +45,7 @@ def expected(tree,verdicts):
         else:raise AssertionError('Unknown mode in reference')
         notes.append(branch.note);key=branch.next_node
     rounded=lambda x:float(min(Decimal(1),max(Decimal(0),x)).quantize(Decimal('.001'),rounding=ROUND_HALF_EVEN))
-    return {'score':rounded(score),'penalty':rounded(Decimal(str(tree.penalty))),'notes':notes,'visited':visited}
+    return {'score':rounded(score),'penalty':rounded(penalty),'notes':notes,'visited':visited}
 
 
 def test_independent_paths_clip_and_multiplication():
@@ -98,7 +100,7 @@ def programs():
             true_next=str(index+1) if index+1<count else None
             false_next=rng.choice(targets)
             branches=[prt.Branch(rng.choice(['=','+','-','*']),rng.choice([0,.1,.2,.333,.5,.618,.999,1,1.2,-.2]),
-                nextnode,str(index)+side,None) for nextnode,side in [(true_next,'T'),(false_next,'F')]]
+                nextnode,str(index)+side,None,rng.choice([None,None,0,.25,.5,1,1.5,-.5])) for nextnode,side in [(true_next,'T'),(false_next,'F')]]
             nodes.append(prt.Decision(str(index),prt.NativeTest('AlgEquiv',str(index),'1','','',False,True,False),*branches,False))
         tree=prt.ResponseTree('audit',tuple(nodes),(),(),None,True,rng.choice([0,.1,.333,.618,1.2]))
         compiled=prt.compile_tree(tree)
@@ -109,6 +111,18 @@ def programs():
             expression+='ATAlgEquiv(s,t):=[true,member(s,ctm_verdicts),string(s),""],'+compiled['def']+','+compiled['sig']+')'
             rows.append({'id':str(graph)+'/'+str(bits),'expression':expression,'expected':expected(tree,verdicts)})
     return rows
+
+
+def test_a_branch_penalty_is_assigned_by_the_branch_taken_and_an_expression_is_evaluated_there():
+    tree=example()
+    nodes=list(tree.nodes)
+    nodes[0]=replace(nodes[0],on_true=replace(nodes[0].on_true,penalty=.25),on_false=replace(nodes[0].on_false,penalty='ctm_p+1'))
+    compiled=prt.compile_tree(replace(tree,nodes=tuple(nodes)))['def']
+    assert 'ctm_penalty:0.25' in compiled and 'ctm_penalty:ctm_p+1' in compiled
+    # the other branches keep the question's penalty
+    assert compiled.count('ctm_penalty:0.1')==6
+    with pytest.raises(ValueError):
+        prt.compile_tree(replace(tree,nodes=(replace(nodes[0],on_true=replace(nodes[0].on_true,penalty=float('nan'))),*nodes[1:])))
 
 
 def test_audit_inventory_exercises_many_paths():

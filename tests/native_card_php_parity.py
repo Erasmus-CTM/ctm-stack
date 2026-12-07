@@ -43,6 +43,14 @@ def feedback(name, sans, tans, text):
         '<truefeedback format="html"><text>%s</text>' % text)
 
 
+def both(name, test, sans, tans, options, true_text, false_text, false_penalty=''):
+    """A tree of one node that runs `test` and gives a feedback text on each branch (the false branch may carry a penalty)."""
+    xml = prt_xml(name, sans, tans, test=test).replace('<testoptions/>', '<testoptions>%s</testoptions>' % options)
+    xml = xml.replace('<truefeedback format="html"><text/>', '<truefeedback format="html"><text>%s</text>' % true_text)
+    xml = xml.replace('<falsefeedback format="html"><text/>', '<falsefeedback format="html"><text>%s</text>' % false_text)
+    return xml.replace('<falsepenalty/>', '<falsepenalty>%s</falsepenalty>' % false_penalty)
+
+
 def project(tmp, questions):
     """questions: {label: xml}. Returns the rendered site folder."""
     folder = tmp / 'project'
@@ -84,7 +92,10 @@ def site(tmp_path_factory):
     modes = {}
     for mode in ('0', '2', '3'):
         modes['mode' + mode] = make([input_xml('a', 'x+1', mustverify='0', showvalidation=mode)], [feedback('pa', 'a', 'x+1', 'ok')])
-    return serve(project(tmp, {'main': xml, **modes}))
+    tests = make([input_xml('a', '3*x^2', mustverify='0'), input_xml('b', '2*x', mustverify='0')],
+        [both('pa', 'Diff', 'a', '3*x^2', 'x', 'Differentiated.', 'Not the derivative.', '0.25'),
+         both('pb', 'CasEqual', 'b', '2*x', '', 'Same form.', 'Another form.', '1/4')])
+    return serve(project(tmp, {'main': xml, 'tests': tests, **modes}))
 
 
 @pytest.fixture()
@@ -175,3 +186,20 @@ def test_showvalidation_modes(opened, mode):
         else:
             assert 'variables found' not in text
             assert ('interpreted' in text.lower()) == (mode == '2')
+
+
+def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(opened):
+    # Diff and CasEqual are tests that STACK's controller supplies (batch 3); each branch carries a penalty, which STACK's
+    # PRT assigns when the branch is taken (a number or an expression: 1/4). The card shows the feedback of the branch taken.
+    page = opened('tests')
+    item = card(page)
+    item.locator('.stack-answer[data-name="a"]').fill('3*x^2')
+    item.locator('.stack-answer[data-name="b"]').fill('2*x')
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Differentiated.').wait_for(timeout=120000)
+    item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Same form.').wait_for(timeout=60000)
+    item.locator('.stack-answer[data-name="a"]').fill('x^4/4')
+    item.locator('.stack-answer[data-name="b"]').fill('x+x')
+    item.locator('.stack-check').click()
+    item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Not the derivative.').wait_for(timeout=120000)
+    item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Another form.').wait_for(timeout=60000)

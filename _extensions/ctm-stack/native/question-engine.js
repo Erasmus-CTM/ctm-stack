@@ -260,7 +260,7 @@
       this.check(question, variant);
       const c = question.native.compiled, options = questionOptions(question);
       const locals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
-        'assume_real:' + bool(question.assumereal), 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
+        'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
         '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name)),
         ...Object.keys(c.variables.references.write).map(name)];
@@ -469,8 +469,10 @@
       const total = weighted.reduce((sum,p) => sum + p.value, 0);
       for (const prt of evaluating) {
         const raw = results[prt.name];
-        if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR')throw fault('Native response tree failed: '+raw[2],raw[1]==='internal'?'runtime':'author');
+        if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR')throw fault('Native response tree failed: '+raw[2]+' of tree '+prt.name,raw[1]==='internal'?'runtime':'author');
         if (!Array.isArray(raw) || raw.length !== 5 || typeof raw[1] !== 'number') throw fault('Native PRT did not return its result: ' + prt.name);
+        // prt.evaluatable.class.php:158-164: a penalty that is not a number is an error of the tree (prtruntimepenalty).
+        if (typeof raw[2] !== 'number') throw fault('The penalty of the response tree is not a number: ' + prt.name, 'author');
         // stack_prt_evaluatable::unpack reads the score and the penalty as continued fractions of accuracy 4.
         const [path, , , feedback, notes] = raw, fraction = fixToContinuedFraction(raw[1], 4), penalty = fixToContinuedFraction(raw[2], 4);
         const answerNotes=path.flatMap((test,index)=>[test[2],notes[index]].filter(n=>typeof n==='string'&&n.trim()).map(n=>n.trim()));
