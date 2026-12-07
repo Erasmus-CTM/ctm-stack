@@ -119,10 +119,15 @@ def test_the_call_of_a_node_is_the_call_php_builds(tmp_path):
             refused += 1
             continue
         php_call = re.sub(r'\s+', '', row['call'])
-        assert re.sub(r'\s+', '', call).replace('%_C', '') == php_call, row
+        # The options go through STACK's 995 rewriting as every ev does: ev(x,simp) is ev(%_E(x),simp), which PHP adds when it compiles.
+        native = re.sub(r'\s+', '', call).replace('%_C', '')
+        while re.search(r'%_E\([^()]*\)', native):
+            native = re.sub(r'%_E\(([^()]*)\)', r'\1', native)
+        assert native == php_call, row
         assert simp == ('true' if DATA[row['test']]['simplify'] else 'false'), row
         checked += 1
-    assert checked > 200 and refused >= 30
+    # Fewer options stop the build than before batch 4: an unknown symbol is an inert flag of ev now (assume_pos, a variable), only a missing option or a flag this engine refuses stops it.
+    assert checked > 200 and refused >= 10
 
 
 @needs_php
@@ -133,7 +138,7 @@ def test_missing_options_stop_the_build_as_stack_does(tmp_path):
     # optional options (SubstEquiv, Equiv, EquivFirst) are left out when empty; tests that take none ignore what is written
     assert native_call(tmp_path, 'Equiv', 'ans1', 'x^2', '')[1] == 'ATEquiv(ans1,x^2)'
     assert native_call(tmp_path, 'AlgEquiv', 'ans1', 'x^2', '[y,NOCONST]')[1] == 'ATAlgEquiv(ans1,x^2)'
-    assert native_call(tmp_path, 'Int', 'ans1', '', 'x')[1] == 'ATInt(ans1,"",ev(x,simp))'
+    assert native_call(tmp_path, 'Int', 'ans1', '', 'x')[1].replace('%_E(x)', 'x') == 'ATInt(ans1,"",ev(x,simp))'
 
 
 def fixture_subset():
