@@ -1,0 +1,38 @@
+[
+  {
+    "file": "2_Binding_what_does_it_mean.xml",
+    "repository": "maths/moodle-qtype_stack",
+    "commit": "33383047af39c204bf4442802a058f8b918b2b1b",
+    "path": "samplequestions/stacklibrary/Doc-Examples/Specialist-Tools-Docs/JSXgraphs/2_Binding_what_does_it_mean.xml",
+    "sha256": "887265e6aef3fde969596bd4c2946e4662bbe89d2d2fcdc43d593ef0a2b26699",
+    "license": "CC-BY-SA-4.0 (the question metadata says cc-sa-4.0); STACK itself is GPL-3.0-or-later, see COPYING.txt",
+    "license_file": "COPYING.txt"
+  },
+  {
+    "file": "3_Two-way_binding_what_does_that_mean.xml",
+    "repository": "maths/moodle-qtype_stack",
+    "commit": "33383047af39c204bf4442802a058f8b918b2b1b",
+    "path": "samplequestions/stacklibrary/Doc-Examples/Specialist-Tools-Docs/JSXgraphs/3_Two-way_binding_what_does_that_mean.xml",
+    "sha256": "575ac35a28abbf51035d614cfd29020dc944e2867940a66c28d98599b8f65fdf",
+    "license": "CC-BY-SA-4.0 (the question metadata says cc-sa-4.0); STACK itself is GPL-3.0-or-later, see COPYING.txt",
+    "license_file": "COPYING.txt"
+  },
+  {
+    "file": "4_JSON_and_complex_binding.xml",
+    "repository": "maths/moodle-qtype_stack",
+    "commit": "33383047af39c204bf4442802a058f8b918b2b1b",
+    "path": "samplequestions/stacklibrary/Doc-Examples/Specialist-Tools-Docs/JSXgraphs/4_JSON_and_complex_binding.xml",
+    "sha256": "70e0682bf4028d3ffd93ad2d27708a5a992f3ec818e2a14c70854c54bc97706c",
+    "license": "CC-BY-SA-4.0 (the question metadata says cc-sa-4.0); STACK itself is GPL-3.0-or-later, see COPYING.txt",
+    "license_file": "COPYING.txt"
+  },
+  {
+    "file": "HELM_27.3.2.10_volume_of_prism_task.xml",
+    "repository": "maths/moodle-qtype_stack",
+    "commit": "33383047af39c204bf4442802a058f8b918b2b1b",
+    "path": "samplequestions/stacklibrary/Doc-Examples/Specialist-Tools-Docs/JSXgraphs/JSXGraph-examples/Calculus/HELM_27.3.2.10_volume_of_prism_task.xml",
+    "sha256": "0ac06592b1a0d06368873468f8379345da64c6a0cc5deedc5412efc48a3c5495",
+    "license": "CC-BY-SA-4.0 (the question metadata says cc-sa-4.0); STACK itself is GPL-3.0-or-later, see COPYING.txt",
+    "license_file": "COPYING.txt"
+  }
+]
