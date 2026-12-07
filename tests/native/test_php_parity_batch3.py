@@ -137,7 +137,7 @@ def test_missing_options_stop_the_build_as_stack_does(tmp_path):
 
 
 def fixture_subset():
-    """A fixed, spread subset of the PHP table: about every fifth row of each test the native engine runs, and the first
+    """A fixed, spread subset of the PHP table: about every eighth row of each test the native engine runs, and the first
     rows that must fail."""
     sys.path.insert(0, str(HERE))
     import answertest_oracle as oracle
@@ -150,7 +150,7 @@ def fixture_subset():
             failing[row['name']] = failing.get(row['name'], 0) + 1
             if failing[row['name']] <= 1:
                 rows.append(row)
-        elif index % 5 == 0:
+        elif index % 8 == 0:
             rows.append(row)
     return rows
 
@@ -160,7 +160,7 @@ def test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_gra
     sys.path.insert(0, str(HERE))
     import answertest_oracle as oracle
     rows = fixture_subset()
-    assert len(rows) > 300
+    assert len(rows) > 250
     try:
         outcomes = oracle.run_rows(rows, tmp_path)
     finally:

@@ -355,7 +355,7 @@ Of the 2285 rows of the tests that run (the six units tests and `Validator` are 
 `radexpand:all`, a dynamic call such as `"+"(a,b,c)` or a name such as `i`: the author-side subset of
 this guide) and 4 stop in runtime-v3 with "incomplete result" (`int(f(x)*%e^(-i*x*xi), x, -inf, inf)` as a noun in
 `AlgEquiv`; a stock Maxima with the same library answers at once: `KNOWN_DIFFERENCES` in
-`tests/native/test_php_parity_batch3.py`). CI runs a fixed subset of about every fifth row and the first row of each test
+`tests/native/test_php_parity_batch3.py`). CI runs a fixed subset of about every eighth row and the first row of each test
 that must fail (`test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them`); the whole table is
 `python tests/native/answertest_oracle.py OUT.json` with `CTM_CHECKERS_FOLDER` and `CTM_STACK_NATIVE_PACKAGE` set.
 The oracle found, among other things, that a global that a test sets (`assume_real` by `ATEquiv` with the option
