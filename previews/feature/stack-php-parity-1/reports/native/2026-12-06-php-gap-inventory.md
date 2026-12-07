@@ -4,9 +4,11 @@
 >
 > | | before | after |
 > |---|---|---|
-> | of the 533 that ran, still run | - | 531 (the other 2 stopped on embedded file names with `^` or `..`; the name sanitising was then fixed and both run again) |
+> | of the 533 that ran, still run | - | 533 (an earlier run of this branch had lost 2 that stopped on embedded file names with `^` or `..`, and a review change then made HELM 1.3.3.2 fail its own test 3 until computed test inputs were written as STACK writes them, `unary_minus_sort`; all three run again) |
 > | of the 101 that diverged at runtime, now pass | 0 | 50 (their XML tests failed under the earlier comparison: empty or -1 expectations, penalty defaults, rounding) |
 > | previously blocked, now run (only gate was a question option, `syntaxattribute` 1 or `showvalidation` 2) | 0 | 31 of 33 (one refused for `decimals` `,`, one fails its XML test on an input it reports as not numerical) |
+>
+> After the review of this batch: forbidden words now include the operators `(` `)` `[` `]` `{` `}` and `,` (HELM 1.3.3.2 and 1.3.3.3 forbid `(` and `)`; both still run), a test whose inputs are all empty and whose expected notes are all NULL does not pass (no corpus question has one), the question penalty and expected penalties near a third are fixed as STACK does (no corpus question has one), an SVG file is parsed and checked by namespace and element (79 of the 80 corpus questions with an SVG file are accepted; the one refused holds a `foreignObject`, as before), and two files of one name with different contents stop the build (none in the corpus).
 >
 > The 51 divergences that remain are not closed by batch 1 (38 XML-test failures of other causes, 8 "Maxima could not evaluate the question program", 2 teacher vectors, 3 others).
 
