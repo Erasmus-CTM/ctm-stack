@@ -83,6 +83,8 @@ class ResponseTree:
     start: str = '0'
     # Feedback variables of the name of a question variable or an input: copies that start with that value.
     feedback_inherited: tuple = ()
+    # Functions that the feedback variables define: local to the response tree function.
+    feedback_functions: tuple = ()
 
 
 def tree_from_model(model,parsed,traits):
@@ -105,7 +107,8 @@ def tree_from_model(model,parsed,traits):
         nodes.append(Decision(node['name'],predicate,*branches,node['quiet']))
     return ResponseTree(model['name'],tuple(nodes),tuple(parsed['required']),tuple(parsed['feedbackNames']),
         parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'],
-        feedback_inherited=tuple(parsed.get('feedbackInherited',())))
+        feedback_inherited=tuple(parsed.get('feedbackInherited',())),
+        feedback_functions=tuple(parsed.get('feedbackFunctions',())))
 
 
 def topological(tree):
@@ -172,7 +175,9 @@ def compile_tree(tree):
     if continuations:internal.append('ctm_saved')
     inherited=set(tree.feedback_inherited)
     locals_=internal+[identifier(n)+(':'+n if n in inherited else '') for n in tree.feedback_names if n!='simp']
-    body=['simp:'+('true' if tree.simplify else 'false')]
+    # Maxima accepts one local(...) call per block, as a statement of that block: the functions the feedback variables define.
+    body=(['local('+','.join(identifier(n) for n in tree.feedback_functions)+')'] if tree.feedback_functions else [])
+    body.append('simp:'+('true' if tree.simplify else 'false'))
 
     def checked(expression,where):
         # Preserve internal-fault classification across an authored compiled

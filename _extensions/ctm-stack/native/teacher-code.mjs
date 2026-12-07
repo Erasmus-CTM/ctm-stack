@@ -228,6 +228,15 @@ export function createTeacherCode(){
         if(name==='block'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
         if(['makelist','sum','product','create_list'].includes(name))binder(n.args[1]);
         if(CONTEXT_ORDER.has(name))n.args.forEach(binder);
+        // The left side of a substitution or of an evaluation binding names a symbol that the equation gives a value to
+        // (ev(x,i=i0), subst(e=2,x)): the question uses that name as an ordinary symbol, not as a constant.
+        if(['ev','subst','at'].includes(name)){
+          const equation=a=>{
+            if(a&&a.kind==='MPOperation'&&(a.op==='='||a.op===':')&&a.lhs.kind==='MPIdentifier')note(a.lhs);
+            else if(a&&a.kind==='MPList')a.items.forEach(equation);
+          };
+          n.args.forEach(equation);
+        }
       }
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
       children(n).forEach(walk);
@@ -628,9 +637,14 @@ export function createTeacherCode(){
       steps.push(ec(text,label));
     }
     // A function defined by the author is local to the program: its definition ends with the block, as a variable's value does.
-    const locals=defined.length?['local('+defined.join(',')+')']:[];
+    // `functions` lists them. The statement does not declare them: Maxima accepts one local(...) call per block, and only as a
+    // statement of the block itself, so the program (question variables) and the response tree function (feedback variables)
+    // declare them in the one local(...) of their own block.
     return {names:write,functions:defined,contexts:[...contexts],preamble,random:[...called].some(c=>/^(rand|random|multiselqn)/.test(c)),
-      statement:steps.length?'('+[...locals,...steps].join(',')+',if length(%ERR)>1 then error("native author definitions failed") else true)':null,
+      statement:steps.length?'('+steps.join(',')+',if length(%ERR)>1 then error("native author definitions failed") else true)':null,
+      // The same statements without the final check: a statement that fails leaves its names unassigned. Used where the program
+      // only previews what the author's arguments evaluate to while the inputs are still unassigned.
+      tolerant:steps.length?'('+steps.join(',')+',true)':null,
       references:{write:Object.fromEntries(write.map(n=>[n,true])),read:Object.fromEntries([...read].map(n=>[n,true]))}};
   }
   function ec(expression,where){return '_EC(errcatch('+expression+'),'+quote(where)+')';}

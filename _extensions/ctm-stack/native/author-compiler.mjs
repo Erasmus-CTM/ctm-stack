@@ -13,6 +13,12 @@ const map=pairs=>'["stack_map"'+Object.entries(pairs).map(([k,v])=>',['+quote(k)
 const scope=(locals,steps)=>'block(['+[...new Set(locals)].join(',')+'],'+steps.filter(Boolean).join(',')+')';
 const dispvalue=expression=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression+',if stringp(ctm_tv) then ctm_tv else stack_dispvalue(ctm_tv))';
 const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
+// A value that the build only previews (the review snapshot of what a node's arguments evaluate to, with the inputs unassigned): an
+// argument that cannot be evaluated there (first(ans1) with ans1 still a symbol) is shown as its own text instead of ending the
+// question. A node whose test simplifies is evaluated with simp:true, the way the response tree evaluates it (an integral of an
+// unsimplified expression does not return in Maxima).
+const preview=(value,text,simplified=false)=>'block([ctm_r],ctm_r:errcatch('+(simplified?'block([simp:true],'+exact(value)+')':exact(value))+'),'
+  +'if ctm_r=[] then '+quote(text)+' else first(ctm_r))';
 const ec=(expression,where)=>'_EC(errcatch('+expression+'),'+quote(where)+')';
 function feedbackStyle(prt){
   const style=prt.feedbackstyle===undefined||prt.feedbackstyle===null||prt.feedbackstyle===''?1:Number(prt.feedbackstyle);
@@ -91,7 +97,7 @@ export function compileIR(question){
       if(n.name==='latex'||n.name==='raw'){
         const text=n.children.map(c=>c.value).join(''),parsed=operand(text,where+'/'+n.name),value=parsed.text;
         parsed.read.forEach(key=>readOutput.add(key));
-        mathOutput.push(exact(value));
+        mathOutput.push(mathOutput===math?exact(value):preview(value,text));
         if(n.name==='raw')return scope(['ctm_text'],[ec('ctm_text:'+value,where+'/raw'),'string(ctm_text)']);
         const inMath=mathMode(source.slice(0,n.position.start.offset));
         return scope(['_ct2_tmp','_ct2_simp'],['_ct2_simp:simp','_ct2_tmp:'+quote(text),ec('_ct2_tmp:'+value,where+'/latex'),
@@ -103,7 +109,7 @@ export function compileIR(question){
         let index=0;const branches=lengths.map(length=>{const nodes=n.children.slice(index,index+length);index+=length;return list(nodes);});
         let expression=branches.length>tests.length?branches.at(-1):'""';
         for(let at=tests.length-1;at>=0;at--){
-          const parsed=operand(tests[at].value,where+'/if'),condition=parsed.text;parsed.read.forEach(key=>readOutput.add(key));mathOutput.push(exact(condition));
+          const parsed=operand(tests[at].value,where+'/if'),condition=parsed.text;parsed.read.forEach(key=>readOutput.add(key));mathOutput.push(mathOutput===math?exact(condition):preview(condition,tests[at].value));
           expression='if ('+condition+') then '+branches[at]+' else '+expression;
         }
         return expression;
@@ -196,12 +202,14 @@ export function compileIR(question){
       for(const branch of ['true','false'])value[branch+'Feedback']=node[branch].feedback?.trim()
         ?casttext(' '+node[branch].feedback,where+'/'+branch+'feedback',feedbackMath,required):null;
       parsedNodes[node.name]=value;
-      snapshots[node.name]=map({student:exact(student.text),teacher:exact(teacher.text),
-        options:node.test==='PythonChecker'?quote(node.options):options.text?exact(options.text):'""'});
+      const simplified=!!traits?.simplify;
+      snapshots[node.name]=map({student:preview(student.text,node.student,simplified),teacher:preview(teacher.text,node.teacher||'',simplified),
+        options:node.test==='PythonChecker'?quote(node.options):options.text?preview(options.text,optionText,simplified):'""'});
     }
-    prts[prt.name]={feedbackStatement:fv.statement,feedbackNames:fv.names,feedbackInherited:inherited,feedbackStyle:feedbackStyle(prt),required:inputs.filter(n=>required.has(n)),nodes:parsedNodes,defaultPenalty:question.penalty};
-    grading[prt.name]=scope([...feedbackLocals,'simp'],['simp:'+bool(prt.autosimplify),fv.statement,'simp:false',map(snapshots)]);
-    if(feedbackMath.length)math.push(scope([...feedbackLocals,'simp'],['simp:'+bool(prt.autosimplify),fv.statement,'['+feedbackMath.join(',')+']']));
+    prts[prt.name]={feedbackStatement:fv.statement,feedbackNames:fv.names,feedbackFunctions:fv.functions,feedbackInherited:inherited,feedbackStyle:feedbackStyle(prt),required:inputs.filter(n=>required.has(n)),nodes:parsedNodes,defaultPenalty:question.penalty};
+    // The review snapshot runs with the inputs unassigned; a feedback variable that needs an input's value fails there and stays unassigned.
+    grading[prt.name]=scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],['simp:'+bool(prt.autosimplify),fv.tolerant,'simp:false',map(snapshots)]);
+    if(feedbackMath.length)math.push(scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],['simp:'+bool(prt.autosimplify),fv.tolerant,'['+feedbackMath.join(',')+']']));
   }
   // Ordering is applied when a symbol is read: one ordering statement per program, as Maxima allows.
   if(preamble.filter(p=>/^(ordergreat|orderless)\(/.test(p)).length>1)fail('question','more than one ordering statement (ordergreat or orderless)');

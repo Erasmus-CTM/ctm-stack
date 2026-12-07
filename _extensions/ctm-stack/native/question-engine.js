@@ -68,28 +68,41 @@
     }
     return cells;
   }
+  // The Maxima text of an admitted learner expression, built from the admitted tree only. Binary arithmetic is written with
+  // the parentheses its precedence and associativity need and no more, so that Maxima reads a*b*c and a+b+c as one product and
+  // one sum (a parenthesis around a left operand would make it a product of a product, which the answer tests that look at the
+  // form of the answer, and an author's feedback variables, take apart differently). Every other construct keeps its own
+  // parentheses.
+  const ARITHMETIC = {'+':10,'-':10,'*':20,'/':20,'^':30,'**':30};
   function learnerSource(tree) {
     let count = 0;
+    // Returns [text, precedence]; an atom has the precedence 100.
     function visit(n, depth) {
       if (!n || ++count > 700 || depth > 350 || !Array.isArray(n.children)) throw fault('Malformed admitted expression', 'runtime');
       const children = n.children.map(c => visit(c, depth + 1));
-      if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return n.value;
-      if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return constants.get(n.value) || n.value;
-      if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return n.value;
-      if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return '(' + n.value + children[0] + ')';
-      if (n.kind === 'binary' && ['+','-','*','/','^','**'].includes(n.value) && children.length === 2) return '(' + children[0] + (n.value === '**' ? '^' : n.value) + children[1] + ')';
-      if (n.kind === 'equation' && children.length === 2) return '(' + children.join('=') + ')';
+      const texts = children.map(c => c[0]);
+      if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return [n.value, 100];
+      if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || n.value, 100];
+      if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return [n.value, 100];
+      if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return ['(' + n.value + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
+      if (n.kind === 'binary' && Object.hasOwn(ARITHMETIC, n.value) && children.length === 2) {
+        const precedence = ARITHMETIC[n.value], power = precedence === 30;
+        // The left operand of a power and the right operand of every other operator need parentheses at equal precedence.
+        const side = (child, strict) => child[1] < precedence || strict && child[1] === precedence ? '(' + child[0] + ')' : child[0];
+        return [side(children[0], power) + (n.value === '**' ? '^' : n.value) + side(children[1], !power), precedence];
+      }
+      if (n.kind === 'equation' && children.length === 2) return ['(' + texts.join('=') + ')', 100];
       if (n.kind === 'logical' && ['not','and','or','xor','xnor','implies'].includes(n.value)) {
         const op = ['not','and','or'].includes(n.value) ? 'noun' + n.value : n.value;
-        if (n.value === 'not' && children.length === 1) return '(' + op + ' ' + children[0] + ')';
-        if (children.length === 2) return '(' + children.join(' ' + op + ' ') + ')';
+        if (n.value === 'not' && children.length === 1) return ['(' + op + ' ' + texts[0] + ')', 100];
+        if (children.length === 2) return ['(' + texts.join(' ' + op + ' ') + ')', 100];
       }
-      if (n.kind === 'list' || n.kind === 'set') return (n.kind === 'list' ? '[' : '{') + children.join(',') + (n.kind === 'list' ? ']' : '}');
-      if (n.kind === 'call' && calls.has(aliases[n.value] || n.value)) return (aliases[n.value] || n.value) + '(' + children.join(',') + ')';
+      if (n.kind === 'list' || n.kind === 'set') return [(n.kind === 'list' ? '[' : '{') + texts.join(',') + (n.kind === 'list' ? ']' : '}'), 100];
+      if (n.kind === 'call' && calls.has(aliases[n.value] || n.value)) return [(aliases[n.value] || n.value) + '(' + texts.join(',') + ')', 100];
       // Syntax admission alone does not authorize helper calls or indexing.
       throw fault('This expression is outside the native learner-call subset', 'learner');
     }
-    return visit(tree, 0);
+    return visit(tree, 0)[0];
   }
   function tidy(value, compiled) {
     for (const [key, text] of Object.entries(compiled.language.latexReplacements)) value = value.split(key).join(text);
@@ -279,7 +292,9 @@
         if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(identifier))throw fault('Malformed compiled PRT function');
         return identifier;
       });
-      const setup = functions.length?['local('+functions.join(',')+')']:[];
+      // One local(...) call: Maxima accepts one per block. It holds the response tree functions and the functions that the question variables define.
+      const localFunctions = [...functions, ...(c.variables.functions || [])];
+      const setup = localFunctions.length?['local('+localFunctions.join(',')+')']:[];
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
@@ -384,7 +399,9 @@
           'ctm_stream:openr(' + filename + ')', 'ctm_line:readline(ctm_stream)',
           'while not is(ctm_line=false) do (if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines),ctm_line:readline(ctm_stream))',
           'close(ctm_stream)'];
-        if (input.type === 'numerical') checks.push('if not numberp(ev(ctm_s,simp)) then ctm_lines:endcons("Enter a numerical answer",ctm_lines)');
+        // A numerical input takes no variables (its "novars" option); constants such as pi and expressions such as sqrt(2) are numbers.
+        if (input.type === 'numerical') checks.push('if ctm_lines#[] then ctm_lines:endcons("This input expects a number.",ctm_lines) '
+          + 'else if stack_validate_listofvars(ctm_s)#[] then ctm_lines:endcons("This input expects a number, and so may not contain variables.",ctm_lines)');
         if (input.type === 'matrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
         checks.push('if length(%ERR)>1 then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
           map([['valid','is(ctm_lines=[])'], ['latex','if ctm_lines=[] then tex1(ctm_s) else ""'],
@@ -392,7 +409,9 @@
             ['feedback','simplode(ctm_lines," ")']]));
         rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line',
           '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]'], [
-          'simp:false', 'ctm_t:' + (question.native.compiled.inputTeachers?.[input.name]??input.teacher),
+          // The teacher's answer is evaluated as the question evaluates its values (with the simplification of the question);
+          // the answer is then checked against it with simp:false.
+          'ctm_t:' + block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher]), 'simp:false',
           'ctm_r:ctm_classified_errcatch(' + block([],checks) + ')',
           'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid','false'],['latex','""'],
             ['feedback','if ctm_r[1]="internal" then "Internal native validation fault" else "Native STACK could not evaluate this expression"'],
