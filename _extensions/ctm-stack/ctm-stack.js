@@ -356,7 +356,9 @@
     var version = 0;
     var validatedSnapshot = null;
     // STACK's mustverify: an input is scored only after the same text was validated (Moodle posts it
-    // twice). The native card remembers, per input, the text that was last found valid. STACK compares
+    // twice). The native card remembers, per input, the text that was last found valid.
+    var lastValid = {};
+    // STACK compares
     // the two as raw strings, `$validator === $this->contents_to_maxima($contents)` (input/inputbase.class.php:1010),
     // where the validator is the text the validation saw and the contents are the response as it was posted
     // (response_to_contents, :1754-1765, which does not trim): any difference, white space included, asks for
