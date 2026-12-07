@@ -32,7 +32,7 @@
 | AlgMap-15.1 | `corpus/AlgMap-15-1.xml` | rejects every seed: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1 | not prepared: question/prt/prt1/n/0/student: unsupported Maxima syntax: | – |
 | AlgMap-2.1 | `corpus/AlgMap-2-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-2.5 | `corpus/AlgMap-2-5.xml` | 2/2 | 2/2 | – |
-| AlgMap-3.1 | `corpus/AlgMap-3-1.xml` | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | – |
+| AlgMap-3.1 | `corpus/AlgMap-3-1.xml` | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | not prepared: question/variables: reserved or unsupported native name simp | – |
 | AlgMap-3.3 | `corpus/AlgMap-3-3.xml` | rejects every seed: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
 | AlgMap-4.1 | `corpus/AlgMap-4-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-4.13 | `corpus/AlgMap-4-13.xml` | 4/4 | 4/4 | – |
@@ -47,7 +47,7 @@
 | AlgMap-9.6 | `corpus/AlgMap-9-6.xml` | 1/1 | 1/1 | – |
 | Complex_Convert_1 | `corpus/Complex_Convert_1.xml` | 2/2 | 2/2 | – |
 | Inequality_1 | `corpus/Inequality_1.xml` | not prepared: Inequality_1: Inequality_1: questionvariables/statement[5]: Unexpected character '>' (U+003E) at position 1 | rejects every seed: Native compiler: seed=1: XML question tests failed | – |
-| Limits_1 | `corpus/Limits_1.xml` | not prepared: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported | not prepared: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported | – |
+| Limits_1 | `corpus/Limits_1.xml` | not prepared: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported | 3/3 | – |
 | LinearAlgebra_elementary_1 | `corpus/LinearAlgebra_elementary_1.xml` | 2/2 | 2/2 | – |
 | LinearAlgebra_elementary_2 | `corpus/LinearAlgebra_elementary_2.xml` | 2/2 | 2/2 | – |
 | LinearAlgebra_elementary_3 | `corpus/LinearAlgebra_elementary_3.xml` | 2/2 | 2/2 | – |

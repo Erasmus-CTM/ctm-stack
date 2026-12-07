@@ -3744,7 +3744,7 @@
    "maxima": {
     "prepared": false,
     "seeds": [],
-    "error": "UnsupportedQuestion: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules'"
+    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
    },
    "summary": {
     "sympy": {
@@ -5291,9 +5291,44 @@
     "error": "UnsupportedQuestion: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported"
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "UnsupportedQuestion: Limits_1: prt[Result]/node[0]/truepenalty: branch-specific penalties are unsupported"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
    },
    "summary": {
     "sympy": {
@@ -5302,9 +5337,17 @@
      "teacherFull": null
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -6387,5 +6430,5 @@
    }
   }
  ],
- "seconds": 913
+ "seconds": 819
 }
