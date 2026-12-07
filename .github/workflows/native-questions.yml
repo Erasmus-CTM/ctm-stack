@@ -106,6 +106,10 @@ jobs:
           node tests/native/card-adapter.test.mjs
           node tests/native/question-engine.test.mjs
           node tests/native/python-checker.test.mjs
+      - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+        run: node tests/native/author-safety.test.mjs
       - name: Independent Python emitter and upstream adversarial audit
         run: |
           mkdir -p test-results/native-questions

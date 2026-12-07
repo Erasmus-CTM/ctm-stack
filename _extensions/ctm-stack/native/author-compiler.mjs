@@ -39,9 +39,23 @@ const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
 // functions that change the Maxima context outside a block (contextvariable/blockexternal features), and functions
 // that call a function named by their argument (argumentasfunction/mapfunction), whose argument this transpiler
 // cannot yet check the way STACK's %_C does at run time.
+// The symbols STACK's own Maxima library forbids at run time (utils.mac FORBIDDEN_SYMBOLS_SET, which %_C and
+// %_E check) and the functions the security map marks 'f', plus the symbols that reach Lisp or change global state.
+const FORBIDDEN_SYMBOLS=new Set(["%th", "adapth_depth", "alias", "aliases", "alphabetic", "appendfile", "apropos", "assume_external_byte_order", "backtrace", "batch", "barsplot", "batchload", "boxchar", "boxplot", "bug_report", "build_info", "catch", "chdir", "close", "closefile", "compfile", "compile", "compile_file", "concat", "current_let_rule_package", "data_file_name", "deactivate", "debugmode", "define", "define_variable", "del_cmd", "demo", "dependencies", "describe", "dimacs_export", "dimacs_import", "entermatrix", "error", "error_size", "error_syms", "errormsg", "eval_string", "example", "feature", "featurep", "features", "file_name", "file_output_append", "file_search", "file_search_demo", "file_search_lisp", "file_search_maxima", "file_search_tests", "file_search_usage", "file_type", "filename_merge", "flength", "FORBIDDEN_SYMBOLS_SET", "fortindent", "fortran", "fortspaces", "fposition", "freshline", "functions", "fundef", "funmake", "grind", "gnuplot_cmd", "gnuplot_file_name", "gnuplot_out_file", "gnuplot_preamble", "gnuplot_ps_term_command", "gnuplot_term", "inchar", "infeval", "infolists", "kill", "killcontext", "labels", "leftjust", "ldisp", "ldisplay", "lisp", "linechar", "linel", "linenum", "linsolvewarn", "load", "load_pathname", "loadfile", "loadprint", "macroexpand", "macroexpand1", "macroexpansion", "macros", "manual_demo", "maxima_tempdir", "maxima_userdir", "mkdir", "multiplot_mode", "myoptions", "newline", "nolabels", "opena", "opena_binary", "openr", "openr_binary", "openw", "openw_binary", "outchar", "packagefile", "parse_string", "pathname_directory", "pathname_name", "pathname_type", "pickapart", "piece", "playback", "plotdf", "print", "print_graph", "printf", "printfile", "prompt", "psfile", "quit", "read", "read_array", "read_binary_array", "read_binary_list", "read_binary_matrix", "read_hashed_array", "read_list", "read_matrix", "read_nested_list", "read_xpm", "readline", "readonly", "refcheck", "rembox", "remvalue", "remfunction", "reset", "rmxchar", "room", "run_testsuite", "run_viewer", "save", "savedef", "scatterplot", "starplot", "stemplot", "set_plot_option", "setup_autoload", "setcheck", "setcheckbreak", "setval", "showtime", "sparse6_export", "sparse6_import", "splice", "sprint", "status", "stringout", "supcontext", "system", "tcl_output", "terminal", "tex", "testsuite_files", "throw", "time", "timer", "timer_devalue", "timer_info", "to_lisp", "trace", "trace_options", "transcompile", "translate", "translate_file", "transrun", "ttyoff", "untimer", "untrace", "user_preamble", "values", "with_stdout", "write_binary_data", "write_data", "writefile", "%_ce_rem"]);
+for(const [name,entry] of Object.entries(data.security))if(entry.function==='f')FORBIDDEN_SYMBOLS.add(name);
+for(const name of ['eval_string','parse_string','kill','remvalue','reset','remfunction','remove','remarray','remrule','set_random_state','make_random_state','verbify','nounify','concat','funmake','define','compile','translate','apply','eval','buildq','killcontext','supcontext','activate','deactivate','declare','assume','forget','put','qput','alias','ordergreat','orderless','unorder','stack_randseed','remrule','depends','gensym','make_string_input_stream','make_string_output_stream','get_output_stream_string','prederror','sequal_lisp'])FORBIDDEN_SYMBOLS.add(name);
+// Functions that build or replace the head of an expression from a value.
+const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','at','buildq','apply1','apply2','applyb1','funmake','concat','scanmap','fullmap','fullmapl','maplist','matrixmap','outermap','apply']);
+const lispLike=name=>/^\?|lisp|^eval_string|^parse_string|^ev_string|^to_lisp/i.test(name);
+const unsafeSymbol=name=>FORBIDDEN_SYMBOLS.has(name)||lispLike(name);
+// Names the author's own text binds (question variables, inputs, lambda parameters, iteration variables, block locals):
+// calling one of them would call whatever function it holds.
+let authorNames=new Set();
 function callRefusal(name){
   // Not in STACK's list, but reaches Lisp evaluation through Maxima's own function table.
-  if(/lisp|^eval_string|^parse_string|^ev_string/i.test(name))return 'evaluates Lisp or Maxima text';
+  if(lispLike(name))return 'evaluates Lisp or Maxima text';
+  if(FORBIDDEN_SYMBOLS.has(name))return 'forbidden at run time by the STACK library (FORBIDDEN_SYMBOLS_SET) or by this compiler';
+  if(HEAD_BUILDERS.has(name))return 'builds or replaces a function head from a value';
   const entry=data.security[name];
   if(!entry)return '';
   if(entry.function==='f')return 'forbidden by the security map';
@@ -71,7 +85,7 @@ function parseWithInsertedSemicolons(source,where){
     catch(error){
       const at=error.location?.start?.offset;
       const wants=Array.isArray(error.expected)&&error.expected.some(e=>e.type==='class'&&String(e.parts?.join?.('')||e.description||'').includes(';'));
-      if(!wants||typeof at!=='number'||at<=0||at>=text.length)fail(where,'unsupported Maxima syntax: '+error.message);
+      if(!wants||typeof at!=='number'||at<=0||at>text.length)fail(where,'unsupported Maxima syntax: '+error.message);
       text=text.slice(0,at)+';'+text.slice(at);
     }
   }
@@ -80,7 +94,7 @@ function parseWithInsertedSemicolons(source,where){
 // The keyval text as STACK's parser reads it, with the missing statement separators written out.
 export function withSemicolons(source){return parseWithInsertedSemicolons(source,'keyval').source;}
 function analyse(node,source,where,random=false){
-  const read=new Set(),calls=new Set();let replacements=[],count=0;
+  const read=new Set(),calls=new Set(),bound=new Set();let replacements=[],count=0,quoted=0;
   const callbackSymbols='['+[...callbacks].filter(name=>random||!/^(rand|random|multiselqn)/.test(name)).map(name=>"'"+name).join(',')+']';
   function render(n){
     const start=n.position.start.offset,end=n.position.end.offset;
@@ -108,6 +122,12 @@ function analyse(node,source,where,random=false){
       const target=aliases[n.name.value]||n.name.value;
       if(!random&&/^(rand|random|multiselqn)/.test(target)) fail(where,'unsupported native author call '+target);
       {const why=functions.has(target)?'':callRefusal(target);if(why)fail(where,'unsupported native author call '+target+': '+why);}
+      // A bound name holds a value, possibly the name of a function: STACK catches the call at run time (%_C);
+      // here it is refused, wherever the name was bound (question variable, input, lambda, iteration, block).
+      if(authorNames.has(n.name.value)||bound.has(n.name.value))fail(where,'a bound name is called as a function: '+n.name.value);
+      if(target==='lambda'&&n.args[0]?.kind==='MPList')for(const p of n.args[0].items)if(p.kind==='MPIdentifier')bound.add(p.value);
+      if(['makelist','sum','product','create_list'].includes(target)&&n.args[1]?.kind==='MPIdentifier')bound.add(n.args[1].value);
+      if(target==='block'&&n.args[0]?.kind==='MPList')for(const p of n.args[0].items)if(p.kind==='MPIdentifier')bound.add(p.value);
       const callbackAt=target==='map'?0:target==='sort'&&n.args.length>1||target==='sublist'&&n.args.length>1?1:-1;
       if(callbackAt>=0)callback(n.args[callbackAt]);
       if(target==='lambda'){
@@ -129,6 +149,10 @@ function analyse(node,source,where,random=false){
       calls.add(target);
       if(aliases[n.name.value]) replacements.push([n.name.position.start.offset,n.name.position.end.offset,target]);
       for(const [at,arg] of n.args.entries())visit(arg,depth+1,at===callbackAt);
+      // STACK's 996 filter: every call of a function the author names runs through %_C, which stops a forbidden symbol
+      // at run time (utils.mac:256-260). Quoted (noun) calls are not wrapped, as there. The allowlisted pure
+      // functions are exempt: nothing in them reaches a forbidden symbol.
+      if(!quoted&&!functions.has(target)){replace(n,'(%_C('+target+'),'+render(n)+')');return;}
       if(target==='subst'){
         const args=n.args.map(render);
         replace(n,'block([ctm_new:'+args[0]+',ctm_old:'+args[1]+',ctm_expr:'+args[2]+'],'
@@ -146,6 +170,12 @@ function analyse(node,source,where,random=false){
     if(n.kind==='MPPrefixOp'&&['?','??',"''"].includes(n.op.trim())) fail(where,'Lisp escapes and dynamic evaluation are unsupported');
     if(n.kind==='MPPrefixOp'&&n.op.trim()==="'"&&n.rhs?.kind==='MPFunctionCall'&&syntaxFunctions.has(n.rhs.name?.value))fail(where,'unsupported quoted executable syntax');
     if(n.kind==='MPIdentifier'){
+      // A symbol that STACK's library forbids, or a function name that is not one of the pure callbacks, is never a value:
+      // passed to every, map, a lambda or ev it would be called, which no static check follows.
+      if(unsafeSymbol(n.value)&&!data.security[n.value]?.evflag)fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
+      {const entry=data.security[n.value];
+       if(entry&&entry.function&&!entry.variable&&!entry.constant&&!entry.evflag&&!functions.has(aliases[n.value]||n.value))
+         fail(where,'a function name is used as a value: '+n.value);}
       // A function passed to map is still executable authority even though it
       // is not syntactically a call. Keep callback references in the same
       // pure-function subset and reserve the compiler's own local namespace.
@@ -171,7 +201,10 @@ function analyse(node,source,where,random=false){
       const start=n.position.start.offset,end=n.rhs.position.start.offset;
       replacements.push([start,end,source.slice(start,end).replace(/\bnot\b/,'nounnot')]);
     }
+    const q=n.kind==='MPPrefixOp'&&n.op.trim()==="'";
+    if(q)quoted++;
     for(const child of children(n))visit(child,depth+1);
+    if(q)quoted--;
   }
   visit(node);
   return {text:render(node),read,calls};
@@ -195,7 +228,7 @@ function keyval(original,where,random=false){
     write.push(key);steps.push(ec(key+':'+rhs.text,where+'/'+at));
   }
   // A variable used as a function name could hold the name of any function; STACK catches that at run time (%_C).
-  for(const name of called)if(write.includes(name))fail(where,'a question variable is also called as a function: '+name);
+  for(const name of called)if(write.includes(name)||authorNames.has(name))fail(where,'a question variable is also called as a function: '+name);
   return {names:write,random:[...called].some(c=>/^(rand|random|multiselqn)/.test(c)),statement:steps.length?'('+steps.join(',')+',if length(%ERR)>1 then error("native author definitions failed") else true)':null,
     references:{write:Object.fromEntries(write.map(n=>[n,true])),read:Object.fromEntries([...read].map(n=>[n,true]))}};
 }
@@ -223,7 +256,11 @@ function mathMode(source) {
   return mode!==null;
 }
 export function compileIR(question){
-  const variables=keyval(question.variables,'question/variables',true),inputs=question.inputs.map(i=>safeName(i.name,'input'));
+  authorNames=new Set();
+  const inputs=question.inputs.map(i=>safeName(i.name,'input'));
+  inputs.forEach(n=>authorNames.add(n));
+  const variables=keyval(question.variables,'question/variables',true);
+  variables.names.forEach(n=>authorNames.add(n));
   if(inputs.some(n=>variables.names.includes(n)))fail('question','question variables collide with inputs');
   const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
   let staticIndex=0,boards=0;
@@ -337,7 +374,7 @@ export function compileIR(question){
     safeName(prt.name,'PRT',true);
     const fv=keyval(prt.feedbackvariables,'prt/'+prt.name+'/feedbackvariables');
     if(fv.names.some(n=>variables.names.includes(n)||inputs.includes(n)))fail('prt/'+prt.name,'feedback names collide with question variables or inputs');
-    fv.names.forEach(n=>feedbackNames.add(n));
+    fv.names.forEach(n=>{feedbackNames.add(n);authorNames.add(n);});
     const snapshots={},feedbackMath=[],required=new Set(Object.keys(fv.references.read).filter(n=>inputs.includes(n))),parsedNodes={};
     for(const node of prt.nodes){
       const where='question/prt/'+prt.name+'/n/'+node.name;

@@ -116,6 +116,19 @@ test('a missing statement separator is inserted where the parser stops, as STACK
   assert.throws(()=>compileIR(question('{@b@}','a:1 ) b:2')),/unsupported Maxima syntax/);
 });
 
+test('a trailing comment after the last statement needs no separator and is accepted, as in STACK', () => {
+  assert.doesNotThrow(()=>compileIR(question('{@b@}','a:1\nb:2\n/* trailing comment */')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:1\n/* trailing comment */')));
+});
+
+test('function values, bound names and head builders are refused (function-valued arguments reach no forbidden symbol)', () => {
+  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:map(lambda([g],g("1")),[1]);','a:every(kill,[all]);',
+    'a:verbify("eval_string");','a:ev(psubst([f=eval_string],f("1")));',"a:sublist_indices([1],'eval_string);",'a:every(?print,[1]);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+  assert.ok(compileIR(question('{@a@}','a:binomial(5,2);')).variables.statement.includes('%_C(binomial)'));
+  assert.ok(!compileIR(question('{@a@}',"a:'int(x,x);")).variables.statement.includes('%_C('));
+});
+
 test('ordinary strings remain data in variables, answers, labels and lambda collections',()=>{
   for(const label of ['none','red','true','real','all','max','e','eval_string','eval_string_lisp']){
     const source=`s:["${label}"];a:map(lambda([t],t),s);b:subst("${label}",x,x);c:ev("${label}");`;
