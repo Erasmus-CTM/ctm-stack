@@ -7,6 +7,11 @@ import {createHash} from 'node:crypto';
 import maximaParser from './maxima-parser.cjs';
 import castextParser from './castext-parser.cjs';
 const data=JSON.parse(await fs.readFile(new URL('./compiler-data.json',import.meta.url)));
+const globals=JSON.parse(await fs.readFile(new URL('./maxima-globals.json',import.meta.url)));
+const WRITE_FORBIDDEN=new Set([...globals.maxima,...globals.stack]);
+// STACK runs its 150_replace_unicode_letters before every security filter; so does this compiler: every identifier is
+// normalised first and every decision, and the emitted text, use the normalised name.
+const norm=value=>{let v=value;for(const [old,replacement] of data.replacements)if(v.includes(old))v=v.split(old).join(replacement);return v;};
 const quote=s=>'"'+String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
 const bool=x=>x?'true':'false';
 const map=pairs=>'["stack_map"'+Object.entries(pairs).map(([k,v])=>',['+quote(k)+','+v+']').join('')+']';
@@ -45,7 +50,8 @@ const FORBIDDEN_SYMBOLS=new Set(["%th", "adapth_depth", "alias", "aliases", "alp
 for(const [name,entry] of Object.entries(data.security))if(entry.function==='f')FORBIDDEN_SYMBOLS.add(name);
 for(const name of ['eval_string','parse_string','kill','remvalue','reset','remfunction','remove','remarray','remrule','set_random_state','make_random_state','verbify','nounify','concat','funmake','define','compile','translate','apply','eval','buildq','killcontext','supcontext','activate','deactivate','declare','assume','forget','put','qput','alias','ordergreat','orderless','unorder','stack_randseed','remrule','depends','gensym','make_string_input_stream','make_string_output_stream','get_output_stream_string','prederror','sequal_lisp'])FORBIDDEN_SYMBOLS.add(name);
 // Functions that build or replace the head of an expression from a value.
-const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','at','buildq','apply1','apply2','applyb1','funmake','concat','scanmap','fullmap','fullmapl','maplist','matrixmap','outermap','apply']);
+const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','buildq','apply1','apply2','applyb1','funmake','concat','scanmap','fullmap','fullmapl','maplist','matrixmap','outermap','apply']);
+const PLOT_OPTIONS=new Set(['box','axes','grid','legend','xlabel','ylabel','style','color','nticks','logx','logy','xtics','ytics','same_xy','same_xyz']);
 const lispLike=name=>/^\?|lisp|^eval_string|^parse_string|^ev_string|^to_lisp/i.test(name);
 const unsafeSymbol=name=>FORBIDDEN_SYMBOLS.has(name)||lispLike(name);
 // Names the author's own text binds (question variables, inputs, lambda parameters, iteration variables, block locals):
@@ -67,6 +73,12 @@ function fail(where,message){throw new Error(where+': '+message);}
 function safeName(value,where,allowFunction=false){
   if(typeof value!=='string'||!/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||value.startsWith('ctm_')||!allowFunction&&constants.has(value)
       ||!allowFunction&&(functions.has(aliases[value]||value)||evaluationFlags.has(value)||data.security[value]?.function)) fail(where,'reserved or unsupported native name '+value);
+  // A written name (question or feedback variable, lambda parameter, iteration variable, block local) is a block local
+  // of the program, and Maxima locals are dynamic: writing FORBIDDEN_SYMBOLS_SET, values, functions, ratprint, %ERR ...
+  // would change what %_C and the grading code see. A written name must be an ordinary symbol that is no known
+  // Maxima or STACK global of any kind, no entry of the security map, and no all-capitals STACK-style name.
+  if(!allowFunction&&(data.security[value]||WRITE_FORBIDDEN.has(value)||FORBIDDEN_SYMBOLS.has(value)||lispLike(value)||/^[A-Z][A-Z0-9_]+$/.test(value)))
+    fail(where,'a written name must not be a Maxima or STACK global, a security-map name or a reserved word: '+value);
   return value;
 }
 function children(node){
@@ -96,6 +108,19 @@ export function withSemicolons(source){return parseWithInsertedSemicolons(source
 function analyse(node,source,where,random=false){
   const read=new Set(),calls=new Set(),bound=new Set();let replacements=[],count=0,quoted=0;
   const callbackSymbols='['+[...callbacks].filter(name=>random||!/^(rand|random|multiselqn)/.test(name)).map(name=>"'"+name).join(',')+']';
+  // Invariant: after this walk every MPIdentifier of the tree (call heads included) holds its normalised name, the text
+  // that will be emitted for it is that same name, and every check below reads the node's value. An identifier whose
+  // normalisation would introduce anything but letters, digits, `_` or `%` is refused (it would change the syntax).
+  (function normalise(n){
+    if(n&&typeof n==='object'&&n.kind==='MPIdentifier'){
+      const value=norm(n.value);
+      if(value!==n.value){
+        if(!/^[\p{L}\p{N}_%]+$/u.test(value))fail(where,'unsupported character in a name: '+n.value);
+        replacements.push([n.position.start.offset,n.position.end.offset,value]);n.value=value;
+      }
+    }
+    for(const child of children(n))normalise(child);
+  })(node);
   function render(n){
     const start=n.position.start.offset,end=n.position.end.offset;
     let text=source.slice(start,end);
@@ -124,6 +149,8 @@ function analyse(node,source,where,random=false){
       {const why=functions.has(target)?'':callRefusal(target);if(why)fail(where,'unsupported native author call '+target+': '+why);}
       // A bound name holds a value, possibly the name of a function: STACK catches the call at run time (%_C);
       // here it is refused, wherever the name was bound (question variable, input, lambda, iteration, block).
+      // STACK's plot(expr, [x,a,b], [box,false], ...): the first item of an option list is a keyword, not a function value.
+      if(target==='plot')for(const arg of n.args)if(arg.kind==='MPList'&&arg.items[0]?.kind==='MPIdentifier'&&PLOT_OPTIONS.has(arg.items[0].value))arg.items[0].plotOption=true;
       if(authorNames.has(n.name.value)||bound.has(n.name.value))fail(where,'a bound name is called as a function: '+n.name.value);
       if(target==='lambda'&&n.args[0]?.kind==='MPList')for(const p of n.args[0].items)if(p.kind==='MPIdentifier')bound.add(p.value);
       if(['makelist','sum','product','create_list'].includes(target)&&n.args[1]?.kind==='MPIdentifier')bound.add(n.args[1].value);
@@ -174,7 +201,7 @@ function analyse(node,source,where,random=false){
       // passed to every, map, a lambda or ev it would be called, which no static check follows.
       if(unsafeSymbol(n.value)&&!data.security[n.value]?.evflag)fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
       {const entry=data.security[n.value];
-       if(entry&&entry.function&&!entry.variable&&!entry.constant&&!entry.evflag&&!functions.has(aliases[n.value]||n.value))
+       if(!n.plotOption&&entry&&entry.function&&!entry.variable&&!entry.constant&&!entry.evflag&&!functions.has(aliases[n.value]||n.value))
          fail(where,'a function name is used as a value: '+n.value);}
       // A function passed to map is still executable authority even though it
       // is not syntactically a call. Keep callback references in the same

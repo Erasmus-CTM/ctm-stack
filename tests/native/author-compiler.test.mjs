@@ -129,6 +129,17 @@ test('function values, bound names and head builders are refused (function-value
   assert.ok(!compileIR(question('{@a@}',"a:'int(x,x);")).variables.statement.includes('%_C('));
 });
 
+test('names are normalised before any security decision, and written names must be ordinary symbols', () => {
+  for(const bad of ['a:every(ℯval_string,["1"]);','a:every(\'ℯval_string,["1"]);','a:ℯval_string("1");','a:some(ℯval_string,["1"]);','a:makelist(g("1"),g,[ℯval_string]);','a:every(ⅇval_string,[1]);','a:ℓisp(1);',
+    'FORBIDDEN_SYMBOLS_SET:{};','values:1;','functions:1;','stardisp:true;','ratprint:false;','%ERR:1;','a:block([FORBIDDEN_SYMBOLS_SET:1],1);','a:map(lambda([values],1),[1]);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+  assert.doesNotThrow(()=>compileIR(question('{@ta@}','ta:1;sa:2;')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:ev(at(x+1,x=1));')));
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','a:plot(x,[x,0,1],[box,false]);')));
+  assert.throws(()=>compileIR(question('{@a@}','a:plot(x,[x,0,1],[kill,false]);')));
+  assert.throws(()=>compileIR(question('{@a@}','a:ev(at(f("1"),f=eval_string));')));
+});
+
 test('ordinary strings remain data in variables, answers, labels and lambda collections',()=>{
   for(const label of ['none','red','true','real','all','max','e','eval_string','eval_string_lisp']){
     const source=`s:["${label}"];a:map(lambda([t],t),s);b:subst("${label}",x,x);c:ev("${label}");`;
