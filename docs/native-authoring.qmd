@@ -131,6 +131,18 @@ validation, feedback, conditionals and comments. Learner expressions use the
 same pinned JavaScript admission implementation as the checker payload, with
 an additional native serialization allowlist before Maxima evaluation.
 
+Statements of question and feedback variables are separated as STACK separates them: where the
+parser stops because a `;` is missing (a new line, or a space), one is inserted before the token it
+stopped at and parsing goes on (`utils.php:231-260`). A computed question-test input is written by
+`stack_dispvalue` under `simp:false` and `fpprintprec:12` (`questiontest.php:215-290`), so `17.50`
+reaches the input as `17.5`; write `RAW:17.50` to send the text unchanged. This subset is still a
+transpiler: reassigning a question variable, `ev` with substitutions, assignments to `simp` or to a name
+that is a Maxima built-in (`exp`, `i`, `e`, `var`), `:=` definitions with loops, stored lambdas,
+`ordergreat` and other statements that change the Maxima context, and `maplist` stop the build with the
+name of the construct. Running the author's text in Maxima as STACK does (its `%_C`/`%_E` call wrappers
+and the replay of context-changing statements) is the next step; it needs a port of STACK's 995/996/998
+filters, which this batch measured but did not write.
+
 Author calls follow STACK's teacher-level rule: a function is refused when the pinned
 `security-map.json` marks it `'f'` (`cassecurity.class.php`, `998_security.filter.php`); every other
 function may be called. Our own additional refusals, with reasons, are: the functions that change

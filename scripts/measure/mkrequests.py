@@ -7,6 +7,7 @@ d=json.load(open(folder+'/checkers.json'))
 base=os.path.join(folder,d['wheel']);stack=os.path.join(folder,d['parts']['stack']['wheel'])
 sys.path[:0]=[base,stack]
 spec=importlib.util.spec_from_file_location('cp',NATIVE+'/compiler.py');cp=importlib.util.module_from_spec(spec);spec.loader.exec_module(cp)
+outdir=os.path.abspath(outdir)
 adm=outdir+'/admission';os.makedirs(adm,exist_ok=True)
 with zipfile.ZipFile(stack) as z:
     for f in ['admission.js','admission-data.json']:open(adm+'/'+f,'wb').write(z.read('ctm_checkers/stack/'+f))

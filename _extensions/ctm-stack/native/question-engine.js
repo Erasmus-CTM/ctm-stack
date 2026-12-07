@@ -337,10 +337,10 @@
         const forbiddenWords = input.forbiddenWords || [];
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
-        const options = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
-        let result = this.admission.admitExpression(raw, options);
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
+        let result = this.admission.admitExpression(raw, checkOptions);
         if (result.status === 'admitted' && cells) {
-          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...options, forbiddenWords})).filter(r => r.status !== 'admitted');
+          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');
           if (rejected.length) result = {...result, status:rejected[0].status, feedback:[...new Set(rejected.map(r => r.feedback))].join(' ')};
         }
         if (result.status !== 'admitted') feedback = result.feedback;

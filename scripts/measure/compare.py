@@ -34,6 +34,29 @@ for k in req:
     if state(k)=='pass' and questions[k]['status']=='blocked':gaps[questions[k].get('first_gap','?')]+=1
 print('newly passing, by first gap of the old inventory:')
 for g,n in gaps.most_common():print(' ',n,g)
+table=collections.defaultdict(lambda:[0,0,0,0])
+for k in req:
+    if questions[k]['status']!='blocked':continue
+    g=questions[k].get('first_gap','?');st=state(k);t=table[g];t[0]+=1
+    if st!='no-build':t[1]+=1
+    if st in('pass','fail-test'):t[2]+=1
+    if st=='pass':t[3]+=1
+print('blocked at the first measurement, by first gap: blocked, built, ran, passed own tests')
+for g,t in sorted(table.items(),key=lambda x:-x[1][0]):
+    if t[1]:print(' ',*t,g)
+anyg=collections.defaultdict(lambda:[0,0,0,0])
+for k in req:
+    if questions[k]['status']!='blocked':continue
+    st=state(k)
+    for g in set(questions[k].get('gaps',[])):
+        t=anyg[g];t[0]+=1;t[1]+=st!='no-build';t[2]+=st in('pass','fail-test');t[3]+=st=='pass'
+print('by any recorded gap (a question counts under each of its gaps): blocked, built, ran, passed')
+for g,t in sorted(anyg.items(),key=lambda x:-x[1][0])[:25]:print(' ',*t,g)
+summary={'method':'runtime-v3 seed=1 (QuestionCompiler.seed), scripts/measure; build = a compile request exists; run = seeded or only an own test failed; pass = own XML tests and teacher check pass',
+  'counts':{'questions':len(req),'build':built,'run':ran,'pass':c['pass'],'fail_test':c['fail-test'],'fail_run':c['fail-run']},
+  'unblocked_by_any_gap':{g:dict(zip(('blocked','built','ran','passed'),t)) for g,t in anyg.items() if t[1]},
+  'unblocked_by_first_gap':{g:{'blocked':t[0],'built':t[1],'ran':t[2],'passed':t[3]} for g,t in table.items() if t[1]}}
+if os.environ.get('AFTER_JSON'):json.dump(summary,open(os.environ['AFTER_JSON'],'w'),indent=1)
 base=set()
 for f in sys.argv[3:]:
     for l in open(f):
