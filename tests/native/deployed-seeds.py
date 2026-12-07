@@ -62,7 +62,12 @@ def reference(variables, simplify, seeds, names, stack, work):
         link.symlink_to(stack.resolve())
     (work / 'tmp').mkdir(exist_ok=True)
     source = work / 'variables.mac'
-    source.write_text(variables.rstrip().rstrip(';') + ';\n')
+    # STACK's parser inserts a missing statement separator where it stops (utils.php:231-260); the native
+    # frontend does the same, so the reference reads the text with the separators written out.
+    fixed = subprocess.run(['node', '--input-type=module', '-e',
+        "import {withSemicolons} from %r; process.stdout.write(withSemicolons(JSON.parse(process.argv[1])))" % (ROOT / '_extensions/ctm-stack/native/author-compiler.mjs').as_uri(),
+        json.dumps(variables)], capture_output=True, text=True, check=True).stdout
+    source.write_text(fixed.rstrip().rstrip(';') + ';\n')
     lines = [f'maxima_userdir:"{userdir}"$', f'load("{link}/stack/maxima/stacklocallinux.mac")$', 'load("stackmaxima.mac")$']
     for seed in seeds:
         lines.append(f'stack_randseed({seed})$')

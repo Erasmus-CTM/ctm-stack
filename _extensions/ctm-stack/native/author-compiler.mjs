@@ -77,6 +77,8 @@ function parseWithInsertedSemicolons(source,where){
   }
   fail(where,'author text exceeds its statement bound');
 }
+// The keyval text as STACK's parser reads it, with the missing statement separators written out.
+export function withSemicolons(source){return parseWithInsertedSemicolons(source,'keyval').source;}
 function analyse(node,source,where,random=false){
   const read=new Set(),calls=new Set();let replacements=[],count=0;
   const callbackSymbols='['+[...callbacks].filter(name=>random||!/^(rand|random|multiselqn)/.test(name)).map(name=>"'"+name).join(',')+']';
