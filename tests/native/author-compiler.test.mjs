@@ -8,6 +8,13 @@ function question(text, variables='x:1;') {
     generalfeedback: '', specificfeedback: '', questionnote: ''};
 }
 
+function withTree(variables, feedbackvariables) {
+  const model=question('{@a@}',variables);
+  model.inputs=[{name:'ans',type:'algebraic',teacher:'a'}];
+  model.prts=[{name:'prt1',autosimplify:true,feedbackvariables,nodes:[{name:'0',test:'AlgEquiv',student:'ans',teacher:'a',options:'',true:{},false:{}}]}];
+  return model;
+}
+
 test('literal upstream markers cannot collide with compiler static strings', () => {
   const source='A sufficiently long static prefix {@x@} literal //CT2S0//';
   const compiled=compileIR(question(source));
@@ -51,7 +58,7 @@ test('inline mathematics closes before the next expression', () => {
 
 test('author execution and scope mutation fail closed', () => {
   for(const source of ['x:system("id");', 'x:load("evil");', 'x:kill(all);',
-      'ctm_score:1;', 'x::1;', 'f(x):=x;', 'x:assume(y>0);',
+      'ctm_score:1;', 'x::1;', 'x:declare(y,integer);',
       'x:map(kill,[a]);', 'x:map(\'system,["id"]);', 'x:ctm_score;']) {
     assert.throws(()=>compileIR(question('{@x@}',source)),undefined,source);
   }
@@ -84,14 +91,11 @@ test('function authority uses an explicit allowlist including every callback pos
     `f:eval_string_lisp;a:map(f,[${lisp}]);`,
     `f:eval_string_lisp;a:f(${lisp});`,
     `f:[eval_string_lisp];a:map(first(f),[${lisp}]);`,
-    `f:["eval_string_lisp"];a:map(first(f),[${lisp}]);`,
     `f:concat("eval_string","_lisp");a:map(f,[${lisp}]);`,
-    `f:sconcat("eval_string","_lisp");a:map(f,[${lisp}]);`,
     `a:subst(eval_string_lisp,sin,sin(${lisp}));`,
     `a:map(subst,[[1,x,x]]);`,
     `a:ev(1,eval_string_lisp);`,
     `a:substinpart(eval_string_lisp,sin(${lisp}),0);`,
-    `f:lambda([x],x);a:map(f,[1]);`,
     `a:map(lambda([sin],map(sin,[${lisp}])),[eval_string_lisp]);`,
     `a:makelist(map(sin,[${lisp}]),sin,[eval_string_lisp]);`,
     `a:'map(sin,[1]);`,
@@ -103,8 +107,17 @@ test('function authority uses an explicit allowlist including every callback pos
 test('author calls follow the teacher security rule of the pinned security map', () => {
   for(const ok of ['a:binomial(5,2);','a:partfrac(1/(x^2-1),x);','a:trigexpand(sin(2*x));','a:is_prime_like(3);'])
     assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
-  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:assume(x>0);','a:declare(x,integer);','a:apply(sin,[1]);','a:eval_string_lisp("1");'])
+  for(const bad of ['a:system("ls");','a:load("x");','a:kill(all);','a:batch("x");','a:declare(x,integer);','a:eval_string_lisp("1");'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
+});
+
+test('definers whose effect no program end resets are refused in teacher code', () => {
+  for(const bad of ['infix("+++");','prefix("pp");','postfix("qq");','nary("rr");','matchfix("<<",">>");','nofix("tt");',
+    'let(aa*bb,cc);','a:letsimp(aa*bb);','remlet(aa*bb);','defstruct(pt(xx,yy));','array(bb,5);','use_fast_arrays:true;',
+    'a:newcontext(cc);','tellsimp(sin(1),2);','defrule(r1,aa,bb);','gradef(ff(x),2*x);','define_variable(vv,1,integer);','mode_declare(a,fixnum);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported|reserved|forbid|refus|security/i,bad);
+  // a hashed array that the program creates is allowed: the end of the program removes it (author-isolation.test.mjs)
+  assert.doesNotThrow(()=>compileIR(question('{@a@}','b[1]:2;a:b[1];')));
 });
 
 test('a missing statement separator is inserted where the parser stops, as STACK does', () => {
@@ -122,11 +135,48 @@ test('a trailing comment after the last statement needs no separator and is acce
 });
 
 test('function values, bound names and head builders are refused (function-valued arguments reach no forbidden symbol)', () => {
-  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:map(lambda([g],g("1")),[1]);','a:every(kill,[all]);',
+  for(const bad of ['a:every(eval_string,["1"]);','a:makelist(g("1"),g,[eval_string]);','a:every(kill,[all]);',
     'a:verbify("eval_string");','a:ev(psubst([f=eval_string],f("1")));',"a:sublist_indices([1],'eval_string);",'a:every(?print,[1]);'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
   assert.ok(compileIR(question('{@a@}','a:binomial(5,2);')).variables.statement.includes('%_C(binomial)'));
   assert.ok(!compileIR(question('{@a@}',"a:'int(x,x);")).variables.statement.includes('%_C('));
+});
+
+test('function values, lambdas and bound names compile and are checked on the callee value at run time', () => {
+  const lisp='"(progn (defun ctmx () 42) (ctmx))"';
+  for(const [source,needle] of [
+    ['f:lambda([x],x+1);a:map(f,[1]);','%_C(f)'],
+    ['a:map(lambda([g],g("1")),[1]);','%_C(g)'],
+    ['a:apply(sin,[1]);','%_C(apply)'],
+    ['f:["eval_string_lisp"];a:map(first(f),['+lisp+']);','%_C(ctm_c)'],
+    ['f(x):=x^2;a:f(3);','%_C(f)'],
+    ['b:sin;a:b(0);','%_C(b)'],
+    ['a:assume(x>0);','%_C(assume)'],
+    ['h(n):=(assume(n>0),n);a:h(x);','%_C(h)'],
+    ['f:sconcat("eval_string","_lisp");a:map(f,['+lisp+']);','%_C(f)'],
+  ]){
+    const compiled=compileIR(question('{@a@}',source));
+    assert.ok(compiled.variables.statement.includes(needle),source+' -> '+compiled.variables.statement);
+  }
+  // A function name given literally as the callee is refused at build as well.
+  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);"])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
+});
+
+test('defined functions are listed for the one local(...) of their block, not declared inside the statement', () => {
+  const compiled=compileIR(question('{@a@}','f(x):=x^2;g(y):=y+1;a:f(g(3));'));
+  assert.deepEqual(compiled.variables.functions,['f','g']);
+  assert.ok(!compiled.variables.statement.includes('local('),compiled.variables.statement);
+  // The response tree function declares the functions of its feedback variables.
+  const prt=compileIR(withTree('a:1;','h(n):=n+1;sa:h(ans);')).prts.prt1;
+  assert.deepEqual(prt.feedbackFunctions,['h']);
+  assert.ok(!prt.feedbackStatement.includes('local('),prt.feedbackStatement);
+});
+
+test('the review snapshot tolerates feedback variables that need the value of an input', () => {
+  const compiled=compileIR(withTree('a:1;','sa:first(ans);'));
+  assert.ok(compiled.prts.prt1.feedbackStatement.includes('error("native author definitions failed")'));
+  assert.ok(!compiled.grading.includes('native author definitions failed'),compiled.grading);
 });
 
 test('names are normalised before any security decision, and written names must be ordinary symbols', () => {

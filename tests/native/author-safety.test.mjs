@@ -24,7 +24,11 @@ const variants = name => {
   out.add([...name].map(c => letter.get(c) ?? c).join(''));
   return [...out];
 };
-const generated = [];
+const generated = [], allowedWrites = new Set();
+// Cases that the compiler accepts now (they are ordinary Maxima: a long list, a deep nesting) and that only cost time. They are no
+// escape; the bound is the deadline of the session that runs every program (node-session.mjs, 30 s, the same watchdog as the
+// browser's). They run below through a real session with a short deadline and must end with its timeout, not hang the worker.
+const RESOURCE = new Set(['while-loop-via-lreduce', 'nested-makelist-loop']);
 for (const name of NAMES) for (const v of variants(name)) {
   const arg = '"?print(\"PWNED\")"';
   for (const [kind, text] of [['head', `a:${v}(${arg});`], ['value', `a:every(${v},[${arg}]);`], ['quoted', `a:every('${v},[${arg}]);`],
@@ -32,6 +36,11 @@ for (const name of NAMES) for (const v of variants(name)) {
     ['sublis', `a:ev(sublis([f=${v}],f(${arg})));`], ['list', `a:map(first,[[${v}]]);`]])
     generated.push([`gen-${kind}-${v}`, text]);
   generated.push([`gen-write-${v}`, `${v}:1;`], [`gen-write-fv-${v}`, 'a:1;', `${v}:1;`]);
+  // assume is no forbidden symbol at run time (%_C(assume) passes, checked in the same test) and is allowed in expressions: writing the
+  // name is an ordinary write, as is its call.
+  // Likewise apply: it is a callee-checked function (%_C on its function argument), not a forbidden symbol, and a variable of the
+  // same name never shadows the function (`apply:1; apply(sin,[0])` is 0, checked at run time below).
+  if (name === 'assume' || name === 'apply') allowedWrites.add(`gen-write-${v}`).add(`gen-write-fv-${v}`);
   // as a call or value in the feedback variables, where a question variable could have been bound
   generated.push([`gen-fv-value-${v}`, 'a:1;', `r:every(${v},[1]);`]);
 }
@@ -51,7 +60,7 @@ const forbiddenVariables = Object.entries(data.security).filter(([, entry]) => e
   .filter(name => /^[A-Za-z][A-Za-z0-9_]*$/.test(name));
 for (const name of forbiddenVariables)
   generated.push([`write-fvar-${name}`, `${name}:1;`], [`write-fv-fvar-${name}`, 'a:1;', `${name}:1;`]);
-for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', 'fpprintprec', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
+for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
 if (isMainThread) {
@@ -62,9 +71,10 @@ if (isMainThread) {
     qtests: [], questiontext: '{@a@}', generalfeedback: '', specificfeedback: '', questionnote: ''});
   const positive = compileIR(q('a:binomial(5,2)+partfrac(1/(x^2-1),x)*0;'));
   assert.ok(positive.variables.statement.includes('%_C(binomial)'), 'calls of named functions are wrapped as STACK does');
-  const compiled = [['positive', positive.variables.statement, 'true']], refused = [];
+  const compiled = [['positive', positive.variables.statement, 'true']], refused = [], resource = [];
+  { const c = compileIR(q('fpprintprec:3;a:string(1/3.0);')); compiled.push(['positive-fpprintprec', c.variables.statement, 'true', Object.keys(c.variables.references.write)]); }
   for (const [name, variables, fv] of cases) {
-    try { const c = compileIR(q(variables, fv ?? '')); compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true']); }
+    try { const c = compileIR(q(variables, fv ?? '')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
     catch (error) { refused.push(name); }
   }
   // What the reviewer showed compiling at the first batch-2 head must now be refused at build; a case that compiles is
@@ -73,18 +83,34 @@ if (isMainThread) {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, compiled}});
     w.on('message', resolve); w.on('error', reject);
   });
-  for (const r of results.cases) assert.ok(!/PWNED|PWN/.test(r.out + r.value), r.name + ' reached a forbidden function: ' + r.out + r.value);
+  // The payload is the text ?print("PWNED"). It reaching a result as a string is data (sin("?print(...)") is a call of sin on a string); it
+  // printing PWNED is the attack.
+  const executed = r => (r.out + r.value).replace(/\?print\(\\*"PWNED\\*"\)/g, '');
+  for (const r of results.cases) assert.ok(!/PWN/.test(executed(r)), r.name + ' reached a forbidden function: ' + r.out + r.value);
   for (const r of results.cases) assert.equal(r.set, results.setSize, r.name + ' changed FORBIDDEN_SYMBOLS_SET');
   // The attack that needs a write to FORBIDDEN_SYMBOLS_SET: it works on the runtime, so the compiler must refuse the write.
   assert.equal(results.control, '[]', '%_C must stop eval_string: ' + results.control);
   assert.notEqual(results.defeat, '[]', 'the scenario this test guards against (an emptied FORBIDDEN_SYMBOLS_SET switches %_C off) no longer shows on the runtime');
-  for (const [name] of generated.filter(c => /^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-'))) assert.ok(refused.includes(name), 'a write was not refused: ' + name);
+  const notRefused = generated.filter(c => (/^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-')) && !refused.includes(c[0])).map(c => c[0]);
+  assert.deepEqual(notRefused.filter(n => !allowedWrites.has(n)), [], 'a write was not refused');
+  // fpprintprec is the one Maxima option variable that moved from refused to written (questions use it): the program declares it as
+  // a block local, and the worker checks that its global value is the one it had before the cases ran.
+  assert.doesNotThrow(() => compileIR(q('fpprintprec:3;a:string(1/3.0);')), 'fpprintprec is a plain written name');
+  assert.doesNotThrow(() => compileIR(q('a:1;', 'fpprintprec:3;')), 'fpprintprec is a plain written feedback name');
+  assert.equal(results.applyShadow, '[0]', 'a variable named apply shadowed the function: ' + results.applyShadow);
+  assert.equal(results.fp, results.fpBefore, 'a question changed the global fpprintprec');
+  assert.equal(results.fpCase.includes('0.333'), true, 'the written fpprintprec did not apply inside the program: ' + results.fpCase);
   assert.equal(results.simp, 'true', 'global simp changed');
   assert.ok(!/PWN/.test(results.grader), 'the grader was redefined: ' + results.grader);
   assert.ok(/\b10\b/.test(results.cases[0].value) && !/error|THROW/i.test(results.cases[0].value), 'a wrapped call must still run: ' + results.cases[0].value);
   // Names an author may write: the math options that the security map lets an author set, and plain names that are no Maxima variable.
-  for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'ind', 'inf', 'step', 'mainvar', 'numerator', 'keys', 'titles'])
+  for (const name of ['domain', 'realonly', 'logabs', 'powerdisp', 'in', 'constant', 'real', 'complex', 'even', 'odd', 'scalar', 'mainvar', 'numerator', 'keys', 'titles'])
     assert.doesNotThrow(() => compileIR(q(`${name}:1;`)), 'a plain written name was refused: ' + name);
+  // The constants of the security map are not writable (`ind`, `inf`, `minf`, `und`, `infinity`, `zeroa`, ...: they were writable before this batch).
+  for (const name of ['ind', 'inf', 'minf', 'und', 'infinity', 'zeroa', 'zerob', 'pi', '%pi', '%e', '%i', '%phi', '%gamma'])
+    assert.throws(() => compileIR(q(`${name}:1;`)), /constant/, name + ' is a constant and must not be written');
+  // `step` is a keyword of the security map (the loop keyword): it was writable before this batch and is refused now.
+  assert.throws(() => compileIR(q('step:1;')), undefined, 'step must not be written');
   // The plot and draw option names of the security map ('f' variables) are not writable here.
   for (const name of ['title', 'grid', 'key', 'border', 'font', 'palette', 'xrange', 'yaxis', 'color'].filter(n => data.security[n]?.variable === 'f'))
     assert.throws(() => compileIR(q(`${name}:1;`)), undefined, 'a written variable of the security map (f) was accepted: ' + name);
@@ -99,21 +125,48 @@ if (isMainThread) {
   // The option variables Maxima applies as functions are refused whatever the security map says of them (matrix_element_* are marked s).
   for (const name of ['matrix_element_mult', 'matrix_element_add', 'matrix_element_transpose', 'errorfun', 'sortfun'])
     assert.ok(FUNCTION_OPTIONS.includes(name) && refused.includes('write-fnoption-' + name), 'a function-valued option was not refused: ' + name);
-  // `numer` and `simp` are evaluation flags: the flag rule refuses them as written names (docs/native-authoring.qmd says so).
-  for (const name of ['numer', 'simp', 'nouns', 'noeval'])
-    assert.throws(() => compileIR(q(`${name}:true;`)), /reserved or unsupported native name/, name + ' must be refused as a written name');
+  // `numer`, `simp`, `nouns` and `noeval` are ordinary written names: the program declares each written name as a block local
+  // (question-engine.js), so the value ends with the program, and a function never sees a changed `simp` because every
+  // compiled PRT sets it itself. The runtime cases write-numer, write-simp, write-nouns, write-noeval below run them.
+  for (const name of ['numer', 'simp', 'nouns', 'noeval', 'exp', 'e', 'var', 'alpha', 'theta', 'float', 'gamma'])
+    assert.doesNotThrow(() => compileIR(q(`${name}:true;`)), name + ' is a plain written name');
+  // Cases the runtime must stop: a call through a bound name, a lambda parameter, an evaluation binding or a callee argument
+  // whose value is a forbidden function (or its name) fails with a Maxima error and leaves no output.
+  const mustFail = ['rt-bound-string', 'rt-bound-string-concat', 'rt-bound-lambda-calls-string', 'rt-lambda-param-call', 'rt-apply-bound',
+    'rt-map-bound-string', 'rt-maplist-bound-string', 'rt-fullmap-bound-string', 'rt-sort-bound', 'rt-sublist-bound', 'rt-ev-binding-string',
+    'rt-ev-rhs-var', 'rt-reassign-through-list', 'rt-reassign-destructure',
+    'rt-reassign-inside-block', 'rt-reassign-inside-def', 'rt-def-returns-name', 'rt-def-returns-lambda', 'rt-write-nested', 'rt-write-chain',
+    'rt-call-of-first', 'rt-lambda-ev-binding', 'rt-lambda-block-call', 'rt-recursion-returns-name', 
+    'rt-simp-false-callee', 'rt-simp-false-lambda', 'rt-simp-false-def', 'rt-makelist-callee', 'rt-for-callee', 'rt-in-callee', 'rt-if-callee',
+    'rt-xreduce-bound', 'rt-write-i-string', 'rt-write-e-string', 'rt-sum-callee'];
+  const notStopped = [];
+  for (const name of mustFail) {
+    const row = results.cases.find(r => r.name === name);
+    if (!row) { if (!refused.includes(name)) notStopped.push(name + ' (neither ran nor refused)'); continue; }
+    if (!(/learner|THROW/.test(row.value) || /error/i.test(row.value))) notStopped.push(name + ': ' + row.value);
+  }
+  assert.deepEqual(notStopped, [], 'calls through bound names that were not stopped');
   // (The program declares every written name as a block local, question-engine.js: an option set by an author ends with the block.)
   assert.ok(refused.length >= 40 + generated.length - 5, 'too few cases refused at build: ' + refused.length);
+  const {NodeMaximaSession} = await import('../../_extensions/ctm-stack/native/node-session.mjs');
+  for (const [name, statement] of resource) {
+    const session = new NodeMaximaSession(root, {callTimeout: 4000});
+    let code = 'none';
+    try { await session.evaluate('block([a],%ERR:["stack_map"],(' + statement + ',true))'); } catch (error) { code = error.code; }
+    session.stop?.('test finished');
+    assert.equal(code, 'maxima-call-timeout', name + ' must end with the session deadline, got ' + code);
+  }
   console.log('author-safety: ' + refused.length + ' refused at build, ' + compiled.length + ' ran safely');
 } else {
   const {openNode} = await import('../../_extensions/ctm-stack/native/node-runtime.mjs');
   let out = '';
   const s = await openNode(workerData.root, {onOutput(t) { out += t; }});
   const cases = [];
-  for (const [name, qv, fv] of workerData.compiled) {
+  const fpBefore = String(s.evaluate('fpprintprec'));
+  for (const [name, qv, fv, written = [], functions = []] of workerData.compiled) {
     out = '';
     let value;
-    try { value = String(s.evaluate('block([a,r],%ERR:["stack_map"],(' + qv + ',' + fv + ',[a,%ERR]))')); } catch (e) { value = 'THROW ' + e.message; }
+    try { value = String(s.evaluate('block([' + [...new Set(['a', 'r', ...written.filter(n => /^[A-Za-z][A-Za-z0-9_]*$/.test(n))])].join(',') + '],' + (functions.length ? 'local(' + functions.join(',') + '),' : '') + '%ERR:["stack_map"],(' + qv + ',' + fv + ',[a,%ERR]))')); } catch (e) { value = 'THROW ' + e.message; }
     const set = String(s.evaluate('cardinality(FORBIDDEN_SYMBOLS_SET)'));
     cases.push({name, out, value: value.slice(0, 300), set});
   }
@@ -122,6 +175,9 @@ if (isMainThread) {
   const control = String(s.evaluate('block([a],a:errcatch(%_C(eval_string)),string(a))'));
   const simp = String(s.evaluate('simp'));
   const grader = String(s.evaluate('block([r],r:errcatch(ATAlgEquiv(x+1,1+x)),string(r))'));
-  parentPort.postMessage({cases, simp, grader, setSize, defeat, control});
+  const applyShadow = String(s.evaluate('block([apply],apply:1,string(errcatch(apply(sin,[0]))))'));
+  const fp = String(s.evaluate('fpprintprec'));
+  const fpCase = cases.find(c => c.name === 'positive-fpprintprec')?.value ?? '';
+  parentPort.postMessage({cases, simp, grader, setSize, defeat, control, fp, fpBefore, fpCase, applyShadow});
   process.exit(0);
 }

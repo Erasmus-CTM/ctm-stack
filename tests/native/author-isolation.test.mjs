@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Isolation between two questions that share one Maxima worker. The first question writes, orders, assumes, declares,
+// defines, fills hashed arrays and changes simp; the second question, compiled and run afterwards in the same worker, must see none of it.
+// Runs on the staged runtime-v3 and never skips.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
+const root = process.env.CTM_STACK_NATIVE_PACKAGE;
+const N = '../../_extensions/ctm-stack/native/';
+const require = createRequire(import.meta.url);
+const question = (variables, show) => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}], prts: [], qtests: [],
+  questiontext: '{@a@}', generalfeedback: '', specificfeedback: '', questionnote: '', show});
+if (isMainThread) {
+  assert.ok(root, 'author-isolation needs CTM_STACK_NATIVE_PACKAGE; it does not skip');
+  const {compileIR} = await import(N + 'author-compiler.mjs');
+  const programs = [
+    // first question: changes everything a question may change
+    ['first', 'ordergreat(zi,zj);assume(zx>0);dw:assume(zy>0);hw(n):=(assume(zz>0),n);dz:hw(1);declare(zn,integer);declare(zk,even);zf(x):=x+1;zg:lambda([x],x+2);zv:5;zb[1]:7;zb[2]:8;zc[3]:9;simp:false;exp:3;e:4;a:zf(zv)+zg(1)+zi+zj;b:zx+zn+zk;'],
+    // second question: observes
+    ['second', 'a1:zf(2);a2:zv;a3:zi+zj;a4:1;a5:is(zx>0);a12:is(zy>0);a13:is(zz>0);a6:sin(%pi*zn);a7:cos(%pi*zk);a8:exp+e;a9:1+1;a10:sin(0);a11:zg(1);a14:zb[1];a15:zb[2]+zc[3];'],
+  ].map(([name, v]) => [name, compileIR(question(v)), v]);
+  const result = await new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), {workerData: {root, programs: programs.map(([n, c]) => [n, c])}});
+    w.on('message', resolve); w.on('error', reject);
+  });
+  assert.equal(result.first.err, 1, 'the first question ran with errors: ' + JSON.stringify(result.first));
+  const s = result.second;
+  assert.equal(s.err, 1, 'the second question ran with errors: ' + JSON.stringify(s));
+  assert.equal(s.a1, 'zf(2)', 'a function defined by the first question is still defined');
+  assert.equal(s.a2, 'zv', 'a variable of the first question is still set');
+  assert.equal(s.a3, 'zj+zi', 'the ordering of the first question is still in force (default order is descending): ' + s.a3);
+  assert.equal(s.a5, 'unknown', 'an assumption of the first question is still in force');
+  assert.equal(s.a12, 'unknown', 'an assumption made by a nested assume is still in force');
+  assert.equal(s.a13, 'unknown', 'an assumption made inside a function is still in force');
+  assert.equal(s.a6, 'sin(%pi*zn)', 'a declaration of the first question is still in force');
+  assert.equal(s.a7, 'cos(%pi*zk)', 'a declaration of the first question is still in force');
+  assert.equal(s.a8, 'exp+%e', 'a written name of the first question is still set: ' + s.a8);
+  assert.equal(s.a9, '2', 'simp of the first question is still off');
+  assert.equal(s.a11, 'zg(1)', 'a lambda of the first question is still bound');
+  assert.equal(s.a14, 'zb[1]', 'a hashed array made by the first question (zb[1]:7) is still there: ' + s.a14);
+  assert.equal(s.a15, 'zc[3]+zb[2]', 'a hashed array made by the first question is still there: ' + s.a15);
+  assert.equal(result.after.simp, 'true');
+  assert.equal(result.after.baseline, 'true', 'the library facts present at start were lost');
+  console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s));
+} else {
+  const {openNode} = await import(N + 'node-runtime.mjs');
+  const {Engine} = require(N + 'question-engine.js');
+  const STACK = require(N + 'stack-pin.js');
+  const session = await openNode(workerData.root, {onOutput() {}});
+  const engine = new Engine(x => session.evaluate(x), {stackCommit: STACK}, undefined);
+  const out = {};
+  const base = String(session.evaluate('block([p],p:facts(),string(p))'));
+  for (const [name, compiled] of workerData.programs) {
+    const names = Object.keys(compiled.variables.references.write);
+    const q = {inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}], simplify: true, assumepositive: false, assumereal: false, options: {}, prts: [],
+      native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64), compiled: {...compiled, prts: {}}, seed: 1}};
+    const exact = n => 'block([ctm_p:' + n + ',fpprintprec:0],string(ctm_p))';
+    const body = 'sconcat(' + names.map(n => exact(n) + ',"|"').join(',') + ',length(%ERR))';
+    const raw = String(session.evaluate(engine.program(q, null, [body])));
+    const values = raw.split('|');
+    const row = {raw};
+    // values are printed in program order of `names`; positions are matched by name, expressions with commas are not used here
+    names.forEach((n, i) => { row[n] = values[i]; });
+    row.err = Number(values[values.length - 1]);
+    out[name] = row;
+  }
+  const rest = k => String(session.evaluate(k));
+  out.after = {simp: rest('simp'), baseline: String(session.evaluate('block([p],p:facts(),is(string(p)=' + JSON.stringify(base) + '))'))};
+  parentPort.postMessage(out);
+  process.exit(0);
+}
+
