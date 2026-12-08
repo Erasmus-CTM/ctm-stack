@@ -1,0 +1,119 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Test-only oracle for the inputs of the pinned STACK that need no CAS: the options of a multiple choice input
+// (stack_dropdown_input::adapt_to_model_answer in the display mode `casstring`), the extra options of an input
+// (inputbase::internal_construct and validate_extra_options) and the parse of a student's text with an input's filters
+// (inputbase::validate_contents_filters, stack_ast_container::make_from_student_source), including the digits of a number
+// (get_decimal_digits). No CAS subprocess, database or Moodle runs. Input: {kind: "choice"|"options"|"student", cases: [...]}.
+declare(strict_types=1);
+ini_set('display_errors', 'stderr');
+set_error_handler(function ($severity, $message, $file, $line) {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+$stack = $argv[1];
+require_once('../config.php');
+require_once($stack . '/api/emulation/MoodleEmulation.php');
+require_once($stack . '/stack/input/factory.class.php');
+require_once($stack . '/stack/cas/cassecurity.class.php');
+require_once($stack . '/stack/cas/ast.container.class.php');
+require_once($stack . '/stack/cas/ast.container.silent.class.php');
+require_once($stack . '/stack/input/algebraic/algebraic.class.php');
+require_once($stack . '/stack/input/numerical/numerical.class.php');
+$request = json_decode(file_get_contents('php://stdin'), true, 512, JSON_THROW_ON_ERROR);
+$report = ['schema' => 1, 'php' => PHP_VERSION, 'cases' => []];
+
+function plain_errors($errors) {
+    return trim(html_entity_decode(strip_tags(is_array($errors) ? implode(' ', $errors) : (string)$errors)));
+}
+// The first call of the security machinery returns nothing; the run starts with one throw-away call.
+$warm = stack_ast_container::make_from_student_source('x', '', new stack_cas_security(), []);
+$warm->get_valid();
+
+foreach ($request['cases'] as $case) {
+    $row = [];
+    if ($request['kind'] === 'choice') {
+        $type = $case['type'];
+        $input = stack_input_factory::make($type, 'ans1', $case['teacher'], null, ['options' => $case['options'] ?? ''], true);
+        $property = new ReflectionProperty('stack_dropdown_input', 'ddlvalues');
+        $property->setAccessible(true);
+        $teacher = new ReflectionProperty('stack_dropdown_input', 'teacheranswervalue');
+        $teacher->setAccessible(true);
+        $errors = new ReflectionProperty('stack_input', 'errors');
+        $errors->setAccessible(true);
+        $input->adapt_to_model_answer($case['teacher']);
+        $values = [];
+        foreach ($property->getValue($input) as $key => $value) {
+            $values[] = ['key' => (string)$key, 'value' => $value['value'], 'display' => $value['display'], 'correct' => $value['correct']];
+        }
+        $row = ['options' => $values, 'teacher' => $teacher->getValue($input), 'errors' => array_map('plain_errors', $errors->getValue($input))];
+    } else if ($request['kind'] === 'options') {
+        try {
+            $input = stack_input_factory::make($case['type'], 'ans1', '1', null, ['options' => $case['options']], true);
+            $errors = new ReflectionProperty('stack_input', 'errors');
+            $errors->setAccessible(true);
+            $row = ['errors' => array_map('plain_errors', $errors->getValue($input)), 'extra' => $input->get_extra_options()];
+        } catch (Throwable $error) {
+            $row = ['exception' => $error->getMessage()];
+        }
+    } else if ($request['kind'] === 'numeric') {
+        // inputbase::validation_display for a numerical input, with the answer as parsed and the three Maxima flags given.
+        $input = (new ReflectionClass('stack_numerical_input'))->newInstanceWithoutConstructor();
+        $extra = new ReflectionProperty('stack_input', 'extraoptions');
+        $extra->setAccessible(true);
+        $extra->setValue($input, $case['extra']);
+        $parameters = new ReflectionProperty('stack_input', 'parameters');
+        $parameters->setAccessible(true);
+        $parameters->setValue($input, ['showValidation' => 1]);
+        $answer = stack_ast_container::make_from_student_source($case['text'], '', new stack_cas_security(), [], [], 'Root', '.');
+        $answer->get_valid();
+        $stub = new class($case['flags']) {
+            public function __construct(private array $flags) {}
+            public function get_value() { return $this->flags['value']; }
+            public function is_correctly_evaluated() { return true; }
+            public function get_display() { return ''; }
+            public function get_errors() { return ''; }
+        };
+        $additional = [];
+        foreach (['floatnum', 'rationalnum', 'realnum'] as $name) {
+            if (array_key_exists($name, $case['extra'])) {
+                $additional[$name] = new $stub(['value' => $case['flags'][$name]]);
+            }
+        }
+        $display = new ReflectionMethod('stack_input', 'validation_display');
+        $display->setAccessible(true);
+        $answerstub = new class($answer) {
+            public function __construct(private $inner) {}
+            public function is_correctly_evaluated() { return true; }
+            public function get_decimal_digits() { return $this->inner->get_decimal_digits(); }
+            public function is_int() { return $this->inner->is_int(); }
+        };
+        $lvars = new class { public function is_correctly_evaluated() { return true; } public function get_value() { return '[]'; } };
+        $inert = new class { public function get_display() { return ''; } };
+        $result = $display->invoke($input, $answerstub, $lvars, [], $additional, true, [], null, $inert, [], []);
+        $row = ['valid' => $result[0], 'errors' => array_map('plain_errors', $result[1])];
+    } else {
+        // The filters depend on the input's parameters only; the constructor reads site settings that the oracle does not have.
+        $class = ['numerical' => 'stack_numerical_input', 'algebraic' => 'stack_algebraic_input'][$case['type'] ?? 'algebraic'];
+        $input = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+        $parameters = new ReflectionProperty('stack_input', 'parameters');
+        $parameters->setAccessible(true);
+        $parameters->setValue($input, ['grammarAutofixes' => stack_input_factory::convert_legacy_insert_stars((int)$case['mode']),
+            'forbidWords' => $case['forbid'] ?? '', 'allowWords' => $case['allow'] ?? '', 'forbidFloats' => !empty($case['forbidfloat'])]);
+        $method = new ReflectionMethod('stack_input', 'validate_contents_filters');
+        $method->setAccessible(true);
+        $security = new stack_cas_security();
+        $security->set_forbiddenkeys($case['keys'] ?? []);
+        [$secrules, $filters] = $method->invoke($input, $security);
+        $answer = stack_ast_container::make_from_student_source($case['text'], '', $secrules, $filters, [], 'Root', '.');
+        $row = ['valid' => $answer->get_valid(), 'errors' => plain_errors($answer->get_errors(true)), 'notes' => $answer->get_answernote(true)];
+        if ($row['valid']) {
+            $params = ['inputform' => true, 'qmchar' => false, 'pmchar' => 1, 'nosemicolon' => true, 'keyless' => true,
+                'dealias' => true, 'nounify' => 1, 'nontuples' => false];
+            $row['string'] = $answer->ast_to_string(null, $params);
+            $row['digits'] = $answer->get_decimal_digits();
+            $row['isint'] = $answer->is_int();
+        }
+    }
+    $report['cases'][] = $row;
+}
+echo json_encode($report, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

@@ -224,9 +224,9 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
         if item['name'] in strings:item['type']='string'
         # The identifiers the forbidden words stand for, exactly as STACK expands them (cassecurity list_to_map).
         item['forbiddenWords']=expand_forbidden_words(item['forbidwords'])
-        if item.get('inputoptions',{}).get('allowempty') and item['type']!='string':
+        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','dropdown','checkbox','radio','boolean'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
-                'the input option allowempty is supported on string inputs only: the native engine does not yet read an empty '
+                'the input option allowempty is supported on string and choice inputs only: the native engine does not yet read an empty '
                 +item['type']+' answer as a value (STACK reads it as EMPTYANSWER)')
     if tests is not None:
         if not isinstance(tests,list) or not tests or len(tests)>100:raise ValueError('Native tests require 1–100 declarative cases')

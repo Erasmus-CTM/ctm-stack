@@ -131,6 +131,22 @@ validation, feedback, conditionals and comments. Learner expressions use the
 same pinned JavaScript admission implementation as the checker payload, with
 an additional native serialization allowlist before Maxima evaluation.
 
+**Inputs (STACK PHP parity, batch 5).** Choice inputs (`dropdown`, `checkbox`, `radio`, `boolean`) run natively
+(`input/dropdown`, `input/checkbox`, `input/radio`, `input/boolean`, `input/choice_base.class.php`). The author's
+teacher answer is a list of `[value, display]` or `[value, display, true]` entries; the display texts go through
+the author compiler as CASText, never raw. The learner's browser sends only the option keys: the values are taken from
+the author's printed list, so no learner text reaches the program as code. `shuffle` is honoured per variant; `allowempty`
+is accepted for choice inputs. A numerical input takes `mindp`, `maxdp`, `minsf`, `maxsf` and the switches
+`floatnum`, `intnum`, `rationalnum`, `realnum` (`input/numerical/numerical.class.php`): the validation text and its
+order are STACK's, including the quirk that the exact significant-figure test reads `minsf` twice; the comparison
+with PHP is in `tests/native/test_php_parity_inputs.py` (digits and option messages). `insertstars` 0 to 7 follow
+STACK's filters 402, 403, 406, 407, 410, 990, 991 and 999 for the mode bits (1 stars, 2 spaces, 4 single-letter variables,
+16 unknown functions), checked against PHP over about ten thousand generated strings (the same verdict and the same
+starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree shapes). Not ported:
+the trig-power filter 025, and calls of user-defined functions (`f(x)`) are refused in modes 0 to 5.
+`allowwords`, the units input and `prt node names` are not implemented. After an author `ordergreat` or
+`orderless`, the constants `e`, `i`, `pi`, `Pi` and `PI` are bound again, so that learner text keeps its meaning.
+
 **Answer tests (STACK PHP parity, batch 3).** Every answer test of STACK's controller
 (`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,
 `UnitsAbsolute`, `UnitsStrictAbsolute`, `UnitsRelative`, `UnitsStrictRelative`: they need STACK's units

@@ -97,7 +97,15 @@ def site(tmp_path_factory):
     tests = make([input_xml('a', '3*x^2', mustverify='0'), input_xml('b', '2*x', mustverify='0')],
         [both('pa', 'Diff', 'a', '3*x^2', 'x', 'Differentiated.', 'Not the derivative.', '0.25'),
          both('pb', 'CasEqual', 'b', '2*x', '', 'Same form.', 'Another form.', '1/4')])
-    return serve(project(tmp, {'main': xml, 'tests': tests, **modes}))
+    # The multiple choice inputs: the order of the options is the order of the list, so a key is the same on every browser.
+    choices = {}
+    for label, kind, teacher, options, test, tans in (
+            ('dropdown', 'dropdown', 'ta', '', 'AlgEquiv', 'x+1'), ('radio', 'radio', 'ta', '', 'AlgEquiv', 'x+1'),
+            ('checkbox', 'checkbox', 'ta', '', 'AlgEquiv', '[x+1,x+2]'), ('boolean', 'boolean', 'true', '', 'AlgEquiv', 'true')):
+        variables = 'ta:[[x+1,true],[x+2,%s],[x+3,false]];' % ('true' if kind == 'checkbox' else 'false')
+        choices['choice-' + label] = make([input_xml('ans1', teacher, type=kind, options=options, mustverify='0', showvalidation='0')],
+            [both('prt1', test, 'ans1', tans, '', 'Right choice.', 'Wrong choice.')], variables=variables if kind != 'boolean' else '')
+    return serve(project(tmp, {'main': xml, 'tests': tests, **modes, **choices}))
 
 
 @pytest.fixture()
@@ -214,3 +222,68 @@ def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(o
     item.locator('.stack-check').click()
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Not the derivative.').wait_for(timeout=120000)
     item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Another form.').wait_for(timeout=60000)
+
+
+def choose(item, label_text):
+    """Check the card with the answer that is already chosen and return the feedback of the tree."""
+    item.locator('.stack-check').click(timeout=240000)
+    return item.locator('.stack-feedback[data-name="prt1"]').filter(has_text=label_text)
+
+
+def test_a_dropdown_is_a_select_whose_options_are_keys(opened):
+    page = opened('choice-dropdown')
+    item = card(page)
+    select = item.locator('select.stack-answer.stack-choice[data-choice="dropdown"]')
+    assert select.get_attribute('aria-label') == 'Answer ans1'
+    assert select.locator('option').evaluate_all('o => o.map(e => [e.value, e.textContent])') == [
+        ['', '(Clear my choice)'], ['1', 'x+1'], ['2', 'x+2'], ['3', 'x+3']]
+    # Nothing is chosen: the check button waits for an answer.
+    assert item.locator('.stack-check').is_disabled()
+    select.select_option(label='x+2')
+    choose(item, 'Wrong choice.').wait_for(timeout=120000)
+    select.select_option(label='x+1')
+    choose(item, 'Right choice.').wait_for(timeout=120000)
+
+
+def test_radio_buttons_are_one_group_of_labelled_inputs(opened):
+    page = opened('choice-radio')
+    item = card(page)
+    group = item.locator('.stack-answer.stack-choice[data-choice="radio"]')
+    assert group.get_attribute('role') == 'radiogroup'
+    radios = group.locator('input[type="radio"]')
+    assert radios.evaluate_all('r => r.map(e => e.value)') == ['', '1', '2', '3']
+    # Every button is inside its label, so a click on the text chooses it, and all share one name.
+    assert radios.evaluate_all('r => new Set(r.map(e => e.name)).size') == 1
+    assert radios.evaluate_all('r => r.every(e => e.closest("label"))')
+    radios.nth(2).check()
+    choose(item, 'Wrong choice.').wait_for(timeout=120000)
+    radios.nth(1).check()
+    assert radios.nth(2).is_checked() is False
+    choose(item, 'Right choice.').wait_for(timeout=120000)
+
+
+def test_checkboxes_answer_with_the_list_of_the_chosen_options(opened):
+    page = opened('choice-checkbox')
+    item = card(page)
+    group = item.locator('.stack-answer.stack-choice[data-choice="checkbox"]')
+    assert group.get_attribute('role') == 'group'
+    boxes = group.locator('input[type="checkbox"]')
+    assert boxes.evaluate_all('r => r.map(e => e.value)') == ['1', '2', '3']
+    boxes.nth(0).check()
+    boxes.nth(2).check()
+    choose(item, 'Wrong choice.').wait_for(timeout=120000)
+    boxes.nth(2).uncheck()
+    boxes.nth(1).check()
+    choose(item, 'Right choice.').wait_for(timeout=120000)
+
+
+def test_a_boolean_input_offers_false_true_and_no_choice(opened):
+    page = opened('choice-boolean')
+    item = card(page)
+    select = item.locator('select.stack-answer.stack-choice[data-choice="boolean"]')
+    assert select.locator('option').evaluate_all('o => o.map(e => [e.value, e.textContent])') == [
+        ['false', 'False'], ['true', 'True'], ['', '(Clear my choice)']]
+    select.select_option(value='false')
+    choose(item, 'Wrong choice.').wait_for(timeout=120000)
+    select.select_option(value='true')
+    choose(item, 'Right choice.').wait_for(timeout=120000)
