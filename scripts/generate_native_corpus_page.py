@@ -4,6 +4,8 @@
 Inputs: questions/corpus (the manifest and the SymPy baseline of corpus.qmd) and
 reports/native/parity.json (tests/native/parity.py: both backends, seeds 1..3).
 `--check` fails when the committed page differs from what these inputs give.
+The generator also writes the count of passing questions into the corpus row of native/index.qmd,
+and `--check` compares that count too, so the two pages cannot diverge.
 """
 from __future__ import annotations
 
@@ -18,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "questions/corpus"
 PARITY = ROOT / "reports/native/parity.json"
 PAGE = ROOT / "native/corpus.qmd"
+INDEX = ROOT / "native/index.qmd"
+# The corpus row of native/index.qmd: group 2 is the count of questions that pass on Maxima.
+INDEX_COUNT = re.compile(r"(\[The STACK corpus on Maxima\]\(corpus\.qmd\).*?\. )(\d+)( pass all their tests on the seeds tried)")
 
 SYMPY = {
     "qtests_pass": "Passes",
@@ -66,11 +71,20 @@ def maxima_state(row: dict) -> tuple[bool, str]:
     return False, "The native compiler rejects it: " + error.split(": ", 1)[-1][:200]
 
 
-def generate() -> str:
+def passes(summary: dict) -> bool:
+    """Prepared, and every XML test and the teacher answer pass on every seed."""
+    return bool(summary.get("prepared")) and summary["testsPassed"] == summary["tests"] and summary["seedsAccepted"] == summary["seeds"]
+
+
+def generate() -> tuple[str, int]:
+    """The page text and the number of questions that pass on Maxima."""
     manifest = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
     baseline = json.loads((CORPUS / "baseline.json").read_text(encoding="utf-8"))
     parity = json.loads(PARITY.read_text(encoding="utf-8"))
     entries = manifest["questions"]
+    every = parity["questions"]
+    all_mx = {r["file"] for r in every if passes(r["summary"]["maxima"])}
+    all_sy = {r["file"] for r in every if passes(r["summary"]["sympy"])}
     reports = {row["id"]: row for row in baseline["questions"]}
     rows = {row["file"]: row for row in parity["questions"]}
     state = {}
@@ -155,25 +169,40 @@ def generate() -> str:
         "A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. "
         "The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).",
         "",
-        "The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method and the other 24 example questions. "
+        f"The same run covers all {len(every)} example questions of ctm-checkers (the corpus above and the others): "
+        f"{len(all_mx)} pass on Maxima, {len(all_sy)} on SymPy, {len(all_mx & all_sy)} on both, "
+        f"{len(all_mx - all_sy)} only on Maxima and {len(all_sy - all_mx)} only on SymPy.",
+        "",
+        "The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method (its figures are those of its own, earlier run). "
         "The XML files are the same unchanged exports; their source and licence are in the [manifest](../questions/corpus/manifest.json).",
         "",
     ]
-    return "\n".join(out).rstrip() + "\n"
+    return "\n".join(out).rstrip() + "\n", len(passing)
+
+
+def index_text(count: int) -> str:
+    text = INDEX.read_text(encoding="utf-8")
+    if not INDEX_COUNT.search(text):
+        raise SystemExit("native/index.qmd: the corpus row with the count of passing questions was not found")
+    return INDEX_COUNT.sub(lambda m: f"{m[1]}{count}{m[3]}", text, count=1)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    text = generate()
+    text, count = generate()
+    index = index_text(count)
     if args.check:
-        if not PAGE.exists() or PAGE.read_text(encoding="utf-8") != text:
-            print("native/corpus.qmd is out of date: run scripts/generate_native_corpus_page.py", file=sys.stderr)
+        stale = [name for name, path, want in (("native/corpus.qmd", PAGE, text), ("native/index.qmd", INDEX, index))
+                 if not path.exists() or path.read_text(encoding="utf-8") != want]
+        if stale:
+            print(f"{', '.join(stale)} out of date: run scripts/generate_native_corpus_page.py", file=sys.stderr)
             return 1
         return 0
     PAGE.write_text(text, encoding="utf-8")
-    print(f"wrote {PAGE.relative_to(ROOT)}")
+    INDEX.write_text(index, encoding="utf-8")
+    print(f"wrote {PAGE.relative_to(ROOT)} and the count ({count}) in {INDEX.relative_to(ROOT)}")
     return 0
 
 

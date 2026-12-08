@@ -27,10 +27,12 @@ _variants/<label>.yml has approved variants only for SymPy, and this card has no
 
 A move to Maxima is one-way: generate and review the card's variants under
 Maxima (`question-variants.py ... generate25more`, then review and apply);
-the same history cannot return to SymPy. Six of the example questions are
-prepared by SymPy only and need `cas: sympy`: `course-b-nullspace`,
-`course-c-nullspace`, `finite-collections`, `finite-author-helpers`, `bodmas`
-and `rounding-three-dp`.
+the same history cannot return to SymPy. Two of the example questions are
+prepared by SymPy only and need `cas: sympy`: `course-b-nullspace` and
+`course-c-nullspace` (their teacher answer is a matrix larger than the native
+matrix limit). The other four that stopped under the default before batches 3
+to 5 (`finite-collections`, `finite-author-helpers`, `bodmas` and
+`rounding-three-dp`) are now prepared by Maxima too.
 
 The author path uses Python for the PRT compiler and the common variant review
 workflow, Node for the pinned JavaScript grammar frontend and Wasm runner, and

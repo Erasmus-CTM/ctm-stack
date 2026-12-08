@@ -839,9 +839,48 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: input: reserved or unsupported native name sequence"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
    },
    "summary": {
     "sympy": {
@@ -859,9 +898,18 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -918,9 +966,48 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: input: reserved or unsupported native name sequence"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
    },
    "summary": {
     "sympy": {
@@ -938,9 +1025,18 @@
      "teacherFull": true
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -3742,9 +3838,52 @@
     "error": "UnsupportedQuestion: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules'"
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true,
+       "5": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
    },
    "summary": {
     "sympy": {
@@ -3753,9 +3892,19 @@
      "teacherFull": null
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 5,
+     "testsPassed": 5,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -3791,9 +3940,48 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true,
+       "4": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
    },
    "summary": {
     "sympy": {
@@ -3811,9 +3999,18 @@
      "teacherFull": false
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 4,
+     "testsPassed": 4,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -4081,9 +4278,40 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: reserved or unsupported native name simp"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
    },
    "summary": {
     "sympy": {
@@ -4099,9 +4327,16 @@
      "teacherFull": false
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -4467,9 +4702,44 @@
     ]
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "ValueError: Native compiler: question/variables: reassigned question variable ta"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true,
+       "3": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2",
+     "3"
+    ]
    },
    "summary": {
     "sympy": {
@@ -4486,9 +4756,17 @@
      "teacherFull": false
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 3,
+     "testsPassed": 3,
+     "passed": {
+      "1": true,
+      "2": true,
+      "3": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -5973,9 +6251,40 @@
     "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported"
    },
    "maxima": {
-    "prepared": false,
-    "seeds": [],
-    "error": "UnsupportedQuestion: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, allowempty)"
+    "prepared": true,
+    "seeds": [
+     {
+      "seed": 1,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 2,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     },
+     {
+      "seed": 3,
+      "accepted": true,
+      "teacher": 1,
+      "tests": {
+       "1": true,
+       "2": true
+      }
+     }
+    ],
+    "tests": [
+     "1",
+     "2"
+    ]
    },
    "summary": {
     "sympy": {
@@ -5984,9 +6293,16 @@
      "teacherFull": null
     },
     "maxima": {
-     "prepared": false,
-     "testsPassed": null,
-     "teacherFull": null
+     "prepared": true,
+     "tests": 2,
+     "testsPassed": 2,
+     "passed": {
+      "1": true,
+      "2": true
+     },
+     "seedsAccepted": 3,
+     "seeds": 3,
+     "teacherFull": true
     },
     "differences": []
    }
@@ -6430,5 +6746,5 @@
    }
   }
  ],
- "seconds": 819
+ "seconds": 1232
 }
