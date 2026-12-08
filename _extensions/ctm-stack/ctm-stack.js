@@ -224,6 +224,29 @@
     validation.textContent = text;
     math(validation);
   }
+  // The answer of an input element. A multiple choice input is a drop-down list (its value is the key of the chosen option), a group of
+  // radio buttons (the key of the checked one) or of checkboxes (the keys of the checked ones, in a list); the engine reads keys, never text.
+  function answerOf(item) {
+    var kind = item.dataset.choice;
+    if (kind === 'radio') { var on = item.querySelector('input:checked'); return on ? on.value : ''; }
+    if (kind === 'checkbox') return Array.prototype.map.call(item.querySelectorAll('input:checked'), function (box) { return box.value; }).join(',');
+    return item.value;
+  }
+  function setAnswer(item, value) {
+    var kind = item.dataset.choice, keys = String(value).split(',');
+    if (kind === 'radio' || kind === 'checkbox') {
+      item.querySelectorAll('input').forEach(function (box) { box.checked = value !== '' && (kind === 'radio' ? box.value === value : box.value !== '' && keys.indexOf(box.value) >= 0); });
+    } else item.value = value;
+  }
+  function resetAnswer(item) {
+    if (item.dataset.choice) setAnswer(item, ''); else item.value = item.defaultValue;
+  }
+  // The names that group radio buttons are one per card and input: two cards of a page may both have an input ans1.
+  function groupChoices(card) {
+    card.querySelectorAll('.stack-choice[data-choice="radio"]').forEach(function (group) {
+      group.querySelectorAll('input[type="radio"]').forEach(function (button) { button.name = card.dataset.stackId + '-' + group.dataset.name; });
+    });
+  }
   function native(card) { return card.dataset.backend === 'maxima'; }
 
   function showGrade(card, result) {
@@ -390,7 +413,7 @@
       var answers = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input);
-        if (!editor) { answers[input.dataset.name] = input.value; return; }
+        if (!editor) { answers[input.dataset.name] = answerOf(input); return; }
         var value = editor.read();
         // A matrix with every cell empty is a blank answer (STACK does not grade it).
         if (!value.raw.some(function (cell) { return cell.trim(); })) { answers[input.dataset.name] = ''; return; }
@@ -407,7 +430,7 @@
     function hasAnswers() {
       return Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function(input){
         var editor=matrixEditors.get(input);
-        return editor?editor.read().raw.some(function(value){return value.trim();}):input.value.trim();
+        return editor?editor.read().raw.some(function(value){return value.trim();}):answerOf(input).trim();
       });
     }
     function mountMatrices() {
@@ -491,7 +514,7 @@
           var names = Object.keys(answers);
           if (!Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function (input) {
             var editor = matrixEditors.get(input);
-            return editor ? editor.read().raw.some(function (cell) { return cell.trim(); }) : input.value.trim();
+            return editor ? editor.read().raw.some(function (cell) { return cell.trim(); }) : answerOf(input).trim();
           })) {
             throw new Error(t(card, 'needAnswerFirst'));
           }
@@ -520,7 +543,7 @@
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
         var editor = matrixEditors.get(item);
         // A syntax hint with syntaxattribute 0 is the box's initial text.
-        if (editor) editor.reset(); else item.value = item.defaultValue;
+        if (editor) editor.reset(); else resetAnswer(item);
         item.removeAttribute('aria-invalid');
       });
       var output = card.querySelector('.stack-result');
@@ -545,7 +568,7 @@
         destroyMatrices();
         clearMath(prompt);
         prompt.innerHTML = variant.display.question_html;
-        accessibility(); mountMatrices();
+        accessibility(); mountMatrices(); groupChoices(card);
         math(prompt);
       }
       clear();
@@ -557,12 +580,15 @@
     }
     // The file registry's script loads after the body: resolve again when the page is complete.
     if (document.readyState === 'complete') resolveFiles(card); else window.addEventListener('load', function () { resolveFiles(card); });
-    card.addEventListener('input', function (event) {
-      if (event.target.matches('.stack-answer[data-name]')) {
+    function answerChanged(event) {
+      if (event.target.matches('.stack-answer[data-name]') || event.target.closest('.stack-choice[data-name]')) {
         invalidate();
         if (storeHandle && !restoring) storeHandle.changed();
       }
-    });
+    }
+    card.addEventListener('input', answerChanged);
+    // A group of radio buttons or checkboxes reports a change on the element inside the group.
+    card.addEventListener('change', function (event) { if (event.target.closest('.stack-choice[data-name]') && !event.target.matches('select')) answerChanged(event); });
     card.addEventListener('reset', function () { clear(); });
     async function act(type, button) {
       var resultBox = card.querySelector('.stack-result');
@@ -686,7 +712,7 @@
       var result = {answers: {}, matrices: {}};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input);
-        if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = input.value;
+        if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = answerOf(input);
       });
       return result;
     }
@@ -709,7 +735,7 @@
             card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
               var editor = matrixEditors.get(input);
               if (editor && value.matrices && value.matrices[input.dataset.name]) editor.write(value.matrices[input.dataset.name]);
-              else if (!editor) input.value = (value.answers || {})[input.dataset.name] || '';
+              else if (!editor) setAnswer(input, (value.answers || {})[input.dataset.name] || '');
             }); invalidate();
             card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'restore'}}));
           } finally { restoring = false; }
@@ -741,7 +767,7 @@
       });
     }
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer')) return;
+      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice')) return;
       event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
     });
     math(card);

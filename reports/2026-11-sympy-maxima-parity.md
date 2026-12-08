@@ -9,6 +9,8 @@ umbrella `8a779d4` (the pins have since moved to the review set, ctm-libs `39160
 unexplained verdict difference remains on the questions both backends prepare. It shows none, and the
 default is switched (`_extensions/ctm-stack/ctm-stack.lua`).
 
+**Dated record.** The counts and the table in this report are those of the 19 Nov run (and its 6 Dec repeat) on the engine of that time. The current figures are in [`reports/native/parity.md`](native/parity.md) and `parity.json`, rerun after STACK PHP parity batch 5, and are printed on the [native corpus page](../native/corpus.qmd); where this report says that a question is not prepared by Maxima, read that table.
+
 Terms. A backend *prepares* a question when it loads it and instantiates it without an error about the
 whole question; a question is *publishable* by a backend when, besides, every seed 1–3 is accepted (the
 XML question tests and the full-mark teacher vector pass), which is what a build needs. The two differ: Maxima

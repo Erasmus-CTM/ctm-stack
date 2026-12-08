@@ -70,7 +70,7 @@ def test_validation_defaults_of_stack(tmp_path):
 
 
 def test_allowempty_is_for_string_inputs_only(tmp_path):
-    refuses(tmp_path,'allowempty is supported on string inputs only',input={'options':'allowempty'})
+    refuses(tmp_path,'allowempty is supported on string and choice inputs only',input={'options':'allowempty'})
     question,_=build(tmp_path,input={'type':'string','options':'allowempty,hideanswer'})
     assert question['inputs'][0]['inputoptions']=={'allowempty':True,'hideanswer':True}
 

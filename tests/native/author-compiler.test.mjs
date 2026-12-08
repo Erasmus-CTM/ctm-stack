@@ -262,3 +262,21 @@ test('an escape block shows the text of a block without making one', () => {
   const compiled = compileIR(question('[[escape value="[[jsxgraph]]"/]]'));
   assert.ok(!compiled.texts.questiontext.includes('"jsxgraph"'));
 });
+
+test('a quote refuses calls that evaluate or build code, at any depth', () => {
+  const gadget='map(op(at(f(1),f=sconcat("eval_","string"))),["x"])';
+  for (const text of [`ta:'(${gadget});`, `ta:'((${gadget}));`, `ta:'([${gadget}]);`, `ta:'('(${gadget}));`, `ta:[1,'(${gadget})];`,
+    `f:lambda([x],'(${gadget}));`, `ta:'(block([simp:true],${gadget}));`, `ta:'(op(at(f(1),f=sconcat("eval_","string"))));`])
+    assert.throws(() => compileIR(question('{@ta@}', text)), /quoted executable syntax/, text);
+  // The idioms of the library stay: a noun form with ev(...,simp) or a held sum.
+  for (const text of ["n:3;wrongbase:['int(x^ev((n-1),simp),x)=1];", "ta:'(ev(1+1,numer,simp));", "ta:'sum(k,k,1,n);", "ta:'diff(x^2,x);"])
+    assert.doesNotThrow(() => compileIR(question('{@x@}', text)), text);
+  assert.doesNotThrow(() => compileIR(question('{@x@}', "n:3;ta3:'sum(ak,k,1,n)+ev(ak,k=n+1);")));
+  for (const text of ["ta:'(ev(x,f=eval_string));", "ta:'(ev(x,eval_string));", "x:\"eval_string\";ta:'(ev(f(\"1\"),f=x));", "ta:'(ev(f(\"1\"),f=\"eval_string\"));"])
+    assert.throws(() => compileIR(question('{@ta@}', text)), /quoted executable syntax|function-valued symbol/, text);
+});
+
+test('castext() in question variables is refused, not left as an unevaluated call', () => {
+  assert.throws(() => compileIR(question('{@a@}', 'a:castext("one {@x@}");')), /castext\(\) in question or feedback variables/);
+  assert.throws(() => compileIR(question('{@ta@}', 'ta:[[1,true,castext("one {@x@}")],[2,false]];')), /castext\(\)/);
+});

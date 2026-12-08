@@ -96,21 +96,16 @@ The build error list is in [Current capability boundary](../docs/native-authorin
 
 ### Upstream JSXGraph questions
 
-STACK's documentation folder `Doc-Examples/Specialist-Tools-Docs/JSXgraphs` has 35 XML files. Four run natively and are above; their copies and provenance are in [`native-questions/jsxgraph`](https://github.com/Erasmus-CTM/ctm-stack/tree/main/native-questions/jsxgraph). The others fail for the reasons below. None fails because of the graph itself, except the one with a graph in a feedback text. Every reason is the first error the native compiler reports.
+STACK's documentation folder `Doc-Examples/Specialist-Tools-Docs/JSXgraphs` has 35 XML files: 34 hold STACK questions (44 questions in all, because the Meclib and Free Body Diagram files hold several each) and one is a category marker. Twelve of the 44 are prepared natively, built with seed 1. Four of them run above; their copies and provenance are in [`native-questions/jsxgraph`](https://github.com/Erasmus-CTM/ctm-stack/tree/main/native-questions/jsxgraph). The other eight are prepared too, and the six of them with author tests pass those tests on seed 1, but this page has no card for them yet: Parabola, line tangent (FAC 3.2.1); Parabola - line intersection (FAC 3.2.1); Area under graph (FAC 4.1.1); Area under 1/x (FAC 4.3.2); Circles given centres; JSXGraph bind function doc; and Meclib workshop P1 and P1b, which have no author tests. The remaining 32 stop the build for the reasons below. Every reason is the first error the native compiler reports for that question, so a question appears under one row only.
 
 | Reason | Questions |
 |---|---|
 | No input, or inputs that are not unique | 1. Basic, non bound example of a graph; Riemann sums (FAC 4.1.1) |
-| Graph in a response-tree feedback (only the question text is supported) | Author quickstart: Line parallel to graph |
-| Multiplication insertion mode 3 or 5 | Parabola - line intersection (FAC 3.2.1); Quartic (FAC 3.2.3); Area under graph (FAC 4.1.1); Meclib workshop P1, P1b, P2, P3, P4, P5, P6; FBD Workshop SP 2; fb_vars interactive tryout |
-| Question-variable syntax the native compiler does not read | Parabola, line tangent (FAC 3.2.1); Area between line and parabola (FAC 10.2.1, `rand_range`); Double integral rectangular area, trig function; Circles given centres; Ellipse, polar form |
-| A reserved name (`exp`) | Double integral over rectangular area; Double integral over a non-rectangular area |
-| Answer test not supported (`GTE`, `StringSloppy`) | Area under 1/x (FAC 4.3.2); fb_unidir unit test |
-| Question option not supported (`multiplicationsign` onum, `decimals` comma, empty `matrixparens`) | Polar curve creation 17.2.3.11, .12, .13; Meclib workshop P7; FBD Workshop SP 3 |
+| A graph in a feedback text (only the question text is supported) | Author quickstart: Line parallel to graph; Double integral over rectangular area; Double integral rectangular area, trig function; Double integral over a non-rectangular area; Ellipse, polar form; Polar curve creation 17.2.3.11, .12, .13 |
+| A response-tree node that nothing reaches | Quartic (FAC 3.2.3) |
+| A general-feedback expression with evaluation flags | Area between line and parabola (FAC 10.2.1) |
 | `allowwords` | QA 04a; JSXGraph and validation [TECH DEMO] |
-| Feedback style not supported | QA 05 fb_bar; fb_bar_name; STACK 22 FBD; FBD Workshop SP 1; fb_unit test suite; fb_vars unit test |
-| No response tree, or a unit input type | FBD Workshop SP 0; fb_unit interactive test |
-| The model answer has decimals but the input forbids them, so the question's own test fails | JSXGraph bind function doc (`stack_jxg.binding-demo-4.4`) |
+| A CASText block that is not supported (`[[include]]` or `[[lang]]`) | QA 05 fb_bar; fb_bar_name; fb_unidir unit test; fb_unit test suite; fb_vars interactive tryout; fb_vars unit test; STACK 22 FBD; Meclib workshop P2, P3, P4; FBD Workshop SP 1, SP 2, SP 3 |
+| A units input | fb_unit interactive test; Meclib workshop P5, P6, P7 |
+| No response tree | FBD Workshop SP 0 |
 | Category marker, no question | gitsync_category |
-
-The Meclib files fall in several rows because each file holds several questions. A question appears under its first error only.

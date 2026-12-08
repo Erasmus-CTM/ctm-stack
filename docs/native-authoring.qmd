@@ -27,10 +27,12 @@ _variants/<label>.yml has approved variants only for SymPy, and this card has no
 
 A move to Maxima is one-way: generate and review the card's variants under
 Maxima (`question-variants.py ... generate25more`, then review and apply);
-the same history cannot return to SymPy. Six of the example questions are
-prepared by SymPy only and need `cas: sympy`: `course-b-nullspace`,
-`course-c-nullspace`, `finite-collections`, `finite-author-helpers`, `bodmas`
-and `rounding-three-dp`.
+the same history cannot return to SymPy. Two of the example questions are
+prepared by SymPy only and need `cas: sympy`: `course-b-nullspace` and
+`course-c-nullspace` (their teacher answer is a matrix larger than the native
+matrix limit). The other four that stopped under the default before batches 3
+to 5 (`finite-collections`, `finite-author-helpers`, `bodmas` and
+`rounding-three-dp`) are now prepared by Maxima too.
 
 The author path uses Python for the PRT compiler and the common variant review
 workflow, Node for the pinned JavaScript grammar frontend and Wasm runner, and
@@ -130,6 +132,36 @@ answer tests; weighted PRTs; and basic CASText text, mathematics, input,
 validation, feedback, conditionals and comments. Learner expressions use the
 same pinned JavaScript admission implementation as the checker payload, with
 an additional native serialization allowlist before Maxima evaluation.
+
+**Inputs (STACK PHP parity, batch 5).** Choice inputs (`dropdown`, `checkbox`, `radio`, `boolean`) run natively
+(`input/dropdown`, `input/checkbox`, `input/radio`, `input/boolean`, `input/choice_base.class.php`). The author's
+teacher answer is a list of `[value, correct]` or `[value, correct, display]` entries. The order of the options is the
+order of that list: an author who wants them permuted writes it with `random_permutation`, which runs under the
+variant's seed like every other question variable (the engine has no `shuffle` option of its own). A display is a Maxima
+string (shown as text with modest markup, never as a script), or an expression, shown as written or, with the
+`LaTeX`, `LaTeXdisplay` or `LaTeXdisplaystyle` option, as the TeX that Maxima makes of it; `castext(...)` in
+question or feedback variables, a display included, is refused when the question is compiled. The author's list is evaluated once per program, where the
+question variables run, and kept in the program: an option is an element of that evaluated list, never printed and read
+again as text. The learner's browser sends only the keys of the options (a number, or numbers for a checkbox) and the engine
+takes the value from the list, so no learner text reaches the program; the options and displays of the list are the author's
+own code and are subject to the rules for question variables. `allowempty` is accepted for choice inputs. A numerical
+input takes `mindp`, `maxdp`, `minsf`, `maxsf` and the switches `floatnum`, `intnum`, `rationalnum`, `realnum`
+(`input/numerical/numerical.class.php`): the validation text and its order are STACK's, including the quirk that the
+exact significant-figure test reads `minsf` twice. The engine that grades is `question-engine.js`; the Python functions of
+ctm-checkers that do the same (`numerical_messages`, `decimal_digits`, `is_integer_answer`) are not called by any engine and are
+kept for the comparison with PHP in `tests/native/test_php_parity_inputs.py` and `tests/stack/test_numerical_options.py`.
+`insertstars` 0 to 7 follow STACK's filters 402, 403, 406, 407, 410, 990, 991 and 999 for the mode bits (1 stars, 2 spaces,
+4 single-letter variables, 16 unknown functions), checked against PHP over about ten thousand generated strings (the same
+verdict and the same starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree
+shapes). Not ported: the trig-power filter 025, the keywords of STACK's lexer (`if`, `do`, ...) read as words in a product,
+a list or a set applied like a function (`{1}(x)`) and a list with several indices (`x[1,2]`); calls of user-defined functions
+(`f(x)`) are refused in modes 0 to 5. `allowwords`, the units input and `prt node names` are not implemented.
+`ordergreat` and `orderless` may name only symbols that the runtime does not define (a symbol with a value, a function or a
+property of Maxima or of STACK's library stops the program), except the constants `e`, `i`, `pi`, `Pi` and `PI`, which are bound
+again when the program ends; a value of the library that an ordering removed is restored from the runtime's baseline.
+A quoted expression may hold only calls that do not evaluate, apply or rebuild code: inside any `'` (however many groups,
+lists or quotes surround the call) `map`, `apply`, `at`, `block`, `lambda`, `ev`, `subst`, `op`, the head builders
+and every call whose head is not a plain name are refused.
 
 **Answer tests (STACK PHP parity, batch 3).** Every answer test of STACK's controller
 (`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,

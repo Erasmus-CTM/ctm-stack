@@ -151,7 +151,282 @@
     }
     return render(value, 0);
   }
-  function inputHTML(token, question, teachers, hints = {}) {
+
+  // ---- STACK's multiple choice inputs: dropdown, checkbox, radio (stack/input/dropdown/dropdown.class.php and its two
+  // subclasses) and boolean. The teacher's answer is a list [[value, correct(, display)], ...]; the learner chooses by
+  // the key of an option (1, 2, ...), and the answer of the input is the value of the option (a list of them for checkbox).
+  const CHOICE_TYPES = ['dropdown', 'checkbox', 'radio'];
+  // stack_utils::next_element and list_to_array_workhorse (not recursive): the items of a printed list, split at the
+  // commas outside brackets.
+  function nextElement(list, delimiter) {
+    if (list === '') return null;
+    if (list.trim().startsWith('"')) {
+      let found = false;
+      for (let at = list.indexOf('"') + 1; at < list.length; at++) {
+        if (list[at] === '"' && list[at - 1] !== '\\') found = true;
+        if (found && list[at] === delimiter) return list.slice(0, at);
+      }
+      return list;
+    }
+    const nesting = [0, 0, 0];
+    for (let at = 0; at < list.length; at++) {
+      const open = '[({'.indexOf(list[at]), close = '])}'.indexOf(list[at]);
+      if (open >= 0) nesting[open]++;
+      else if (close >= 0) nesting[close]--;
+      else if (list[at] === delimiter && !nesting[0] && !nesting[1] && !nesting[2]) return list.slice(0, at);
+    }
+    return !nesting[0] && !nesting[1] && !nesting[2] ? list : null;
+  }
+  function listToArray(text) {
+    let list = text.trim();
+    list = list.length < 2 ? '' : list.slice(1, list.length - 1);
+    const items = [];
+    for (let item = nextElement(list, ','); item !== null; item = nextElement(list, ',')) {
+      items.push(item);
+      list = list.slice(item.length + 1);
+    }
+    return items;
+  }
+  // stack_utils::all_substring_strings
+  function substringStrings(text) {
+    const strings = []; let inside = false, slash = false, begin = -1;
+    for (let at = 0; at < text.length; at++) {
+      const c = text[at];
+      if (inside) {
+        if (c === '"' && !slash) { inside = false; strings.push(text.slice(begin, at)); }
+        else if (c === '\\') slash = !slash;
+        else if (slash) slash = false;
+      } else if (c === '"') { inside = true; slash = false; begin = at + 1; }
+    }
+    return strings;
+  }
+  const maximaStringContent = text => text.slice(1, -1).replace(/\\\\|\\"/g, m => m === '\\\\' ? '\\' : '"');
+  // The expression as STACK shows it to a student when it is not displayed by TeX (get_inputform of the printed value): the
+  // noun forms of the logic and set operators and a quoted function name lose their marks.
+  function inputForm(text) {
+    return text.replace(/"(?:\\.|[^"\\])*"|[^"]+/g, part => part.startsWith('"') ? part
+      : part.replace(/(^|[^A-Za-z0-9_%])'(?=[A-Za-z])/g, '$1').replace(/\bnoun(and|or|not)\b/g, '$1')
+        .replace(/%(union|intersection)\b/g, '$1').replace(/ # /g, '#').replace(/([0-9])[eE]([+-]?[0-9])/g, '$1E$2'));
+  }
+  const phpTruthy = value => value !== false && value !== '' && value !== '0' && value != null;
+  // A printed value that is run as a program again (the value of an option, the display of an option): the author's data, never
+  // the learner's text. A name that could reach the system, a Lisp call or a string made into code stops it.
+  const CHOICE_FORBIDDEN = /(^|[^A-Za-z0-9_])(?:eval_string|parse_string|batchload|batch|load|loadfile|system|lisp|to_lisp|compile_file|translate_file|with_stdout|openr|openw|opena|read|apply|funmake|define|kill|remvalue|stringout|save|plot2d|plot3d|draw|printf|print|error|errcatch|catch|throw)\s*\(|\?/;
+  // The printed value of a chosen option (only _INPUT_STRING and the canonical form read it, never a program): length and control characters.
+  function choiceShown(text) {
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text) || text.length > 8192) throw fault('A choice of the input is not a value that may be shown', 'author');
+    return text;
+  }
+  function choiceText(text) {
+    const outside = text.replace(/"(?:\\.|[^"\\])*"/g, '""');
+    if (CHOICE_FORBIDDEN.test(outside) || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text) || text.length > 8192) throw fault('A choice of the input is not an expression that may be evaluated', 'author');
+    return text;
+  }
+  // adapt_to_model_answer: the options of a choice input from the printed teacher's answer. `input.choice` holds
+  // the display mode and whether "not answered" is offered. Returns {options: [{key, value, display, correct, latex?}],
+  // errors, teacher, notanswered, correct}.
+  function choiceModel(input, source) {
+    const allowEmpty = phpTruthy(input.inputoptions?.allowempty), checkbox = input.type === 'checkbox';
+    const mode = input.choice?.display || 'casstring';
+    const result = {options: [], errors: [], teacher: '', teacherDisplay: '', notanswered: '(Clear my choice)', mode, correct: 0};
+    let text = source;
+    const strings = substringStrings(text);
+    strings.forEach((string, key) => { text = text.split('"' + string + '"').join('[STR:' + key + ']'); });
+    const items = listToArray(text);
+    const bad = () => result.errors.push('The model answer field for this input is malformed: ' + source + '. ');
+    if (!items.length) { bad(); result.teacher = '[ERR]'; return result; }
+    const seen = new Set(), correct = [], correctDisplay = [], values = [];
+    let position = 0;
+    for (const distractor of items) {
+      position++;
+      const value = listToArray(distractor).map(item => item.replace(/\[STR:([0-9]+)\]/g, (m, key) => strings[Number(key)] === undefined ? m : '"' + strings[Number(key)] + '"'));
+      if (value.length < 2) { bad(); continue; }
+      if (seen.has(value[0])) result.errors.push('Duplicate values have been found when generating the input options. ');
+      seen.add(value[0]);
+      const item = {value: value[0], display: value.length > 2 ? value[2] : value[0], correct: value[1].trim() === 'true', index: position, displayAt: value.length > 2 ? 3 : 1};
+      if (item.display.startsWith('["%root",')) throw fault('A choice label written with castext() is not supported by the native engine yet', 'author');
+      if (item.correct) { result.correct++; correct.push(item.value); correctDisplay.push(item.display); }
+      if (item.value === 'notanswered') {
+        let label = item.display === 'notanswered' ? result.notanswered : item.display;
+        if (label.startsWith('"')) label = label.slice(1, -1);
+        result.notanswered = label;
+      } else values.push(item);
+    }
+    if (!checkbox && !result.correct && !allowEmpty) { result.errors.push('The teacher did not indicate at least one correct answer. '); return result; }
+    // Keys 1, 2, ... in the order of the list; "not answered" has the key '' and comes first (key_order).
+    values.forEach((item, at) => { item.key = String(at + 1); });
+    result.options = values;
+    if (!result.correct && allowEmpty) { result.teacher = checkbox ? '[EMPTYANSWER]' : 'EMPTYANSWER'; }
+    else result.teacher = checkbox ? '[' + correct.join(',') + ']' : correct[0];
+    result.teacherDisplay = correctDisplay;
+    result.notAnsweredValue = allowEmpty ? 'EMPTYANSWER' : '';
+    return result;
+  }
+  // The displayed form of an option that is not TeX: a string as it is, an expression in code (casstring), as the display
+  // mode of the input says for the others (set later, the TeX comes from Maxima).
+  function choiceLabels(model) {
+    const needTeX = [];
+    for (const item of model.options) {
+      const display = item.display.trim();
+      if (display.startsWith('"')) item.label = maximaStringContent(display);
+      else if (model.mode === 'casstring') item.label = inputForm(display);
+      else { item.label = null; needTeX.push(item); }
+    }
+    return needTeX;
+  }
+  function choiceTeX(item, tex, mode) {
+    return mode === 'LaTeXdisplay' ? '\\[' + tex + '\\]' : mode === 'LaTeXdisplaystyle' ? '\\(\\displaystyle ' + tex + '\\)' : '\\(' + tex + '\\)';
+  }
+  // The HTML of an option's label: the author's text may carry modest markup and entities, and nothing that runs.
+  const LABEL_TAGS = new Set(['b', 'i', 'em', 'strong', 'u', 's', 'sub', 'sup', 'code', 'kbd', 'br', 'span', 'small', 'p', 'ul', 'ol', 'li', 'div']);
+  function labelHTML(text) {
+    return String(text).replace(/<(\/?)([A-Za-z][A-Za-z0-9]*)\b[^>]*>|&(?!(?:#[0-9]+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);)|[<>"]/g, (m, slash, tag) => {
+      if (tag) return LABEL_TAGS.has(tag.toLowerCase()) ? '<' + slash + tag.toLowerCase() + '>' : m.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[m];
+    });
+  }
+  // The text of an option of a drop-down list (a text, not markup: html_writer::select).
+  const optionText = text => String(text).replace(/&(?!(?:#[0-9]+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // The key of the option that has this printed value (get_input_ddl_key compares the texts, and PHP compares two numeric
+  // texts as numbers); null when the value is not an option.
+  function choiceKey(model, text) {
+    const numeric = t => /^\s*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\s*$/.test(t);
+    const same = (a, b) => a === b || numeric(a) && numeric(b) && Number(a) === Number(b);
+    if (text === 'EMPTYANSWER') return '';
+    const found = model.options.find(item => same(item.value, text) || same(item.value, '"' + text + '"'));
+    return found ? found.key : null;
+  }
+  // A printed answer (a test input, the teacher's vector) as the learner's choice: the key, or the keys of a checkbox.
+  function choiceAnswer(input, model, text) {
+    if (!model || model.errors.length) return '';
+    if (input.type === 'checkbox') {
+      const trimmed = text.trim();
+      if (trimmed === '' || trimmed === '[]') return '';
+      return listToArray(trimmed).map(item => choiceKey(model, item)).filter(key => key !== null && key !== '').join(',');
+    }
+    return choiceKey(model, text) ?? '';
+  }
+  // The input as the question text shows it. The names that group radio buttons are made by the card: they must not collide
+  // between cards.
+  function choiceHTMLInput(input, model, safe) {
+    const label = 'aria-label="Answer ' + safe + '"';
+    if (model.errors.length) return '<span class="stack-input-error" data-name="' + safe + '" role="alert">' + escape(model.errors.join(' ')) + '</span>';
+    const options = model.options;
+    if (input.type === 'dropdown') {
+      return '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="' + safe + '" ' + label + '>'
+        + (input.choice?.notanswered === false ? '' : '<option value="">' + optionText(model.notanswered) + '</option>')
+        + options.map(item => '<option value="' + item.key + '">' + optionText(item.html) + '</option>').join('') + '</select>';
+    }
+    const kind = input.type === 'checkbox' ? 'checkbox' : 'radio';
+    const entries = [];
+    if (kind === 'radio' && input.choice?.notanswered !== false) entries.push(['', model.notanswered]);
+    for (const item of options) entries.push([item.key, item.html]);
+    return '<div class="stack-answer stack-choice" data-choice="' + kind + '" data-name="' + safe + '" role="' + (kind === 'radio' ? 'radiogroup' : 'group') + '" ' + label + '>'
+      + entries.map(([key, html]) => '<div class="option"><label><input type="' + kind + '" value="' + key + '"> <span class="stack-choice-label">' + labelHTML(html) + '</span></label></div>').join('') + '</div>';
+  }
+  // The learner's choice that is the teacher's answer (the first correct option, the correct options of a checkbox).
+  function teacherChoice(input, model) {
+    const correct = model.options.filter(item => item.correct);
+    return input.type === 'checkbox' ? correct.map(item => item.key).join(',') : correct.length ? correct[0].key : '';
+  }
+  // The Maxima variable that holds the evaluated list of options of a choice input in the program (the values of the options are never
+  // printed and read again: an option is `ctm_choice_k[index][1]`, its display `...[3]`).
+  const choiceVariable = (question, input) => 'ctm_choice_' + question.inputs.findIndex(i => i.name === input.name);
+  const choiceValue = (variable, item) => variable + '[' + item.index + '][1]';
+  // The value of the chosen options as an expression of the program: the value of the option, a list of them for a checkbox.
+  function choiceExpression(input, model, variable, items) {
+    if (input.type === 'checkbox') return '[' + items.map(item => choiceValue(variable, item)).join(',') + ']';
+    return items.length ? choiceValue(variable, items[0]) : 'EMPTYANSWER';
+  }
+  function choiceTeacherExpression(input, model, variable) {
+    const correct = model.options.filter(item => item.correct);
+    return input.type === 'checkbox' && !correct.length ? '[EMPTYANSWER]' : choiceExpression(input, model, variable, correct);
+  }
+  const BOOLEAN = [['false', 'False'], ['true', 'True'], ['', '(Clear my choice)']];
+
+  // ---- The accuracy options of a numerical input (mindp, maxdp, minsf, maxsf, intnum): stack_ast_container_silent::get_decimal_digits and
+  // is_int, and inputbase::validation_display. They look at the answer as it was typed (the parsed answer, not its value).
+  // The text of a node as STACK prints it: no spaces, nothing but the characters of the answer.
+  function plainText(n) {
+    const child = i => plainText(n.children[i]);
+    if (['number', 'name', 'boolean'].includes(n.kind)) return n.value;
+    if (n.kind === 'unary') return n.value + child(0);
+    if (n.kind === 'binary') return child(0) + (n.value === '**' ? '^' : n.value) + child(1);
+    if (n.kind === 'call') return n.value + '(' + n.children.map(plainText).join(',') + ')';
+    if (n.kind === 'list') return '[' + n.children.map(plainText).join(',') + ']';
+    if (n.kind === 'set') return '{' + n.children.map(plainText).join(',') + '}';
+    if (n.kind === 'index') return child(0) + '[' + child(1) + ']';
+    if (n.kind === 'equation') return child(0) + '=' + child(1);
+    if (n.kind === 'logical') return n.children.length === 1 ? n.value + ' ' + child(0) : child(0) + ' ' + n.value + ' ' + child(1);
+    return '';
+  }
+  function decimalDigits(tree) {
+    let root = tree;
+    // The first numerical part: signs, the numerator of a fraction and the first factor of a product are looked through.
+    for (;;) {
+      if (root.kind === 'unary' && root.children.length === 1) root = root.children[0];
+      else if (root.kind === 'binary' && (root.value === '*' || root.value === '/')) root = root.children[0];
+      else break;
+    }
+    let leading = 0, indefinite = 0, trailing = 0, meaningful = 0, places = 0, front = true, scientific = false;
+    for (const c of plainText(root)) {
+      if (!front && /[0-9]/.test(c)) places++;
+      if (c.toLowerCase() === 'e') {
+        if (meaningful + leading + indefinite > 0) scientific = true;
+        else continue;
+      }
+      if (c === '0') {
+        if (meaningful === 0) leading++;
+        else if (front) indefinite++;
+        else if (meaningful > 0) { meaningful += 1 + indefinite + trailing; indefinite = 0; trailing = 0; }
+        else trailing++;
+      } else if ((c === '-' || c === '+') && meaningful === 0) continue;
+      else if (c === '.' && front) { front = false; meaningful += indefinite; indefinite = 0; leading = 0; }
+      else if (/[0-9]/.test(c)) { meaningful += indefinite + 1; indefinite = 0; }
+      else if (meaningful + leading + indefinite > 0) break;
+    }
+    const digits = {decimalplaces: places};
+    if (meaningful === 0) digits.lowerbound = digits.upperbound = Math.max(1, leading);
+    else if (!front) digits.lowerbound = digits.upperbound = meaningful;
+    else { digits.lowerbound = meaningful; digits.upperbound = meaningful + indefinite; }
+    return digits;
+  }
+  // PHP's comparison of two option texts (numeric strings, or false): numbers compare as numbers, false is a boolean.
+  const phpNumber = value => typeof value === 'string' && /^\s*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\s*$/.test(value) ? Number(value) : null;
+  const looseEqual = (a, b) => typeof a === 'boolean' || typeof b === 'boolean' ? phpTruthy(a === undefined ? false : a) === phpTruthy(b === undefined ? false : b) : phpNumber(a) !== null && phpNumber(a) === phpNumber(b);
+  // The messages of the accuracy options for an answer that is valid so far, in the order of validation_display.
+  // stack_ast_container_silent::is_int: the answer, as typed, is an integer with an optional sign.
+  const integerAnswer = text => /^\s*[+-]?\s*[0-9]+\s*$/.test(text);
+  function numericalMessages(options, entry, flags, valid) {
+    const messages = [];
+    const flag = name => phpTruthy(options[name]);
+    if (flag('floatnum') && flags.float === 'false') messages.push('This input expects a floating point number.');
+    if (flag('intnum') && !entry.isInt) messages.push('This input expects an explicit integer.');
+    const read = name => options[name] === undefined ? false : options[name];
+    const mindp = read('mindp'), maxdp = read('maxdp'), minsf = read('minsf'), maxsf = read('maxsf');
+    if (phpTruthy(mindp) || phpTruthy(maxdp) || phpTruthy(minsf) || phpTruthy(maxsf)) {
+      const f = entry.digits;
+      let checked = false;
+      const lt = (n, value) => n < phpNumber(value), gt = (n, value) => n > phpNumber(value);
+      if (typeof mindp !== 'boolean' && typeof maxdp !== 'boolean' && looseEqual(mindp, maxdp)) {
+        checked = true;
+        if (lt(f.decimalplaces, mindp) || gt(f.decimalplaces, maxdp)) messages.push('You must supply exactly \\( ' + mindp + ' \\) decimal places.');
+      }
+      // The second test of STACK reads minsf twice (the PHP source compares minsf with itself, and then minsf with maxsf).
+      if (typeof minsf !== 'boolean' && looseEqual(minsf, maxsf)) {
+        checked = true;
+        if (lt(f.upperbound, minsf) || gt(f.lowerbound, maxsf)) messages.push('You must supply exactly \\( ' + minsf + ' \\) significant figures.');
+      }
+      if (!checked && typeof mindp !== 'boolean' && lt(f.decimalplaces, mindp)) messages.push('You must supply at least \\( ' + mindp + ' \\) decimal places.');
+      if (!checked && typeof maxdp !== 'boolean' && gt(f.decimalplaces, maxdp)) messages.push('You must supply at most \\( ' + maxdp + ' \\) decimal places.');
+      if (!checked && typeof minsf !== 'boolean' && lt(f.upperbound, minsf)) messages.push('You must supply at least \\( ' + minsf + ' \\) significant figures.');
+      if (!checked && typeof maxsf !== 'boolean' && gt(f.lowerbound, maxsf)) messages.push('You must supply at most \\( ' + maxsf + ' \\) significant figures.');
+    }
+    if (flag('rationalnum') && flags.rational === 'false') messages.push('This input expects a fraction or rational number.');
+    if (flag('realnum') && valid && messages.length === 0 && flags.real !== 'true') messages.push('This input expects a real number.');
+    return messages;
+  }
+  function inputHTML(token, question, teachers, hints = {}, choices = {}) {
     const channel = token[1], key = token[2], safe = escape(key);
     const input = question.inputs.find(i => i.name === key);
     if (channel === 'feedback' && (question.prts.some(p => p.name === key)||key==='checker'&&question.checker)) return '<span class="stack-feedback" data-name="' + safe + '"></span>';
@@ -163,6 +438,12 @@
       if (!Array.isArray(shape) || shape.length !== 2 || shape.some(n => !Number.isSafeInteger(n) || n < 1 || n > 16) || shape[0]*shape[1] > 64) throw fault('Native matrix teacher exceeds its shape bound');
       const spec = {name: key, ...(input.matrix || Object.fromEntries(['rows','cols'].map((axis, at) => [axis,{auto:false,initial:shape[at],min:shape[at],max:shape[at]}])))};
       return '<span class="stack-answer stack-matrix" data-name="' + safe + '" data-matrix-spec="' + escape(JSON.stringify(spec)) + '" role="group" aria-label="Answer ' + safe + '"></span>';
+    }
+    if (CHOICE_TYPES.includes(input.type)) return choiceHTMLInput(input, choices[key], safe);
+    if (input.type === 'boolean') {
+      // stack_boolean_input::get_choices: false, true and "not answered", the last one selected when nothing was chosen.
+      return '<select class="stack-answer stack-choice" data-choice="boolean" data-name="' + safe + '" aria-label="Answer ' + safe + '">'
+        + BOOLEAN.map(([value, text]) => '<option value="' + value + '">' + text + '</option>').join('') + '</select>';
     }
     // The syntax hint: syntaxattribute 0 fills the box, 1 is the placeholder (inputbase::render_html).
     const hint = hints[key] ? ' ' + (input.syntaxattribute === 1 ? 'placeholder' : 'value') + '="' + escape(hints[key]) + '"' : '';
@@ -295,16 +576,54 @@
       // One local(...) call: Maxima accepts one per block. It holds the response tree functions and the functions that the question variables define.
       const localFunctions = [...functions, ...(c.variables.functions || [])];
       const setup = localFunctions.length?['local('+localFunctions.join(',')+')']:[];
+      // The evaluated options of each choice input, bound after the question variables (the author's own evaluation, once per program).
+      const bindings = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i));
+      const bound = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i) + ':' + (c.inputTeachers?.[i.name] ?? i.teacher));
+      locals.push(...bindings);
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement);
+        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
       const preamble = c.variables.preamble || [];
       return preamble.length ? '(' + preamble.join(',') + ',eval_string(' + quote(text) + '))' : text;
+    }
+    // The options of every choice input of the question: choiceModel on the teacher's answer, and for the options that are shown as TeX the
+    // TeX of their display, from a second program of the same variant (STACK asks the CAS for it after the question variables).
+    async choices(question, teachers) {
+      const models = {}, needed = [];
+      for (const input of question.inputs) {
+        if (!CHOICE_TYPES.includes(input.type)) continue;
+        const model = models[input.name] = choiceModel(input, teachers[input.name].source);
+        for (const item of model.options) { choiceText(item.value); choiceText(item.display); }
+        for (const item of choiceLabels(model)) needed.push([input.name, item]);
+      }
+      if (needed.length) {
+        const c = question.native.compiled;
+        // The display of an option is the evaluated third element of the author's own list, never its printed text read again.
+        const tex = 'block([ctm_t],[' + needed.map(([name, item]) => {
+          const input = question.inputs.find(i => i.name === name);
+          return '(ctm_t:errcatch(tex1(' + choiceVariable(question, input) + '[' + item.index + '][' + item.displayAt + '])),if ctm_t=[] then "" else ctm_t[1])';
+        }).join(',') + '])';
+        const rows = await this.evaluateProgram(this.program(question, null, ['simp:false', tex]));
+        if (!Array.isArray(rows) || rows.length !== needed.length) throw fault('Native choice display did not return its TeX', 'runtime');
+        needed.forEach(([name, item], at) => {
+          if (rows[at] === '') models[name].errors.push('The display of the option ' + item.display + ' could not be evaluated. ');
+          else item.html = choiceTeX(item, tidy(String(rows[at]), c), models[name].mode);
+        });
+      }
+      for (const input of question.inputs) {
+        const model = models[input.name];
+        if (!model) continue;
+        for (const item of model.options) if (item.html === undefined) {
+          const plain = item.label ?? '';
+          item.html = input.type === 'dropdown' || item.display.trim().startsWith('"') ? plain : '<code>' + escape(plain) + '</code>';
+        }
+      }
+      return models;
     }
     async prepare(question, seed) {
       if (!Number.isInteger(seed) || seed < 1 || seed > 2147483647) throw fault('Invalid native seed');
@@ -324,10 +643,20 @@
       const variant = {schema:1, questionHash:question.native.questionHash, seed, env:prepared.env,
         teachers:prepared.teachers, testInputs:prepared.testInputs, authoredInputs:prepared.authoredInputs,
         approval:{math:prepared.math,grading:prepared.grading}};
+      // The choices of the multiple choice inputs (the options and what each of them is worth) from the printed teacher's answers.
+      const choices = await this.choices(question, prepared.teachers);
+      if (Object.keys(choices).length) variant.choices = choices;
+      // A choice input takes the key of an option: a test input, which is the value of an option, becomes that key.
+      const answer = (index, key, value, raw) => {
+        const input = question.inputs.find(i => i.name === key);
+        return input && CHOICE_TYPES.includes(input.type) ? choiceAnswer(input, choices[key], value) : raw ? value : written(value);
+      };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
-        [key,question.qtests[index].inputs[key]?.startsWith('RAW:')?value:written(value)])));
+        [key,answer(index,key,value,question.qtests[index].inputs[key]?.startsWith('RAW:'))])));
+      // STACK decides whether a test's inputs are all empty from the values that the test gives, not from the keys they become.
+      variant.testInputsGiven = prepared.testInputs;
       variant.authoredInputs=prepared.authoredInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
-        [key,Object.hasOwn(question.native_test_inputs[index][key],'raw')?value:written(value)])));
+        [key,answer(index,key,value,Object.hasOwn(question.native_test_inputs[index][key],'raw'))])));
       const hints = {}, report = [];
       for (const [field, value] of Object.entries(prepared.texts))
         if (field.startsWith('hint:')) hints[field.slice(5)] = casttext(value, c, undefined, report);
@@ -335,7 +664,7 @@
         if (field.startsWith('hint:')) continue;
         const target = {questiontext:'question_html', generalfeedback:'generalfeedback_html',
           specificfeedback:'specificfeedback_html', questionnote:'questionnote_html'}[field];
-        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints), report);
+        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report);
       }
       if (report.length) variant.warnings = [...new Set(report)];
       return variant;
@@ -359,6 +688,32 @@
         }
         const raw = String(answers[input.name] ?? '').trim();
         let feedback = '';
+        if (input.type === 'boolean') {
+          // stack_boolean_input: true, false or nothing (an empty choice is blank, or the answer EMPTYANSWER with allowempty).
+          const allowEmpty = phpTruthy(input.inputoptions?.allowempty);
+          if (raw === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
+          else if (!['true', 'false', ''].includes(raw)) inputs[input.name] = {valid:false,latex:'',feedback:'Invalid input.'};
+          else admitted[input.name] = {source: raw || 'EMPTYANSWER', raw, canonical: raw || 'EMPTYANSWER'};
+          continue;
+        }
+        if (CHOICE_TYPES.includes(input.type)) {
+          // The learner sends the key of an option (the keys of the options for a checkbox), never an expression: the
+          // answer is the value that the teacher gave that option.
+          const model = variant.choices?.[input.name], allowEmpty = phpTruthy(input.inputoptions?.allowempty), checkbox = input.type === 'checkbox';
+          if (!model || model.errors.length) { inputs[input.name] = {valid:false,latex:'',feedback:model ? model.errors.join(' ') : 'No choices were provided for this drop-down.'}; continue; }
+          const given = checkbox ? (raw === '' ? [] : raw.split(',').map(k => k.trim())) : [raw];
+          if (given.some(k => !/^[0-9]*$/.test(k))) { inputs[input.name] = {valid:false,latex:'',feedback:'Invalid input.'}; continue; }
+          const chosen = checkbox ? model.options.filter(item => given.includes(item.key)) : given[0] === '' || Number(given[0]) === 0 ? [] : model.options.filter(item => item.key === String(Number(given[0])));
+          if (!chosen.length && !allowEmpty) {
+            if (!checkbox && given[0] !== '' && Number(given[0]) !== 0) inputs[input.name] = {valid:false,latex:'',feedback:'Invalid input.'};
+            else { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
+            continue;
+          }
+          const shown = choiceShown(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
+          const source = choiceExpression(input, model, choiceVariable(question, input), chosen);
+          admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown)};
+          continue;
+        }
         if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
         // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
         // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
@@ -379,7 +734,8 @@
             const visit = n => [n, ...n.children.flatMap(visit)];
             const nodes = visit(result.tree);
             if (input.forbidfloat && nodes.some(n => n.kind === 'number' && /[.eE]/.test(n.value))) feedback = 'Floats are not allowed';
-            else admitted[input.name] = {source,raw,canonical:result.canonical};
+            else admitted[input.name] = {source,raw,canonical:result.canonical,
+              ...(input.type === 'numerical' ? {digits: decimalDigits(result.tree), isInt: integerAnswer(result.normalized)} : {})};
           } catch (error) { if (error.kind !== 'learner') throw error; feedback = error.message; }
         }
         if (feedback) inputs[input.name] = {valid:false,latex:'',feedback};
@@ -395,7 +751,7 @@
         const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
           + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
         const filename = '"/ctm/tmp/native-validation.txt"';
-        const checks = ['ctm_s:' + evaluate(entry.source), 'with_stdout(' + filename + ',' + validation + ')',
+        const checks = ['ctm_s:' + (entry.expression ? entry.source : evaluate(entry.source)), 'with_stdout(' + filename + ',' + validation + ')',
           'ctm_stream:openr(' + filename + ')', 'ctm_line:readline(ctm_stream)',
           'while not is(ctm_line=false) do (if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines),ctm_line:readline(ctm_stream))',
           'close(ctm_stream)'];
@@ -404,14 +760,20 @@
           + 'else if stack_validate_listofvars(ctm_s)#[] then ctm_lines:endcons("This input expects a number, and so may not contain variables.",ctm_lines)');
         if (input.type === 'matrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
         checks.push('if length(%ERR)>1 then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
-          map([['valid','is(ctm_lines=[])'], ['latex','if ctm_lines=[] then tex1(ctm_s) else ""'],
+          map([...(input.type === 'numerical' ? [['float', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(simp_floatnump(ctm_s)) else ""'],
+              ['rational', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(rational_numberp(ctm_s)) else ""'],
+              ['real', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(real_numberp(ctm_s)) else ""']] : []),
+            ['valid','is(ctm_lines=[])'], ['latex','if ctm_lines=[] then tex1(ctm_s) else ""'],
             ['lvars','if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
             ['feedback','simplode(ctm_lines," ")']]));
         rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line',
           '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]'], [
           // The teacher's answer is evaluated as the question evaluates its values (with the simplification of the question);
           // the answer is then checked against it with simp:false.
-          'ctm_t:' + block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher]), 'simp:false',
+          'ctm_t:' + (variant.choices?.[input.name]
+            // The type of a choice is the type of its first correct value (STACK takes the teacher's value of the input, not the list of options).
+            ? choiceTeacherExpression(input, variant.choices[input.name], choiceVariable(question, input))
+            : block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher])), 'simp:false',
           'ctm_r:ctm_classified_errcatch(' + block([],checks) + ')',
           'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid','false'],['latex','""'],
             ['feedback','if ctm_r[1]="internal" then "Internal native validation fault" else "Native STACK could not evaluate this expression"'],
@@ -431,6 +793,12 @@
             return description.translated ? description.text : description.html.replace(/<[^>]*>/g, '');
           }).trim();
           value.lvars = tidy(value.lvars || '', question.native.compiled);
+          const spec = question.inputs.find(i => i.name === key);
+          if (spec?.type === 'numerical' && admitted[key] && value.feedback !== 'This input expects a number.') {
+            // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it.
+            const extra = numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
+            if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[value.feedback, ...extra].filter(Boolean).join(' ')});
+          }
           inputs[key] = value;
         }
       }
@@ -466,7 +834,7 @@
       }
       const scored = Object.entries(admitted).filter(([k]) => state[k] === 'score');
       const evaluated = Object.fromEntries(evaluating.map(p => [p.name, c.prts[p.name]]));
-      const expressions = ['simp:false', ...scored.map(([k,v]) => name(k) + ':' + evaluate(v.source)),
+      const expressions = ['simp:false', ...scored.map(([k,v]) => name(k) + ':' + (v.expression ? v.source : evaluate(v.source))),
         '_INPUT_STRING:' + map(scored.map(([k,v]) => [k,quote(v.raw)])),
         map(Object.entries(evaluated).map(([k,p]) => [k,p.sig]))];
       let results;
@@ -562,7 +930,7 @@
         });
         // STACK (questiontest.php process_results): a test whose inputs are all empty and whose expected
         // answer notes are all NULL does not pass.
-        const empty = emptyTestCase(variant.testInputs[index],question.inputs,test.expected);
+        const empty = emptyTestCase((variant.testInputsGiven||variant.testInputs)[index],question.inputs,test.expected);
         results.push({testcase:test.testcase,seed:variant.seed,passed:checks.every(c => c.passed) && !empty,checks,actual,...(empty?{empty:true}:{})});
       }
       if(question.authored_tests){
@@ -594,7 +962,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {Engine,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

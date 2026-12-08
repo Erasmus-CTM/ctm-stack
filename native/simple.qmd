@@ -136,5 +136,5 @@ These come from the same example set as the [SymPy examples](../examples.qmd). T
 
 - Each card is built on your computer or in CI: Maxima prepares the variant, runs the question's own tests and the full-mark answer, and the page keeps the result. In the browser the same Maxima checks the answer.
 - `cas: maxima` is the default on this site branch. These pages also set it in their front matter.
-- Some examples in the same set do not run on Maxima yet. [The parity report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) says which and why. For instance, `finite-collections.xml` uses a name that the native compiler reserves, so this page uses `nested-collections.xml`.
+- Two examples in the same set do not run on Maxima yet: `course-b-nullspace.xml` and `course-c-nullspace.xml`, whose model answer is a matrix larger than the native matrix limit. [The parity report](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) has the method and the table.
 - The runtime and its start-up cost are described on the [overview page](index.qmd#start-up-cost).

@@ -114,6 +114,9 @@ const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
 // security map) and the position of that argument. The reducers and sort take their function the same way.
 const CALLEE_ARGUMENT=new Map([['map',0],['maplist',0],['apply',0],['fullmap',0],['fullmapl',0],['matrixmap',0],['outermap',0],
   ['scanmap',0],['sublist',1],['sort',1],['lreduce',0],['rreduce',0],['tree_reduce',0],['xreduce',0]]);
+// Heads that evaluate, apply, substitute or build code: refused inside a quote (sum and product hold a summand and stay).
+const QUOTED_EXECUTABLE=new Set([...syntaxFunctions].filter(name=>!['sum','product'].includes(name)).concat([...HEAD_BUILDERS],[...CALLEE_ARGUMENT.keys()],
+  'op','errcatch','catch','throw','funcall','eval_string','parse_string','define','local','ratsubst','sublis','psubst','fullmap','at','ev','lambda','block','if','map','apply'));
 const PLOT_OPTIONS=new Set(['box','axes','grid','legend','xlabel','ylabel','style','color','nticks','logx','logy','xtics','ytics','same_xy','same_xyz']);
 
 function fail(where,message){throw new Error(where+': '+message);}
@@ -449,6 +452,31 @@ export function createTeacherCode(){
       return names;
     }
     function call(n,depth,asCallback){
+      if(n.name.kind==='MPIdentifier'&&norm(n.name.value)==='castext')fail(where,'castext() in question or feedback variables is not supported by the native engine (its text is not evaluated here)');
+      if(quoted>0){
+        // Nothing inside a quote is rewritten, and a quoted expression is evaluated later (ev, an answer test, a text): a call that builds or
+        // runs code, or whose head is not a plain name, is refused at any depth of a quote, whatever groups or lists surround it.
+        if(n.name?.kind!=='MPIdentifier')fail(where,'unsupported quoted executable syntax: the head of a quoted call is not a name');
+        const head=norm(n.name.value);
+        // ev(expr,simp) inside a noun form ('int(x^ev(n-1,simp),x)) is an idiom of the library's questions: its flags must be plain evaluation flags.
+        if(head==='ev'){
+          // A flag is a plain evaluation flag, or a binding name=value whose value holds no call and no string (ev(ak,k=n+1)); a bound name is never
+          // the head of a call of the evaluated expression, so a binding can change a value and never a function that is called.
+          const bound=new Set(),walk=(node,visitor)=>{visitor(node);for(const child of children(node))walk(child,visitor);};
+          for(const flag of n.args.slice(1)){
+            if(flag.kind==='MPIdentifier'){
+              const entry=data.security[norm(flag.value)];
+              if(evaluationFlags.has(norm(flag.value))||(entry?.evflag&&entry.evflag!=='f'))continue;
+            }else if(flag.kind==='MPOperation'&&flag.op==='='&&flag.lhs.kind==='MPIdentifier'){
+              let plain=true;
+              walk(flag.rhs,node=>{if(node.kind==='MPFunctionCall'||node.kind==='MPString')plain=false;});
+              if(plain){bound.add(norm(flag.lhs.value));continue;}
+            }
+            fail(where,'unsupported quoted executable syntax: ev with a flag that is not a plain evaluation flag or a binding to a value');
+          }
+          walk(n.args[0]??n,node=>{if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&bound.has(norm(node.name.value)))fail(where,'unsupported quoted executable syntax: ev binds the name of a function that it calls');});
+        }else if(QUOTED_EXECUTABLE.has(head))fail(where,'unsupported quoted executable syntax: '+head);
+      }
       const binders=n.name.kind==='MPIdentifier'&&['ev','subst','at'].includes(norm(n.name.value))?bindingNames(n.args):[];
       for(const name of binders)PLAIN_SCOPE.set(name,(PLAIN_SCOPE.get(name)||0)+1);
       try{return callInner(n,depth,asCallback);}
@@ -614,6 +642,9 @@ export function createTeacherCode(){
               const name=arg.kind==='MPIdentifier'?norm(arg.value):'';
               if(!name||name.startsWith('ctm_')||unsafeSymbol(name)||libraryName(name)||(writeRefusal(name)&&!['%i','%e','%pi'].includes(name)))fail(where,head+' orders symbols that are given by name, and not names that the runtime defines');
             }
+            // A symbol with a value, a function or any property of the runtime or of STACK's library is never ordered: the end of the ordering (kill)
+            // would remove it. The check runs at the start of the program, on the runtime that runs it (properties does not evaluate its argument).
+            for(const arg of node.args){const name=norm(arg.value);if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if properties('+name+')#[] then error("an ordered symbol is already defined by the runtime")');}
             contexts.add('order');preamble.push(head+'('+node.args.map(a=>norm(a.value)).join(',')+')');continue;
           }
           if(head==='stack_reset_vars'){

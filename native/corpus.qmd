@@ -9,9 +9,9 @@ Use the teacher track to see which questions run and to try them. The [developer
 
 ## For teachers
 
-This page runs the same 35 STACK questions as the [SymPy corpus page](../corpus.qmd), unchanged, on the native Maxima backend. **28 of 35 pass all their author tests on Maxima.** Each of them has a card below. The other 7 are listed with the reason they do not run yet.
+This page runs the same 35 STACK questions as the [SymPy corpus page](../corpus.qmd), unchanged, on the native Maxima backend. **33 of 35 pass all their author tests on Maxima.** Each of them has a card below. The other 2 are listed with the reason they do not run yet.
 
-On SymPy, 23 of 35 pass. 23 pass on both, 5 pass only on Maxima, and 0 pass only on SymPy. One of the 5 that pass only on Maxima (AlgMap-8.10) passes only because the seeds tried avoid a known authoring bug in the question, so it is not evidence of a Maxima capability; see its note below. The table covers seeds 1 to 3 of each backend; the cards show the first seed the question's XML deploys (Moodle's own variant), as an unapproved variant in review mode: nobody has approved these Maxima variants for teaching yet.
+On SymPy, 23 of 35 pass. 23 pass on both, 10 pass only on Maxima, and 0 pass only on SymPy. One of the 10 that pass only on Maxima (AlgMap-8.10) passes only because the seeds tried avoid a known authoring bug in the question, so it is not evidence of a Maxima capability; see its note below. The table covers seeds 1 to 3 of each backend; the cards show the first seed the question's XML deploys (Moodle's own variant), as an unapproved variant in review mode: nobody has approved these Maxima variants for teaching yet.
 
 ### All 35 questions
 
@@ -21,15 +21,15 @@ On SymPy, 23 of 35 pass. 23 pass on both, 5 pass only on Maxima, and 0 pass only
 | AlgMap-1.6 | [Passes](../corpus.qmd#algmap-1-6) | [Passes](#algmap-1-6) | [Download](../questions/corpus/AlgMap-1-6.xml) |
 | AlgMap-2.1 | [Passes](../corpus.qmd#algmap-2-1) | [Passes](#algmap-2-1) | [Download](../questions/corpus/AlgMap-2-1.xml) |
 | AlgMap-2.5 | [Passes](../corpus.qmd#algmap-2-5) | [Passes](#algmap-2-5) | [Download](../questions/corpus/AlgMap-2-5.xml) |
-| AlgMap-3.1 | [Cannot import](../corpus.qmd#algmap-3-1) | [Does not run](#algmap-3-1) | [Download](../questions/corpus/AlgMap-3-1.xml) |
-| AlgMap-3.3 | [Cannot prepare](../corpus.qmd#algmap-3-3) | [Does not run](#algmap-3-3) | [Download](../questions/corpus/AlgMap-3-3.xml) |
+| AlgMap-3.1 | [Cannot import](../corpus.qmd#algmap-3-1) | [Passes](#algmap-3-1) | [Download](../questions/corpus/AlgMap-3-1.xml) |
+| AlgMap-3.3 | [Cannot prepare](../corpus.qmd#algmap-3-3) | [Passes](#algmap-3-3) | [Download](../questions/corpus/AlgMap-3-3.xml) |
 | AlgMap-4.1 | [Passes](../corpus.qmd#algmap-4-1) | [Passes](#algmap-4-1) | [Download](../questions/corpus/AlgMap-4-1.xml) |
 | AlgMap-4.13 | [Passes](../corpus.qmd#algmap-4-13) | [Passes](#algmap-4-13) | [Download](../questions/corpus/AlgMap-4-13.xml) |
-| AlgMap-5.1 | [Cannot prepare](../corpus.qmd#algmap-5-1) | [Does not run](#algmap-5-1) | [Download](../questions/corpus/AlgMap-5-1.xml) |
+| AlgMap-5.1 | [Cannot prepare](../corpus.qmd#algmap-5-1) | [Passes](#algmap-5-1) | [Download](../questions/corpus/AlgMap-5-1.xml) |
 | AlgMap-6.4 | [Passes](../corpus.qmd#algmap-6-4) | [Passes](#algmap-6-4) | [Download](../questions/corpus/AlgMap-6-4.xml) |
 | AlgMap-6.7 | [Passes](../corpus.qmd#algmap-6-7) | [Passes](#algmap-6-7) | [Download](../questions/corpus/AlgMap-6-7.xml) |
 | AlgMap-7.1 | [Passes](../corpus.qmd#algmap-7-1) | [Passes](#algmap-7-1) | [Download](../questions/corpus/AlgMap-7-1.xml) |
-| AlgMap-7.10 | [Cannot prepare](../corpus.qmd#algmap-7-10) | [Does not run](#algmap-7-10) | [Download](../questions/corpus/AlgMap-7-10.xml) |
+| AlgMap-7.10 | [Cannot prepare](../corpus.qmd#algmap-7-10) | [Passes](#algmap-7-10) | [Download](../questions/corpus/AlgMap-7-10.xml) |
 | AlgMap-8.5 | [Passes](../corpus.qmd#algmap-8-5) | [Passes](#algmap-8-5) | [Download](../questions/corpus/AlgMap-8-5.xml) |
 | AlgMap-8.10 | [Test mismatch](../corpus.qmd#algmap-8-10) | [Passes, with a caveat](#algmap-8-10) | [Download](../questions/corpus/AlgMap-8-10.xml) |
 | AlgMap-9.1 | [Passes](../corpus.qmd#algmap-9-1) | [Passes](#algmap-9-1) | [Download](../questions/corpus/AlgMap-9-1.xml) |
@@ -46,7 +46,7 @@ On SymPy, 23 of 35 pass. 23 pass on both, 5 pass only on Maxima, and 0 pass only
 | Logs_1 | [Passes](../corpus.qmd#logs-1) | [Passes](#logs-1) | [Download](../questions/corpus/Logs_1.xml) |
 | Matrices_find det 2*2 | [Cannot prepare](../corpus.qmd#matrices-find-det-2-2) | [Passes](#matrices-find-det-2-2) | [Download](../questions/corpus/Matrices_find-det-2-2.xml) |
 | Inequality_1 | [Cannot prepare](../corpus.qmd#inequality-1) | [Does not run](#inequality-1) | [Download](../questions/corpus/Inequality_1.xml) |
-| Numerical input (min sf) | [Cannot import](../corpus.qmd#numerical-input-min-sf) | [Does not run](#numerical-input-min-sf) | [Download](../questions/corpus/Numerical_input_min_sf.xml) |
+| Numerical input (min sf) | [Cannot import](../corpus.qmd#numerical-input-min-sf) | [Passes](#numerical-input-min-sf) | [Download](../questions/corpus/Numerical_input_min_sf.xml) |
 | LinearAlgebra_elementary_1 | [Passes](../corpus.qmd#linearalgebra-elementary-1) | [Passes](#linearalgebra-elementary-1) | [Download](../questions/corpus/LinearAlgebra_elementary_1.xml) |
 | LinearAlgebra_elementary_2 | [Passes](../corpus.qmd#linearalgebra-elementary-2) | [Passes](#linearalgebra-elementary-2) | [Download](../questions/corpus/LinearAlgebra_elementary_2.xml) |
 | LinearAlgebra_elementary_3 | [Passes](../corpus.qmd#linearalgebra-elementary-3) | [Passes](#linearalgebra-elementary-3) | [Download](../questions/corpus/LinearAlgebra_elementary_3.xml) |
@@ -105,6 +105,30 @@ Algebra Refresher / 02 Factorisation of whole numbers · 1 answer field · 2 aut
 #| review: true
 ```
 
+#### AlgMap-3.1 {#algmap-3-1}
+
+Algebra Refresher / 03 Addition and subtraction of fractions · 1 answer field · 5 author tests.
+
+```{.stack-question}
+#| file: ../questions/corpus/AlgMap-3-1.xml
+#| question: AlgMap-3.1
+#| label: native-corpus-algmap-3-1
+#| variants: 1
+#| review: true
+```
+
+#### AlgMap-3.3 {#algmap-3-3}
+
+Algebra Refresher / 03 Addition and subtraction of fractions · 1 answer field · 4 author tests.
+
+```{.stack-question}
+#| file: ../questions/corpus/AlgMap-3-3.xml
+#| question: AlgMap-3.3
+#| label: native-corpus-algmap-3-3
+#| variants: 1
+#| review: true
+```
+
 #### AlgMap-4.1 {#algmap-4-1}
 
 Algebra Refresher / 04 Multiplication and division of fractions · 1 answer field · 2 author tests.
@@ -125,6 +149,18 @@ Algebra Refresher / 04 Multiplication and division of fractions · 1 answer fiel
 #| file: ../questions/corpus/AlgMap-4-13.xml
 #| question: AlgMap-4.13
 #| label: native-corpus-algmap-4-13
+#| variants: 1
+#| review: true
+```
+
+#### AlgMap-5.1 {#algmap-5-1}
+
+Algebra Refresher / 05 Combinations of arithmetic operations on fractions · 1 answer field · 2 author tests.
+
+```{.stack-question}
+#| file: ../questions/corpus/AlgMap-5-1.xml
+#| question: AlgMap-5.1
+#| label: native-corpus-algmap-5-1
 #| variants: 1
 #| review: true
 ```
@@ -161,6 +197,18 @@ Algebra Refresher / 07 Removing brackets · 1 answer field · 2 author tests.
 #| file: ../questions/corpus/AlgMap-7-1.xml
 #| question: AlgMap-7.1
 #| label: native-corpus-algmap-7-1
+#| variants: 1
+#| review: true
+```
+
+#### AlgMap-7.10 {#algmap-7-10}
+
+Algebra Refresher / 07 Removing brackets · 1 answer field · 3 author tests.
+
+```{.stack-question}
+#| file: ../questions/corpus/AlgMap-7-10.xml
+#| question: AlgMap-7.10
+#| label: native-corpus-algmap-7-10
 #| variants: 1
 #| review: true
 ```
@@ -335,6 +383,18 @@ Topics / LinearAlgebra / Matrix Calculations · 1 answer field · 2 author tests
 #| review: true
 ```
 
+#### Numerical input (min sf) {#numerical-input-min-sf}
+
+Features / input type sample questions · 1 answer field · 2 author tests.
+
+```{.stack-question}
+#| file: ../questions/corpus/Numerical_input_min_sf.xml
+#| question: Numerical input (min sf)
+#| label: native-corpus-numerical-input-min-sf
+#| variants: 1
+#| review: true
+```
+
 #### LinearAlgebra_elementary_1 {#linearalgebra-elementary-1}
 
 Linear algebra / Matrix input · 1 answer field · 2 author tests.
@@ -399,30 +459,6 @@ Introductory Mathematics / Matrix equations · 2 answer fields · 1 author test.
 
 You can still download and read these. Each reason is the first problem the native compiler or its tests found.
 
-#### AlgMap-3.1 {#algmap-3-1}
-
-Algebra Refresher / 03 Addition and subtraction of fractions. The question variables use the name `simp`, which the native compiler does not accept.
-
-[Download original XML](../questions/corpus/AlgMap-3-1.xml)
-
-#### AlgMap-3.3 {#algmap-3-3}
-
-Algebra Refresher / 03 Addition and subtraction of fractions. The question variables use the name `simp`, which the native compiler does not accept.
-
-[Download original XML](../questions/corpus/AlgMap-3-3.xml)
-
-#### AlgMap-5.1 {#algmap-5-1}
-
-Algebra Refresher / 05 Combinations of arithmetic operations on fractions. The question variables use the name `simp`, which the native compiler does not accept.
-
-[Download original XML](../questions/corpus/AlgMap-5-1.xml)
-
-#### AlgMap-7.10 {#algmap-7-10}
-
-Algebra Refresher / 07 Removing brackets. The question variables assign `ta` more than once; the native compiler needs one assignment.
-
-[Download original XML](../questions/corpus/AlgMap-7-10.xml)
-
 #### AlgMap-15.1 {#algmap-15-1}
 
 Algebra Refresher / 15 Quadratic equations. A response-tree expression uses Maxima syntax that the native compiler does not read yet.
@@ -435,16 +471,12 @@ Topics / Inequalities. It prepares, but its own tests give no score from the res
 
 [Download original XML](../questions/corpus/Inequality_1.xml)
 
-#### Numerical input (min sf) {#numerical-input-min-sf}
-
-Features / input type sample questions. The native compiler rejects it: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, allowempty)
-
-[Download original XML](../questions/corpus/Numerical_input_min_sf.xml)
-
 ## For developers
 
 ### How the table was made
 
-`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.13.0.dev0; the run took 14 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
+`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.13.0.dev0; the run took 23 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
 
-The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method and the other 24 example questions. The XML files are the same unchanged exports; their source and licence are in the [manifest](../questions/corpus/manifest.json).
+The same run covers all 59 example questions of ctm-checkers (the corpus above and the others): 55 pass on Maxima, 47 on SymPy, 45 on both, 10 only on Maxima and 2 only on SymPy.
+
+The report [SymPy and Maxima parity](https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md) describes the method (its figures are those of its own, earlier run). The XML files are the same unchanged exports; their source and licence are in the [manifest](../questions/corpus/manifest.json).

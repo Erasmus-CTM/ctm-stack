@@ -13,7 +13,7 @@ Native STACK runs STACK questions on **Maxima**, the same computer algebra syste
 |---|---|
 | [Simple native questions](simple.qmd) | Rational equivalence, numerical precision (17.50 and 17.5), lists and sets, a fixed matrix, and more |
 | [STACK XML with JSXGraph](jsxgraph.qmd) | STACK's own interactive-graph questions. Drag a point and the answer follows |
-| [The STACK corpus on Maxima](corpus.qmd) | The 35 STACK questions of the [SymPy corpus page](../corpus.qmd), run on Maxima. 27 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question) |
+| [The STACK corpus on Maxima](corpus.qmd) | The 35 STACK questions of the [SymPy corpus page](../corpus.qmd), run on Maxima. 33 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question) |
 | [Custom Python checkers](python.qmd) | **Diverging development.** PythonChecker is a CTM extension and is not part of STACK. These questions do not run in Moodle STACK |
 
 Each question has the same buttons as elsewhere on this site: **Validate answers**, then **Check answer**. The question variants on these pages are proposals that nobody has approved yet, and each card says so.
@@ -32,7 +32,7 @@ The native backend uses STACK's own Maxima code, at one fixed STACK version. It 
 - An empty text (string) input is blank and not graded, as in STACK, unless the input has the option `allowempty`. The input option `hideanswer` is accepted; the card never shows a model answer, so there is nothing to hide.
 - Each response tree is graded when the inputs it reads are answered and verified, as in STACK. The first **Check answer** validates an input with `mustverify` (STACK's default) and the second grades it; a blank or invalid input only holds back the trees that read it.
 - The question's display options (multiplication sign, complex unit, inverse trigonometric names, logic symbols, matrix brackets and square-root sign) are applied by STACK's own Maxima setters. The default multiplication sign is a dot, as in STACK; before, `2*3` was written with a thin space.
-- Not supported, and stopping the build with a reason: the question options decimal sign `,` and scientific notation `E`, the `[[foreach]]` block, an input's `allowempty` other than on a string input, a syntax hint on a matrix input, question files of types other than images and audio/video, and the other items listed on the [authoring page](../docs/native-authoring.qmd#current-capability-boundary).
+- Not supported, and stopping the build with a reason: the question options decimal sign `,` and scientific notation `E`, the `[[foreach]]` block, an input's `allowempty` other than on a string or choice input, a syntax hint on a matrix input, question files of types other than images and audio/video, and the other items listed on the [authoring page](../docs/native-authoring.qmd#current-capability-boundary).
 - A "passes" on the corpus page covers the seeds that were tried (1 to 3 of each backend), not every variant a question can draw. The cards show the first seed the question's XML deploys.
 
 The [corpus page](corpus.qmd) shows what that means for 35 real questions, and the [authoring page](../docs/native-authoring.qmd) lists the supported features.
