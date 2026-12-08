@@ -1,0 +1,600 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// Shared Node/browser execution of native compiled PRT and CASText programs.
+// No SymPy preparation, independent response-tree walker or grading fallback.
+(function (root) {
+  'use strict';
+  const STACK = typeof module==='object'&&module.exports?require('./stack-pin.js'):root.CTMStackRevision;
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  function fault(message, kind = 'author') { return Object.assign(new Error(message), {kind, code: 'maxima-question'}); }
+  function name(value) {
+    if (typeof value !== 'string' || !(/^[A-Za-z][A-Za-z0-9_]*$/.test(value) || /^%[A-Za-z][A-Za-z0-9]*$/.test(value)) || value.startsWith('ctm_')) throw fault('Unsafe native variable name');
+    return value;
+  }
+  // Maxima strings use literal control characters, not JSON's \n/\u escapes.
+  function quote(value) {
+    const parts = String(value).split(/([\x00-\x1f\x7f])/).filter(Boolean).map(s =>
+      /^[\x00-\x1f\x7f]$/.test(s) ? 'ascii(' + s.charCodeAt(0) + ')' : JSON.stringify(s));
+    return parts.length > 1 ? 'sconcat(' + parts.join(',') + ')' : parts[0] || '""';
+  }
+  const bool = x => x ? 'true' : 'false';
+  // The symbol of the compact (2) and symbolic (3) feedback styles: the class of the score is correct, incorrect or
+  // partiallycorrect (Moodle's graded states, with the thresholds 0.000001 and 0.999999).
+  const scoreSymbol = fraction => {
+    const kind = fraction <= 0.000001 ? ['incorrect', 'red', '\u2717', 'Incorrect'] : fraction >= 0.999999 ? ['correct', 'green', '\u2713', 'Correct']
+      : ['partiallycorrect', 'orange', '\u25D0', 'Partially correct'];
+    return '<span class="' + kind[0] + '"><span style="font-size: 1.5em; color:' + kind[1] + ';" role="img" aria-label="' + kind[3] + '">' + kind[2] + '</span></span>';
+  };
+  const map = pairs => '["stack_map"' + pairs.map(([k, v]) => ',[' + quote(k) + ',' + v + ']').join('') + ']';
+  const block = (locals, values) => 'block([' + [...new Set(locals)].join(',') + '],' + values.filter(Boolean).join(',') + ')';
+  const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
+  const evaluate = source => 'eval_string(' + quote(source) + ')';
+  const aliases = Object.assign(Object.create(null), {ln: 'log', cosec: 'csc', cosech: 'csch',
+    arcsin:'asin', arccos:'acos', arctan:'atan', arcsec:'asec', arccot:'acot', arccsc:'acsc',
+    arcsinh:'asinh', arccosh:'acosh', arctanh:'atanh', arcsech:'asech', arccoth:'acoth', arccsch:'acsch',
+    arccosec:'acsc', arsinh:'asinh', arcosh:'acosh', artanh:'atanh', arsech:'asech', arcoth:'acoth', arcsch:'acsch'});
+  const calls = new Set(('sqrt sin cos tan sec csc cot sinh cosh tanh sech csch coth exp log abs ' +
+    'asin acos atan asec acsc acot asinh acosh atanh asech acsch acoth gcd mod matrix').split(' '));
+  const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['i','%i'],['%i','%i']]);
+  // Convert native display vocabulary, preserving quoted string contents.
+  const written=text=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')?token:token.replace(/^%/,'').replace(/^noun/,''));
+  // The operators that a composed matrix(...) text contributes by its own structure.
+  const STRUCTURAL_OPERATORS = ['(', ')', '[', ']', '{', '}', ','];
+  // The cells of a composed matrix([a,b],[c,d]) text (the card writes it, an XML test input is one), or null.
+  function matrixCells(text) {
+    const split = (body) => {
+      const parts = []; let depth = 0, from = 0, quoted = false;
+      for (let at = 0; at < body.length; at++) {
+        const ch = body[at];
+        if (quoted) { if (ch === '\\') at++; else if (ch === '"') quoted = false; continue; }
+        if (ch === '"') quoted = true;
+        else if ('([{'.includes(ch)) depth++;
+        else if (')]}'.includes(ch)) { if (--depth < 0) return null; }
+        else if (ch === ',' && depth === 0) { parts.push(body.slice(from, at)); from = at + 1; }
+      }
+      if (depth !== 0 || quoted) return null;
+      parts.push(body.slice(from));
+      return parts;
+    };
+    const match = /^matrix\s*\(([\s\S]*)\)$/.exec(text.trim());
+    const rows = match && split(match[1]);
+    if (!rows) return null;
+    const cells = [];
+    for (const row of rows) {
+      const inner = /^\s*\[([\s\S]*)\]\s*$/.exec(row);
+      const parts = inner && split(inner[1]);
+      if (!parts) return null;
+      cells.push(...parts);
+    }
+    return cells;
+  }
+  // The Maxima text of an admitted learner expression, built from the admitted tree only. Binary arithmetic is written with
+  // the parentheses its precedence and associativity need and no more, so that Maxima reads a*b*c and a+b+c as one product and
+  // one sum (a parenthesis around a left operand would make it a product of a product, which the answer tests that look at the
+  // form of the answer, and an author's feedback variables, take apart differently). Every other construct keeps its own
+  // parentheses.
+  const ARITHMETIC = {'+':10,'-':10,'*':20,'/':20,'^':30,'**':30};
+  function learnerSource(tree) {
+    let count = 0;
+    // Returns [text, precedence]; an atom has the precedence 100.
+    function visit(n, depth) {
+      if (!n || ++count > 700 || depth > 350 || !Array.isArray(n.children)) throw fault('Malformed admitted expression', 'runtime');
+      const children = n.children.map(c => visit(c, depth + 1));
+      const texts = children.map(c => c[0]);
+      if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return [n.value, 100];
+      if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || n.value, 100];
+      if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return [n.value, 100];
+      if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return ['(' + n.value + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
+      if (n.kind === 'binary' && Object.hasOwn(ARITHMETIC, n.value) && children.length === 2) {
+        const precedence = ARITHMETIC[n.value], power = precedence === 30;
+        // The left operand of a power and the right operand of every other operator need parentheses at equal precedence.
+        const side = (child, strict) => child[1] < precedence || strict && child[1] === precedence ? '(' + child[0] + ')' : child[0];
+        return [side(children[0], power) + (n.value === '**' ? '^' : n.value) + side(children[1], !power), precedence];
+      }
+      if (n.kind === 'equation' && children.length === 2) return ['(' + texts.join('=') + ')', 100];
+      if (n.kind === 'logical' && ['not','and','or','xor','xnor','implies'].includes(n.value)) {
+        const op = ['not','and','or'].includes(n.value) ? 'noun' + n.value : n.value;
+        if (n.value === 'not' && children.length === 1) return ['(' + op + ' ' + texts[0] + ')', 100];
+        if (children.length === 2) return ['(' + texts.join(' ' + op + ' ') + ')', 100];
+      }
+      if (n.kind === 'list' || n.kind === 'set') return [(n.kind === 'list' ? '[' : '{') + texts.join(',') + (n.kind === 'list' ? ']' : '}'), 100];
+      if (n.kind === 'call' && calls.has(aliases[n.value] || n.value)) return [(aliases[n.value] || n.value) + '(' + texts.join(',') + ')', 100];
+      // Syntax admission alone does not authorize helper calls or indexing.
+      throw fault('This expression is outside the native learner-call subset', 'learner');
+    }
+    return visit(tree, 0)[0];
+  }
+  function tidy(value, compiled) {
+    for (const [key, text] of Object.entries(compiled.language.latexReplacements)) value = value.split(key).join(text);
+    return value.replace(/\n /g, '').replace(/\n/g, '').replace(/ {4}/g, ' ').replace(/ {3}/g, ' ').replace(/ {2}/g, ' ');
+  }
+  // A STACK string input is text, not an expression: one Maxima string literal.
+  const maximaString = text => '"' + String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const textLatex = text => '\\texttt{' + String(text).slice(0, 80).replace(/[\\{}$&#^_%~]/g, c =>
+    ({'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'}[c] || '\\' + c)).replace(/\s/g, ' ') + (String(text).length > 80 ? '\\ldots' : '') + '}';
+  // A board's code travels as data in a script element that is never run;
+  // the page puts it into its sandboxed frame.
+  function boardHTML(meta, code) {
+    if (!meta || typeof meta !== 'object' || typeof meta.id !== 'string' || !/^board[0-9]+$/.test(meta.id) || typeof code !== 'string') throw fault('Malformed native board', 'runtime');
+    const data = JSON.stringify({version: 1, code, refs: meta.refs || {}, width: meta.width ?? null, height: meta.height ?? null, aspect: meta.aspect ?? null})
+      .replace(/[<>&\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    return '<div class="stack-jsxgraph" data-board="' + meta.id + '"><script type="application/json" class="stack-jsxgraph-code">' + data
+      + '</script><p class="stack-jsxgraph-note">This question has an interactive graph; it needs JavaScript.</p></div>';
+  }
+  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null) {
+    const unmask=s=>s.replace(/QMCHAR/g,'?');
+    let nodes = 0;
+    function render(v, depth, masked = false) {
+      if (++nodes > 10000 || depth > 64) throw fault('Native CASText output exceeded its bound');
+      if (typeof v === 'string') {
+        for (const [key, text] of Object.entries(compiled.statics)) v = v.split(key).join(text);
+        return masked?unmask(v):v;
+      }
+      if (!Array.isArray(v)) throw fault('Malformed native CASText output', 'runtime');
+      if (v[0] === '%root') return v.slice(1).map(c => render(c, depth + 1, true)).join('');
+      if (v[0] === 'ctm_python_feedback' && v.length === 2 && typeof v[1] === 'string') return escape(v[1]);
+      if (v[0] === 'smlt' && v.length === 2) { const text=tidy(v[1], compiled); return masked?unmask(text):text; }
+      if (v[0] === 'ioblock' && v.length === 3) { const text=io(v); return masked?unmask(text):text; }
+      if (v[0] === 'jsxgraph' && v.length === 3 && typeof v[1] === 'string') {
+        let meta; try { meta = JSON.parse(v[1]); } catch (error) { throw fault('Malformed native board', 'runtime'); }
+        return boardHTML(meta, render(v[2], depth + 1, true));
+      }
+      if (v[0] === '%strans' && v.length === 2) {
+        if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
+        const description = root.NativeFeedback.describe(v[1], compiled.language);
+        // A message STACK sends that this build has no English text for is shown as it is (the key and its
+        // arguments, visibly marked), never raised at grading time; the build reports it.
+        if (!description.translated && report) report.push('Untranslated STACK feedback (' + description.reason + '): ' + v[1]);
+        return masked?unmask(description.html):description.html;
+      }
+      throw fault('Unsupported compiled CASText output block: ' + v[0]);
+    }
+    return render(value, 0);
+  }
+  function inputHTML(token, question, teachers, hints = {}) {
+    const channel = token[1], key = token[2], safe = escape(key);
+    const input = question.inputs.find(i => i.name === key);
+    if (channel === 'feedback' && (question.prts.some(p => p.name === key)||key==='checker'&&question.checker)) return '<span class="stack-feedback" data-name="' + safe + '"></span>';
+    if (!input) throw fault('Unknown native CASText input: ' + key);
+    if (channel === 'validation') return '<span class="stack-validation" data-name="' + safe + '" aria-live="polite"></span>';
+    if (channel !== 'input') throw fault('Unsupported native CASText input channel: ' + channel);
+    if (input.type === 'matrix') {
+      const shape = teachers[key].shape;
+      if (!Array.isArray(shape) || shape.length !== 2 || shape.some(n => !Number.isSafeInteger(n) || n < 1 || n > 16) || shape[0]*shape[1] > 64) throw fault('Native matrix teacher exceeds its shape bound');
+      const spec = {name: key, ...(input.matrix || Object.fromEntries(['rows','cols'].map((axis, at) => [axis,{auto:false,initial:shape[at],min:shape[at],max:shape[at]}])))};
+      return '<span class="stack-answer stack-matrix" data-name="' + safe + '" data-matrix-spec="' + escape(JSON.stringify(spec)) + '" role="group" aria-label="Answer ' + safe + '"></span>';
+    }
+    // The syntax hint: syntaxattribute 0 fills the box, 1 is the placeholder (inputbase::render_html).
+    const hint = hints[key] ? ' ' + (input.syntaxattribute === 1 ? 'placeholder' : 'value') + '="' + escape(hints[key]) + '"' : '';
+    return '<input class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" size="' + Math.min(60, Math.max(1, input.boxsize)) + '" autocomplete="off"' + hint + '>';
+  }
+  function typeOf(expression) {
+    return 'if matrixp(' + expression + ') then "matrix" else if listp(' + expression + ') then "list" else if setp(' + expression + ') then "set" else if equationp(' + expression + ') then "equation" else "scalar"';
+  }
+  // stack_utils::rational_approximation / fix_to_continued_fraction (stack/utils.class.php).
+  function rationalApproximation(n, accuracy) {
+    accuracy = Math.pow(10, -accuracy);
+    const sign = n < 0 ? -1 : 1;
+    n = Math.abs(n);
+    if (Math.floor(n) === n) return [sign * n, 1];
+    let p0 = 1, q0 = 0, p1 = Math.floor(n), q1 = 1, x1 = n, steps = 0;
+    while (steps < 100) {
+      steps++;
+      if (Math.abs(p1 / q1 - n) <= accuracy) break;
+      const fraction = x1 - Math.floor(x1);
+      if (fraction === 0) break;
+      x1 = 1 / fraction;
+      const a = Math.floor(x1), p2 = a * p1 + p0, q2 = a * q1 + q0;
+      p0 = p1; q0 = q1; p1 = p2; q1 = q2;
+    }
+    return [sign * p1, q1];
+  }
+  function fixToContinuedFraction(n, accuracy = 4) {
+    if (!Number.isFinite(n)) return n;
+    const [p, q] = rationalApproximation(n, accuracy);
+    return p / q;
+  }
+  // PHP's round(): half away from zero, on the shortest decimal form of the number.
+  function phpRound(value, digits = 3) {
+    if (!Number.isFinite(value) || value === 0) return value;
+    const text = String(Math.abs(value));
+    if (/e/.test(text)) return Math.abs(value) < Math.pow(10, -digits - 1) ? 0 : value;
+    return Math.sign(value) * Number(Math.round(Number(text + 'e' + digits)) + 'e-' + digits);
+  }
+  const roundPrtScore = value => phpRound(fixToContinuedFraction(value, 4), 3);
+  // questiontestresult::test_answer_note: [matches, reasons].
+  function answerNoteMatches(expected, actual) {
+    expected = expected.trim(); actual = [...actual];
+    if (expected === '') return [false, ['The expected answer note is empty']];
+    if (expected === '()') return [true, []];
+    if (!actual.length) return expected === 'NULL' ? [true, []] : [false, ['The expected answer note is not NULL, but no answer note was given']];
+    if (expected === 'NULL') return [false, ['The expected answer note is NULL, but the answer note was ' + actual.at(-1)]];
+    const last = actual.at(-1);
+    let start = false, end = true;
+    if (expected.startsWith('[')) { start = true; expected = expected.slice(1); }
+    if (expected.startsWith('(')) expected = expected.slice(1);
+    if (expected.endsWith(']')) expected = expected.slice(0, -1);
+    if (expected.endsWith(')')) { end = false; expected = expected.slice(0, -1); }
+    const wanted = expected.split('|').map(n => n.trim()), messages = [];
+    if (start && wanted[0] !== actual[0]) messages.push('The first answer note should be ' + wanted[0] + ', but was ' + actual[0]);
+    if (end && wanted.at(-1) !== last) messages.push('The last answer note should be ' + wanted.at(-1) + ', but was ' + last);
+    if (messages.length) return [false, messages];
+    for (const note of wanted) {
+      const found = actual.findIndex(n => n.trim() === note);
+      if (found < 0) messages.push('The answer note ' + note + ' was expected but did not occur');
+      else actual = actual.slice(found + 1);
+    }
+    return [!messages.length, messages];
+  }
+  function emptyTestCase(responses, inputs, expected) {
+    const names = new Set(inputs.map(i => typeof i === 'string' ? i : i.name));
+    if (Object.entries(responses || {}).some(([key, value]) => names.has(key) && String(value ?? '') !== '')) return false;
+    return Object.values(expected || {}).every(wanted => (typeof wanted === 'string' ? wanted : wanted.note) === 'NULL');
+  }
+  const testAnswerNote = (expected, actual) => answerNoteMatches(expected, actual)[0];
+  // questiontestresult::get_prt_states for one PRT. `expected` is {score, penalty, note}
+  // (null score or penalty when the XML left it empty), `actual` null for a PRT that was not evaluated.
+  function prtOutcome(prtName, expected, actual, questionPenalty) {
+    const reasons = [], tolerance = 10e-6;
+    const wantedScore = expected.score == null ? null : roundPrtScore(Number(expected.score));
+    const wantedPenalty = expected.penalty == null ? null : roundPrtScore(Number(expected.penalty));
+    const score = actual && actual.score != null ? roundPrtScore(actual.score) : null;
+    const penalty = actual && actual.penalty != null ? roundPrtScore(actual.penalty) : null;
+    if ((wantedScore === null) !== (score === null) || Math.abs((wantedScore || 0) - (score || 0)) > tolerance) {
+      if (wantedScore !== -1) reasons.push('score');
+    }
+    const wanted = wantedPenalty !== null ? wantedPenalty : questionPenalty;
+    const note = expected.note || '';
+    if (note !== 'NULL' && note !== prtName + '-bail' && (penalty === null || Math.abs((wanted || 0) - penalty) > tolerance) && wanted !== -1) reasons.push('penalty');
+    const [matches, messages] = answerNoteMatches(note, actual ? actual.answerNotes : []);
+    if (!matches) reasons.push('answer note: ' + messages.join(' '));
+    return {passed: !reasons.length, reasons};
+  }
+  // The question options of STACK (stack_options): the value that applies when the question does not set one,
+  // and the commands that stack_options::get_cas_commands runs before each CAS session. The first six are
+  // functions of stackmaxima.mac (they change the session's display), sqrtsign and matrixparens are variables.
+  const OPTION_DEFAULTS = {decimals: '.', scientificnotation: '*10', multiplicationsign: 'dot', complexno: 'i',
+    inversetrig: 'cos-1', logicsymbol: 'lang', sqrtsign: '1', matrixparens: '['};
+  const OPTION_VALUES = {decimals: ['.', ','], scientificnotation: ['*10', 'E'], multiplicationsign: ['dot', 'cross', 'onum', 'none', 'space'],
+    complexno: ['i', 'j', 'symi', 'symj'], inversetrig: ['cos-1', 'acos', 'arccos', 'arsinh'], logicsymbol: ['lang', 'symbol'],
+    sqrtsign: ['1', '0'], matrixparens: ['[', '(', '', '{', '|']};
+  function questionOptions(question) {
+    const options = {...OPTION_DEFAULTS};
+    for (const [key, value] of Object.entries(question.options || {})) {
+      if (!own(OPTION_VALUES, key) || !OPTION_VALUES[key].includes(value)) throw fault('Unsupported question option ' + key + ': ' + value);
+      options[key] = value;
+    }
+    return options;
+  }
+  const optionCommands = o => ['texput_decimal(' + quote(o.decimals) + ')', 'texput_scientificnotation(' + quote(o.scientificnotation) + ')',
+    'make_multsgn(' + quote(o.multiplicationsign) + ')', 'make_complexJ(' + quote(o.complexno) + ')',
+    'make_arccos(' + quote(o.inversetrig) + ')', 'make_logic(' + quote(o.logicsymbol) + ')'];
+  class Engine {
+    constructor(evaluateProgram, admission, checker) { this.evaluateProgram = evaluateProgram; this.admission = admission; this.checker=checker; }
+    check(question, variant) {
+      if (!question || question.native?.schema !== 1 || question.native.stackRevision !== STACK || !/^[a-f0-9]{64}$/.test(question.native.questionHash)) throw fault('Malformed native question plan');
+      if (variant && (variant.schema !== 1 || variant.questionHash !== question.native.questionHash || !Number.isInteger(variant.seed) || variant.seed < 1 || variant.seed > 2147483647)) throw fault('Stale native variant plan');
+      if (!this.admission || this.admission.stackCommit !== STACK) throw fault('Shared admission does not match native STACK');
+    }
+    program(question, variant, expressions) {
+      this.check(question, variant);
+      const c = question.native.compiled, options = questionOptions(question);
+      const engineLocals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
+        'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
+        'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
+        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name))];
+      // A question variable of the name of one of the program's own locals (simp, assume_pos, ...) is that local: the
+      // author's assignment changes it for the rest of the program, and it ends with the block.
+      const taken = new Set(engineLocals.map(l => l.split(':')[0]));
+      const locals = [...engineLocals, ...Object.keys(c.variables.references.write).filter(n => !taken.has(n)).map(name)];
+      const functions=Object.values(c.prts).map(p => {
+        const identifier=p.function||p.sig.split('(')[0];
+        if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(identifier))throw fault('Malformed compiled PRT function');
+        return identifier;
+      });
+      // One local(...) call: Maxima accepts one per block. It holds the response tree functions and the functions that the question variables define.
+      const localFunctions = [...functions, ...(c.variables.functions || [])];
+      const setup = localFunctions.length?['local('+localFunctions.join(',')+')']:[];
+      if (variant) {
+        // Recreate native values/structure from the owned seed. Printed env
+        // text is evidence for the checker, never a native state checkpoint.
+        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement);
+      const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
+      // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
+      // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
+      const preamble = c.variables.preamble || [];
+      return preamble.length ? '(' + preamble.join(',') + ',eval_string(' + quote(text) + '))' : text;
+    }
+    async prepare(question, seed) {
+      if (!Number.isInteger(seed) || seed < 1 || seed > 2147483647) throw fault('Invalid native seed');
+      question = {...question, native: {...question.native, seed}};
+      const c = question.native.compiled;
+      const teacherSource=i=>c.inputTeachers?.[i.name]??i.teacher;
+      const teachers = map(question.inputs.map(i => [i.name, map([['source',exact(teacherSource(i))], ['type',typeOf(teacherSource(i))],
+        ['shape','if matrixp(' + teacherSource(i) + ') then matrix_size(' + teacherSource(i) + ') else []']]) ]));
+      const expression = map([['env',map(Object.keys(c.variables.references.write).map(n => [n,exact(name(n))]))],
+        ['teachers',teachers], ['texts',map(Object.entries(c.texts))],
+        ['math',c.math], ['grading',c.grading],
+        ['testInputs',block(['simp',...question.inputs.map(i => name(i.name))], [
+          ...question.inputs.map(i => name(i.name) + ':' + teacherSource(i)), 'simp:false', c.testInputs])],
+        ['authoredInputs',block(['simp',...question.inputs.map(i => name(i.name))],[
+          ...question.inputs.map(i => name(i.name)+':'+teacherSource(i)),'simp:false',c.authoredInputs||'[]'])]]);
+      const prepared = await this.evaluateProgram(this.program(question, null, [expression]));
+      const variant = {schema:1, questionHash:question.native.questionHash, seed, env:prepared.env,
+        teachers:prepared.teachers, testInputs:prepared.testInputs, authoredInputs:prepared.authoredInputs,
+        approval:{math:prepared.math,grading:prepared.grading}};
+      variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
+        [key,question.qtests[index].inputs[key]?.startsWith('RAW:')?value:written(value)])));
+      variant.authoredInputs=prepared.authoredInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
+        [key,Object.hasOwn(question.native_test_inputs[index][key],'raw')?value:written(value)])));
+      const hints = {}, report = [];
+      for (const [field, value] of Object.entries(prepared.texts))
+        if (field.startsWith('hint:')) hints[field.slice(5)] = casttext(value, c, undefined, report);
+      for (const [field, value] of Object.entries(prepared.texts)) {
+        if (field.startsWith('hint:')) continue;
+        const target = {questiontext:'question_html', generalfeedback:'generalfeedback_html',
+          specificfeedback:'specificfeedback_html', questionnote:'questionnote_html'}[field];
+        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints), report);
+      }
+      if (report.length) variant.warnings = [...new Set(report)];
+      return variant;
+    }
+    // `blank` lists the inputs STACK treats as not answered (stack_input::BLANK): an empty answer is
+    // not graded and shows no message. A string input is blank when its text is only white space,
+    // unless the input has the option allowempty (then the empty text is the answer).
+    admit(question, variant, answers, options = {}) {
+      this.check(question, variant);
+      const c = question.native.compiled, admitted = {}, inputs = {}, blank = new Set();
+      const questionVariables = Object.keys(variant.env), authorNames = [...questionVariables, ...question.native.feedbackNames];
+      for (const input of question.inputs) {
+        if (input.type === 'string') {
+          // Text is kept as typed.
+          const text = String(answers[input.name] ?? '');
+          const allowEmpty = !!input.inputoptions?.allowempty || !!options.teacher;
+          if (text.trim() === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
+          else if (text.length > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'};
+          else admitted[input.name] = {source:maximaString(text),raw:text,canonical:text};
+          continue;
+        }
+        const raw = String(answers[input.name] ?? '').trim();
+        let feedback = '';
+        if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+        // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
+        // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
+        // never counts as a forbidden operator; each cell is checked with all the forbidden words.
+        const forbiddenWords = input.forbiddenWords || [];
+        const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
+        const cells = structural.length ? matrixCells(raw) : null;
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
+        let result = this.admission.admitExpression(raw, checkOptions);
+        if (result.status === 'admitted' && cells) {
+          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');
+          if (rejected.length) result = {...result, status:rejected[0].status, feedback:[...new Set(rejected.map(r => r.feedback))].join(' ')};
+        }
+        if (result.status !== 'admitted') feedback = result.feedback;
+        else {
+          try {
+            const source = learnerSource(result.tree);
+            const visit = n => [n, ...n.children.flatMap(visit)];
+            const nodes = visit(result.tree);
+            if (input.forbidfloat && nodes.some(n => n.kind === 'number' && /[.eE]/.test(n.value))) feedback = 'Floats are not allowed';
+            else admitted[input.name] = {source,raw,canonical:result.canonical};
+          } catch (error) { if (error.kind !== 'learner') throw error; feedback = error.message; }
+        }
+        if (feedback) inputs[input.name] = {valid:false,latex:'',feedback};
+      }
+      return {admitted,inputs,blank};
+    }
+    async validate(question, variant, answers, options = {}) {
+      const {admitted, inputs} = this.admit(question, variant, answers, options);
+      const rows = [], warnings = [];
+      for (const input of question.inputs) {
+        const entry = admitted[input.name]; if (!entry) continue;
+        if (input.type === 'string') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
+        const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
+          + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
+        const filename = '"/ctm/tmp/native-validation.txt"';
+        const checks = ['ctm_s:' + evaluate(entry.source), 'with_stdout(' + filename + ',' + validation + ')',
+          'ctm_stream:openr(' + filename + ')', 'ctm_line:readline(ctm_stream)',
+          'while not is(ctm_line=false) do (if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines),ctm_line:readline(ctm_stream))',
+          'close(ctm_stream)'];
+        // A numerical input takes no variables (its "novars" option); constants such as pi and expressions such as sqrt(2) are numbers.
+        if (input.type === 'numerical') checks.push('if ctm_lines#[] then ctm_lines:endcons("This input expects a number.",ctm_lines) '
+          + 'else if stack_validate_listofvars(ctm_s)#[] then ctm_lines:endcons("This input expects a number, and so may not contain variables.",ctm_lines)');
+        if (input.type === 'matrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
+        checks.push('if length(%ERR)>1 then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
+          map([['valid','is(ctm_lines=[])'], ['latex','if ctm_lines=[] then tex1(ctm_s) else ""'],
+            ['lvars','if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
+            ['feedback','simplode(ctm_lines," ")']]));
+        rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line',
+          '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]'], [
+          // The teacher's answer is evaluated as the question evaluates its values (with the simplification of the question);
+          // the answer is then checked against it with simp:false.
+          'ctm_t:' + block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher]), 'simp:false',
+          'ctm_r:ctm_classified_errcatch(' + block([],checks) + ')',
+          'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid','false'],['latex','""'],
+            ['feedback','if ctm_r[1]="internal" then "Internal native validation fault" else "Native STACK could not evaluate this expression"'],
+            ['internal','is(ctm_r[1]="internal")']])])]);
+      }
+      if (rows.length) {
+        const evaluated = await this.evaluateProgram(this.program(question, variant, [map(rows)]));
+        for (const [key, value] of Object.entries(evaluated)) {
+          if (value.internal) throw fault('Internal native validation fault', 'runtime');
+          value.latex = tidy(value.latex, question.native.compiled);
+          // STACK's validators send their messages as stack_trans protocol text; show the English message
+          // (a key without a text is shown as it is and reported).
+          value.feedback = String(value.feedback || '').replace(/stack_trans\('[A-Za-z0-9_]+'(?:\s*,\s*!quot!.*?!quot!)*\);\s*!NEWLINE!/gs, call => {
+            if (!root.NativeFeedback) return call;
+            const description = root.NativeFeedback.describe(call, question.native.compiled.language);
+            if (!description.translated) (warnings.push('Untranslated STACK feedback (' + description.reason + '): ' + call));
+            return description.translated ? description.text : description.html.replace(/<[^>]*>/g, '');
+          }).trim();
+          value.lvars = tidy(value.lvars || '', question.native.compiled);
+          inputs[key] = value;
+        }
+      }
+      const valid = question.inputs.every(i => inputs[i.name]?.valid === true);
+      for (const input of question.inputs) inputs[input.name].status = inputs[input.name].blank ? 'blank' : inputs[input.name].valid ? 'valid' : 'invalid';
+      return {status:valid ? 'valid' : 'invalid', inputs, ...(warnings.length?{warnings}:{}), feedback:valid ? 'Review the parsed answers' : 'Correct invalid answers before grading'};
+    }
+    // Grading follows stack_question: each response tree is evaluated only when every input it reads
+    // has the status SCORE (has_necessary_prt_inputs). An input is blank, invalid, valid (a mustverify
+    // input whose current text was not validated before: STACK validates it first) or scored.
+    // options.verified is the names of the inputs whose current text was validated (or true for all),
+    // options.acceptValid accepts valid inputs as scored (question tests, acceptvalid in STACK).
+    async grade(question, variant, answers, options = {}) {
+      const validation = await this.validate(question, variant, answers, options);
+      const {admitted} = this.admit(question, variant, answers, options);
+      const c = question.native.compiled;
+      const verified = options.verified === true ? true : new Set(options.verified || []);
+      const state = {};
+      for (const input of question.inputs) {
+        const detail = validation.inputs[input.name];
+        state[input.name] = detail.blank ? 'blank' : !detail.valid ? 'invalid'
+          : input.mustverify && !options.acceptValid && verified !== true && !verified.has(input.name) ? 'valid' : 'score';
+        detail.state = state[input.name];
+      }
+      const readable = p => Object.keys(c.prts[p.name].required || {}).every(n => state[n] === 'score');
+      const evaluating = question.prts.filter(readable), unattempted = question.prts.filter(p => !readable(p)).map(p => p.name);
+      const everything = question.inputs.every(i => state[i.name] === 'score');
+      const checkerRuns = !!question.checker && everything;
+      if (!evaluating.length && !checkerRuns) {
+        const message = question.inputs.some(i => state[i.name] === 'invalid') ? 'Check your answers before grading'
+          : question.inputs.some(i => state[i.name] === 'valid') ? 'Check your answers, then submit again' : 'Enter an answer';
+        return {status:'invalid',score:0,inputs:validation.inputs,prts:{},unattempted,verify:question.inputs.some(i => state[i.name] === 'valid') && !question.inputs.some(i => state[i.name] === 'invalid'),feedback:message};
+      }
+      const scored = Object.entries(admitted).filter(([k]) => state[k] === 'score');
+      const evaluated = Object.fromEntries(evaluating.map(p => [p.name, c.prts[p.name]]));
+      const expressions = ['simp:false', ...scored.map(([k,v]) => name(k) + ':' + evaluate(v.source)),
+        '_INPUT_STRING:' + map(scored.map(([k,v]) => [k,quote(v.raw)])),
+        map(Object.entries(evaluated).map(([k,p]) => [k,p.sig]))];
+      let results;
+      const invalid=(result,key)=>{
+        for(const detail of Object.values(validation.inputs))delete detail.assessment;
+        if(key)Object.assign(validation.inputs[key],{valid:false,feedback:result.feedback||'Invalid answer'});
+        const prts=key?{}:{checker:{score:0,penalty:0,feedback:escape(result.feedback||'Invalid answer'),notes:[],answerNotes:[],note:'',path:[]}};
+        return {status:'invalid',score:0,inputs:validation.inputs,prts,feedback:result.feedback||'Invalid answer'};
+      };
+      if(Object.values(evaluated).some(p=>p.continuations)){
+        results={};
+        const setup=expressions.slice(0,-1);
+        for(const [name,p] of Object.entries(evaluated)){
+          let raw=await this.evaluateProgram(this.program(question,variant,[...setup,p.sig]));
+          let calls=0;
+          while(Array.isArray(raw)&&raw[0]==='CTM_PYTHON'){
+            const descriptor=p.continuations?.[raw[1]];
+            if(!descriptor||typeof raw[2]!=='string'||typeof raw[3]!=='string'||++calls>Object.keys(p.continuations).length)throw fault('Malformed PythonChecker continuation','runtime');
+            const response=await this.python(question,variant,admitted,{sans:descriptor.sans,tans:raw[3],options:descriptor.options});
+            const node=question.prts.find(tree=>tree.name===name).nodes.find(n=>n.name===raw[1]);
+            if(!response.valid)return invalid(node.quiet?{...response,feedback:'Invalid answer'}:response,descriptor.sans);
+            if(!node.quiet)for(const [key,value] of Object.entries(response.assessment||{}))validation.inputs[key].assessment=value;
+            const feedback=node.quiet?'':response.feedback||'';
+            const call=p.function+'('+[...p.callArguments,quote(raw[2]),'['+bool(response.status==='correct')+','+quote(feedback)+']'].join(',')+')';
+            raw=await this.evaluateProgram(this.program(question,variant,[...setup,call]));
+          }
+          results[name]=raw;
+        }
+      }else results = await this.evaluateProgram(this.program(question, variant, expressions));
+      const prts = {}, report = [...(validation.warnings || [])]; let score = 0;
+      const weighted=[...question.prts];
+      if(question.checker)weighted.push({name:'checker',value:question.checker_value||1});
+      const total = weighted.reduce((sum,p) => sum + p.value, 0);
+      for (const prt of evaluating) {
+        const raw = results[prt.name];
+        if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR')throw fault('Native response tree failed: '+raw[2]+' of tree '+prt.name,raw[1]==='internal'?'runtime':'author');
+        if (!Array.isArray(raw) || raw.length !== 5 || typeof raw[1] !== 'number') throw fault('Native PRT did not return its result: ' + prt.name);
+        // prt.evaluatable.class.php:158-164: a penalty that is not a number is an error of the tree (prtruntimepenalty).
+        if (typeof raw[2] !== 'number') throw fault('The penalty of the response tree is not a number: ' + prt.name, 'author');
+        // stack_prt_evaluatable::unpack reads the score and the penalty as continued fractions of accuracy 4.
+        const [path, , , feedback, notes] = raw, fraction = fixToContinuedFraction(raw[1], 4), penalty = fixToContinuedFraction(raw[2], 4);
+        const answerNotes=path.flatMap((test,index)=>[test[2],notes[index]].filter(n=>typeof n==='string'&&n.trim()).map(n=>n.trim()));
+        // Feedback style of the tree: 0 formative and 1 standard show the feedback of the visited nodes (the standard
+        // statement of the question is not rendered by this engine), 2 compact puts a symbol of the score before it and 3 is
+        // the symbol alone.
+        const style = c.prts[prt.name].feedbackStyle ?? 1;
+        let shown = casttext(feedback,c,undefined,report);
+        if (style === 2 || style === 3) shown = scoreSymbol(fraction) + (style === 2 ? shown : '');
+        prts[prt.name] = {score:fraction, penalty:fraction === 1 ? 0 : penalty,
+          feedback:shown, notes, answerNotes, note:notes.join(' | '), path};
+        score += total ? fraction * prt.value / total : 0;
+      }
+      if(checkerRuns){
+        const result=await this.python(question,variant,admitted);
+        if(!result.valid)return invalid(result);
+        for(const [key,value] of Object.entries(result.assessment||{}))validation.inputs[key].assessment=value;
+        prts.checker={score:result.score,penalty:0,feedback:escape(result.feedback||''),notes:[],answerNotes:[],note:'',path:[],show_score:result.show_score};
+        score+=result.score*(question.checker_value||1)/total;
+      }
+      // Six equal full-mark PRTs otherwise sum to 0.9999999999999999 in
+      // JavaScript, making the common card display "partial, 100%". Preserve
+      // exact full-mark semantics independently of weighted float arithmetic.
+      if(total>0){
+        const full=weighted.every(p=>p.value===0||prts[p.name]?.score===1);
+        score=full?1:Math.min(1-Number.EPSILON,Math.max(0,score));
+      }
+      return {status:'graded',score,inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
+        feedback:Object.values(prts).map(p => p.feedback).filter(Boolean).join(' ')};
+    }
+    async python(question,variant,admitted,node){
+      if(typeof this.checker!=='function')throw fault('Python checker runtime is missing','runtime');
+      const request={checker:question.checker||'',questionName:question.name,backend:'maxima',
+        inputs:Object.fromEntries(question.inputs.filter(i=>admitted[i.name]).map(i=>[i.name,{type:i.type,raw:admitted[i.name].raw,canonical:admitted[i.name].canonical}])),
+        variables:Object.fromEntries(Object.entries(variant.env).map(([k,v])=>[k,written(v)])),
+        teacher:Object.fromEntries(Object.entries(variant.teachers).map(([k,v])=>[k,written(v.source)])),
+        assumptions:{positive:!!question.assumepositive,real:!!question.assumereal},
+        variant:{n:variant.n??null,id:variant.id||'seed='+variant.seed,hash:variant.hash}};
+      if(node)request.node={...node,tans:written(node.tans)};
+      const result=await this.checker(request);
+      if(!result||typeof result.valid!=='boolean'||result.valid&&(!Number.isFinite(result.score)||result.score<0||result.score>1))throw fault('Malformed Python checker result','runtime');
+      return result;
+    }
+    async tests(question, variant) {
+      const results = [];let authored;
+      for (const [index,test] of question.qtests.entries()) {
+        // A question test accepts valid inputs as scored (acceptvalid) and compares as
+        // stack_question_test_result does: scores and penalties as continued fractions rounded to three places.
+        const actual = await this.grade(question,variant,variant.testInputs[index],{acceptValid:true});
+        const checks = Object.entries(test.expected).map(([key,wanted]) => {
+          const p = actual.prts[key];
+          const outcome = prtOutcome(key,wanted,p?{score:p.score,penalty:p.penalty,answerNotes:p.answerNotes}:null,question.penalty??0.1);
+          return {prt:key,passed:outcome.passed,reasons:outcome.reasons};
+        });
+        // STACK (questiontest.php process_results): a test whose inputs are all empty and whose expected
+        // answer notes are all NULL does not pass.
+        const empty = emptyTestCase(variant.testInputs[index],question.inputs,test.expected);
+        results.push({testcase:test.testcase,seed:variant.seed,passed:checks.every(c => c.passed) && !empty,checks,actual,...(empty?{empty:true}:{})});
+      }
+      if(question.authored_tests){
+        const outcomes=[];
+        const verdict=score=>score>=1-1e-9?'correct':score<=1e-9?'wrong':'partial';
+        const candidate={id:variant.id,hash:variant.hash};
+        for(const [index,answers] of variant.authoredInputs.entries()){
+          const grade=await this.grade(question,variant,answers,{acceptValid:true}),fields={};
+          for(const input of question.inputs){
+            if(!grade.inputs[input.name]?.valid){fields[input.name]={status:'invalid'};continue;}
+            const direct=question.prts.filter(p=>p.nodes.every(n=>n.student===input.name));
+            const weight=direct.reduce((s,p)=>s+p.value,0);
+            if(weight&&grade.status==='graded'){
+              const score=direct.reduce((s,p)=>s+p.value*grade.prts[p.name].score,0)/weight;
+              fields[input.name]={score,status:verdict(score)};
+            }
+          }
+          outcomes.push({name:question.authored_tests[index].name,declaration:question.authored_tests[index],candidate,status:grade.status==='graded'?verdict(grade.score):grade.status,score:grade.score,
+            fields,'answer-note':Object.values(grade.prts).map(p=>p.note).filter(Boolean).join(' | ')});
+        }
+        if(typeof this.checker!=='function')throw fault('Authored test expectation checker is missing','runtime');
+        const verified=await this.checker({operation:'test-results',backend:'maxima',questionName:question.name,
+          candidate,tests:question.authored_tests,fields:question.inputs.map(i=>i.name),results:outcomes});
+        if(JSON.stringify(verified?.candidate)!==JSON.stringify(candidate)||verified?.passed!==true||!Array.isArray(verified.results)||verified.results.length!==outcomes.length)throw fault('Malformed native authored-test verification','runtime');
+        if(verified.results.some((row,index)=>row.name!==question.authored_tests[index].name||JSON.stringify(row.declaration)!==JSON.stringify(question.authored_tests[index])||JSON.stringify(row.candidate)!==JSON.stringify(candidate)))throw fault('Stale native authored-test verification','runtime');
+        authored=verified;
+        for(const row of verified.results)results.push({...row,testcase:'authored: '+row.name,seed:variant.seed});
+      }
+      return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
+    }
+  }
+  const api = {Engine,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.CTMMaximaQuestions = api;
+})(globalThis);
