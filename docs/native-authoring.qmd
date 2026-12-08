@@ -188,7 +188,7 @@ and every call whose head is not a plain name are refused.
   answer test (`at_general_cas.class.php:120-125`, `set_nounify(2)`). In question variables, feedback variables, CASText
   and conditions they are written as they are (`ast.container.silent.class.php`: the teacher's source has no nounify), so
   `sublist(l, lambda([e], not(e)))` filters and `if a and b then` decides. Before batch 6 they were nouns everywhere, which
-  made 7 library questions (checkbox statements with `not`) fail to run. `lsum(f, i, list)` binds its variable like `sum`. Deviation kept: the inputs of an
+  made 7 library questions (checkbox statements with `not`) fail to run. `lsum(f, i, list)` binds its variable to each element of the list (not to a range, as `sum` does), and a write to that variable is refused like a write to the variable of `sum` or `makelist`. Deviation kept: the inputs of an
   XML question test (`questiontest.php::compute_response` evaluates them as plain teacher source) still get the logic nouns, because the
   library's own example `zero-product.xml` writes `a=0 or b=0` as a test input and expects the unevaluated form (plain Maxima would make it `false`).
 - *What still stops a question with "Maxima could not evaluate".* Of the 56 questions that stopped there after batch 5 (Maxima's own
@@ -201,9 +201,17 @@ and every call whose head is not a plain name are refused.
   (`tests/native/author-isolation.test.mjs`, third program).
 - *allowwords.* An input's `allowwords` is read as `cassecurity.class.php` reads it (`list_to_map` expansion, `is_allowed_to_call`,
   `is_allowed_to_read`, `get_case_variants`, and the 402 filter leaves an allowed word whole), in the SymPy engine and the shared
-  JavaScript admission. Compared with PHP over 3282 generated cases (`tests/native/test_php_parity_allowwords.py`): no verdict, message or
-  string differs. Limit: an allowed word used as a function call is refused where the engine's grammar rejects the function name
-  (226 of the cases); a word the engine would canonicalise (`Sin(x)`) is not kept in its spelling (2).
+  JavaScript admission. Compared with PHP over 3660 generated cases (`tests/native/test_php_parity_allowwords.py`): no verdict, message or
+  string differs, except the cases that the test counts and excludes, 390 of the 3660, in four groups: 75 where the engine's check of
+  spaces differs (the products that STACK's filters have marked invalid), 282 where an allowed word is used as a function call that the
+  engine's grammar rejects (it has no user functions), 2 with a power of a trigonometric function, 1 with a word that the engine writes in
+  its canonical spelling (`Sin(x)`), and 30 with a word that an input may not allow (below). Security: an input's allowed words never unlock a name
+  that the engine refuses to run. A function that STACK's security map marks forbidden (`'f'`, 486 names) is refused even when it is allowed,
+  as in `is_allowed_to_call`; and a word that is in `UNSAFE_WORDS` (the functions that apply, evaluate or build code, the state of the library
+  and of the compiler, the names that reach Lisp; `stack/unsafe_words.py` of ctm-checkers, written from the compiler's list) stops the build
+  of the question (`allowwords` of the XML, the plan, the question engine), and is ignored by the admission of an answer in Python and in
+  JavaScript. Words of a keyword list (`[[basic-algebra]]`) that are in that list are ignored, not refused. The reason: a learner who may type
+  `tellsimpafter` supplies a symbol that a question's program can apply.
 
 **Answer tests (STACK PHP parity, batch 3).** Every answer test of STACK's controller
 (`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,
@@ -303,19 +311,30 @@ head of a call and the value of the function argument. This engine adds, in `tea
 
 1. A call whose head is a name the text binds (a variable, an input, a lambda parameter, an iteration variable, a block local) is
    compiled as `(%_C(name), name(args))`: `%_C` sees the value, so a name that holds the symbol `eval_string` or the string
-   `"eval_string"` is stopped when it is called. `f(x)(y)` evaluates the head once into a local and checks it. The callee of a
-   map function that is not a plain name is evaluated into a local first and checked. A binding value of `ev` (`foo=value`) is
-   checked at run time too, because `ev(foo(x), foo=eval_string)` calls the function.
+   `"eval_string"` is stopped when it is called. `f(x)(y)` evaluates the head once into a local and checks it. The function argument of
+   a call that applies it (`map`, `maplist`, `apply`, `fullmap`, `outermap`, `scanmap`, `sublist`, `sublist_indices`, `sort`, `every`, `some`,
+   `lreduce`, `rreduce`, `xreduce`, `tree_reduce`, `zip_with`, `matrixmap`, `genmatrix`, `find_root` and the quadrature functions, the table
+   `CALLEE_ARGUMENT` of `teacher-code.mjs`, written from a survey that called every function of the runtime with a probe as its argument)
+   must be a lambda written in place, the name of a function, a quoted name, a string or a variable: its value is checked at run
+   time. Any other expression (a call, an index) is refused at build, because it could build the function from data. A binding value
+   of `ev`, `at` or `subst` (`foo=value`) is checked at run time too, because `ev(foo(x), foo=eval_string)` calls the function.
 2. A static invariant, so that no forbidden symbol is ever a value: a symbol of `FORBIDDEN_SYMBOLS_SET`, of the security map's
    `'f'` functions or one that reaches Lisp (`eval_string`, `parse_string`, names with `lisp`) is refused wherever it occurs (a
    head, a value, a quoted symbol, a function argument, a flag). A string that names one of them as the callee of a map
    function is refused at build and stopped at run time. `subst`, `substinpart`, `ev`, `at`, `define`, `local` and `block` are
    not passed as a value to a map function (the compiler rewrites them by name).
-3. The functions that build a head from a value (`verbify`, `nounify`, `concat`, `psubst`, `sublis`, `opsubst`, `substpart`, `buildq`,
-   `apply1`, `apply2`, `applyb1`, `funmake`) are refused: the symbol would be placed at the head after the call wrapper has run.
-4. Every name is normalised first (`ℯval_string` is `eval_string`; call heads too), and all checks and the emitted text use the
+3. The functions that build a symbol or a head from a value (`verbify`, `nounify`, `concat`, `vconcat`, `psubst`, `sublis`, `opsubst`,
+   `substpart`, `buildq`, `apply1`, `apply2`, `applyb1`, `applyb2`, `funmake`, `simpfunmake`, `simpfuncall`, `arrayapply`) are refused: the
+   symbol would be placed at the head after the call wrapper has run. (STACK's `vconcat` only keeps the names of `FORBIDDEN_SYMBOLS_SET`
+   out of its result, so `vconcat(verb, ify)` still builds `verbify`.)
+4. At run time `%_C` refuses more than STACK's `FORBIDDEN_SYMBOLS_SET`: it also refuses every name that the compiler refuses (the block
+   `GENERATED UNSAFE NAMES` of `direct-runtime.js`, written by `scripts/native-unsafe-symbols.mjs` and checked by
+   `tests/native/author-safety.test.mjs`), the functions that apply or evaluate their argument when one of them is passed as a value, the names
+   that reach Lisp and the names that begin with `ctm_` or `%_`. It sees a value whatever its origin: a variable that holds it, a list
+   element, a word that an input allows. This is a second layer: the build refuses first.
+5. Every name is normalised first (`ℯval_string` is `eval_string`; call heads too), and all checks and the emitted text use the
    normalised name.
-5. Written names that this engine refuses, with the mechanism: the symbols of item 2 (`%_C` checks the value of a name, so a
+6. Written names that this engine refuses, with the mechanism: the symbols of item 2 (`%_C` checks the value of a name, so a
    name that is also a forbidden function would hold a value that makes the check pass); the constants `pi`, `%pi`, `%e`, `%i`; names
    that begin with `ctm_` (the compiler's own); the option variables whose value Maxima applies as a function
    (`matrix_element_mult`, `matrix_element_add`, `matrix_element_transpose`, `errorfun`, `sortfun`, `logconcoeffp`,
@@ -324,7 +343,7 @@ head of a call and the value of the function argument. This engine adds, in `tea
    state variables (`%ERR`, `%NOTES`, `FORBIDDEN_SYMBOLS_SET`, `MAXIMA_VERSION`, ...), which the library reads by name on every
    call; and the option variables that the runtime leaves unbound until set and that change all arithmetic (`modulus`, `ibase`,
    `obase`, `poly_*`, `lognumer`, ...).
-6. Defined function names that this engine refuses: Maxima's built-in functions (a program that redefined `sin` would change the checks'
+7. Defined function names that this engine refuses: Maxima's built-in functions (a program that redefined `sin` would change the checks'
    own arithmetic), the names above, the functions the run-time checks call (`%_C`, `%_E`, `_EC`, `_APPEND_ERR`, `all_ops`, `safe_op`,
    `stackmap_*`), the compiler's own namespace (`ctm_`), the answer tests (`AT...`), the `stack_`, `stackmap_`, `stackjson_`, `ct2_` and
    `castext_` families, and the random generators (`rand*`, `random*`, `multisel*`: the build tracks randomness by those names). A

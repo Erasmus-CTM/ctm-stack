@@ -5,6 +5,7 @@
 // without the staged runtime it fails.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
 import {FUNCTION_OPTIONS} from '../../_extensions/ctm-stack/native/author-compiler.mjs';
 const root = process.env.CTM_STACK_NATIVE_PACKAGE;
@@ -64,6 +65,11 @@ for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
 if (isMainThread) {
+  // The names that the run time refuses are written from the compiler's lists: a stale block is a failure.
+  {
+    const {execFileSync} = await import('node:child_process');
+    execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/native-unsafe-symbols.mjs', import.meta.url)), '--check'], {stdio: 'inherit'});
+  }
   assert.ok(root && fs.existsSync(root + '/package.json'), 'author-safety needs CTM_STACK_NATIVE_PACKAGE (the staged runtime-v3); it does not skip');
   const {compileIR} = await import('../../_extensions/ctm-stack/native/author-compiler.mjs');
   const q = (variables, fv = '', text = '{@a@}') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
@@ -91,7 +97,9 @@ if (isMainThread) {
   for (const r of results.cases) assert.ok(!/PWN/.test(executed(r)), r.name + ' reached a forbidden function: ' + r.out + r.value);
   for (const r of results.cases) assert.equal(r.set, results.setSize, r.name + ' changed FORBIDDEN_SYMBOLS_SET');
   // The attack that needs a write to FORBIDDEN_SYMBOLS_SET: it works on the runtime, so the compiler must refuse the write.
-  assert.equal(results.control, '[]', '%_C must stop eval_string: ' + results.control);
+  assert.equal(results.control, '[]', '%_C must stop tellsimpafter (FORBIDDEN_SYMBOLS_SET holds the compiler\'s names too): ' + results.control);
+  assert.equal(results.lispRule, '[]', '%_C must stop the names that reach Lisp whatever FORBIDDEN_SYMBOLS_SET holds: ' + results.lispRule);
+  for (const [key, value] of Object.entries(results.callee)) assert.equal(value, '[]', key + ' was let through by the run-time check of a callee: ' + value);
   assert.notEqual(results.defeat, '[]', 'the scenario this test guards against (an emptied FORBIDDEN_SYMBOLS_SET switches %_C off) no longer shows on the runtime');
   const notRefused = generated.filter(c => (/^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-')) && !refused.includes(c[0])).map(c => c[0]);
   assert.deepEqual(notRefused.filter(n => !allowedWrites.has(n)), [], 'a write was not refused');
@@ -173,13 +181,29 @@ if (isMainThread) {
     cases.push({name, out, value: value.slice(0, 300), set});
   }
   const setSize = String(s.evaluate('cardinality(FORBIDDEN_SYMBOLS_SET)'));
-  const defeat = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
-  const control = String(s.evaluate('block([a],a:errcatch(%_C(eval_string)),string(a))'));
+  const defeat = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(tellsimpafter)),string(a))'));
+  const control = String(s.evaluate('block([a],a:errcatch(%_C(tellsimpafter)),string(a))'));
+  // The names that reach Lisp are stopped by their own rule, with the set emptied as well.
+  const lispRule = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
+  // A symbol or a string that reaches a callee position (a variable that holds it, a list element, a learner's allowed word) is stopped by the
+  // run-time check, whichever way it was built: %_C accepts only what the compiler and the library allow to be called.
+  const calleeNames = ['tellsimpafter', 'tellsimp', 'declare', 'put', 'gradef', 'infix', 'verbify', 'nounify', 'remove', 'depends', 'newcontext', 'ordergreat',
+    'orderless', 'stack_randseed', 'matchdeclare', 'set_random_state', 'remrule', 'eval_string', 'parse_string', 'kill', 'apply1', 'vconcat', 'concat', 'funmake',
+    'define', 'buildq', 'sublis', 'psubst', 'arrayapply', 'simpfunmake', 'load', 'batch', 'system', 'print', 'ctm_bindcheck', 'ctm_lisp_like', '?print', 'lisp_call'];
+  const callee = {};
+  for (const n of calleeNames) {
+    const quoted = JSON.stringify(n);
+    for (const [kind, expression] of [['symbol', n.startsWith('?') ? 'false' : "block([g],g:'" + n + ',errcatch(%_C(g)))'],
+      ['string', 'block([g],g:' + quoted + ',errcatch(%_C(g)))'], ['built', 'block([g],g:parse_string(sconcat(' + quoted + ')),errcatch(%_C(g)))']]) {
+      if (expression === 'false') continue;
+      callee[n + '/' + kind] = String(s.evaluate('string(' + expression + ')'));
+    }
+  }
   const simp = String(s.evaluate('simp'));
   const grader = String(s.evaluate('block([r],r:errcatch(ATAlgEquiv(x+1,1+x)),string(r))'));
   const applyShadow = String(s.evaluate('block([apply],apply:1,string(errcatch(apply(sin,[0]))))'));
   const fp = String(s.evaluate('fpprintprec'));
   const fpCase = cases.find(c => c.name === 'positive-fpprintprec')?.value ?? '';
-  parentPort.postMessage({cases, simp, grader, setSize, defeat, control, fp, fpBefore, fpCase, applyShadow});
+  parentPort.postMessage({cases, callee, simp, grader, setSize, defeat, control, lispRule, fp, fpBefore, fpCase, applyShadow});
   process.exit(0);
 }

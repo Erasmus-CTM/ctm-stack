@@ -21,12 +21,22 @@ if (isMainThread) {
     // third question: orders the name that the first one called as an undefined function (the call leaves the property `noun` on the symbol; the 18.1 library
     // questions follow one that calls x(y+1) and order x, y, u): it must run.
     ['third', 'ordergreat(zq0,zr);a:1'],
+    // Fourth and fifth: a rule that a question installs through a callee that the build cannot see (a string held in a variable) must be stopped
+    // by the run-time check of the callee and leave no rule behind: sin(zq) stays sin(zq) afterwards.
+    ['attack', 'fn:"tellsimpafter";a:apply(fn,[sin(zq),0]);'],
+    ['attack-map', 'fn:"tellsimpafter";a:map(fn,[sin(zq)]);'],
+    ['after-attack', 'a1:sin(zq);a2:zq+1;'],
   ].map(([name, v]) => [name, compileIR(question(v)), v]);
   const result = await new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, programs: programs.map(([n, c]) => [n, c]),
       constantPrograms: ['ordergreat(i,j,k);a:1', 'orderless(i,j);a:1', 'ordergreat(Pi,PI);a:1', 'ordergreat(stack_unit_si_prefix_code,URL_BASE);a:1', 'orderless(PLOT_SIZE,MAXIMA_VERSION_STR);a:1'].map(t => [t, compileIR(question(t))])}});
     w.on('message', resolve); w.on('error', reject);
   });
+  assert.ok(result.attack.err >= 2 && result['attack-map'].err >= 2, 'a callee through a variable was not stopped at run time: ' + JSON.stringify([result.attack, result['attack-map']]));
+  assert.equal(result['after-attack'].a1, 'sin(zq)', 'a rule installed through a variable callee is still in force: ' + JSON.stringify(result['after-attack']));
+  // What the build refuses before it can run: a callee built from data, whatever name it builds.
+  for (const text of ['vb:vconcat(verb,ify);es:apply(vb,[sconcat("eval_","string")]);ap:vconcat(app,ly);a:apply(ap,[es,[sconcat("?print(",1234567,")")]]);',
+    'ap:vconcat(app,ly); a:apply(ap,[vconcat(tell,simpafter),[sin(q),0]]);']) assert.throws(() => compileIR(question(text)), /vconcat/, text);
   assert.equal(result.first.err, 1, 'the first question ran with errors: ' + JSON.stringify(result.first));
   const s = result.second;
   assert.equal(s.err, 1, 'the second question ran with errors: ' + JSON.stringify(s));
@@ -65,7 +75,10 @@ if (isMainThread) {
       native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64), compiled: {...compiled, prts: {}}, seed: 1}};
     const exact = n => 'block([ctm_p:' + n + ',fpprintprec:0],string(ctm_p))';
     const body = 'sconcat(' + names.map(n => exact(n) + ',"|"').join(',') + ',length(%ERR))';
-    const raw = String(session.evaluate(engine.program(q, null, [body])));
+    let raw;
+    // A program that a run-time check stops ends with an error of the session: the question is refused, nothing else.
+    try { raw = String(session.evaluate(engine.program(q, null, [body]))); }
+    catch (error) { if (!name.startsWith('attack')) throw error; out[name] = {raw: 'stopped', err: 99}; continue; }
     const values = raw.split('|');
     const row = {raw};
     // values are printed in program order of `names`; positions are matched by name, expressions with commas are not used here

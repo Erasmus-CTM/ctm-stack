@@ -14,6 +14,25 @@ if (isMainThread) {
   const require = createRequire(import.meta.url);
   const {learnerSource} = require('../../_extensions/ctm-stack/native/question-engine.js');
   const admission = require(path.join(admissionRoot, 'admission.js'))(JSON.parse(fs.readFileSync(path.join(admissionRoot, 'admission-data.json'))));
+  // An input that allows a word that the engine never runs is refused when the plan is checked (question-engine.js), and the admission names those words.
+  {
+    const {Engine} = require('../../_extensions/ctm-stack/native/question-engine.js'), STACK = require('../../_extensions/ctm-stack/native/stack-pin.js');
+    const data = JSON.parse(fs.readFileSync(path.join(admissionRoot, 'admission-data.json')));
+    const plan = allowed => ({inputs: [{name: 'ans', type: 'algebraic', allowedWords: allowed}], native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64)}});
+    const engine = new Engine(async () => '', admission);
+    assert.doesNotThrow(() => engine.check(plan(['deltax', 'abs'])));
+    for (const word of ['af', 'tellsimpafter', 'lsum', 'apply', 'ctm_x', '%_C', 'eval_string', '?x'])
+      assert.throws(() => engine.check(plan(['deltax', word])), /names a function or a variable that the native engine never runs/, word);
+    assert.throws(() => new Engine(async () => '', {stackCommit: STACK}).check(plan(['deltax'])), /does not name the words/);
+    assert.doesNotThrow(() => new Engine(async () => '', {stackCommit: STACK}).check(plan([])));
+    assert.ok(data.UNSAFE_WORDS.includes('lsum') && data.FORBIDDEN_FUNCTIONS.includes('af'));
+    // The admission data of ctm-checkers is written from the compiler's list: they are the same list.
+    const {UNSAFE_WORDS} = await import('../../_extensions/ctm-stack/native/teacher-code.mjs');
+    assert.deepEqual(data.UNSAFE_WORDS, UNSAFE_WORDS, 'the unsafe words of ctm-checkers are not the compiler\'s (node scripts/native-unsafe-symbols.mjs --checkers, then rebuild ctm-checkers)');
+    // The admission ignores such a word: the answer is read as if it were not allowed.
+    for (const [answer, word] of [['af(x)', 'af'], ['tellsimpafter(x)', 'tellsimpafter'], ['lsum(x)', 'lsum']])
+      assert.notEqual(admission.admitExpression(answer, {allowedWords: [word]}).status, 'admitted', answer);
+  }
   let seed = 12345;
   const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
   const atom = () => ['a', 'b', 'c', 'x', 'y', '2', '3', '0.5', '10'][rnd(9)];

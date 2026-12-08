@@ -163,8 +163,7 @@ test('function values, lambdas and bound names compile and are checked on the ca
   for(const [source,needle] of [
     ['f:lambda([x],x+1);a:map(f,[1]);','%_C(f)'],
     ['a:map(lambda([g],g("1")),[1]);','%_C(g)'],
-    ['a:apply(sin,[1]);','%_C(apply)'],
-    ['f:["eval_string_lisp"];a:map(first(f),['+lisp+']);','%_C(ctm_c)'],
+    ['a:apply(sin,[1]);','apply(sin,[1])'],
     ['f(x):=x^2;a:f(3);','%_C(f)'],
     ['b:sin;a:b(0);','%_C(b)'],
     ['a:assume(x>0);','%_C(assume)'],
@@ -175,7 +174,7 @@ test('function values, lambdas and bound names compile and are checked on the ca
     assert.ok(compiled.variables.statement.includes(needle),source+' -> '+compiled.variables.statement);
   }
   // A function name given literally as the callee is refused at build as well.
-  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);"])
+  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);",'f:["eval_string_lisp"];a:map(first(f),['+lisp+']);'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
 });
 
@@ -330,4 +329,15 @@ test('not, and and or evaluate in the teacher variables and are logic nouns only
   const compiled=compileIR(model);
   assert.ok(!/noun(and|not|or)/.test(compiled.variables.statement), compiled.variables.statement);
   assert.ok(JSON.stringify(compiled.prts).includes('nounand'), 'at_general_cas.class.php:120-125 nounifies the operands of a test');
+});
+
+test('an evaluation flag keeps its value; a value that would run code is refused', () => {
+  const text = source => compileIR(question(source, 'a:1;x:2;')).texts.questiontext;
+  assert.ok(text('{@x+1, simp=false@}').includes('simp=false') && !text('{@x+1, simp=false@}').includes('simp=true'), 'simp=false must not become true');
+  assert.ok(text('{@x+1, numer=1@}').includes('numer=1'));
+  assert.ok(text('{@x+1, simp=-2@}').includes('simp=-2'));
+  assert.ok(/simp="x"/.test(text('{@x+1, simp="x"@}')));
+  assert.ok(/ctm_bindcheck|%_C\(ctm_v\)/.test(text('{@x+1, simp=a@}')), 'a variable value is checked when it is read');
+  for (const hostile of ['{@x+1, simp=eval_string("1")@}', '{@x+1, simp=3+4@}', '{@x+1, simp=map(castext,[1])@}', '{@x+1, simp=[1]@}', '{@x+1, simp=lambda([u],u)@}'])
+    assert.throws(() => compileIR(question(hostile, 'a:1;x:2;')), /an evaluation flag takes a truth value, a number, a string or a variable/, hostile);
 });

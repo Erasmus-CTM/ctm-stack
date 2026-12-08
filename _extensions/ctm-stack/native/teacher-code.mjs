@@ -51,7 +51,20 @@ for(const name of ['nary','prefix','postfix','matchfix','nofix','infix','let','l
 // Functions that build or replace the head of an expression from a value: a symbol they put at the head is not seen by
 // the call wrapper. (The functions that STACK's 996 handles through their function argument, map, maplist, apply, fullmap,
 // fullmapl, matrixmap, outermap, scanmap and sublist, check that argument at run time here too.)
-const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','buildq','apply1','apply2','applyb1','funmake','concat']);
+// vconcat is STACK's checked concat (utils.mac): it stops only the symbols of FORBIDDEN_SYMBOLS_SET, so it builds any other
+// symbol (tellsimpafter, declare, infix, ...). simpfunmake and simpfuncall build a call from a symbol and arguments, safer_subst and
+// subst_parallel substitute into the head of a call, applyb2 applies a rule: the result is evaluated when the variable that holds it is read.
+const HEAD_BUILDERS=new Set(['verbify','nounify','psubst','sublis','opsubst','substpart','buildq','apply1','apply2','applyb1','applyb2','funmake','concat',
+  'vconcat','simpfunmake','simpfuncall','safer_subst','subst_parallel']);
+// Functions that read or write the files, the loaded packages, the plot driver or the session of the runtime, or that set a property,
+// an option, a rule or a table that nothing resets at the end of the program (tellrat, ratvars, numerval, the finite-field tables, ...).
+// A question has no use for them, and the runtime has the names in FORBIDDEN_SYMBOLS_SET (direct-runtime.js).
+for(const name of ['aload_mac','load_package','file_search1','herald_package','setup_autoload_macro','directory','writebyte','break','help','ed','gnuplot_send',
+  'controlw','reset_verbosely','declare_index_properties','declare_linear_operator','define_opproperty','deftaylor','ef_set_again','ef_set_data','ef_unset',
+  'gf_make_arrays','gf_make_logs','gf_set','gf_set_again','gf_set_data','gf_unset','numerval','ratvars','ratweight','tellrat','untellrat','quad_control',
+  'remove_index_properties','remove_plot_option','texinit','timer_reset','stack_reset','STACK_SETUP','mminusbp134','trace_it','untrace_it','request_rational_matrix','texput','texput_decimal','texput_scientificnotation',
+  'set_plot_option','arraysetapply','herald_package','kill','reset'])FORBIDDEN_SYMBOLS.add(name);
+for(const name of HEAD_BUILDERS)FORBIDDEN_SYMBOLS.add(name);
 const lispLike=name=>/^\?|lisp|^eval_string|^parse_string|^ev_string|^to_lisp/i.test(name);
 const unsafeSymbol=name=>FORBIDDEN_SYMBOLS.has(name)||lispLike(name);
 
@@ -111,12 +124,51 @@ const syntaxFunctions=new Set('map sort sublist apply subst substinpart ev at la
 const callbacks=new Set([...functions].filter(name=>!syntaxFunctions.has(name)));
 const evaluationFlags=new Set(['simp','numer','nouns','noeval']);
 // Calls whose function argument STACK's 996 checks with %_C (the `mapfunction` and `argumentasfunction` features of the
-// security map) and the position of that argument. The reducers and sort take their function the same way.
-const CALLEE_ARGUMENT=new Map([['map',0],['maplist',0],['apply',0],['fullmap',0],['fullmapl',0],['matrixmap',0],['outermap',0],
-  ['scanmap',0],['sublist',1],['sort',1],['lreduce',0],['rreduce',0],['tree_reduce',0],['xreduce',0]]);
+// security map) and the position of that argument. The reducers and sort take their function the same way, and so do the predicate
+// calls and the library functions that apply their argument inside the library (survey of the runtime: every function that calls
+// its argument as a function, see tests/native/author-safety.test.mjs). Every function of this table is a function that the program
+// may call by its own name only: it is never itself the function argument of another (CALLEE_ONLY below), because the call that it
+// makes is not seen by the call wrapper.
+export const CALLEE_ARGUMENT=new Map([['map',0],['maplist',0],['apply',0],['fullmap',0],['fullmapl',0],['matrixmap',0],['outermap',0],
+  ['scanmap',0],['sublist',1],['sort',1],['lreduce',0],['rreduce',0],['tree_reduce',0],['xreduce',0],
+  ['every',0],['some',0],['sublist_indices',1],['zip_with',0],['zip_with_matrix',0],['table_zip_with',0],['mat_function',0],['matrixfun',0],
+  ['all_listp',0],['any_listp',0],['addmatrices',0],['find_root',0],['bf_find_root',0],['select_apply',0],['compose_functions',0],
+  ['select',0],['extract_matching_parts',0],['poismap',2],['genmatrix',0],['romberg',0],['quad_qag',0],['quad_qags',0],['quad_qagi',0],['quad_qawc',0],
+  ['quad_qawf',0],['quad_qawo',0],['quad_qaws',0]]);
+// Functions that evaluate or rewrite their arguments, apply a rule or run a form: fine as the head of a call that the compiler reads,
+// never as a value that reaches a call (a function argument, a binding of ev or at, the head of f(x)(y)).
+const SYNTAX_ONLY=['ev','at','subst','substinpart','ratsubst','lratsubst','fullratsubst','local','block','lambda','errcatch','catch','throw','funcall','sum','product',
+  'makelist','create_list','lsum','makeset','prog1','eval_when','tr_ev'];
 // Heads that evaluate, apply, substitute or build code: refused inside a quote (sum and product hold a summand and stay).
 const QUOTED_EXECUTABLE=new Set([...syntaxFunctions].filter(name=>!['sum','product'].includes(name)).concat([...HEAD_BUILDERS],[...CALLEE_ARGUMENT.keys()],
   'op','errcatch','catch','throw','funcall','eval_string','parse_string','define','local','ratsubst','sublis','psubst','fullmap','at','ev','lambda','block','if','map','apply'));
+// The names that no function value may be at run time: the symbols above plus every function that applies a function or evaluates
+// a form. The call wrapper of a function value (%_C) refuses them; a literal call of one of them is read by the compiler instead.
+export const CALLEE_ONLY=new Set([...CALLEE_ARGUMENT.keys(),...SYNTAX_ONLY,...syntaxFunctions]);
+// The position of the function argument of a call to `name` with `count` arguments, or -1. find_root takes the function as its first
+// argument in the form find_root(f, a, b) and an expression in x in find_root(expr, x, a, b); a bare symbol is applied in both forms
+// (find_root(f, x, a, b) calls f), so the first argument is checked in both and an expression is checked when the call runs.
+const EXPRESSION_OR_FUNCTION=new Set(['find_root','bf_find_root','romberg','quad_qag','quad_qags','quad_qagi','quad_qawc','quad_qawf','quad_qawo','quad_qaws']);
+const calleePosition=(name,count)=>{
+  if(!CALLEE_ARGUMENT.has(name))return -1;
+  const at=CALLEE_ARGUMENT.get(name);
+  if(count<=at)return -1;
+  return at;
+};
+// Calls that bind the name of their second argument to every item of a list or a range while they evaluate their first.
+const BINDERS=['makelist','sum','product','create_list','lsum','makeset'];
+// What the run time refuses (direct-runtime.js defines %_C and FORBIDDEN_SYMBOLS_SET from these lists; tests/native/author-safety.test.mjs checks that they
+// agree, and `node scripts/native-unsafe-symbols.mjs --write` rewrites them). UNSAFE_CALL: no program calls these, by name or through a value.
+// UNSAFE_CALLEE: functions that apply or evaluate, which a program calls by name but never receives as a function value.
+// UNSAFE_BIND: names that no equation of ev or at may bind (the option variables that Maxima applies as functions, ibase and obase).
+export const UNSAFE_CALL=[...FORBIDDEN_SYMBOLS].sort();
+export const UNSAFE_CALLEE=[...CALLEE_ONLY].filter(name=>!FORBIDDEN_SYMBOLS.has(name)).sort();
+export const UNSAFE_BIND=[...FUNCTION_OPTIONS,'ibase','obase'].sort();
+// The names that no input's allowed words may unlock: a learner who may type one of them supplies a symbol that a question's program can apply
+// or evaluate. The calls above, the variables that hold the library's state, the names of the compiler, and the names that reach Lisp.
+// ctm-checkers holds the same list (stack/unsafe_words.py, written by scripts/native-unsafe-symbols.mjs) and checks it on import and at admission.
+export const UNSAFE_WORDS=[...new Set([...UNSAFE_CALL,...UNSAFE_CALLEE,...UNSAFE_BIND,...globals.stack,...globals.runtime,...globals.options])].sort();
+export const unsafeWord=word=>typeof word==='string'&&(UNSAFE_WORDS.includes(word)||/^(ctm_|%_)/.test(word)||lispLike(word));
 const PLOT_OPTIONS=new Set(['box','axes','grid','legend','xlabel','ylabel','style','color','nticks','logx','logy','xtics','ytics','same_xy','same_xyz']);
 
 function fail(where,message){throw new Error(where+': '+message);}
@@ -237,7 +289,7 @@ export function createTeacherCode(){
         const name=norm(n.name.value);
         if(name==='lambda'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
         if(name==='block'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
-        if(['makelist','sum','product','create_list','lsum'].includes(name))binder(n.args[1]);
+        if(BINDERS.includes(name))binder(n.args[1]);
         if(CONTEXT_ORDER.has(name))n.args.forEach(binder);
       }
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
@@ -311,6 +363,8 @@ export function createTeacherCode(){
         fail(where,'unsupported parameter');
       }
     }
+    const plainFlag=f=>f.kind==='MPIdentifier'&&!state.variableNames.has(f.value)&&!written.has(f.value)
+      &&(evaluationFlags.has(f.value)||callbacks.has(f.value)||(data.security[f.value]?.evflag&&data.security[f.value].evflag!=='f')||(data.security[f.value]?.evfun&&data.security[f.value].evfun!=='f'));
     function evFlag(flag,depth){
       // A flag of ev: an evaluation flag or function the security map allows, a pure callback, a variable of the author
       // (it holds equations), or an equation or a list of equations (a substitution).
@@ -520,9 +574,12 @@ export function createTeacherCode(){
         calls.add('block');return;
       }
       // makelist(expr,n) makes n copies; the other forms name an iteration variable.
-      if(['makelist','sum','product','create_list'].includes(target)&&n.args.length>=2&&!(target==='makelist'&&n.args.length===2)){
-        if(n.args[1]?.kind!=='MPIdentifier')fail(where,'unsupported iteration variable');
-        safeName(n.args[1].value,where);
+      if(BINDERS.includes(target)&&n.args.length>=2&&!(target==='makelist'&&n.args.length===2)){
+        // The second argument names the variable that the call binds to every item (a name that the program or the runtime reads
+        // as something other than a value is refused here as it is where it is written). makeset binds a list of names.
+        const names=target==='makeset'?(n.args[1]?.kind==='MPList'&&n.args[1].items.length?n.args[1].items:null):[n.args[1]];
+        if(!names||names.some(x=>x?.kind!=='MPIdentifier'))fail(where,'unsupported iteration variable');
+        for(const x of names)safeName(x.value,where);
       }
       if(target==='ev'){
         // 995 and 996: ev(p,flags) => ev(%_E(p),flags); a payload that calls functions is evaluated first with the simp of the
@@ -532,7 +589,10 @@ export function createTeacherCode(){
         for(const flag of n.args.slice(1))evFlag(flag,depth);
         for(const arg of n.args)visit(arg,depth+1);
         const flags=n.args.slice(1).map(flag=>{
-          const one=f=>f.kind==='MPOperation'&&(f.op==='='||f.op===':')?render(f.lhs)+f.op+checkedValue(render(f.rhs),f.rhs):f.kind==='MPList'?'['+f.items.map(one).join(',')+']':render(f);
+          // A flag that is no literal equation (a variable that holds equations, an index, a call) binds names to values that the compiler does not
+          // read: ctm_bindcheck stops a bound name or a value that no program may use.
+          const one=f=>f.kind==='MPOperation'&&(f.op==='='||f.op===':')?render(f.lhs)+f.op+checkedValue(render(f.rhs),f.rhs):f.kind==='MPList'?'['+f.items.map(one).join(',')+']'
+            :plainFlag(f)?render(f):'ctm_bindcheck('+render(f)+')';
           return one(flag);
         });
         let simpArg=null;
@@ -548,6 +608,16 @@ export function createTeacherCode(){
           ?'block([%_sev_e],%_sev_e:'+render(payload)+',ev(%_E(%_sev_e)'+flags.map(f=>','+f).join('')+'))'
           :'block([%_sev_e,%_sev_s],%_sev_s:simp,simp:'+simpArg+',%_sev_e:'+render(payload)+',simp:%_sev_s,ev(%_E(%_sev_e)'+flags.map(f=>','+f).join('')+'))');
         return;
+      }
+      if(target==='at'&&!quoted){
+        // at(expr, eqs) binds the names of the equations while it evaluates expr, as ev does: the names and the values are checked as ev's.
+        if(n.args.length!==2)fail(where,'at takes an expression and equations');
+        evFlag(n.args[1],depth);
+        for(const arg of n.args)visit(arg,depth+1);
+        calls.add('at');
+        const eqs=n.args[1];
+        const bound=f=>f.kind==='MPOperation'&&(f.op==='='||f.op===':')?render(f.lhs)+'='+checkedValue(render(f.rhs),f.rhs):f.kind==='MPList'?'['+f.items.map(bound).join(',')+']':'ctm_bindcheck('+render(f)+')';
+        replace(n,'%_E(at('+render(n.args[0])+','+bound(eqs)+'))');return;
       }
       if(target==='subst'){
         if(n.args.length!==2&&n.args.length!==3)fail(where,'unsupported substitution rules: use subst(new,old,expression) or subst(old=new,expression)');
@@ -569,18 +639,26 @@ export function createTeacherCode(){
       if(target==='substinpart'&&(n.args.length<3||n.args.slice(2).some(i=>!/^\d+$/.test(source.slice(i.position.start.offset,i.position.end.offset))||Number(source.slice(i.position.start.offset,i.position.end.offset))<1)))fail(where,'unsupported operator or dynamic part substitution');
       calls.add(target);
       if(aliases[head.value]) replacements.push([head.position.start.offset,head.position.end.offset,target]);
-      const calleeAt=CALLEE_ARGUMENT.has(target)&&!(target==='sort'&&n.args.length<2)&&!(target==='sublist'&&n.args.length<2)?CALLEE_ARGUMENT.get(target):-1;
+      const calleeAt=calleePosition(target,n.args.length);
       for(const arg of n.args)visit(arg,depth+1);
       // Quoted (noun) calls are not wrapped, as in 996. The allowlisted pure functions are exempt: nothing in them reaches a
       // forbidden symbol.
       let text=null;
-      if(calleeAt>=0&&calleeAt<n.args.length){
+      if(calleeAt>=0){
         const callee=n.args[calleeAt];
-        // Calls that the compiler rewrites by name (substitution, evaluation, at) are never passed as a value: the rewrite
-        // would not see them.
-        const calleeName=callee.kind==='MPString'?norm(String(callee.value)):callee.kind==='MPIdentifier'?norm(callee.value):'';
-        if(calleeName&&(['subst','substinpart','ev','at','ratsubst','define','local','block'].includes(calleeName)||(callee.kind==='MPString'&&(callRefusal(calleeName)||HEAD_BUILDERS.has(calleeName)))))fail(where,'unsupported function-valued argument');
         if(!pure(callee)&&!isLambda(callee)&&!quoted){
+          // The function that a call applies is a lambda written in place, the name of a function, a quoted name, a string that names an
+          // operator, or a variable that holds one of these; its value is checked at run time. A call, an index or any other expression is
+          // refused: it could build the function from data (and the value of a symbol that it builds is not read before the call).
+          const named=callee.kind==='MPIdentifier'?norm(callee.value):callee.kind==='MPString'?norm(String(callee.value))
+            :callee.kind==='MPPrefixOp'&&callee.op.trim()==="'"&&callee.rhs?.kind==='MPIdentifier'?norm(callee.rhs.value):null;
+          if(named===null&&!EXPRESSION_OR_FUNCTION.has(target))fail(where,'unsupported function-valued argument of '+target+': it must be a lambda, the name of a function, a quoted name, a string or a variable');
+          // A name that the question binds is a variable, and what it holds is checked below at run time; any other name is read as the
+          // function that it names: the call that it would make must be one that a program may write.
+          const variable=named===null||callee.kind==='MPIdentifier'&&(state.variableNames.has(named)||written.has(named)||state.inputs.has(named));
+          if(named!==null&&state.inputs.has(named)&&callee.kind==='MPIdentifier')fail(where,'an input is used as a function: '+named);
+          if(!variable&&(callRefusal(named)||HEAD_BUILDERS.has(named)||CALLEE_ONLY.has(named)||unsafeSymbol(named)))
+            fail(where,'unsupported function-valued argument of '+target+': '+named+' is not a function that a program may apply');
           const args=n.args.map(render);
           if(callee.kind==='MPIdentifier'){
             // %_C(f) sees the value of f: a symbol or the name of one in a string is stopped there.
@@ -591,8 +669,9 @@ export function createTeacherCode(){
           }
         }
       }
-      if(target==='at'&&!quoted){replace(n,'(%_C(at),%_E('+(text||render(n))+'))');return;}
-      if(!quoted&&!functions.has(target)){replace(n,'(%_C('+target+'),'+(text||render(n))+')');return;}
+      // A function that applies or evaluates (CALLEE_ONLY) is called by its own name with the argument checks above; STACK's wrapper on its
+      // head would refuse it, as it refuses its name as a function value.
+      if(!quoted&&!functions.has(target)&&!CALLEE_ONLY.has(target)){replace(n,'(%_C('+target+'),'+(text||render(n))+')');return;}
       if(text&&!quoted){replace(n,text);return;}
       if(target==='substinpart'){
         const args=n.args.map(render);
@@ -618,13 +697,25 @@ export function createTeacherCode(){
   }
 
   // The evaluation flag of a statement (`expression, simp=false;`) as the argument of ev that 995 builds from it.
-  function evaluationFlag(flag,where){
+  function evaluationFlag(flag,where,source){
     if(flag.kind!=='MPEvaluationFlag'||flag.identifier?.kind!=='MPIdentifier')fail(where,'unsupported evaluation flag');
     const f=norm(flag.identifier.value);
     if(!evaluationFlags.has(f)&&!callbacks.has(f)&&!(data.security[f]?.evflag&&data.security[f].evflag!=='f')&&!(data.security[f]?.evfun&&data.security[f].evfun!=='f')
       &&(callRefusal(f)||HEAD_BUILDERS.has(f)||writeRefusal(f)))
       fail(where,'unsupported native evaluation flag '+f);
-    return f+'='+(flag.value&&flag.value.kind==='MPBoolean'?String(flag.value.value):'true');
+    // The value of the flag is what ev binds the name to: a truth value (a flag without a value is true), a number, a string, or a variable
+    // (read like every other name and checked at run time). Any other expression is not read here, and is refused rather than read as true.
+    const v=flag.value;
+    if(!v)return f+'=true';
+    const at=node=>source.slice(node.position.start.offset,node.position.end.offset);
+    if(v.kind==='MPBoolean')return f+'='+String(v.value);
+    if(['MPInteger','MPFloat','MPString'].includes(v.kind))return f+'='+at(v);
+    if(v.kind==='MPPrefixOp'&&['-','+'].includes(v.op.trim())&&['MPInteger','MPFloat'].includes(v.rhs?.kind))return f+'='+at(v);
+    if(v.kind==='MPIdentifier'){
+      const found=analyse(v,source,where,false,{noDefinitions:true});
+      return f+'=block([ctm_v],ctm_v:('+found.text+'),%_C(ctm_v),ctm_v)';
+    }
+    fail(where,'an evaluation flag takes a truth value, a number, a string or a variable as its value: '+f+'=...');
   }
 
   // The expression of a CASText `{@...@}` or `{#...#}` block (castext2 blocks/latex.block.php:35-46, raw.block.php:41-46): one
@@ -638,7 +729,7 @@ export function createTeacherCode(){
   function castextOperand(source,where){
     const root=parse(source,where),items=root.items.filter(i=>i.kind!=='MPComment');
     if(items.length!==1||items[0].kind!=='MPStatement')fail(where,'expected one author expression');
-    const statement=items[0],flags=statement.flags.map(flag=>evaluationFlag(flag,where));
+    const statement=items[0],flags=statement.flags.map(flag=>evaluationFlag(flag,where,source));
     const found=analyse(statement.expression,source,where,false,{noDefinitions:true});
     if(found.defined.size)fail(where,'function definitions in a CASText block are not supported');
     const simp={last:null,outOfEv:false,modified:false};
@@ -669,7 +760,7 @@ export function createTeacherCode(){
     const {root,source}=parseWithInsertedSemicolons(original,where);
     const write=[],steps=[],preamble=[],called=new Set(),read=new Set(),defined=[],contexts=new Set();
     const addWrite=name=>{if(!write.includes(name))write.push(name);};
-    const flagOf=flag=>evaluationFlag(flag,where);
+    const flagOf=flag=>evaluationFlag(flag,where,source);
     for(const [at,statement] of root.items.entries()){
       if(statement.kind==='MPComment')continue;
       if(statement.kind!=='MPStatement')fail(where,'unsupported statement');

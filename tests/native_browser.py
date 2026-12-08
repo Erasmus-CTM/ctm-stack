@@ -374,3 +374,62 @@ def test_native_pages_validate_and_grade_the_teacher_answer(server, page_name, l
             assert bool(pyodide) == python, pyodide
         finally:
             browser.close()
+
+
+HOSTILE_HTML = [
+    '<img src=x onerror="window.__ran=1"><script>window.__ran=2</script><details class="stack-hint"><summary><b onmouseover="window.__ran=3">t</b></summary>x</details>',
+    '<a href="java\tscript:window.__ran=4">x</a><a href=" javascript:window.__ran=5">y</a><img src="data:text/html,<script>window.__ran=6</script>"><a href="https://example.org/" target="_blank" onclick="window.__ran=7">z</a>',
+    '<svg onload="window.__ran=8"><script>window.__ran=9</script><g><path d="M0 0" fill="red" onclick="window.__ran=10"/></g><use href="#a"/><foreignObject><iframe src="javascript:window.__ran=11"></foreignObject></svg>',
+    '<p style="background:url(javascript:window.__ran=12)">a</p><style>@import "x";</style><div style="width:expression(window.__ran=13)">c</div>',
+    '<iframe srcdoc="<script>parent.__ran=14</script>"></iframe><object data="x"></object><embed src="x"><form action="x"><button>b</button></form><input type="image" src="x" onerror="window.__ran=15">',
+    '<math><mi>x</mi><annotation-xml encoding="text/html"><img src=x onerror="window.__ran=16"></annotation-xml></math><base href="//example.org/"><meta http-equiv="refresh" content="0;url=//example.org/"><link rel="stylesheet" href="//example.org/x.css">',
+    '<div class="stack-jsxgraph"><script>window.__ran=17</script></div><script type="application/json" class="stack-jsxgraph-code">window.__ran=18</script>',
+]
+# What the card writes itself, and the text of an ordinary question: kept as it is.
+KEPT_HTML = [
+    '<div class="stack-jsxgraph" data-board="b1"><script type="application/json" class="stack-jsxgraph-code">{"a":1}</script><p class="stack-jsxgraph-note">n</p></div>',
+    '<input class="stack-answer" data-name="ans1" aria-label="Answer ans1" size="15" autocomplete="off" placeholder="x">',
+    '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="a" aria-label="Answer a"><option value="">x</option><option value="1">y</option></select>',
+    '<div class="stack-answer stack-choice" data-choice="radio" data-name="r" role="radiogroup"><div class="option"><label><input type="radio" value="1"> <span class="stack-choice-label">x</span></label></div></div>',
+    '<span class="stack-validation" data-name="a" aria-live="polite"></span><span class="stack-feedback" data-name="prt1"></span>',
+    '<p style="text-align:center">\\(x^2\\) <b>b</b> <a href="https://example.org/" rel="noopener noreferrer">l</a></p><table><tbody><tr><td rowspan="2" style="width:10px">1</td></tr></tbody></table>',
+    '<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">',
+    '<svg><g><path d="M0 0" fill="red"></path></g></svg>',
+]
+
+
+def test_author_html_is_cleaned_before_it_reaches_the_page():
+    """The text of a question and its feedback are written by the author: scripts, handlers, script URLs and frames do not run and are not kept."""
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.set_content('<!doctype html><html><body><div id="host"></div></body></html>')
+        page.add_script_tag(path=str(ROOT / '_extensions/ctm-stack/ctm-stack.js'))
+        assert page.evaluate('typeof window.CTMStackSanitize') == 'function'
+        for html in HOSTILE_HTML:
+            cleaned = page.evaluate('html => window.CTMStackSanitize(html)', html)
+            page.evaluate("""cleaned => { const host = document.getElementById('host'); host.innerHTML = cleaned;
+                host.querySelectorAll('[src]').forEach(item => item.getAttribute('src')); }""", cleaned)
+            assert not any(token in cleaned.lower() for token in ('onerror', 'onload', 'onclick', 'onmouseover', 'javascript', '<iframe', '<object', '<embed', '<form',
+                                                                 '<style', '<base', '<meta', '<link', '<math', 'expression(', 'srcdoc')), cleaned
+            assert cleaned.lower().count('<script') <= (1 if 'stack-jsxgraph-code' in cleaned else 0), cleaned
+        page.wait_for_timeout(500)
+        assert page.evaluate('window.__ran') is None, page.evaluate('window.__ran')
+        assert not errors, errors
+        # Only the card's own board data is a script, and it is kept once.
+        forged = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-1])
+        assert forged == '<div class="stack-jsxgraph"></div>', forged
+        # What the browser itself makes of the text, so that the engines' own way of writing a node does not matter.
+        for html in KEPT_HTML:
+            assert page.evaluate('html => window.CTMStackSanitize(html)', html) == page.evaluate(
+                "html => { const t = document.createElement('template'); t.innerHTML = html; return t.innerHTML; }", html), html
+        browser.close()
+
+
+def test_the_page_script_writes_no_author_html_without_the_clean_up():
+    source = (ROOT / '_extensions/ctm-stack/ctm-stack.js').read_text(encoding='utf-8')
+    for line in source.splitlines():
+        if 'innerHTML' in line and 'template.innerHTML' not in line and 'box.innerHTML' not in line:
+            assert 'renderer.renderHTML' in line, line

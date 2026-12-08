@@ -8,6 +8,7 @@ the admission of the browser bundle of ctm-checkers with the options that questi
 import itertools
 import json
 import random
+import re
 import subprocess
 from pathlib import Path
 
@@ -19,12 +20,27 @@ from test_php_parity_inputs import native, normal, needs_bundle
 pytestmark = [needs_php, needs_bundle]
 HERE = Path(__file__).resolve().parent
 ALLOW = ['deltax', 'x,y', 'theta, phi', 'lambdak', 'True, False', 'popup, boo, Sin', 'Yes, No', 'v', 'pound', '[[basic-trig]]', 'In',
-         'sinx', 'ab', 'f', 'abc, xyz', 'pi', 'int', 'a, b']
+         'sinx', 'ab', 'f', 'abc, xyz', 'pi', 'int', 'a, b',
+         # Words that the native engine never lets an input allow (security): the PHP classes allow most of them, refuse the functions of
+         # the security map that are forbidden ('f'), and the native admission ignores all of them.
+         'af', 'tellsimpafter, lsum', 'apply, ev', 'verbify, ordergreat', 'deltax, declare']
 FORBID = ['', '', '', 'sin', '[[basic-algebra]]', 'deltax', 'abc', 'f', 'x']
 KEYS = [[], [], ['a'], ['abc', 'f'], ['deltax', 'b'], ['xyz', 'popup']]
 ATOMS = ['deltax', 'Deltax', 'DELTAX', 'x', 'y', 'theta', 'phi', 'Phi', 'lambdak', 'True', 'False', 'true', 'popup', 'boo', 'Sin', 'sin', 'Yes', 'No',
          'v', 'pound', 'ab', 'abc', 'xyz', 'f', 'sinx', 'cos', 'In', 'ln', 'a', 'b', '2', 'pi', 'sin(x)', 'f(x)', 'deltax(x)', 'popup(1)', 'sinx(2)',
          'xsin(x)', 'In(x)', 'Sin(x)', 'ab(2)', 'abc(x)', 'int(x,x)', 'x_1', 'lambda_k', 'integrate(x,x)', 'ncos(x)', 'xyzsin(x)']
+# Answers that call or name a word of the security-relevant allowed words (each is the whole answer, or the answer plus 1).
+SECURITY_ATOMS = ['af(x)', 'tellsimpafter(x)', 'lsum(x)', 'verbify(x)', 'ordergreat(x)', 'declare(x)', 'lsum', 'apply(x,x)', 'abs(x)']
+
+
+def unsafe(word):
+    from ctm_checkers.stack.unsafe_words import is_unsafe_word
+    return is_unsafe_word(word)
+
+
+def uses_unsafe_word(row):
+    """The input allows a word that the native engine never unlocks (unsafe_words.py), and the answer uses it."""
+    return any(unsafe(word) and re.search(r'(?<![A-Za-z0-9_%])' + re.escape(word) + r'(?![A-Za-z0-9_])', row['text']) for word in row['allowed'])
 
 
 def words(text):
@@ -53,6 +69,12 @@ def cases(modes):
     return rows
 
 
+def security_cases():
+    return [{'kind': 'x', 'text': atom + tail, 'mode': mode, 'allow': allow, 'forbid': '', 'keys': [], 'allowed': words(allow), 'forbidden': []}
+            for atom in SECURITY_ATOMS for tail in ('', '+1') for mode in (0, 1, 4)
+            for allow in ('', 'af', 'tellsimpafter, lsum', 'apply, ev', 'verbify, ordergreat', 'deltax, declare', 'abs')]
+
+
 limits = {}
 
 
@@ -60,7 +82,7 @@ def compare(tmp_path, rows):
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': rows})['cases']
     ours = native('admission', [{**r, 'authors': []} for r in rows])
     verdict, message, string = [], [], []
-    limits.update(spaces=0, user_function=0, trig_power=0, function_case=0)
+    limits.update(spaces=0, user_function=0, trig_power=0, function_case=0, security=0)
     for row, expected, got in zip(rows, reference, ours):
         admitted = got['status'] == 'admitted'
         if expected['valid'] != admitted:
@@ -72,6 +94,10 @@ def compare(tmp_path, rows):
             if expected['valid'] and got['feedback'].startswith('Function '):
                 limits['user_function'] += 1
                 continue
+            # The input allows a word that the native engine never unlocks (unsafe_words.py), and the answer uses it.
+            if expected['valid'] and uses_unsafe_word(row):
+                limits['security'] += 1
+                continue
             verdict.append((row, expected.get('string') or expected['errors'], got['canonical'] or got['feedback']))
         elif admitted:
             strip = lambda t: ''.join(c for c in t if c not in '%() ')
@@ -82,6 +108,10 @@ def compare(tmp_path, rows):
                 else:
                     string.append((row, expected['string'], got['canonical']))
         elif normal(expected['errors']) != normal(got['feedback']) and 'power of a trig function' not in expected['errors']:
+            # Both refuse the answer; the engine also names the allowed word that it ignores (the same words as above).
+            if uses_unsafe_word(row):
+                limits['security'] += 1
+                continue
             # STACK's security check skips the products that the filters have marked invalid (spaces where the mode allows none, a
             # trigonometric function before a space); the engine's skip is the batch 5 one and does not cover every shape.
             if 'Illegal spaces' in expected['errors'] or 'brackets, not spaces' in expected['errors']:
@@ -92,14 +122,16 @@ def compare(tmp_path, rows):
 
 
 def test_allowed_words_agree_with_php(tmp_path):
-    rows = cases([0, 1, 2, 4, 6, 7])
+    rows = cases([0, 1, 2, 4, 6, 7]) + security_cases()
     verdict, message, string = compare(tmp_path, rows)
     report = 'verdict %d, message %d, string %d of %d (limits of the engine: %s)' % (len(verdict), len(message), len(string), len(rows), limits)
     print(report)
     assert len(rows) > 2500
+    # The security rows are exercised: PHP admits an allowed unsafe word that the native admission ignores (counted, not hidden).
+    assert limits['security'] > 0, report
     assert not verdict, (report, verdict[:6])
     assert not string, (report, string[:6])
-    assert not message, (report, message[:6])
+    assert not message, (report, [(r['text'],r['allow'],r['forbid'],r['keys'],r['mode'],e,g) for r,e,g in message])  # noqa
 
 
 @pytest.mark.parametrize('text, allow, keys, valid', [

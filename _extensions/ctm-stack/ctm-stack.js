@@ -141,13 +141,105 @@
     });
     return window.CTMLocales.format('ctm-stack', item.code, card.dataset.lang, args) || item.text || '';
   }
+  // Author HTML. The text of a question, its feedback and the feedback of its trees are written by the question's author, which the
+  // page treats as untrusted: it is parsed into an inert template and only what is listed below is kept, then the nodes are moved into
+  // the card (the text is never serialized and parsed again). Scripts, frames, objects, forms, styles and links to code are dropped, an
+  // element that is not listed is replaced by its content, an attribute that is not listed is removed, and so is a URL that is not
+  // an address of the page, a web address, a mail address, a file of the question (ctm-stack-file:) or, for an image, a small picture.
+  // What the card itself writes (the inputs, the choices, the boards, the validation and feedback places) is on the lists.
+  var SAFE_HTML = new Set(('a abbr address article aside audio b bdi bdo big blockquote br caption center cite code col colgroup dd del details dfn div dl dt '
+    + 'em figcaption figure font footer h1 h2 h3 h4 h5 h6 header hr i img input ins kbd label legend li main mark nav ol option p pre q rp rt ruby s samp section '
+    + 'select small source span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul var video wbr').split(' '));
+  var DROP_HTML = new Set(('script style iframe frame frameset object embed applet link meta base template noscript form textarea button title head xmp '
+    + 'plaintext noembed noframes math dialog portal slot canvas map area track param').split(' '));
+  var SAFE_SVG = new Set(('svg g path circle ellipse line polyline polygon rect text tspan defs clippath lineargradient radialgradient stop title desc symbol').split(' '));
+  var SAFE_ATTRIBUTES = new Set(('class title lang dir role alt width height colspan rowspan span align valign border cellpadding cellspacing frame rules bgcolor color size face '
+    + 'start reversed value open scope headers abbr cite datetime type autocomplete placeholder checked controls loop muted preload maxlength').split(' '));
+  var SAFE_SVG_ATTRIBUTES = new Set(('class width height viewbox x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit '
+    + 'stroke-dasharray stroke-dashoffset stroke-opacity fill-opacity fill-rule clip-rule opacity transform font-family font-size font-style font-weight text-anchor '
+    + 'dominant-baseline text-decoration paint-order offset stop-color stop-opacity gradientunits gradienttransform preserveaspectratio dx dy role').split(' '));
+  var INVISIBLE = new RegExp('[\\x00-\\x20\\x7f-\\x9f]|[' + String.fromCharCode(0x200b) + '-' + String.fromCharCode(0x200f, 0x2028, 0x2029, 0xfeff) + ']', 'g');
+  function plainValue(value) { return String(value).replace(INVISIBLE, '').toLowerCase(); }
+  function safeURL(value, image) {
+    var plain = plainValue(value), scheme = /^([a-z][a-z0-9+.\-]*):/.exec(plain);
+    if (!scheme) return true;
+    if (scheme[1] === 'ctm-stack-file') return true;
+    if (scheme[1] === 'http' || scheme[1] === 'https') return true;
+    if (!image && (scheme[1] === 'mailto' || scheme[1] === 'tel')) return true;
+    return !!image && /^data:image\/(png|jpe?g|gif|webp)[;,]/.test(plain);
+  }
+  function safeStyle(value) {
+    var plain = plainValue(value);
+    return !/[\\<>]|expression|javascript|vbscript|url\(|@import|behavior|binding|image-set|-webkit-image/.test(plain);
+  }
+  function cleanAttributes(element, svg) {
+    var tag = element.localName;
+    Array.from(element.attributes).forEach(function (attribute) {
+      var name = attribute.name.toLowerCase(), value = attribute.value, keep = false;
+      if (/^on/.test(name)) keep = false;
+      else if (name === 'style') keep = safeStyle(value);
+      else if (/^(data|aria)-[a-z0-9_.\-]*$/.test(name)) keep = true;
+      else if (svg) keep = SAFE_SVG_ATTRIBUTES.has(name) && !/url\(|javascript|\\/i.test(value);
+      else if (name === 'href') keep = tag === 'a' && safeURL(value, false);
+      else if (name === 'src') keep = (tag === 'img' || tag === 'audio' || tag === 'video' || tag === 'source') && safeURL(value, tag === 'img');
+      else if (name === 'poster') keep = tag === 'video' && safeURL(value, true);
+      else if (name === 'type') keep = tag === 'input' ? /^(text|radio|checkbox)$/i.test(value) : /^[A-Za-z0-9_.\/+\-]{1,40}$/.test(value);
+      else keep = SAFE_ATTRIBUTES.has(name);
+      if (!keep) element.removeAttribute(attribute.name);
+    });
+    if (tag === 'a') { element.setAttribute('rel', 'noopener noreferrer'); if (element.getAttribute('target') !== '_blank') element.removeAttribute('target'); }
+  }
+  function cleanChildren(parent) {
+    Array.from(parent.childNodes).forEach(function (node) {
+      if (node.nodeType === 3) return;
+      if (node.nodeType !== 1) { parent.removeChild(node); return; }
+      var name = node.localName.toLowerCase(), namespace = node.namespaceURI;
+      if (namespace === 'http://www.w3.org/2000/svg') {
+        if (!SAFE_SVG.has(name)) { parent.removeChild(node); return; }
+        cleanAttributes(node, true); cleanChildren(node); return;
+      }
+      if (namespace !== 'http://www.w3.org/1999/xhtml' || DROP_HTML.has(name)) { parent.removeChild(node); return; }
+      if (!SAFE_HTML.has(name)) {
+        cleanChildren(node);
+        while (node.firstChild) parent.insertBefore(node.firstChild, node);
+        parent.removeChild(node);
+        return;
+      }
+      cleanAttributes(node, false); cleanChildren(node);
+    });
+  }
+  // The data of a board is a script of type application/json that the card writes as the first child of a .stack-jsxgraph place. It is taken out of
+  // the text before the clean-up (which drops every script) and a script of that kind is made again for each place that is still in the text.
+  function cleanFragment(fragment) {
+    var boards = new Map();
+    fragment.querySelectorAll('div.stack-jsxgraph').forEach(function (board) {
+      var script = board.querySelector(':scope > script.stack-jsxgraph-code[type="application/json"]');
+      if (script) { boards.set(board, script.textContent); script.remove(); }
+    });
+    cleanChildren(fragment);
+    boards.forEach(function (code, board) {
+      if (!fragment.contains(board)) return;
+      var script = document.createElement('script');
+      script.type = 'application/json'; script.className = 'stack-jsxgraph-code'; script.textContent = code;
+      board.insertBefore(script, board.firstChild);
+    });
+    return fragment;
+  }
+  function authorFragment(html) {
+    var template = document.createElement('template');
+    template.innerHTML = String(html === undefined || html === null ? '' : html);
+    return cleanFragment(template.content);
+  }
+  // Sets the content of `target` to author HTML, cleaned as described above.
+  function setAuthorHTML(target, html) { target.replaceChildren(authorFragment(html)); }
+  window.CTMStackSanitize = function (html) { var box = document.createElement('div'); box.appendChild(authorFragment(html)); return box.innerHTML; };
   function prtFeedback(card, target, detail) {
     target.replaceChildren();
-    if (!Array.isArray(detail.feedbackParts)) { target.innerHTML = detail.feedback || ''; return; }
+    if (!Array.isArray(detail.feedbackParts)) { setAuthorHTML(target, detail.feedback || ''); return; }
     detail.feedbackParts.forEach(function (part, index) {
       if (index) target.appendChild(document.createTextNode(' '));
       if (typeof part.html === 'string') {
-        var span = document.createElement('span'); span.innerHTML = part.html; target.appendChild(span);
+        var span = document.createElement('span'); setAuthorHTML(span, part.html); target.appendChild(span);
       } else if (part.message) target.appendChild(document.createTextNode(structuredMessage(card, part.message)));
     });
   }
@@ -336,7 +428,7 @@
   // contains authored tests and the original XML in source panels.
   function feedbackTask(card, variant) {
     var template = document.createElement('template');
-    template.innerHTML = variant.question_html;
+    template.content.replaceChildren(authorFragment(variant.question_html));
     template.content.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
       input.replaceWith(document.createTextNode('[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']'));
     });
@@ -567,7 +659,7 @@
       if (prompt && variant) {
         destroyMatrices();
         clearMath(prompt);
-        prompt.innerHTML = variant.display.question_html;
+        setAuthorHTML(prompt, variant.display.question_html);
         accessibility(); mountMatrices(); groupChoices(card);
         math(prompt);
       }
