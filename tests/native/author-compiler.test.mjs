@@ -120,6 +120,22 @@ test('definers whose effect no program end resets are refused in teacher code', 
   assert.doesNotThrow(()=>compileIR(question('{@a@}','b[1]:2;a:b[1];')));
 });
 
+test('arrays and orderings on names that the runtime defines are refused', () => {
+  for(const bad of ['ATAlgEquiv[1]:5;','stackmap_get[1]:5;','simp[1]:5;','all_ops[1]:1;','stackjson_stringify[1]:1;','ALL_TRANSP[zz]:6;','function_inverse[zz]:5;',
+    'sin[2]:1;','ATAlgEquiv[n]:=n;','ctm_a[1]:1;','orderless(ATAlgEquiv);','ordergreat(simp);','orderless(stackmap_get);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/runtime defines|orders symbols|reserved|unsupported|refus|must not|function definition names/i,bad);
+  for(const ok of ['zz[1]:5;a:zz[1];','zf[n]:=n^2;','ordergreat(zi,zj);','orderless(%i);'])
+    assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
+});
+
+test('e and i are constants except inside the call that binds them', () => {
+  const text=compileIR(question('{@a@}','b:e^x;c:subst(e=2,e^x);d:ev(i+1,i=3);g:i^2;')).variables.statement;
+  assert.match(text,/b:%e\^x/,'e outside a binding is %e');
+  assert.match(text,/ctm_eqs:e=2,ctm_expr:e\^x/,'e inside subst(e=2, ...) stays the symbol');
+  assert.match(text,/ev\(%_E\(i\+1\),i ?= ?3\)/,'i inside ev(..., i=3) stays the symbol');
+  assert.match(text,/g:%i\^2/,'i outside a binding is %i');
+});
+
 test('a missing statement separator is inserted where the parser stops, as STACK does', () => {
   for(const source of ['a:1\nb:2\nc:a+b','a:1 b:2','a:1+\n2\nb:3']){
     const compiled=compileIR(question('{@b@}',source));

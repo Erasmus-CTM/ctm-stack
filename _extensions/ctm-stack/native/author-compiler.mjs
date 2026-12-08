@@ -208,8 +208,10 @@ export function compileIR(question){
     }
     prts[prt.name]={feedbackStatement:fv.statement,feedbackNames:fv.names,feedbackFunctions:fv.functions,feedbackInherited:inherited,feedbackStyle:feedbackStyle(prt),required:inputs.filter(n=>required.has(n)),nodes:parsedNodes,defaultPenalty:question.penalty};
     // The review snapshot runs with the inputs unassigned; a feedback variable that needs an input's value fails there and stays unassigned.
-    grading[prt.name]=scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],['simp:'+bool(prt.autosimplify),fv.tolerant,'simp:false',map(snapshots)]);
-    if(feedbackMath.length)math.push(scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],['simp:'+bool(prt.autosimplify),fv.tolerant,'['+feedbackMath.join(',')+']']));
+    // The functions that the feedback variables define are local to these blocks (one local(...) per block), as they are in the response tree.
+    const feedbackFunctions=fv.functions.length?['local('+fv.functions.join(',')+')']:[];
+    grading[prt.name]=scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],[...feedbackFunctions,'simp:'+bool(prt.autosimplify),fv.tolerant,'simp:false',map(snapshots)]);
+    if(feedbackMath.length)math.push(scope([...feedbackLocals,'simp','%ERR:["stack_map"]'],[...feedbackFunctions,'simp:'+bool(prt.autosimplify),fv.tolerant,'['+feedbackMath.join(',')+']']));
   }
   // Ordering is applied when a symbol is read: one ordering statement per program, as Maxima allows.
   if(preamble.filter(p=>/^(ordergreat|orderless)\(/.test(p)).length>1)fail('question','more than one ordering statement (ordergreat or orderless)');
