@@ -10,15 +10,17 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import threading
+import time
 import zlib
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / 'native'))
@@ -165,10 +167,19 @@ def test_mustverify_per_tree_results_and_hint(opened):
 def test_an_embedded_file_is_served_beside_the_page(opened):
     page = opened('main')
     item = card(page)
-    # The card's own image, not another element of the page that has the same id.
-    page.wait_for_function('() => { const i = document.querySelector(".ctm-stack #pic"); return i && i.src.startsWith("http://127.0.0.1") && i.complete && i.naturalWidth > 0; }',
-        timeout=60000)
-    assert item.locator('#pic').get_attribute('src').startswith('http://127.0.0.1')
+    # The element that is asserted is the element that is waited for: the image of this card, found again by selector on every
+    # poll (the card may re-render while it starts), and it must hold the served URL, not the placeholder, and be loaded.
+    pic = item.locator('#pic')
+    try:
+        expect(pic).to_have_attribute('src', re.compile(r'^http://127\.0\.0\.1'), timeout=60000)
+        deadline = time.time() + 60
+        while not pic.evaluate('i => i.complete && i.naturalWidth > 0'):
+            assert time.time() < deadline, 'the image of the card never loaded'
+            page.wait_for_timeout(200)
+    except AssertionError as error:
+        raise AssertionError('%s\nimages with this id on the page: %s\nsrc of each: %s\n%s' % (error,
+            page.locator('#pic').count(), page.eval_on_selector_all('#pic', 'els => els.map(e => e.getAttribute("src"))'),
+            '\n'.join(page.log[-20:]))) from None
 
 
 @pytest.mark.parametrize('mode', ['0', '2', '3'])
