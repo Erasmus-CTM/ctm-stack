@@ -11,15 +11,18 @@
   }
   function open({scope, execute, bytes, manifest, stackFiles, startup, onOutput = () => {}, locateFile = path => path, gcFreeSpaceDivisor}) {
     let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false;
-    // Two Maxima definitions in one text: the baseline of the context facts, and the function that ends the effects of a program
-    // that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols they renamed; kill
-    // removes what is left of the renaming.
-    const ISOLATION = ['ctm_facts0:facts()',
-      'ctm_isolation_end():=block([ctm_o,ctm_d],'
+    // Two Maxima definitions in one text: the baseline of the context facts and of the arrays, and the function that ends the
+    // effects of a program that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols
+    // they renamed; kill removes what is left of the renaming and the hashed arrays that the program created (b[i]:x). Other
+    // persistent definers (operators, let rules, structures, array declarations) are refused in teacher code, see teacher-code.mjs.
+    const ISOLATION = ['ctm_facts0:facts()', 'ctm_arrays0:append(arrays,[])',
+      'ctm_isolation_end():=block([ctm_o,ctm_d,ctm_r],'
       + 'ctm_o:errcatch(unorder()),'
       + 'if listp(ctm_o) and length(ctm_o)=1 and listp(ctm_o[1]) and length(ctm_o[1])>0 then errcatch(apply(kill,ctm_o[1])),'
       + 'ctm_d:errcatch(setdifference(setify(facts()),setify(ctm_facts0))),'
       + 'if listp(ctm_d) and length(ctm_d)=1 and not emptyp(ctm_d[1]) then errcatch(forget(listify(ctm_d[1]))),'
+      + 'ctm_r:errcatch(setdifference(setify(arrays),setify(ctm_arrays0))),'
+      + 'if listp(ctm_r) and length(ctm_r)=1 and not emptyp(ctm_r[1]) then errcatch(apply(kill,listify(ctm_r[1]))),'
       + 'true)'];
     if (gcFreeSpaceDivisor !== undefined) {
       if (!Number.isInteger(gcFreeSpaceDivisor) || gcFreeSpaceDivisor < 1 || gcFreeSpaceDivisor > 10000) throw new TypeError('Invalid GC diagnostic divisor');
