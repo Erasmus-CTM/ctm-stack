@@ -188,11 +188,17 @@ and every call whose head is not a plain name are refused.
   answer test (`at_general_cas.class.php:120-125`, `set_nounify(2)`). In question variables, feedback variables, CASText
   and conditions they are written as they are (`ast.container.silent.class.php`: the teacher's source has no nounify), so
   `sublist(l, lambda([e], not(e)))` filters and `if a and b then` decides. Before batch 6 they were nouns everywhere, which
-  made 7 library questions (checkbox statements with `not`) fail to run. `lsum(f, i, list)` binds its variable like `sum`.
+  made 7 library questions (checkbox statements with `not`) fail to run. `lsum(f, i, list)` binds its variable like `sum`. Deviation kept: the inputs of an
+  XML question test (`questiontest.php::compute_response` evaluates them as plain teacher source) still get the logic nouns, because the
+  library's own example `zero-product.xml` writes `a=0 or b=0` as a test input and expects the unevaluated form (plain Maxima would make it `false`).
 - *What still stops a question with "Maxima could not evaluate".* Of the 56 questions that stopped there after batch 5 (Maxima's own
   message, read with `errormsg()`): 41 call `plot()` (the native engine has no plotting: "use JSXGraph"), 7 were the `not`/`and` bug
   above, 1 was `lsum(i, i, L)` read as `%i` (both now run), 4 load Maxima share packages that the runtime does not ship
   (`orthopoly`: 3, `ode2`: 1), 1 passes `[point]` to `subst` and 2 run but fail their own tests (a PRT whose answer note is NULL).
+- *State across questions.* The guard of `ordergreat`/`orderless` (a symbol with a value, function or fact is never ordered) did not
+  count the property `noun` as one: `stack_dispvalue(f(x))` of an earlier question of the same worker leaves it on `f`, and the next
+  question that ordered `f` failed (`18.1.1.5` after `17.3.3.4` in the measurement). A symbol whose only property is `noun` can now be ordered
+  (`tests/native/author-isolation.test.mjs`, third program).
 - *allowwords.* An input's `allowwords` is read as `cassecurity.class.php` reads it (`list_to_map` expansion, `is_allowed_to_call`,
   `is_allowed_to_read`, `get_case_variants`, and the 402 filter leaves an allowed word whole), in the SymPy engine and the shared
   JavaScript admission. Compared with PHP over 3282 generated cases (`tests/native/test_php_parity_allowwords.py`): no verdict, message or
