@@ -224,6 +224,8 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
         if item['name'] in strings:item['type']='string'
         # The identifiers the forbidden words stand for, exactly as STACK expands them (cassecurity list_to_map).
         item['forbiddenWords']=expand_forbidden_words(item['forbidwords'])
+        # The allowed words are read by the same list_to_map (stack_cas_security::set_allowedwords); the key stays out of a model without them.
+        if item.get('allowwords'):item['allowedWords']=expand_forbidden_words(item['allowwords'])
         if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','dropdown','checkbox','radio','boolean'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
                 'the input option allowempty is supported on string and choice inputs only: the native engine does not yet read an empty '

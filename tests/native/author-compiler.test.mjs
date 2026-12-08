@@ -306,3 +306,20 @@ test('castext() in question variables is refused, not left as an unevaluated cal
   assert.throws(() => compileIR(question('{@a@}', 'a:castext("one {@x@}");')), /castext\(\) in question or feedback variables/);
   assert.throws(() => compileIR(question('{@ta@}', 'ta:[[1,true,castext("one {@x@}")],[2,false]];')), /castext\(\)/);
 });
+
+test('a CASText expression takes evaluation flags and a simp write, and refuses what would write outside the question block', () => {
+  const flagged=compileIR(question('{@x+1, simp@}')).texts.questiontext;
+  assert.ok(flagged.includes('_ct2_simp') && /ev\(/.test(flagged), flagged);
+  const write=compileIR(question('{@(simp:false, x+1)@}')).texts.questiontext;
+  assert.ok(write.includes('_ct2_simp'), 'a write to simp is restored after the expression');
+  for (const hostile of ['{@x, eval_string("1")@}', '{@f(x):=x@}', '{@castext@}', '{@map(castext,[x])@}', '{@x+1, simp, numer, ev(1,"a")@}']) {
+    assert.throws(() => compileIR(question(hostile)), undefined, hostile);
+  }
+});
+
+test('fact sheets, lang, hint and todo blocks compile to static text', () => {
+  const compiled=compileIR(question('[[facts:alg_indices]] [[lang code="en"]]Hi[[/lang]][[lang code="fi"]]Moi[[/lang]] [[hint title="T"]]body[[/hint]] [[todo]]x[[/todo]]'));
+  const text=compiled.texts.questiontext+Object.values(compiled.statics).join('');
+  assert.ok(text.includes('factsheet') && text.includes('Hi') && !text.includes('Moi') && text.includes('stack-hint') && text.includes('stack_todo'), text);
+  assert.throws(() => compileIR(question('[[facts:nonexistent_sheet]]')));
+});

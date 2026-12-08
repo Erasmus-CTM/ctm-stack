@@ -721,7 +721,7 @@
         const forbiddenWords = input.forbiddenWords || [];
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
-        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || []};
         let result = this.admission.admitExpression(raw, checkOptions);
         if (result.status === 'admitted' && cells) {
           const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');

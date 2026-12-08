@@ -92,7 +92,7 @@ jobs:
           CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
         run: |
           export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
-          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py \
+          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py \
             > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
           cat "$RUNNER_TEMP/php-parity.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi

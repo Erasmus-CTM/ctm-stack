@@ -5,6 +5,7 @@ CTM_STACK_NATIVE_PACKAGE, as CI's other native pages), serves it and drives the 
 
     CTM_STACK_BROWSER=chromium python -m pytest -q tests/native_card_php_parity.py
 """
+from xml.sax.saxutils import escape
 import base64
 import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -105,7 +106,10 @@ def site(tmp_path_factory):
         variables = 'ta:[[x+1,true],[x+2,%s],[x+3,false]];' % ('true' if kind == 'checkbox' else 'false')
         choices['choice-' + label] = make([input_xml('ans1', teacher, type=kind, options=options, mustverify='0', showvalidation='0')],
             [both('prt1', test, 'ans1', tans, '', 'Right choice.', 'Wrong choice.')], variables=variables if kind != 'boolean' else '')
-    return serve(project(tmp, {'main': xml, 'tests': tests, **modes, **choices}))
+    # A board in the feedback of a tree node (item 1 of batch 6): it arrives with the feedback after the check and must mount then.
+    board = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')],
+        [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', escape('<p>Look at the board.</p>[[jsxgraph]]var b = JXG.JSXGraph.initBoard(divid, {boundingbox: [-5, 5, 5, -5]}); b.create("point", [1, 2], {name: "P"});[[/jsxgraph]]'), 'Not yet.')])
+    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, **modes, **choices}))
 
 
 @pytest.fixture()
@@ -128,13 +132,15 @@ def opened(site):
 def card(page):
     # The page reloads once while the service worker isolates it (ctm-libs' bounded COI protocol), unless something was touched first: let that
     # settle before the test touches anything, so no step runs on a document that is about to be replaced.
-    # coi-serviceworker.js sets qpyodideCoiOutcome ("ready", then after the reload that did not isolate: "unavailable"); an isolated page needs
-    # no reload. WebKit's reload ends in "unavailable", the other engines in an isolated page. A page that is neither fails, with the state.
+    # coi-serviceworker.js sets qpyodideCoiOutcome ("ready", then after the reload that did not isolate: "unavailable"). Only WebKit may end
+    # unavailable (its reload never isolates the page); Chromium and Firefox must end crossOriginIsolated, and a page that is not fails with the state.
+    engine = os.environ.get('CTM_STACK_BROWSER', 'chromium')
+    condition = '() => window.crossOriginIsolated' + (' || window.qpyodideCoiOutcome === "unavailable"' if engine == 'webkit' else '')
     try:
-        page.wait_for_function('() => window.crossOriginIsolated || window.qpyodideCoiOutcome === "unavailable" || !!window.qpyodideCoiSettled', timeout=120000)
+        page.wait_for_function(condition, timeout=120000)
     except Exception as error:
-        state = page.evaluate('() => [window.crossOriginIsolated, window.qpyodideCoiOutcome, !!window.qpyodideCoiSettled]')
-        raise AssertionError('the page never settled its cross-origin isolation (isolated, outcome, settled) = %s: %s' % (state, error)) from None
+        state = page.evaluate('() => [window.crossOriginIsolated, window.qpyodideCoiOutcome]')
+        raise AssertionError('the page never settled its cross-origin isolation in %s (isolated, outcome) = %s: %s' % (engine, state, error)) from None
     item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
     try:
@@ -231,6 +237,26 @@ def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(o
     item.locator('.stack-check').click()
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Not the derivative.').wait_for(timeout=120000)
     item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Another form.').wait_for(timeout=60000)
+
+
+def test_a_board_in_the_feedback_of_a_tree_node_mounts_after_the_check(opened):
+    page = opened('board')
+    item = card(page)
+    assert item.locator('.stack-jsxgraph').count() == 0
+    item.locator('.stack-answer[data-name="ans1"]').fill('1+x')
+    item.locator('.stack-check').click(timeout=240000)
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text='Look at the board.').wait_for(timeout=120000)
+    board = item.locator('.stack-jsxgraph').first
+    board.wait_for(timeout=60000)
+    frame = board.locator('iframe.stack-jsxgraph-frame').first
+    frame.wait_for(timeout=60000)
+    frame.scroll_into_view_if_needed()  # a board mounts when it comes near the viewport
+    try:
+        page.wait_for_function('el => el.closest(".stack-jsxgraph").dataset.ready === "true"', arg=frame.element_handle(), timeout=60000)
+    except Exception as error:
+        state = page.evaluate('() => [...document.querySelectorAll(".stack-jsxgraph")].map(h => [JSON.stringify(h.dataset), h.querySelector("iframe") && h.querySelector("iframe").outerHTML.slice(0, 300)])')
+        raise AssertionError('the board in the feedback never got ready: %s\n%s\n%s' % (error, state, '\n'.join(l for l in page.log if 'mathjax' not in l)[-1500:])) from None
+    assert not [line for line in page.log if line.startswith('pageerror')], page.log[-10:]
 
 
 def choose(item, label_text):

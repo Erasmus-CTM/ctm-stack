@@ -323,7 +323,10 @@ def test_graph_works_on_a_cross_origin_isolated_page(server):
             try:
                 page.wait_for_function('window.crossOriginIsolated === true', timeout=20000)
             except Exception:
-                pytest.skip('this browser did not isolate the page (service worker)')
+                # Only WebKit never isolates the page; in Chromium and Firefox a page that is not isolated is a failure, not a skip.
+                if os.environ.get('CTM_STACK_BROWSER', 'chromium') == 'webkit':
+                    pytest.skip('WebKit does not isolate the page (service worker)')
+                raise AssertionError('the page is not cross-origin isolated in %s' % os.environ.get('CTM_STACK_BROWSER', 'chromium'))
             page.wait_for_load_state('load')
             card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
             handle, board = board_frame(page, card)

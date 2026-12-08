@@ -131,3 +131,17 @@ def test_audit_inventory_exercises_many_paths():
     assert any(row['expected']['score']==0 for row in rows)
     assert any(row['expected']['score']==1 for row in rows)
     assert any(row['expected']['score']==.618 for row in rows)
+
+
+def test_a_tree_starts_at_the_node_no_branch_leads_to_whatever_its_name():
+    # questiontype.php:380-402: nodes named 1 and 2 (the first deleted in the library) start at 1.
+    branch=lambda mode,score,next,note:prt.Branch(mode,score,next,note,None)
+    predicate=lambda key:prt.NativeTest('AlgEquiv',str(key),'1','','',False,True,False)
+    nodes=(prt.Decision('1',predicate(1),branch('=',1,'2','a'),branch('=',0,None,'b'),False),
+           prt.Decision('2',predicate(2),branch('=',1,None,'c'),branch('=',0,None,'d'),False))
+    tree=prt.ResponseTree('shifted',nodes,(),(),None,True,.1,start='1')
+    compiled=prt.compile_tree(tree)
+    assert compiled['function']=='ctm_prt_shifted'
+    assert tree.start=='1'
+    reordered=prt.ResponseTree('shifted',tuple(reversed(nodes)),(),(),None,True,.1,start='1')
+    assert prt.compile_tree(reordered)['function']=='ctm_prt_shifted'

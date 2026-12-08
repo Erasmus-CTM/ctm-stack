@@ -1195,5 +1195,46 @@
   "x:1;",
   "",
   "{#x+x, simp=false#}"
+ ],
+ [
+  "castext-ident-map",
+  "a:map(castext,[1]);"
+ ],
+ [
+  "castext-ident-apply",
+  "a:apply(castext,[\"x\"]);"
+ ],
+ [
+  "castext-ident-value",
+  "f:castext;a:f(\"x\");"
+ ],
+ [
+  "castext-ident-quote",
+  "f:'castext;a:f(\"x\");"
+ ],
+ [
+  "castext-ident-list",
+  "a:[castext,1];"
+ ],
+ [
+  "castext-ident-fv",
+  "a:1;",
+  "r:map(castext,[1]);"
+ ],
+ [
+  "castext-ident-lambda",
+  "a:map(lambda([u],castext(u)),[1]);"
+ ],
+ [
+  "castext-ident-ev",
+  "a:ev(f(1),f=castext);"
+ ],
+ [
+  "castext-call",
+  "a:castext(\"x\");"
+ ],
+ [
+  "castext-ident-case",
+  "a:map(CASTEXT,[1]);"
  ]
 ]

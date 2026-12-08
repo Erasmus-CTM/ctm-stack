@@ -399,6 +399,8 @@ export function createTeacherCode(){
       if(n.kind==='MPIdentifier'){
         // A symbol that STACK's library forbids is never a value: passed to every, map, a lambda or ev it would be called.
         if(unsafeSymbol(n.value))fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
+        // castext is refused as a call head (above); the bare name is refused too, so map(castext,...) and apply(castext,...) cannot reach it.
+        if(norm(n.value)==='castext')fail(where,'castext is not supported by the native engine (its text is not evaluated here), not even as a value');
         // A variable that the pinned security map marks 'f' (key, title, `_`, `__`, ...) is refused when read, as when written;
         // only the option keywords that open a list argument of plot are exempt (marked below).
         if(!n.plotOption&&data.security[n.value]?.variable==='f')fail(where,'a variable that the security map forbids is read: '+n.value);
