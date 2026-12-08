@@ -20,6 +20,9 @@
       'ctm_isolation_end():=block([ctm_o,ctm_d,ctm_r],'
       + 'ctm_o:errcatch(unorder()),'
       + 'if listp(ctm_o) and length(ctm_o)=1 and listp(ctm_o[1]) and length(ctm_o[1])>0 then errcatch(apply(kill,ctm_o[1])),'
+      // kill removes the bindings that the runtime starts with when an ordering named them (ordergreat(i,j,k), orderless(e,pi)):
+      // the baseline is bound again (e, i, pi, Pi and PI are the constants), so later programs of the worker read them as before.
+      + 'e:%e,i:%i,pi:%pi,Pi:%pi,PI:%pi,'
       + 'ctm_d:errcatch(setdifference(setify(facts()),setify(ctm_facts0))),'
       + 'if listp(ctm_d) and length(ctm_d)=1 and not emptyp(ctm_d[1]) then errcatch(forget(listify(ctm_d[1]))),'
       + 'ctm_r:errcatch(setdifference(setify(arrays),setify(ctm_arrays0))),'
