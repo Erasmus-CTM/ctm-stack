@@ -15,9 +15,12 @@ if (isMainThread) {
   const {compileIR} = await import(N + 'author-compiler.mjs');
   const programs = [
     // first question: changes everything a question may change
-    ['first', 'ordergreat(zi,zj);assume(zx>0);dw:assume(zy>0);hw(n):=(assume(zz>0),n);dz:hw(1);declare(zn,integer);declare(zk,even);zf(x):=x+1;zg:lambda([x],x+2);zv:5;zb[1]:7;zb[2]:8;zc[3]:9;simp:false;exp:3;e:4;a:zf(zv)+zg(1)+zi+zj;b:zx+zn+zk;'],
+    ['first', 'ordergreat(zi,zj);assume(zx>0);dw:assume(zy>0);hw(n):=(assume(zz>0),n);dz:hw(1);declare(zn,integer);declare(zk,even);zf(x):=x+1;zg:lambda([x],x+2);zv:5;zb[1]:7;zb[2]:8;zc[3]:9;simp:false;exp:3;e:4;a:zf(zv)+zg(1)+zi+zj;b:zx+zn+zk;a0:stack_dispvalue(zq0(zi+1));'],
     // second question: observes
     ['second', 'a1:zf(2);a2:zv;a3:zi+zj;a4:1;a5:is(zx>0);a12:is(zy>0);a13:is(zz>0);a6:sin(%pi*zn);a7:cos(%pi*zk);a8:exp+e;a9:1+1;a10:sin(0);a11:zg(1);a14:zb[1];a15:zb[2]+zc[3];'],
+    // third question: orders the name that the first one called as an undefined function (the call leaves the property `noun` on the symbol; the 18.1 library
+    // questions follow one that calls x(y+1) and order x, y, u): it must run.
+    ['third', 'ordergreat(zq0,zr);a:1'],
   ].map(([name, v]) => [name, compileIR(question(v)), v]);
   const result = await new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, programs: programs.map(([n, c]) => [n, c]),

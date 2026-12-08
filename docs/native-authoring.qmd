@@ -184,6 +184,15 @@ and every call whose head is not a plain name are refused.
   `include`, `ascii`, `extractor` and `filter` (they need the ASCII-math iframe bundle), `reveal`, `template`, `define` (a function
   or write that later blocks see), `commonstring`, `textdownload`, `adapt*`, `geogebra`, `javascript`, `style`, `quid` and `foreach`.
   The `parsons` input type and the `validator`/`consolidatesubscripts` input options are refused as before.
+- *Logic operators in teacher code.* `not`, `and` and `or` are logic nouns (`nounnot`, `nounand`, `nounor`) only in the operands of an
+  answer test (`at_general_cas.class.php:120-125`, `set_nounify(2)`). In question variables, feedback variables, CASText
+  and conditions they are written as they are (`ast.container.silent.class.php`: the teacher's source has no nounify), so
+  `sublist(l, lambda([e], not(e)))` filters and `if a and b then` decides. Before batch 6 they were nouns everywhere, which
+  made 7 library questions (checkbox statements with `not`) fail to run. `lsum(f, i, list)` binds its variable like `sum`.
+- *What still stops a question with "Maxima could not evaluate".* Of the 56 questions that stopped there after batch 5 (Maxima's own
+  message, read with `errormsg()`): 41 call `plot()` (the native engine has no plotting: "use JSXGraph"), 7 were the `not`/`and` bug
+  above, 1 was `lsum(i, i, L)` read as `%i` (both now run), 4 load Maxima share packages that the runtime does not ship
+  (`orthopoly`: 3, `ode2`: 1), 1 passes `[point]` to `subst` and 2 run but fail their own tests (a PRT whose answer note is NULL).
 - *allowwords.* An input's `allowwords` is read as `cassecurity.class.php` reads it (`list_to_map` expansion, `is_allowed_to_call`,
   `is_allowed_to_read`, `get_case_variants`, and the 402 filter leaves an allowed word whole), in the SymPy engine and the shared
   JavaScript admission. Compared with PHP over 3282 generated cases (`tests/native/test_php_parity_allowwords.py`): no verdict, message or

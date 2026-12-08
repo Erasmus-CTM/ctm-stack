@@ -268,12 +268,12 @@ export function compileIR(question){
     if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
     // STACK evaluates a computed test input with simp:false and prints it with its own
     // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
-    let text;try{text=operand(value,'question test').text;}catch(error){return [key,quote(value)];}
+    let text;try{text=operand(value,'question test',false,true).text;}catch(error){return [key,quote(value)];}
     return [key,dispvalue(text)];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];
-    const source=operand(value.expression,'authored test').text;
+    const source=operand(value.expression,'authored test',false,true).text;
     return [key,/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(source.trim())?quote(source.trim()):exact(source)];
   })))).join(',')+']';
   return {schema:1,...(boards?{boards}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,

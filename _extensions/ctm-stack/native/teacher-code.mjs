@@ -688,7 +688,9 @@ export function createTeacherCode(){
             }
             // A symbol with a value, a function or any property of the runtime or of STACK's library is never ordered: the end of the ordering (kill)
             // would remove it. The check runs at the start of the program, on the runtime that runs it (properties does not evaluate its argument).
-            for(const arg of node.args){const name=norm(arg.value);if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if properties('+name+')#[] then error("an ordered symbol is already defined by the runtime")');}
+            // The property `noun` alone does not count: calling an undefined function (`x(y+1)` in an earlier question of the worker) leaves it on the symbol,
+            // which carries no value, function or fact for kill to remove.
+            for(const arg of node.args){const name=norm(arg.value);if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if delete(noun,properties('+name+'))#[] then error("an ordered symbol is already defined by the runtime")');}
             contexts.add('order');preamble.push(head+'('+node.args.map(a=>norm(a.value)).join(',')+')');continue;
           }
           if(head==='stack_reset_vars'){
