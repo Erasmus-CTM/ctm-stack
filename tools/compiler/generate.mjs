@@ -60,6 +60,18 @@ for(const m of language.matchAll(/^\$string\['([A-Za-z0-9_]+)'\]\s*=\s*'((?:[^'\
 }
 await blob('stack/prt.class.php');await blob('stack/cas/keyval.class.php');await blob('locallib.php');
 for(const name of ['root.specialblock.php','latex.block.php','raw.block.php','if.block.php'])await blob('stack/cas/castext2/blocks/'+name);
-await write('compiler-data.json',JSON.stringify({schema:1,licence:'GPL-3.0-or-later; STACK-derived metadata; see NOTICE',stackRevision:revision,security,messages,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
+// The fact sheets of [[facts:name]] (stack/mathsoutput/fact_sheets.class.php): the names that STACK allows and, for each, the
+// English title and text of its language strings. STACK replaces the tag in the displayed text by renderer.php fact_sheet().
+const factNames=[...(await blob('stack/mathsoutput/fact_sheets.class.php')).match(/protected static \$factsheets = \[([^\]]+)\]/)[1].matchAll(/'([A-Za-z0-9_]+)'/g)].map(m=>m[1]);
+const factSheets={};
+for(const name of factNames) {
+  const entry=key=>{
+    const m=[...language.matchAll(/^\$string\['([A-Za-z0-9_]+)'\]\s*=\s*'((?:[^'\\]|\\.)*)'\s*;/gm)].find(m=>m[1]===key);
+    if(!m)throw Error('Missing language string '+key);
+    return m[2].replace(/\\([\\'])/g,'$1');
+  };
+  factSheets[name]={name:entry(name+'_name'),fact:entry(name+'_fact')};
+}
+await write('compiler-data.json',JSON.stringify({schema:1,licence:'GPL-3.0-or-later; STACK-derived metadata; see NOTICE',stackRevision:revision,security,messages,factSheets,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
 await write('compiler-provenance.json',JSON.stringify({schema:1,stackRevision:revision,generator:'pegjs@0.10.0',
   transformation:'Use upstream JavaScript grammar actions; erase TypeScript annotations; retain source text for all emitted mathematical expressions',sourceFiles:records},null,2)+'\n');

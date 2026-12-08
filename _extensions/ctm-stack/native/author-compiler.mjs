@@ -81,6 +81,13 @@ export function compileIR(question){
     function visit(n){
       if(++count>3000)fail(where,'CASText exceeds its node bound');
       if(n.kind==='CTPRaw')return literal(n.value);
+      if(n.kind==='CTPIOBlock'&&n.channel==='facts'){
+        // [[facts:name]] is a fixed text: stack_fact_sheets::display replaces it in the displayed text by renderer.php fact_sheet(),
+        // a div with the sheet's title and text. A name that STACK has no sheet for is its validation error.
+        const sheet=Object.hasOwn(data.factSheets,n.variable)?data.factSheets[n.variable]:null;
+        if(!sheet)fail(where,'unknown fact sheet '+n.variable);
+        return literal('<div class="factsheet"><h5>'+sheet.name+'</h5>'+sheet.fact+'</div>');
+      }
       if(n.kind==='CTPIOBlock'){
         if(!['input','validation','feedback'].includes(n.channel))fail(where,'unsupported IO channel '+n.channel);
         if(n.channel==='feedback'?!question.prts.some(p=>p.name===n.variable)&&!(n.variable==='checker'&&question.checker):!inputs.includes(n.variable))fail(where,'unknown IO target '+n.variable);
@@ -94,6 +101,23 @@ export function compileIR(question){
         return literal(value?String(value.value):String(n.children[0]?.value??''));
       }
       if(n.name==='jsxgraph')return board(n,where);
+      // castext2/blocks/todo.block.php: a comment that the page does not show.
+      if(n.name==='todo')return literal('<!--- stack_todo --->');
+      // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
+      // %_STACK_LANG = code). This build renders in English, as the language data of the compiled question says.
+      if(n.name==='lang'){
+        const code=n.params?.code;
+        if(!code)fail(where,'The "lang"-block needs a code atribute with a singular code or a comma separated list of alternatives.');
+        const wanted=String(code.value).split(',').map(c=>c.trim().toLowerCase().replace(/-/g,'_'));
+        return wanted.includes('en')?list(n.children):'""';
+      }
+      // castext2/blocks/hint.block.php: a details element that the learner opens.
+      if(n.name==='hint'){
+        const title=n.params?.title;
+        if(!title)fail(where,'Hint block requires a title parameter.');
+        return '["%root",'+[literal('<details class="stack-hint"><summary class="btn btn-secondary" >'+String(title.value)+'</summary><div class="stack-hint-content">'),
+          ...n.children.map(visit),literal('</div></details>')].join(',')+']';
+      }
       if(n.name==='latex'||n.name==='raw'){
         const text=n.children.map(c=>c.value).join(''),parsed=castextOperand(text,where+'/'+n.name),value=parsed.text;
         parsed.read.forEach(key=>readOutput.add(key));
