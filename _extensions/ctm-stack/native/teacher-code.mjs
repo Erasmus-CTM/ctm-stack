@@ -80,6 +80,14 @@ for(const name of [...globals.stack,...globals.runtime,...globals.options])if(na
 // Names of functions that an author may not define: every function of the pinned security map (built-in or not), the pure
 // functions of this compiler, and the functions that the run-time checks call.
 const PROTECTED_FUNCTIONS=new Set(globals.protectedFunctions);
+// Names that the runtime already defines as a function, macro or array (libraryNames, dumped from runtime-v3 with the STACK library
+// loaded), the functions of the security map and the compiler's helper functions, and the variables Maxima, the library and the
+// options bind. A question may not give such a name an array (b[i]:x, b[n]:=...) or an ordering: the array or the ordering would sit
+// on a symbol of the library, and the end of the program could not tell it from the library's own definition.
+const LIBRARY_FUNCTIONS=new Set([...globals.libraryNames,...globals.protectedFunctions,...Object.entries(data.security).filter(([,entry])=>entry.function).map(([name])=>name)]);
+const LIBRARY_VARIABLES=new Set([...globals.maxima,...globals.stack,...globals.runtime,...globals.options]);
+const NEUTRAL_SYMBOLS=new Set(['e','i','pi','Pi','PI','%e','%i','%pi']);
+const libraryName=name=>!NEUTRAL_SYMBOLS.has(name)&&(LIBRARY_FUNCTIONS.has(name)||LIBRARY_VARIABLES.has(name)||FORBIDDEN_SYMBOLS.has(name)||/^ctm_/.test(name));
 
 export const constants=new Map([['e','%e'],['pi','%pi'],['Pi','%pi'],['PI','%pi'],['i','%i']]);
 // pi, Pi and PI stay the constant; e and i are plain symbols when the question binds them (see prescan).
@@ -228,15 +236,6 @@ export function createTeacherCode(){
         if(name==='block'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
         if(['makelist','sum','product','create_list'].includes(name))binder(n.args[1]);
         if(CONTEXT_ORDER.has(name))n.args.forEach(binder);
-        // The left side of a substitution or of an evaluation binding names a symbol that the equation gives a value to
-        // (ev(x,i=i0), subst(e=2,x)): the question uses that name as an ordinary symbol, not as a constant.
-        if(['ev','subst','at'].includes(name)){
-          const equation=a=>{
-            if(a&&a.kind==='MPOperation'&&(a.op==='='||a.op===':')&&a.lhs.kind==='MPIdentifier')note(a.lhs);
-            else if(a&&a.kind==='MPList')a.items.forEach(equation);
-          };
-          n.args.forEach(equation);
-        }
       }
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
       children(n).forEach(walk);
@@ -292,6 +291,7 @@ export function createTeacherCode(){
     function target(lhs,depth){
       if(lhs.kind==='MPIdentifier'){writeName(lhs);return;}
       if(lhs.kind==='MPIndexing'&&lhs.target.kind==='MPIdentifier'){
+        if(libraryName(lhs.target.value))fail(where,'an array is written on a name that the runtime defines: '+lhs.target.value);
         writeName(lhs.target);
         for(const index of lhs.indices)for(const item of index.items)visit(item,depth+1);
         return;
@@ -365,6 +365,7 @@ export function createTeacherCode(){
         if(!name)fail(where,'unsupported function definition');
         const why=functionDefinitionRefusal(name.value);
         if(why)fail(where,'a function definition names '+why+': '+name.value);
+        if(n.lhs.kind==='MPIndexing'&&libraryName(name.value))fail(where,'an array is defined on a name that the runtime defines: '+name.value);
         // A definition inside the right side of a definition would define a global function at the call, outside local().
         if(containsDefinition(n.rhs))fail(where,'a function definition inside a function definition');
         if(options.noDefinitions)fail(where,'a function is defined here, where only expressions are supported');
@@ -410,7 +411,7 @@ export function createTeacherCode(){
           if(aliases[n.value])replacements.push([n.position.start.offset,n.position.end.offset,aliases[n.value]]);
         }
         read.add(n.value);
-        if(constants.has(n.value)&&!state.noMap.has(n.value)) replacements.push([n.position.start.offset,n.position.end.offset,constants.get(n.value)]);
+        if(constants.has(n.value)&&!state.noMap.has(n.value)&&!PLAIN_SCOPE.get(norm(n.value))) replacements.push([n.position.start.offset,n.position.end.offset,constants.get(n.value)]);
         return;
       }
       if(n.kind==='MPOperation'&&['and','or'].includes(n.op)){
@@ -433,7 +434,27 @@ export function createTeacherCode(){
     // The text of an argument that is a function to apply: kept as it is when it is a pure callback or a lambda written in
     // place, else it is evaluated once into a local and checked by %_C before the call (996: apply(foo(),...) =>
     // block([_tmp],_tmp:foo(),%_C(_tmp),apply(_tmp,...))).
+    // The left side of a substitution or of an evaluation binding (ev(x,i=i0), subst(e=2,x), at(x,e=2)) names a symbol that the
+    // equation gives a value to. Inside that call the name stays the symbol: the runtime holds e, i and pi as variables whose
+    // values are %e, %i and %pi, so `e` evaluates to %e wherever it is not bound, and the binding then acts on the symbol. The
+    // rest of the question is not affected.
+    const PLAIN_SCOPE=new Map();
+    function bindingNames(args){
+      const names=[];
+      const one=a=>{
+        if(a&&a.kind==='MPOperation'&&(a.op==='='||a.op===':')&&a.lhs.kind==='MPIdentifier'&&constants.has(norm(a.lhs.value)))names.push(norm(a.lhs.value));
+        else if(a&&a.kind==='MPList')a.items.forEach(one);
+      };
+      args.forEach(one);
+      return names;
+    }
     function call(n,depth,asCallback){
+      const binders=n.name.kind==='MPIdentifier'&&['ev','subst','at'].includes(norm(n.name.value))?bindingNames(n.args):[];
+      for(const name of binders)PLAIN_SCOPE.set(name,(PLAIN_SCOPE.get(name)||0)+1);
+      try{return callInner(n,depth,asCallback);}
+      finally{for(const name of binders)PLAIN_SCOPE.set(name,PLAIN_SCOPE.get(name)-1);}
+    }
+    function callInner(n,depth,asCallback){
       const head=n.name;
       if(head.kind==='MPFunctionCall'){
         // f(x)(y): STACK's pattern (%_C(f),%_C(f(x)),f(x)(y)), with the head evaluated once into a local.
@@ -591,7 +612,7 @@ export function createTeacherCode(){
           if(CONTEXT_ORDER.has(head)){
             for(const arg of node.args){
               const name=arg.kind==='MPIdentifier'?norm(arg.value):'';
-              if(!name||name.startsWith('ctm_')||unsafeSymbol(name)||(writeRefusal(name)&&!['%i','%e','%pi'].includes(name)))fail(where,head+' orders symbols that are given by name');
+              if(!name||name.startsWith('ctm_')||unsafeSymbol(name)||libraryName(name)||(writeRefusal(name)&&!['%i','%e','%pi'].includes(name)))fail(where,head+' orders symbols that are given by name, and not names that the runtime defines');
             }
             contexts.add('order');preamble.push(head+'('+node.args.map(a=>norm(a.value)).join(',')+')');continue;
           }

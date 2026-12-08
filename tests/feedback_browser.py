@@ -24,7 +24,8 @@ def browser_for(pw):
 
 def prompt_data(card):
     card.locator(".stack-feedback-button").click()
-    text = card.locator(".ai-feedback-prompt").inner_text()
+    # The first press can wait for the cold start of the page (service worker, runtime): the cold-start bound, not the 30 s default.
+    text = card.locator(".ai-feedback-prompt").inner_text(timeout=240000)
     return json.loads(text.split("\n\nUSER\n", 1)[1])
 
 

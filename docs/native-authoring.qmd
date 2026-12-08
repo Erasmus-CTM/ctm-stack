@@ -189,7 +189,11 @@ What a question may do:
   `fpprintprec`, `debug`, names with a leading `%` and letters (`%eqn`), ... A written `simp` is the `simp` of the rest of the
   program (the compiled response trees set `simp` themselves, so grading does not depend on it). `e`, `i`, `Pi` and `PI` are the
   constants of Maxima unless the question writes them; where a question binds one of them (assignment, parameter, loop variable)
-  the name is that variable in the whole question. A variable never shadows the function of the same name (`sin:cos; sin(0)` is `0`).
+  the name is that variable in the whole question. The left side of an equation of `ev`, `subst` or `at` (`ev(x, i=3)`, `subst(e=2, e^x)`)
+  names the symbol inside that call only: the runtime holds `e`, `i` and `pi` as variables whose values are the constants, so the rest of the question
+  still reads `e` as `%e`. Indexed writes (`b[i]:x`, `b[n]:=...`) make a hashed array on the name; they are refused on a name that the runtime
+  already defines as a function, macro, array or variable (`ATAlgEquiv[1]:5`, `simp[1]:5`, `ALL_TRANSP[k]:6`), and so are `ordergreat` and `orderless` of such a
+  name. The reset after each program (`remarray`) removes the arrays a program made and leaves any function or value of the same name. A variable never shadows the function of the same name (`sin:cos; sin(0)` is `0`).
 - **Functions.** `f(x):=...` and `f[n]:=...` anywhere in the statement list, with `block`, loops, `if`, `return` and recursion;
   stored lambdas; calling a name that holds a lambda or a function; `f(x)(y)`. The definitions of a program are declared
   `local(...)`, so they end with it. The compiler checks the body of every definition and lambda like any other text.
