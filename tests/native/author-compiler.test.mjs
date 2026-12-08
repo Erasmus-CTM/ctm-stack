@@ -252,10 +252,36 @@ test('JSXGraph blocks outside the supported subset fail with a precise reason', 
   }
 });
 
-test('a JSXGraph block is allowed in the question text only', () => {
+test('a JSXGraph block is allowed where the page shows text: question text, feedback of every kind and node feedback', () => {
+  const code = '[[jsxgraph input-ref-ans1="aRef"]]var a = aRef;[[/jsxgraph]]';
+  for (const field of ['generalfeedback', 'specificfeedback']) {
+    const model = board("input-ref-ans1='aRef'");
+    model[field] = code;
+    const compiled = compileIR(model);
+    assert.ok(compiled.texts[field].includes('"jsxgraph"'), field);
+    assert.equal(compiled.boards, 2, field);
+  }
   const model = board("input-ref-ans1='aRef'");
-  model.generalfeedback = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
-  assert.throws(() => compileIR(model), /question text only/);
+  model.prts = [{name: 'prt1', autosimplify: true, feedbackvariables: '', nodes: [{name: '0', test: 'AlgEquiv', student: 'ans1', teacher: '[0,0]',
+    options: '', true: {feedback: code}, false: {feedback: code}}]}];
+  const compiled = compileIR(model);
+  assert.equal(compiled.boards, 3);
+  assert.ok(JSON.stringify(compiled.prts).includes('jsxgraph'));
+  // A board in the question text alone, or none, leaves the key out (the compiled text of other questions is unchanged).
+  assert.equal(compileIR(question('{@x@}')).boards, undefined);
+  // The binding is checked where the board is: an input that the question does not have.
+  const bad = board("input-ref-ans1='aRef'");
+  bad.generalfeedback = '[[jsxgraph input-ref-nope="aRef"]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(bad), /names an input that this question does not have/);
+});
+
+test('a JSXGraph block is refused in the question note and in an input hint', () => {
+  const model = board("input-ref-ans1='aRef'");
+  model.questionnote = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(model), /not in the question note or an input hint/);
+  const hinted = board("input-ref-ans1='aRef'");
+  hinted.inputs[0].syntaxhint = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(hinted), /not in the question note or an input hint/);
 });
 
 test('an escape block shows the text of a block without making one', () => {

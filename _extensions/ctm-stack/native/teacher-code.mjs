@@ -612,20 +612,59 @@ export function createTeacherCode(){
     return found;
   }
 
+  // The evaluation flag of a statement (`expression, simp=false;`) as the argument of ev that 995 builds from it.
+  function evaluationFlag(flag,where){
+    if(flag.kind!=='MPEvaluationFlag'||flag.identifier?.kind!=='MPIdentifier')fail(where,'unsupported evaluation flag');
+    const f=norm(flag.identifier.value);
+    if(!evaluationFlags.has(f)&&!callbacks.has(f)&&!(data.security[f]?.evflag&&data.security[f].evflag!=='f')&&!(data.security[f]?.evfun&&data.security[f].evfun!=='f')
+      &&(callRefusal(f)||HEAD_BUILDERS.has(f)||writeRefusal(f)))
+      fail(where,'unsupported native evaluation flag '+f);
+    return f+'='+(flag.value&&flag.value.kind==='MPBoolean'?String(flag.value.value):'true');
+  }
+
+  // The expression of a CASText `{@...@}` or `{#...#}` block (castext2 blocks/latex.block.php:35-46, raw.block.php:41-46): one
+  // statement whose evaluation flags are the arguments of ev (stack_ast_container::make_from_teacher_source), so
+  // `{@x, simp=false@}` is ev(x, simp=false). The value goes through the same checks as every author expression (995, 996).
+  // What it writes is returned and never reaches the question: the block declares those names local (dynamic locals, as
+  // every written name of a program is), where STACK lets the write stay in the session. `simp` is the exception worth
+  // having: identify_simplification_modifications (ast.container.class.php:360-409) reads `simp` from the expression to decide how the
+  // value is simplified and printed; `last` is the value that is last written or given as a flag, `outOfEv` whether it is
+  // written outside an ev call (the value then leaves the block as the global simp).
+  function castextOperand(source,where){
+    const root=parse(source,where),items=root.items.filter(i=>i.kind!=='MPComment');
+    if(items.length!==1||items[0].kind!=='MPStatement')fail(where,'expected one author expression');
+    const statement=items[0],flags=statement.flags.map(flag=>evaluationFlag(flag,where));
+    const found=analyse(statement.expression,source,where,false,{noDefinitions:true});
+    if(found.defined.size)fail(where,'function definitions in a CASText block are not supported');
+    const simp={last:null,outOfEv:false,modified:false};
+    const isEv=p=>p&&p.kind==='MPFunctionCall'&&p.name.kind==='MPIdentifier'&&p.name.value==='ev';
+    const seek=(n,parent,grand)=>{
+      if(n.kind==='MPIdentifier'&&n.value==='simp'){
+        if(parent&&parent.kind==='MPOperation'&&(parent.op===':'||parent.op==='=')&&parent.lhs===n){
+          simp.modified=true;
+          if(parent.rhs.kind==='MPBoolean')simp.last=!!parent.rhs.value;
+        }
+        if(isEv(parent)&&parent.args.indexOf(n)>0)simp.last=true;
+        if(parent&&parent.kind==='MPOperation'&&parent.op===':'&&parent.lhs===n&&!isEv(grand))simp.outOfEv=true;
+      }
+      for(const child of children(n))seek(child,n,parent);
+    };
+    seek(statement.expression,null,null);
+    for(const flag of statement.flags)if(flag.identifier.value==='simp'){
+      simp.modified=true;
+      if(!flag.value)simp.last=true;else if(flag.value.kind==='MPBoolean')simp.last=!!flag.value.value;
+    }
+    const text=flags.length?'ev(%_E('+found.text+'),'+flags.join(',')+')':found.text;
+    return {text,read:found.read,calls:found.calls,written:[...found.written],simp};
+  }
+
   // Question or feedback variables. `kind` is 'question' or 'feedback'. Returns the compiled statement and its references.
   function keyval(original,where,random=false,kind='question'){
     if(typeof original!=='string'||original.length>20000) fail(where,'author expression exceeds its text bound');
     const {root,source}=parseWithInsertedSemicolons(original,where);
     const write=[],steps=[],preamble=[],called=new Set(),read=new Set(),defined=[],contexts=new Set();
     const addWrite=name=>{if(!write.includes(name))write.push(name);};
-    const flagOf=flag=>{
-      if(flag.kind!=='MPEvaluationFlag'||flag.identifier?.kind!=='MPIdentifier')fail(where,'unsupported evaluation flag');
-      const f=norm(flag.identifier.value);
-      if(!evaluationFlags.has(f)&&!callbacks.has(f)&&!(data.security[f]?.evflag&&data.security[f].evflag!=='f')&&!(data.security[f]?.evfun&&data.security[f].evfun!=='f')
-        &&(callRefusal(f)||HEAD_BUILDERS.has(f)||writeRefusal(f)))
-        fail(where,'unsupported native evaluation flag '+f);
-      return f+'='+(flag.value&&flag.value.kind==='MPBoolean'?String(flag.value.value):'true');
-    };
+    const flagOf=flag=>evaluationFlag(flag,where);
     for(const [at,statement] of root.items.entries()){
       if(statement.kind==='MPComment')continue;
       if(statement.kind!=='MPStatement')fail(where,'unsupported statement');
@@ -701,5 +740,5 @@ export function createTeacherCode(){
   }
   function ec(expression,where){return '_EC(errcatch('+expression+'),'+quote(where)+')';}
 
-  return {state,keyval,operand,analyse,safeName,prescan,writeRefusal};
+  return {state,keyval,operand,castextOperand,analyse,safeName,prescan,writeRefusal};
 }

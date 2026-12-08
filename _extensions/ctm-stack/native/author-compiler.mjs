@@ -51,7 +51,7 @@ function mathMode(source) {
 }
 export function compileIR(question){
   const teacher=createTeacherCode();
-  const {keyval,operand,safeName}=teacher;
+  const {keyval,operand,castextOperand,safeName}=teacher;
   const inputs=question.inputs.map(i=>safeName(i.name,'input'));
   inputs.forEach(n=>teacher.state.inputs.add(n));
   // The names the question binds decide whether e and i are the constants %e and %i in this question.
@@ -95,13 +95,26 @@ export function compileIR(question){
       }
       if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='latex'||n.name==='raw'){
-        const text=n.children.map(c=>c.value).join(''),parsed=operand(text,where+'/'+n.name),value=parsed.text;
+        const text=n.children.map(c=>c.value).join(''),parsed=castextOperand(text,where+'/'+n.name),value=parsed.text;
         parsed.read.forEach(key=>readOutput.add(key));
-        mathOutput.push(mathOutput===math?exact(value):preview(value,text));
-        if(n.name==='raw')return scope(['ctm_text'],[ec('ctm_text:'+value,where+'/raw'),'string(ctm_text)']);
+        // Names that the expression writes are local to its block (`simp` starts as the simp of the caller).
+        const locals=parsed.written.map(name=>name+':'+name);
+        const withLocals=expression=>locals.length?'block(['+locals.join(',')+'],'+expression+')':expression;
+        const simp=parsed.simp;
+        mathOutput.push(withLocals(mathOutput===math?exact(value):preview(value,text)));
+        if(n.name==='raw'){
+          // raw.block.php:41-100: the simplification that the expression forces is set while it is evaluated.
+          const forced=simp.last===null?[]:['simp:'+bool(simp.last)];
+          if(!forced.length&&!locals.length)return scope(['ctm_text'],[ec('ctm_text:'+value,where+'/raw'),'string(ctm_text)']);
+          return scope(['ctm_text','_ct2_simp',...locals],['_ct2_simp:simp',...forced,ec('ctm_text:'+value,where+'/raw'),'ctm_text:string(ctm_text)','simp:_ct2_simp','ctm_text']);
+        }
         const inMath=mathMode(source.slice(0,n.position.start.offset));
-        return scope(['_ct2_tmp','_ct2_simp'],['_ct2_simp:simp','_ct2_tmp:'+quote(text),ec('_ct2_tmp:'+value,where+'/latex'),
-          'simp:false','_ct2_tmp:ct2_latex(_ct2_tmp,'+quote(inMath?'':'i')+',_ct2_simp)','simp:_ct2_simp','_ct2_tmp']);
+        // latex.block.php:35-104: a forced simp is set before the evaluation; a write of simp outside ev is read back after it.
+        const forced=simp.last===null?[]:['simp:'+bool(simp.last)];
+        const out=simp.outOfEv?['_ct2_simp:simp']:[];
+        const simpArgument=simp.outOfEv||simp.last===null?'_ct2_simp':bool(simp.last);
+        return scope(['_ct2_tmp','_ct2_simp',...locals],['_ct2_simp:simp','_ct2_tmp:'+quote(text),...forced,ec('_ct2_tmp:'+value,where+'/latex'),...out,
+          'simp:false','_ct2_tmp:ct2_latex(_ct2_tmp,'+quote(inMath?'':'i')+','+simpArgument+')','simp:_ct2_simp','_ct2_tmp']);
       }
       if(n.name==='if'){
         const tests=Array.isArray(n.params.test)?n.params.test:[n.params.test];
@@ -120,7 +133,10 @@ export function compileIR(question){
     // is checked here; the board itself is built in the page's sandboxed frame.
     function board(n,where){
       const fail2=message=>fail(where,'JSXGraph block: '+message);
-      if(where!=='question/questiontext')fail2('boards are supported in the question text only, not in feedback or the worked solution');
+      // The question text, the general feedback, the specific feedback and a node's feedback show text to the learner; a
+      // board needs a page to live in, so a note or an input's syntax hint (text that is used as a string) refuses it.
+      if(!/^question\/(?:questiontext|generalfeedback|specificfeedback|prt\/[^/]+\/n\/[^/]+\/(?:true|false)feedback)$/.test(where))
+        fail2('boards are supported in the question text, the general feedback, the specific feedback and the feedback of a response tree node, not in the question note or an input hint');
       const units='vmin|vmax|rem|em|ex|px|cm|mm|in|pt|pc|ch|vh|vw|%';
       const length=new RegExp('^(?:[0-9]+|[0-9]*\\.[0-9]+)(?:'+units+')$');
       const params={};
@@ -236,6 +252,6 @@ export function compileIR(question){
     const source=operand(value.expression,'authored test').text;
     return [key,/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(source.trim())?quote(source.trim()):exact(source)];
   })))).join(',')+']';
-  return {schema:1,variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
+  return {schema:1,...(boards?{boards}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
     authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',messages:data.messages,latexReplacements:latexReplacements()}};
 }

@@ -181,6 +181,8 @@ local function render(block)
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
+  -- A board can also be in the feedback of a response tree, which the page shows after grading.
+  if payload.common and payload.common.boards then boardResources() end
   for _, variant in ipairs(payload.variants) do
     if variant.display.question_html:find('class="stack-jsxgraph"', 1, true) then boardResources(); break end
   end

@@ -105,8 +105,12 @@ def tree_from_model(model,parsed,traits):
                 branch['note'],source[side+'Feedback'],
                 source.get(side+'Penalty',branch.get('penalty'))))
         nodes.append(Decision(node['name'],predicate,*branches,node['quiet']))
+    # questiontype.php:380-402: the first node is the only node that no branch leads to (the names need not start at 0).
+    targets={str(node[side]['next']) for node in model['nodes'] for side in ['true','false'] if node[side]['next']!=-1}
+    roots=[node['name'] for node in model['nodes'] if node['name'] not in targets]
+    if len(roots)!=1:raise ValueError('PRT needs exactly one root node')
     return ResponseTree(model['name'],tuple(nodes),tuple(parsed['required']),tuple(parsed['feedbackNames']),
-        parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'],
+        parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'],start=roots[0],
         feedback_inherited=tuple(parsed.get('feedbackInherited',())),
         feedback_functions=tuple(parsed.get('feedbackFunctions',())))
 

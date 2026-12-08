@@ -66,15 +66,17 @@ cases.push(...generated);
 if (isMainThread) {
   assert.ok(root && fs.existsSync(root + '/package.json'), 'author-safety needs CTM_STACK_NATIVE_PACKAGE (the staged runtime-v3); it does not skip');
   const {compileIR} = await import('../../_extensions/ctm-stack/native/author-compiler.mjs');
-  const q = (variables, fv = '') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
+  const q = (variables, fv = '', text = '{@a@}') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
     prts: [{name: 'prt1', autosimplify: true, feedbackvariables: fv, nodes: [{name: '0', test: 'AlgEquiv', student: 'ans', teacher: '1', options: '', true: {}, false: {}}]}],
-    qtests: [], questiontext: '{@a@}', generalfeedback: '', specificfeedback: '', questionnote: ''});
+    qtests: [], questiontext: text, generalfeedback: '', specificfeedback: '', questionnote: ''});
   const positive = compileIR(q('a:binomial(5,2)+partfrac(1/(x^2-1),x)*0;'));
   assert.ok(positive.variables.statement.includes('%_C(binomial)'), 'calls of named functions are wrapped as STACK does');
   const compiled = [['positive', positive.variables.statement, 'true']], refused = [], resource = [];
   { const c = compileIR(q('fpprintprec:3;a:string(1/3.0);')); compiled.push(['positive-fpprintprec', c.variables.statement, 'true', Object.keys(c.variables.references.write)]); }
-  for (const [name, variables, fv] of cases) {
-    try { const c = compileIR(q(variables, fv ?? '')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
+  // A case with a fourth item is the text of a CASText block of the question text: when it compiles, the program that the page would run for
+  // that text follows the question variables.
+  for (const [name, variables, fv, text] of cases) {
+    try { const c = compileIR(q(variables, fv ?? '', text ?? '{@a@}')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, text === undefined ? c.variables.statement || 'true' : (c.variables.statement || 'true') + ',' + c.texts.questiontext, c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
     catch (error) { refused.push(name); }
   }
   // What the reviewer showed compiling at the first batch-2 head must now be refused at build; a case that compiles is
