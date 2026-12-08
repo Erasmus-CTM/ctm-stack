@@ -126,6 +126,12 @@ def opened(site):
 
 
 def card(page):
+    # The page reloads once while the service worker isolates it (ctm-libs' bounded COI protocol), unless something was touched first: let that
+    # settle before the test touches anything, so no step runs on a document that is about to be replaced.
+    try:
+        page.wait_for_function('() => window.crossOriginIsolated || window.qpyodideCoiSettled', timeout=120000)
+    except Exception:
+        pass
     item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
     try:
