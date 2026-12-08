@@ -475,7 +475,7 @@ Topics / Inequalities. It prepares, but its own tests give no score from the res
 
 ### How the table was made
 
-`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.13.0.dev0; the run took 21 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
+`tests/native/parity.py` prepares every question with both backends for seeds 1 to 3, runs the question's own XML tests and the teacher answer, and records the result ([parity.json](../reports/native/parity.json), [parity.md](../reports/native/parity.md)). SymPy 1.13.3, Node v22.23.5, ctm-checkers 0.13.0.dev0; the run took 23 minutes. The two backends have their own seed sequences, so the comparison is by verdict, not by value. A question counts as passing on Maxima when it prepares and every XML test and the teacher answer pass on every seed. The SymPy column is the [baseline of the SymPy corpus page](../questions/corpus/baseline.json).
 
 The same run covers all 59 example questions of ctm-checkers (the corpus above and the others): 55 pass on Maxima, 47 on SymPy, 45 on both, 10 only on Maxima and 2 only on SymPy.
 
