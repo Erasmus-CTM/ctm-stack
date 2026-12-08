@@ -112,3 +112,26 @@ def test_a_learner_chooses_a_key_and_never_sends_text_that_runs(tmp_path,hostile
     rejected,chosen=out['results']
     assert rejected['inputs']['ans1']['valid'] is False and rejected['inputs']['ans1']['feedback']=='Invalid input.'
     assert rejected['status']=='invalid' and chosen['inputs']['ans1']['valid'] is True
+
+
+GADGET='map(op(at(f(1),f=sconcat("eval_","string"))),["?string\\\\-upcase(\\"pwned\\")"])'
+
+
+@pytest.mark.parametrize('kind,variables,options',[
+    ('dropdown',"ta:[['(block([simp:true],%s)),true],[2,false]];"%GADGET,''),
+    ('dropdown',"ta:[['(%s),true],[2,false]];"%GADGET,''),
+    ('radio',"ta:[[1,true,'(%s)],[2,false]];"%GADGET,'LaTeX'),
+    ('radio',"ta:[[1,true,'((%s))],[2,false]];"%GADGET,'LaTeXdisplaystyle')])
+def test_option_lists_that_hold_quoted_executable_code_are_refused(tmp_path,kind,variables,options):
+    # Reviewer's reproducers: a quoted group keeps its calls unevaluated; the options of a choice input were printed and read again as code.
+    xml=question(kind,variables,options=options)
+    with pytest.raises(Exception,match='quoted executable'):
+        run(tmp_path,xml,[{'op':'grade','answers':{'ans1':'1'}}])
+
+
+def test_a_value_that_looks_like_code_is_data_in_a_choice(tmp_path):
+    # A string that holds code is a string: the value of an option is the evaluated element of the author's list, never printed text read again.
+    variables='ta:[["?string\\\\-upcase(\\"pwned\\")",true],[2,false]];'
+    xml=question('dropdown',variables)
+    out=run(tmp_path,xml,[{'op':'validate','answers':{'ans1':'1'}},{'op':'grade','answers':{'ans1':'1'}}])
+    assert 'PWNED' not in json.dumps(out)

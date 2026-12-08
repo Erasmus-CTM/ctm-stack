@@ -21,7 +21,7 @@ if (isMainThread) {
   ].map(([name, v]) => [name, compileIR(question(v)), v]);
   const result = await new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, programs: programs.map(([n, c]) => [n, c]),
-      constantPrograms: ['ordergreat(i,j,k);a:1', 'orderless(i,j);a:1', 'ordergreat(Pi,PI);a:1'].map(t => [t, compileIR(question(t))])}});
+      constantPrograms: ['ordergreat(i,j,k);a:1', 'orderless(i,j);a:1', 'ordergreat(Pi,PI);a:1', 'ordergreat(stack_unit_si_prefix_code,URL_BASE);a:1', 'orderless(PLOT_SIZE,MAXIMA_VERSION_STR);a:1'].map(t => [t, compileIR(question(t))])}});
     w.on('message', resolve); w.on('error', reject);
   });
   assert.equal(result.first.err, 1, 'the first question ran with errors: ' + JSON.stringify(result.first));
@@ -42,6 +42,9 @@ if (isMainThread) {
   assert.equal(s.a15, 'zc[3]+zb[2]', 'a hashed array made by the first question is still there: ' + s.a15);
   assert.equal(result.constantsBefore, '[%e,%i,%pi,%pi,%pi]');
   for (const [text, value] of result.constants) assert.equal(value, result.constantsBefore, 'after ' + text + ' the constants e, i, pi, Pi, PI are bound as before: ' + value);
+  assert.ok(result.library.includes('file:////ctm/plots/') && result.library.includes('true'), 'a library value was lost to an ordering: ' + result.library);
+  assert.equal(result.restored, result.library, 'a killed library value is not bound again');
+  assert.ok(result.refused.includes('ordergreat(stack_unit_si_prefix_code,URL_BASE);a:1'), 'the ordering of library symbols was not refused: ' + JSON.stringify(result.refused));
   assert.equal(result.after.simp, 'true');
   assert.equal(result.after.baseline, 'true', 'the library facts present at start were lost');
   console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s));
@@ -72,14 +75,20 @@ if (isMainThread) {
   // starts with: the programs that follow must read e, i, pi, Pi and PI as before.
   const constants = 'string([e,i,pi,Pi,PI])';
   const before = String(session.evaluate(constants));
-  for (const text of ['ordergreat(i,j,k);a:1', 'orderless(i,j);a:1', 'ordergreat(Pi,PI);a:1']) {
+  for (const text of ['ordergreat(i,j,k);a:1', 'orderless(i,j);a:1', 'ordergreat(Pi,PI);a:1', 'ordergreat(stack_unit_si_prefix_code,URL_BASE);a:1', 'orderless(PLOT_SIZE,MAXIMA_VERSION_STR);a:1']) {
     const compiled = workerData.constantPrograms.find(([t]) => t === text)[1];
     const q = {inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}], simplify: true, assumepositive: false, assumereal: false, options: {}, prts: [],
       native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64), compiled: {...compiled, prts: {}}, seed: 1}};
-    session.evaluate(engine.program(q, null, ['1']));
+    // A program that orders a symbol of the library stops (the runtime refuses it); what matters is that the worker is unchanged afterwards.
+    try { session.evaluate(engine.program(q, null, ['1'])); } catch (error) { (out.refused = out.refused || []).push(text); }
     out.constants = (out.constants || []).concat([[text, String(session.evaluate(constants))]]);
   }
   out.constantsBefore = before;
+  const library = 'string([URL_BASE,PLOT_SIZE,MAXIMA_VERSION_STR,is(length(stack_unit_si_prefix_code)>0),listp(stack_unit_si_unit_code)])';
+  out.library = String(session.evaluate(library));
+  // The backstop: a baseline value that kill removed is bound again by the end of the program, whatever removed it.
+  session.evaluate('block([],ordergreat(URL_BASE,PLOT_SIZE),kill(URL_BASE,PLOT_SIZE),ctm_isolation_end())');
+  out.restored = String(session.evaluate(library));
   out.after = {simp: rest('simp'), baseline: String(session.evaluate('block([p],p:facts(),is(string(p)=' + JSON.stringify(base) + '))'))};
   parentPort.postMessage(out);
   process.exit(0);

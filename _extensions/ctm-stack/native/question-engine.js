@@ -231,12 +231,14 @@
     const bad = () => result.errors.push('The model answer field for this input is malformed: ' + source + '. ');
     if (!items.length) { bad(); result.teacher = '[ERR]'; return result; }
     const seen = new Set(), correct = [], correctDisplay = [], values = [];
+    let position = 0;
     for (const distractor of items) {
+      position++;
       const value = listToArray(distractor).map(item => item.replace(/\[STR:([0-9]+)\]/g, (m, key) => strings[Number(key)] === undefined ? m : '"' + strings[Number(key)] + '"'));
       if (value.length < 2) { bad(); continue; }
       if (seen.has(value[0])) result.errors.push('Duplicate values have been found when generating the input options. ');
       seen.add(value[0]);
-      const item = {value: value[0], display: value.length > 2 ? value[2] : value[0], correct: value[1].trim() === 'true'};
+      const item = {value: value[0], display: value.length > 2 ? value[2] : value[0], correct: value[1].trim() === 'true', index: position, displayAt: value.length > 2 ? 3 : 1};
       if (item.display.startsWith('["%root",')) throw fault('A choice label written with castext() is not supported by the native engine yet', 'author');
       if (item.correct) { result.correct++; correct.push(item.value); correctDisplay.push(item.display); }
       if (item.value === 'notanswered') {
@@ -321,6 +323,19 @@
   function teacherChoice(input, model) {
     const correct = model.options.filter(item => item.correct);
     return input.type === 'checkbox' ? correct.map(item => item.key).join(',') : correct.length ? correct[0].key : '';
+  }
+  // The Maxima variable that holds the evaluated list of options of a choice input in the program (the values of the options are never
+  // printed and read again: an option is `ctm_choice_k[index][1]`, its display `...[3]`).
+  const choiceVariable = (question, input) => 'ctm_choice_' + question.inputs.findIndex(i => i.name === input.name);
+  const choiceValue = (variable, item) => variable + '[' + item.index + '][1]';
+  // The value of the chosen options as an expression of the program: the value of the option, a list of them for a checkbox.
+  function choiceExpression(input, model, variable, items) {
+    if (input.type === 'checkbox') return '[' + items.map(item => choiceValue(variable, item)).join(',') + ']';
+    return items.length ? choiceValue(variable, items[0]) : 'EMPTYANSWER';
+  }
+  function choiceTeacherExpression(input, model, variable) {
+    const correct = model.options.filter(item => item.correct);
+    return input.type === 'checkbox' && !correct.length ? '[EMPTYANSWER]' : choiceExpression(input, model, variable, correct);
   }
   const BOOLEAN = [['false', 'False'], ['true', 'True'], ['', '(Clear my choice)']];
 
@@ -556,11 +571,15 @@
       // One local(...) call: Maxima accepts one per block. It holds the response tree functions and the functions that the question variables define.
       const localFunctions = [...functions, ...(c.variables.functions || [])];
       const setup = localFunctions.length?['local('+localFunctions.join(',')+')']:[];
+      // The evaluated options of each choice input, bound after the question variables (the author's own evaluation, once per program).
+      const bindings = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i));
+      const bound = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i) + ':' + (c.inputTeachers?.[i.name] ?? i.teacher));
+      locals.push(...bindings);
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement);
+        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
@@ -579,8 +598,11 @@
       }
       if (needed.length) {
         const c = question.native.compiled;
-        const tex = 'block([ctm_t],map(lambda([ctm_d],ctm_t:errcatch(tex1(eval_string(ctm_d))),if ctm_t=[] then "" else ctm_t[1]),['
-          + needed.map(([, item]) => quote(item.display)).join(',') + ']))';
+        // The display of an option is the evaluated third element of the author's own list, never its printed text read again.
+        const tex = 'block([ctm_t],[' + needed.map(([name, item]) => {
+          const input = question.inputs.find(i => i.name === name);
+          return '(ctm_t:errcatch(tex1(' + choiceVariable(question, input) + '[' + item.index + '][' + item.displayAt + '])),if ctm_t=[] then "" else ctm_t[1])';
+        }).join(',') + '])';
         const rows = await this.evaluateProgram(this.program(question, null, ['simp:false', tex]));
         if (!Array.isArray(rows) || rows.length !== needed.length) throw fault('Native choice display did not return its TeX', 'runtime');
         needed.forEach(([name, item], at) => {
@@ -682,8 +704,9 @@
             else { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
             continue;
           }
-          const source = choiceText(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
-          admitted[input.name] = {source, raw: source, canonical: written(source)};
+          const shown = choiceText(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
+          const source = choiceExpression(input, model, choiceVariable(question, input), chosen);
+          admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown)};
           continue;
         }
         if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
@@ -723,7 +746,7 @@
         const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
           + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
         const filename = '"/ctm/tmp/native-validation.txt"';
-        const checks = ['ctm_s:' + evaluate(entry.source), 'with_stdout(' + filename + ',' + validation + ')',
+        const checks = ['ctm_s:' + (entry.expression ? entry.source : evaluate(entry.source)), 'with_stdout(' + filename + ',' + validation + ')',
           'ctm_stream:openr(' + filename + ')', 'ctm_line:readline(ctm_stream)',
           'while not is(ctm_line=false) do (if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines),ctm_line:readline(ctm_stream))',
           'close(ctm_stream)'];
@@ -744,7 +767,7 @@
           // the answer is then checked against it with simp:false.
           'ctm_t:' + (variant.choices?.[input.name]
             // The type of a choice is the type of its first correct value (STACK takes the teacher's value of the input, not the list of options).
-            ? evaluate(choiceText(variant.choices[input.name].teacher || '0'))
+            ? choiceTeacherExpression(input, variant.choices[input.name], choiceVariable(question, input))
             : block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher])), 'simp:false',
           'ctm_r:ctm_classified_errcatch(' + block([],checks) + ')',
           'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid','false'],['latex','""'],
@@ -806,7 +829,7 @@
       }
       const scored = Object.entries(admitted).filter(([k]) => state[k] === 'score');
       const evaluated = Object.fromEntries(evaluating.map(p => [p.name, c.prts[p.name]]));
-      const expressions = ['simp:false', ...scored.map(([k,v]) => name(k) + ':' + evaluate(v.source)),
+      const expressions = ['simp:false', ...scored.map(([k,v]) => name(k) + ':' + (v.expression ? v.source : evaluate(v.source))),
         '_INPUT_STRING:' + map(scored.map(([k,v]) => [k,quote(v.raw)])),
         map(Object.entries(evaluated).map(([k,p]) => [k,p.sig]))];
       let results;

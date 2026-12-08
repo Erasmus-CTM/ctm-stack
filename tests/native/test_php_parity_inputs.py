@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 
 import pytest
@@ -34,7 +35,8 @@ def student_texts(count, seed=20261208):
     spaces, known and unknown functions, the trigonometric functions and the names that STACK protects."""
     rng = random.Random(seed)
     atoms = ['x', 'y', 'z', 'a', 'b', 'ab', 'xy', 'abc', 'pi', 'e', 'i', 'alpha', 'x2', 'a2b3', '2', '3', '10', 'n', 't', 'xyz', 'pix',
-             'ex', 'sin', 'cos', 'ln', 'sqrt', 'f', 'g', 'h', 'x_1', 'k', 'sinx', 'cosx', 'Sin', 'xx']
+             'ex', 'sin', 'cos', 'ln', 'sqrt', 'f', 'g', 'h', 'x_1', 'k', 'sinx', 'cosx', 'Sin', 'xx',
+             '[1]', '{1}', '{a,b}', '%e', '%pi', '%i', '%pix', '%ex']
     functions = ['sin', 'cos', 'ln', 'sqrt', 'xsin', 'tan', 'abs', 'exp', 'asin', 'ncos']
 
     def term(depth=0):
@@ -52,7 +54,10 @@ def student_texts(count, seed=20261208):
             wide = operator not in ('', ' ', '  ')
             out += rng.choice(['', ' ']) * wide + operator + rng.choice(['', ' ']) * wide + term(depth)
         return out
-    return sorted({expression() for _ in range(count)})
+    # Not generated: a list or a set that is applied like a function ({1}(x), PHP's application of a value: the grammar of the engine has no such call), and the
+    # words of the language that the lexer of STACK reads as keywords (the concatenation of two atoms can make one: if).
+    skip = re.compile(r'[\]}]\s*\(|\b(?:if|do|in|for|then|else|elseif|from|step|thru|unless|while|next|return)\b')
+    return sorted({text for text in (expression() for _ in range(count)) if not skip.search(text)})
 
 
 def normal(text):
@@ -105,6 +110,20 @@ def test_stack_examples_of_the_modes(tmp_path, text, mode, string, valid):
     if valid:
         assert expected['string'].replace('%', '') == string.replace('%', '')
         assert got['canonical'].replace('%', '').replace('(', '').replace(')', '') == string.replace('%', '').replace('(', '').replace(')', '')
+
+
+@pytest.mark.parametrize('text', ['[1]x', '{1}x', '[1,2]x', 'x %e', '2 %pi', '%pix', 'x[1]', '[1] x', '{a,b}2', '%e2', '%pi x', 'x%pi', '2%e', 'a %i', '%i%i'])
+def test_brackets_and_percent_names_in_every_mode(tmp_path, text):
+    cases = [{'kind': 'x', 'text': text, 'mode': mode} for mode in range(8)]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', cases)
+    for case, expected, got in zip(cases, reference, ours):
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got['status'], got['feedback'])
+        if expected['valid']:
+            strip = lambda t: ''.join(c for c in t if c not in '%() ')
+            assert strip(expected['string']) == strip(got['canonical']), (case, expected['string'], got['canonical'])
+        else:
+            assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
 
 
 def numeric_texts():

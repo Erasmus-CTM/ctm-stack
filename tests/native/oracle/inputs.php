@@ -110,8 +110,14 @@ foreach ($request['cases'] as $case) {
             $params = ['inputform' => true, 'qmchar' => false, 'pmchar' => 1, 'nosemicolon' => true, 'keyless' => true,
                 'dealias' => true, 'nounify' => 1, 'nontuples' => false];
             $row['string'] = $answer->ast_to_string(null, $params);
-            $row['digits'] = $answer->get_decimal_digits();
-            $row['isint'] = $answer->is_int();
+            // STACK's own code raises on a list root (name->value of an MP_List): not a verdict of the input.
+            try {
+                $row['digits'] = $answer->get_decimal_digits();
+                $row['isint'] = $answer->is_int();
+            } catch (Throwable $error) {
+                $row['digits'] = null;
+                $row['isint'] = null;
+            }
         }
     }
     $report['cases'][] = $row;
