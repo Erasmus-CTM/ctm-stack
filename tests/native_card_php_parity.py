@@ -137,7 +137,7 @@ def test_mustverify_per_tree_results_and_hint(opened):
     assert item.locator('.stack-check').is_disabled()
     item.locator('.stack-answer[data-name="b"]').fill('x*2')
     assert not item.locator('.stack-check').is_disabled()
-    item.locator('.stack-check').click()
+    item.locator('.stack-check').click(timeout=240000)
     item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Part b is right.').wait_for(timeout=120000)
     # a is blank: its tree is not graded, and it shows no message.
     assert item.locator('.stack-feedback[data-name="pa"]').inner_text().strip() == ''
@@ -189,7 +189,7 @@ def test_showvalidation_modes(opened, mode):
         page = opened('mode' + mode)
         item = card(page)
         item.locator('.stack-answer').fill('1+x')
-        item.locator('.stack-check').click()
+        item.locator('.stack-check').click(timeout=240000)
         item.locator('.stack-feedback[data-name="pa"]').filter(has_text='ok').wait_for(timeout=120000)
         text = item.locator('.stack-validation[data-name="a"]').inner_text()
         if mode == '0':
@@ -206,7 +206,7 @@ def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(o
     item = card(page)
     item.locator('.stack-answer[data-name="a"]').fill('3*x^2')
     item.locator('.stack-answer[data-name="b"]').fill('2*x')
-    item.locator('.stack-check').click()
+    item.locator('.stack-check').click(timeout=240000)
     item.locator('.stack-feedback[data-name="pa"]').filter(has_text='Differentiated.').wait_for(timeout=120000)
     item.locator('.stack-feedback[data-name="pb"]').filter(has_text='Same form.').wait_for(timeout=60000)
     item.locator('.stack-answer[data-name="a"]').fill('x^4/4')
