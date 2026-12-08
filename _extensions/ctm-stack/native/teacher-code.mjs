@@ -237,7 +237,7 @@ export function createTeacherCode(){
         const name=norm(n.name.value);
         if(name==='lambda'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
         if(name==='block'&&n.args[0]?.kind==='MPList')n.args[0].items.forEach(binder);
-        if(['makelist','sum','product','create_list'].includes(name))binder(n.args[1]);
+        if(['makelist','sum','product','create_list','lsum'].includes(name))binder(n.args[1]);
         if(CONTEXT_ORDER.has(name))n.args.forEach(binder);
       }
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
@@ -419,11 +419,14 @@ export function createTeacherCode(){
         if(constants.has(n.value)&&!state.noMap.has(n.value)&&!PLAIN_SCOPE.get(norm(n.value))) replacements.push([n.position.start.offset,n.position.end.offset,constants.get(n.value)]);
         return;
       }
-      if(n.kind==='MPOperation'&&['and','or'].includes(n.op)){
+      // at_general_cas.class.php:120-125 gives the operands of an answer test the logic nouns (set_nounify(2)); the teacher's own code (question
+      // and feedback variables, CASText) is written to Maxima as it is (ast.container.silent.class.php: nounify is null), so `not`, `and`
+      // and `or` evaluate there.
+      if(options.logicnoun&&n.kind==='MPOperation'&&['and','or'].includes(n.op)){
         const start=n.lhs.position.end.offset,end=n.rhs.position.start.offset;
         replacements.push([start,end,source.slice(start,end).replace(new RegExp('\\b'+n.op+'\\b'),'noun'+n.op)]);
       }
-      if(n.kind==='MPPrefixOp'&&n.op.trim()==='not'){
+      if(options.logicnoun&&n.kind==='MPPrefixOp'&&n.op.trim()==='not'){
         const start=n.position.start.offset,end=n.rhs.position.start.offset;
         replacements.push([start,end,source.slice(start,end).replace(/\bnot\b/,'nounnot')]);
       }
@@ -606,10 +609,10 @@ export function createTeacherCode(){
 
   // One author expression (answer-test arguments, input teachers, CASText blocks, options): no assignments or
   // definitions of its own.
-  function operand(source,where,random=false){
+  function operand(source,where,random=false,logicnoun=false){
     const root=parse(source,where),items=root.items.filter(i=>i.kind!=='MPComment');
     if(items.length!==1||items[0].kind!=='MPStatement'||items[0].flags.length)fail(where,'expected one author expression without evaluation flags');
-    const found=analyse(items[0].expression,source,where,random,{noDefinitions:true});
+    const found=analyse(items[0].expression,source,where,random,{noDefinitions:true,logicnoun});
     if(found.written.size||found.defined.size)fail(where,'nested writes or function definitions require a separate capability');
     return found;
   }

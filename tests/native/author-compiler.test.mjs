@@ -323,3 +323,11 @@ test('fact sheets, lang, hint and todo blocks compile to static text', () => {
   assert.ok(text.includes('factsheet') && text.includes('Hi') && !text.includes('Moi') && text.includes('stack-hint') && text.includes('stack_todo'), text);
   assert.throws(() => compileIR(question('[[facts:nonexistent_sheet]]')));
 });
+
+test('not, and and or evaluate in the teacher variables and are logic nouns only in the operands of an answer test', () => {
+  const model=withTree('a:true;b:sublist([true,false],lambda([e],not(e)));c:a and b;', '');
+  model.prts[0].nodes[0].student='ans and a';
+  const compiled=compileIR(model);
+  assert.ok(!/noun(and|not|or)/.test(compiled.variables.statement), compiled.variables.statement);
+  assert.ok(JSON.stringify(compiled.prts).includes('nounand'), 'at_general_cas.class.php:120-125 nounifies the operands of a test');
+});

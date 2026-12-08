@@ -221,8 +221,8 @@ export function compileIR(question){
     for(const node of prt.nodes){
       const where='question/prt/'+prt.name+'/n/'+node.name;
       if(!data.answerTests[node.test]&&node.test!=='PythonChecker')fail(where,'unsupported native answer test '+node.test);
-      const student=operand(node.student,where+'/student');
-      const teacher=node.teacher?operand(node.teacher,where+'/teacher'):{text:'""',read:new Set()};
+      const student=operand(node.student,where+'/student',false,true);
+      const teacher=node.teacher?operand(node.teacher,where+'/teacher',false,true):{text:'""',read:new Set()};
       // prt.class.php:641-648: STACK protects the names of two Maxima variables in the test options before parsing them.
       const optionText=node.options?node.options.split('assume_pos').join('assumepos').split('assume_real').join('assumereal'):'';
       // The options are part of the call only for a test that takes them (prt.class.php:615-624, controller.class.php:84-130):
