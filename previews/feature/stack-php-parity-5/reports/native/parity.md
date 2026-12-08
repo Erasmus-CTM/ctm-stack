@@ -6,8 +6,8 @@
 | Rank and pivot columns of B | `course-b-rank-pivots.xml` | 4/4 | 4/4 | – |
 | A basis for the null space of C | `course-c-nullspace.xml` | 9/9 | rejects every seed: Native compiler: Native matrix teacher exceeds its shape bound | – |
 | A nonidentity integer matrix with determinant one | `determinant-one.xml` | 7/7 | 7/7 | – |
-| Finite author helpers | `finite-author-helpers.xml` | 4/4 | not prepared: input: reserved or unsupported native name sequence | – |
-| Finite scalar collections | `finite-collections.xml` | 4/4 | not prepared: input: reserved or unsupported native name sequence | – |
+| Finite author helpers | `finite-author-helpers.xml` | 4/4 | 4/4 | – |
+| Finite scalar collections | `finite-collections.xml` | 4/4 | 4/4 | – |
 | Hyperbolic equivalence | `hyperbolic-equivalence.xml` | 4/4 | 4/4 | – |
 | Nested finite collections | `nested-collections.xml` | 4/4 | 4/4 | – |
 | Rectangle and triangle measurements | `numerical-measurement.xml` | 3/3 | 3/3 | – |
@@ -32,15 +32,15 @@
 | AlgMap-15.1 | `corpus/AlgMap-15-1.xml` | rejects every seed: AlgMap-15.1: instantiation: Unexpected character '?' (U+003F) at position 1 | not prepared: question/prt/prt1/n/0/student: unsupported Maxima syntax: | – |
 | AlgMap-2.1 | `corpus/AlgMap-2-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-2.5 | `corpus/AlgMap-2-5.xml` | 2/2 | 2/2 | – |
-| AlgMap-3.1 | `corpus/AlgMap-3-1.xml` | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | not prepared: question/variables: reserved or unsupported native name simp | – |
-| AlgMap-3.3 | `corpus/AlgMap-3-3.xml` | rejects every seed: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
+| AlgMap-3.1 | `corpus/AlgMap-3-1.xml` | not prepared: AlgMap-3.1: prt[prt1]/node[0]/answertest: unsupported answer test 'EqualComAssRules' | 5/5 | – |
+| AlgMap-3.3 | `corpus/AlgMap-3-3.xml` | rejects every seed: AlgMap-3.3: questionvariables[simp]: reassigned variable is unsupported | 4/4 | – |
 | AlgMap-4.1 | `corpus/AlgMap-4-1.xml` | 2/2 | 2/2 | – |
 | AlgMap-4.13 | `corpus/AlgMap-4-13.xml` | 4/4 | 4/4 | – |
-| AlgMap-5.1 | `corpus/AlgMap-5-1.xml` | rejects every seed: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported | not prepared: question/variables: reserved or unsupported native name simp | – |
+| AlgMap-5.1 | `corpus/AlgMap-5-1.xml` | rejects every seed: AlgMap-5.1: questionvariables[simp]: reassigned variable is unsupported | 2/2 | – |
 | AlgMap-6.4 | `corpus/AlgMap-6-4.xml` | 3/3 | 3/3 | – |
 | AlgMap-6.7 | `corpus/AlgMap-6-7.xml` | 2/2 | 2/2 | – |
 | AlgMap-7.1 | `corpus/AlgMap-7-1.xml` | 2/2 | 2/2 | – |
-| AlgMap-7.10 | `corpus/AlgMap-7-10.xml` | rejects every seed: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported | not prepared: question/variables: reassigned question variable ta | – |
+| AlgMap-7.10 | `corpus/AlgMap-7-10.xml` | rejects every seed: AlgMap-7.10: questionvariables[ta]: reassigned variable is unsupported | 3/3 | – |
 | AlgMap-8.10 | `corpus/AlgMap-8-10.xml` | 2/4 (1/3 seeds accepted) | 4/4 | 1, 2, seeds accepted |
 | AlgMap-8.5 | `corpus/AlgMap-8-5.xml` | 4/4 | 4/4 | – |
 | AlgMap-9.1 | `corpus/AlgMap-9-1.xml` | 1/1 | 1/1 | – |
@@ -54,7 +54,7 @@
 | LinearAlgebra_elementary_4 | `corpus/LinearAlgebra_elementary_4.xml` | 2/2 | 2/2 | – |
 | Logs_1 | `corpus/Logs_1.xml` | 3/3 | 3/3 | – |
 | Matrices_find det 2*2 | `corpus/Matrices_find-det-2-2.xml` | not prepared: Matrices_find det 2*2: Matrices_find det 2*2: questionvariables/statement[5]: Function determinant is not allo | 2/2 | – |
-| Numerical input (min sf) | `corpus/Numerical_input_min_sf.xml` | not prepared: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported | not prepared: Numerical input (min sf): input[ans1]/options: input option 'minsf' is unsupported (supported: hideanswer, all | – |
+| Numerical input (min sf) | `corpus/Numerical_input_min_sf.xml` | not prepared: Numerical input (min sf): input[ans1]/options: input-specific options are unsupported | 2/2 | – |
 | 7.3.26 (Write sim. eqns. with matrices) (presentation teaching copy) | `corrected/7-3-26-(Write-sim-eqns-with-matrices).xml` | 1/1 | 1/1 | – |
 | AlgMap-1.5 (corrected teaching copy) | `corrected/AlgMap-1-5.xml` | 2/2 | 2/2 | – |
 | AlgMap-2.5 (corrected teaching copy) | `corrected/AlgMap-2-5.xml` | 3/3 | 3/3 | – |
