@@ -92,7 +92,7 @@ jobs:
           CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
         run: |
           export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
-          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_options_oracle.py \
+          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py \
             > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
           cat "$RUNNER_TEMP/php-parity.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
@@ -110,6 +110,18 @@ jobs:
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
         run: node tests/native/author-safety.test.mjs
+      - name: The written learner answer is the tree the learner typed (never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+        run: |
+          python - <<'PY'
+          import json,os,zipfile
+          folder=os.environ['CTM_CHECKERS_EXTENSION'];d=json.load(open(folder+'/checkers.json'))
+          out=os.path.join(os.environ['RUNNER_TEMP'],'admission');os.makedirs(out,exist_ok=True)
+          with zipfile.ZipFile(os.path.join(folder,d['parts']['stack']['wheel'])) as z:
+              for f in ('admission.js','admission-data.json'):open(os.path.join(out,f),'wb').write(z.read('ctm_checkers/stack/'+f))
+          PY
+          CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission" node tests/native/learner-source.test.mjs
       - name: Two questions in one worker do not see each other's orderings, facts, definitions, variables or simp (never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3

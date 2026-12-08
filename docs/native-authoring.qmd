@@ -360,6 +360,14 @@ check on every PRT. Wrong-answer probes are retained as author evidence.
 Question-test support is bounded by the importer and is not a claim to every
 Moodle test sentinel or expectation mode.
 
+The learner's answer reaches Maxima as the tree that was typed: `a*b*c` is one product of three factors and `a+b+c` one sum of three terms
+(parentheses are written only where precedence and associativity need them, and an explicit `(a*b)*c` keeps its inner product). A numerical
+input takes numbers, constants such as `%pi` and expressions such as `sqrt(2)`; it refuses an answer that contains variables. The inline teacher's
+answer of an input is evaluated with the question's simplification setting and then compared with `simp:false`. A question's functions are
+declared local in the one `local(...)` of the program, and the functions that a PRT's feedback variables define in the one `local(...)` of that
+tree's function. The review snapshot shown to the author evaluates a node's arguments with the inputs unassigned: an argument that needs an input's
+value is shown as its own text, and a simplifying test is evaluated with `simp:true`.
+
 A learner can press **Check answer** at once, as in Moodle: STACK grades each
 response tree only when every input it reads has been answered and, for an input
 with `mustverify` (STACK's default), validated for its current text, which the
