@@ -212,6 +212,11 @@
   // A printed value that is run as a program again (the value of an option, the display of an option): the author's data, never
   // the learner's text. A name that could reach the system, a Lisp call or a string made into code stops it.
   const CHOICE_FORBIDDEN = /(^|[^A-Za-z0-9_])(?:eval_string|parse_string|batchload|batch|load|loadfile|system|lisp|to_lisp|compile_file|translate_file|with_stdout|openr|openw|opena|read|apply|funmake|define|kill|remvalue|stringout|save|plot2d|plot3d|draw|printf|print|error|errcatch|catch|throw)\s*\(|\?/;
+  // The printed value of a chosen option (only _INPUT_STRING and the canonical form read it, never a program): length and control characters.
+  function choiceShown(text) {
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text) || text.length > 8192) throw fault('A choice of the input is not a value that may be shown', 'author');
+    return text;
+  }
   function choiceText(text) {
     const outside = text.replace(/"(?:\\.|[^"\\])*"/g, '""');
     if (CHOICE_FORBIDDEN.test(outside) || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text) || text.length > 8192) throw fault('A choice of the input is not an expression that may be evaluated', 'author');
@@ -704,7 +709,7 @@
             else { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
             continue;
           }
-          const shown = choiceText(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
+          const shown = choiceShown(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
           const source = choiceExpression(input, model, choiceVariable(question, input), chosen);
           admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown)};
           continue;

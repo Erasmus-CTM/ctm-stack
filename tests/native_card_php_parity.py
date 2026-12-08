@@ -128,13 +128,13 @@ def opened(site):
 def card(page):
     # The page reloads once while the service worker isolates it (ctm-libs' bounded COI protocol), unless something was touched first: let that
     # settle before the test touches anything, so no step runs on a document that is about to be replaced.
+    # coi-serviceworker.js sets qpyodideCoiOutcome ("ready", then after the reload that did not isolate: "unavailable"); an isolated page needs
+    # no reload. WebKit's reload ends in "unavailable", the other engines in an isolated page. A page that is neither fails, with the state.
     try:
-        page.wait_for_function('() => window.crossOriginIsolated || window.qpyodideCoiSettled', timeout=60000)
+        page.wait_for_function('() => window.crossOriginIsolated || window.qpyodideCoiOutcome === "unavailable" || !!window.qpyodideCoiSettled', timeout=120000)
     except Exception as error:
-        # WebKit's service worker does not isolate the page (native_browser.py skips its isolation test there), so there is no reload to wait
-        # for; any other browser that never isolates is a failure, not something to ignore.
-        if os.environ.get('CTM_STACK_BROWSER', 'chromium') != 'webkit':
-            raise AssertionError('the page never became cross-origin isolated: %s' % error) from None
+        state = page.evaluate('() => [window.crossOriginIsolated, window.qpyodideCoiOutcome, !!window.qpyodideCoiSettled]')
+        raise AssertionError('the page never settled its cross-origin isolation (isolated, outcome, settled) = %s: %s' % (state, error)) from None
     item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
     try:

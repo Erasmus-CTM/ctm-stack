@@ -275,3 +275,8 @@ test('a quote refuses calls that evaluate or build code, at any depth', () => {
   for (const text of ["ta:'(ev(x,f=eval_string));", "ta:'(ev(x,eval_string));", "x:\"eval_string\";ta:'(ev(f(\"1\"),f=x));", "ta:'(ev(f(\"1\"),f=\"eval_string\"));"])
     assert.throws(() => compileIR(question('{@ta@}', text)), /quoted executable syntax|function-valued symbol/, text);
 });
+
+test('castext() in question variables is refused, not left as an unevaluated call', () => {
+  assert.throws(() => compileIR(question('{@a@}', 'a:castext("one {@x@}");')), /castext\(\) in question or feedback variables/);
+  assert.throws(() => compileIR(question('{@ta@}', 'ta:[[1,true,castext("one {@x@}")],[2,false]];')), /castext\(\)/);
+});

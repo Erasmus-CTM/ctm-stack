@@ -139,8 +139,8 @@ teacher answer is a list of `[value, correct]` or `[value, correct, display]` en
 order of that list: an author who wants them permuted writes it with `random_permutation`, which runs under the
 variant's seed like every other question variable (the engine has no `shuffle` option of its own). A display is a Maxima
 string (shown as text with modest markup, never as a script), or an expression, shown as written or, with the
-`LaTeX`, `LaTeXdisplay` or `LaTeXdisplaystyle` option, as the TeX that Maxima makes of it; CASText in a display
-(`castext(...)`) is not supported and stops the build. The author's list is evaluated once per program, where the
+`LaTeX`, `LaTeXdisplay` or `LaTeXdisplaystyle` option, as the TeX that Maxima makes of it; `castext(...)` in
+question or feedback variables, a display included, is refused when the question is compiled. The author's list is evaluated once per program, where the
 question variables run, and kept in the program: an option is an element of that evaluated list, never printed and read
 again as text. The learner's browser sends only the keys of the options (a number, or numbers for a checkbox) and the engine
 takes the value from the list, so no learner text reaches the program; the options and displays of the list are the author's

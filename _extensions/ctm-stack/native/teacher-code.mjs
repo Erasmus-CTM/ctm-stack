@@ -452,6 +452,7 @@ export function createTeacherCode(){
       return names;
     }
     function call(n,depth,asCallback){
+      if(n.name.kind==='MPIdentifier'&&norm(n.name.value)==='castext')fail(where,'castext() in question or feedback variables is not supported by the native engine (its text is not evaluated here)');
       if(quoted>0){
         // Nothing inside a quote is rewritten, and a quoted expression is evaluated later (ev, an answer test, a text): a call that builds or
         // runs code, or whose head is not a plain name, is refused at any depth of a quote, whatever groups or lists surround it.
