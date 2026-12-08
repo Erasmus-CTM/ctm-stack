@@ -264,7 +264,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="odd">
 <td><a href="../native/corpus.html">The STACK corpus on Maxima</a></td>
-<td>The 35 STACK questions of the <a href="../corpus.html">SymPy corpus page</a>, run on Maxima. 27 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question)</td>
+<td>The 35 STACK questions of the <a href="../corpus.html">SymPy corpus page</a>, run on Maxima. 33 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question)</td>
 </tr>
 <tr class="even">
 <td><a href="../native/python.html">Custom Python checkers</a></td>
@@ -290,7 +290,7 @@ ul.task-list li input[type="checkbox"] {
 <li>An empty text (string) input is blank and not graded, as in STACK, unless the input has the option <code>allowempty</code>. The input option <code>hideanswer</code> is accepted; the card never shows a model answer, so there is nothing to hide.</li>
 <li>Each response tree is graded when the inputs it reads are answered and verified, as in STACK. The first <strong>Check answer</strong> validates an input with <code>mustverify</code> (STACK’s default) and the second grades it; a blank or invalid input only holds back the trees that read it.</li>
 <li>The question’s display options (multiplication sign, complex unit, inverse trigonometric names, logic symbols, matrix brackets and square-root sign) are applied by STACK’s own Maxima setters. The default multiplication sign is a dot, as in STACK; before, <code>2*3</code> was written with a thin space.</li>
-<li>Not supported, and stopping the build with a reason: the question options decimal sign <code>,</code> and scientific notation <code>E</code>, the <code>[[foreach]]</code> block, an input’s <code>allowempty</code> other than on a string input, a syntax hint on a matrix input, question files of types other than images and audio/video, and the other items listed on the <a href="../docs/native-authoring.html#current-capability-boundary">authoring page</a>.</li>
+<li>Not supported, and stopping the build with a reason: the question options decimal sign <code>,</code> and scientific notation <code>E</code>, the <code>[[foreach]]</code> block, an input’s <code>allowempty</code> other than on a string or choice input, a syntax hint on a matrix input, question files of types other than images and audio/video, and the other items listed on the <a href="../docs/native-authoring.html#current-capability-boundary">authoring page</a>.</li>
 <li>A “passes” on the corpus page covers the seeds that were tried (1 to 3 of each backend), not every variant a question can draw. The cards show the first seed the question’s XML deploys.</li>
 </ul>
 <p>The <a href="../native/corpus.html">corpus page</a> shows what that means for 35 real questions, and the <a href="../docs/native-authoring.html">authoring page</a> lists the supported features.</p>

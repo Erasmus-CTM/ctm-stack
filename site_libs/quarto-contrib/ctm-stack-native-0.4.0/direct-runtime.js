@@ -16,10 +16,17 @@
     // they renamed; kill removes what is left of the renaming. remarray removes the hashed arrays that the program created (b[i]:x) and
     // nothing else of the symbol: a function or a value of the library under the same name stays. Other
     // persistent definers (operators, let rules, structures, array declarations) are refused in teacher code, see teacher-code.mjs.
+    // ctm_v0 is the baseline of the values that the runtime and STACK's library start with: kill, which ends an ordering, would remove one that
+    // an ordering named, so it is bound again from this list (the compiler and ctm_order_guard also refuse to order a symbol that has a property).
     const ISOLATION = ['ctm_facts0:facts()', 'ctm_arrays0:append(arrays,[])',
-      'ctm_isolation_end():=block([ctm_o,ctm_d,ctm_r],'
+      'ctm_v0:map(lambda([ctm_s],[string(ctm_s),ev(ctm_s)]),values)',
+      'ctm_isolation_end():=block([ctm_o,ctm_d,ctm_r,ctm_cur],'
       + 'ctm_o:errcatch(unorder()),'
       + 'if listp(ctm_o) and length(ctm_o)=1 and listp(ctm_o[1]) and length(ctm_o[1])>0 then errcatch(apply(kill,ctm_o[1])),'
+      // kill removes the bindings that the runtime starts with when an ordering named them (ordergreat(i,j,k), orderless(e,pi)):
+      // the baseline is bound again (e, i, pi, Pi and PI are the constants), so later programs of the worker read them as before.
+      + 'e:%e,i:%i,pi:%pi,Pi:%pi,PI:%pi,'
+      + 'errcatch(block([ctm_p],ctm_cur:map(lambda([ctm_s],string(ctm_s)),values),for ctm_p in ctm_v0 do if not member(ctm_p[1],ctm_cur) then parse_string(ctm_p[1])::ctm_p[2])),'
       + 'ctm_d:errcatch(setdifference(setify(facts()),setify(ctm_facts0))),'
       + 'if listp(ctm_d) and length(ctm_d)=1 and not emptyp(ctm_d[1]) then errcatch(forget(listify(ctm_d[1]))),'
       + 'ctm_r:errcatch(setdifference(setify(arrays),setify(ctm_arrays0))),'
