@@ -363,8 +363,12 @@ export function createTeacherCode(){
         fail(where,'unsupported parameter');
       }
     }
-    const plainFlag=f=>f.kind==='MPIdentifier'&&!state.variableNames.has(f.value)&&!written.has(f.value)
-      &&(evaluationFlags.has(f.value)||callbacks.has(f.value)||(data.security[f.value]?.evflag&&data.security[f.value].evflag!=='f')||(data.security[f.value]?.evfun&&data.security[f.value].evfun!=='f'));
+    // A name with the evflag property is a flag to ev whatever the program bound it to (ev(x,simp) with simp:false still simplifies,
+    // and the value is never read), so it stays a bare name: wrapping it would evaluate it. Any other name is plain only if the
+    // program neither assigns nor writes it.
+    const propertyFlag=f=>f.kind==='MPIdentifier'&&(evaluationFlags.has(f.value)||(data.security[f.value]?.evflag&&data.security[f.value].evflag!=='f'));
+    const plainFlag=f=>propertyFlag(f)||f.kind==='MPIdentifier'&&!state.variableNames.has(f.value)&&!written.has(f.value)
+      &&(callbacks.has(f.value)||(data.security[f.value]?.evfun&&data.security[f.value].evfun!=='f'));
     function evFlag(flag,depth){
       // A flag of ev: an evaluation flag or function the security map allows, a pure callback, a variable of the author
       // (it holds equations), or an equation or a list of equations (a substitution).

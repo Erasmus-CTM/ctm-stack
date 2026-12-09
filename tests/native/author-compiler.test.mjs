@@ -323,6 +323,15 @@ test('fact sheets, lang, hint and todo blocks compile to static text', () => {
   assert.throws(() => compileIR(question('[[facts:nonexistent_sheet]]')));
 });
 
+test('a flag that a program also assigns stays a bare flag name', () => {
+  // ev(x,simp) with simp:false still simplifies: the flag is a property of the name, so it is not evaluated (not wrapped in ctm_bindcheck).
+  const compiled = compileIR(question('{@ev(a/b, simp)@}', 'simp:true;a:4;b:6;simp:false;'));
+  const text = compiled.variables.statement + compiled.texts.questiontext;
+  assert.ok(/ev\(%_E\([^)]*\),simp\)/.test(text) && !/ctm_bindcheck\(simp\)/.test(text), text);
+  const other = compileIR(question('{@ev(a/b, f)@}', 'f:[a=1];a:4;b:6;')).texts.questiontext + compileIR(question('{@ev(a/b, f)@}', 'f:[a=1];a:4;b:6;')).variables.statement;
+  assert.ok(/ctm_bindcheck\(f\)/.test(other), 'a variable that holds equations is still checked when it is read');
+});
+
 test('not, and and or evaluate in the teacher variables and are logic nouns only in the operands of an answer test', () => {
   const model=withTree('a:true;b:sublist([true,false],lambda([e],not(e)));c:a and b;', '');
   model.prts[0].nodes[0].student='ans and a';
