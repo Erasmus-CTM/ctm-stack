@@ -49,9 +49,10 @@ function mathMode(source) {
   }
   return mode!==null;
 }
-// TeX commands that write into the page (links, ids, classes, styles, attributes) or load code; the page neutralises them in every text that it typesets
-// (ctm-stack.js, neutraliseTeX, the same list), and a question that writes one in its own text is refused here. \require stays for the extensions that only take TeX.
-const UNSAFE_TEX=/\\(?:(?:href|url|cssId|class|style|unicode|data|mmlToken|csname|bbox|html[A-Za-z]*)(?![A-Za-z])|require(?![A-Za-z])(?!\s*\{\s*(?:ams|boldsymbol|braket|cancel|color|enclose|mathtools|mhchem|physics)\s*\}))/;
+// TeX commands that write into the page (links, ids, classes, styles, attributes), load code, or define a macro or an environment that MathJax keeps for every
+// later formula of the page; the page neutralises them in every text that it typesets (ctm-stack.js, neutraliseTeX, the same list), and a question that writes one
+// in its own text is refused here. \require stays for the extensions that only take TeX.
+const UNSAFE_TEX=/\\(?:(?:href|url|cssId|class|style|unicode|data|mmlToken|csname|bbox|html[A-Za-z]*|def|gdef|edef|xdef|let|futurelet|global|newcommand|renewcommand|providecommand|DeclareMathOperator|newenvironment|renewenvironment|newcolumntype|Newextarrow|setOptions|begingroup|endgroup)(?![A-Za-z])|require(?![A-Za-z])(?!\s*\{\s*(?:ams|boldsymbol|braket|cancel|color|enclose|mathtools|mhchem|physics)\s*\}))/;
 export function compileIR(question){
   const teacher=createTeacherCode();
   const {keyval,operand,castextOperand,safeName}=teacher;
@@ -85,7 +86,7 @@ export function compileIR(question){
       if(++count>3000)fail(where,'CASText exceeds its node bound');
       if(n.kind==='CTPRaw'){
         const unsafe=UNSAFE_TEX.exec(n.value);
-        if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style or a loaded extension of the page');
+        if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
         return literal(n.value);
       }
       if(n.kind==='CTPIOBlock'&&n.channel==='facts'){

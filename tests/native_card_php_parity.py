@@ -55,17 +55,24 @@ def both(name, test, sans, tans, options, true_text, false_text, false_penalty='
     return xml.replace('<falsepenalty/>', '<falsepenalty>%s</falsepenalty>' % false_penalty)
 
 
-def project(tmp, questions):
-    """questions: {label: xml}. Returns the rendered site folder."""
+def project(tmp, questions, pages=None):
+    """questions: {label: xml}; a label that a page of `pages` holds has no page of its own. pages: {name: [labels]}, pages with several cards.
+    Returns the rendered site folder."""
     folder = tmp / 'project'
     (folder / '_extensions').mkdir(parents=True)
     shutil.copytree(ROOT / '_extensions/ctm-stack', folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
     ctm_parts.install(folder, '')
     (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nfilters:\n  - ctm-stack\n')
     # One page per question: every card boots its own Maxima, and several on one page starve a small CI runner.
+    for name, labels in (pages or {}).items():
+        (folder / (name + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\nPage math $x^2$.\n\n' + ''.join(
+            '```{.stack-question}\n#| label: %s\n#| file: %s.xml\n#| question: Parity\n#| variants: 1\n```\n\n' % (label, label) for label in labels))
     for label, xml in questions.items():
         (folder / (label + '.xml')).write_text(xml)
-        (folder / (label + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\n'
+        if any(label in labels for labels in (pages or {}).values()):
+            continue
+        # The page of the hostile question has math of its own, so that MathJax (Quarto's, tex-chtml-full) is the page's and typesets it at load.
+        (folder / (label + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\n' + ('Page math $x^2$.\n\n' if label == 'pwn' else '') +
             '```{.stack-question}\n#| label: %s\n#| file: %s.xml\n#| question: Parity\n#| variants: 1\n```\n' % (label, label))
     env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
     result = subprocess.run([os.environ.get('QUARTO', 'quarto'), 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
@@ -85,6 +92,7 @@ def serve(site):
         for page in site.rglob('*.html'):
             page.write_text(re.sub(r'https://cdn\.jsdelivr\.net/npm/mathjax@[^/"\']+/es5/', '/__mathjax/', page.read_text()))
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(site)))
+    httpd.root = site
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
@@ -126,7 +134,22 @@ def site(tmp_path_factory):
     # The learner's own words reach the page in the feedback: a string input and the feedback that repeats it.
     echo = make([input_xml('ans1', '"a"', type='string', mustverify='0', showvalidation='0')],
         [both('prt1', 'AlgEquiv', 'ans1', '"a"', '', escape('<span id="echo">You wrote {@ans1@}</span>'), escape('<span id="echo">You wrote {@ans1@}</span>'))])
-    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, **modes, **choices}))
+    # Author HTML that runs script when the page is parsed (a handler on an image, on an svg, on an element, a link with a script URL), and TeX that a value
+    # writes ({@t@} of a computed string: the build cannot see it). None may reach the page before ctm-stack.js has cleaned it, nor at all.
+    def hostile_text(label):
+        return ('<p id="pwn">Hostile <img src="x" onerror="window.__pwned=31"> <svg onload="window.__pwned=32"></svg> raw {#s#} and \\({@t@}\\) '
+                '<b id="pwnb" onclick="window.__pwned=33">b</b> <a id="pwna" href="javascript:window.__pwned=36">JS</a> \\({@u@}\\) %s</p>' % label)
+    pwn_variables = ('s:sconcat("\\\\","href{javascript:window.__pwned=34}{CLICKS}");t:sconcat("\\\\","href{javascript:window.__pwned=35}{CLICKT}");'
+                     'u:sconcat("\\\\","def\\\\pi{\\\\text{HACKEDPI}}x");')
+    pwn = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
+        variables=pwn_variables, text=hostile_text('pwn'))
+    # Two cards on one page: the first writes a place that the second page script would trip over (a matrix place whose specification is not readable).
+    forged = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
+        variables=pwn_variables, text='<p id="forged">Card A <span class="stack-matrix" data-name="ans1" data-matrix-spec="{">m</span></p>')
+    after = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
+        variables=pwn_variables, text='<p id="after">Card B \\({@t@}\\) and \\(x^2\\)</p>')
+    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
+                               **modes, **choices}, pages={'two': ['zforged', 'zafter']}))
 
 
 @pytest.fixture()
@@ -134,9 +157,26 @@ def opened(site):
     with sync_playwright() as pw:
         browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
 
-        def open_page(label):
-            page = browser.new_page()
+        def open_page(label, block=None, watch=False):
+            # A script of the page that does not load: the service worker of the page (cross-origin isolation) would fetch it past the route.
+            page = (browser.new_context(service_workers='block') if block else browser.new_context()).new_page()
             page.log = []
+            if block:
+                page.route(block, lambda route: route.abort())
+            if watch:
+                # Everything that an author's text could run or follow, seen at any moment from the first byte of the page: a handler attribute, a link that runs script.
+                page.add_init_script("""(() => {
+                  window.__seen = [];
+                  const scan = node => {
+                    if (!node || node.nodeType !== 1) return;
+                    for (const element of [node, ...node.querySelectorAll('*')]) {
+                      for (const name of element.getAttributeNames()) if (/^on/i.test(name)) window.__seen.push(element.localName + '[' + name + ']');
+                      if (element.localName === 'a' && /^[\\s\\u0000-\\u001f\\u200b]*javascript:/i.test(element.getAttribute('href') || '')) window.__seen.push('a[href=javascript:]');
+                    }
+                  };
+                  new MutationObserver(records => records.forEach(record => { record.addedNodes.forEach(scan); if (record.type === 'attributes') scan(record.target); }))
+                    .observe(document, {subtree: true, childList: true, attributes: true});
+                })();""")
             page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
             page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
             page.on('requestfailed', lambda request: page.log.append('requestfailed: %s' % request.url))
@@ -404,3 +444,66 @@ def test_tex_that_a_learner_types_cannot_write_links_into_the_page(opened):
         raise AssertionError('no feedback: %s\n%s\n%s' % (item.inner_html()[:2500], '\n'.join(page.log[-20:]), error)) from None
     state = hostile_state(page, item, '#echo')
     assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [], state
+
+
+HOOKS = '() => [typeof CTMStackSanitize, typeof CTMStackSetAuthorHTML, typeof CTMStackTypeset, typeof CTMStackMathGuard]'
+DATA = re.compile(r'<script type="application/json" class="ctm-stack-data">(.*?)</script>', re.S)
+
+
+def test_the_page_as_built_holds_no_text_of_the_question(site):
+    # The text of a question is written by its author (and by values that the build cannot see): the page has none of it until ctm-stack.js has cleaned it.
+    html = (site.root / 'pwn.html').read_text(encoding='utf-8')
+    data = DATA.findall(html)
+    assert len(data) == 1, len(data)
+    # The data is a script that the browser does not run, and no text of it can end the script or open a comment.
+    assert '<' not in data[0] and '>' not in data[0] and '&' not in data[0].replace('\\u0026', ''), data[0][:300]
+    static = html.replace(data[0], '')
+    for token in ('onerror', 'onload', 'onclick', 'window.__pwned=3', 'CLICKT', 'CLICKS', 'HACKEDPI', 'Hostile', '<p id="pwn"'):
+        assert token not in static, token
+    prompt = re.search(r'<div class="stack-prompt stack-question">(.*?)</div><div class="stack-actions">', static, re.S)
+    assert prompt and re.sub(r'<[^>]*>', '', prompt.group(1)) == 'This question needs JavaScript.', prompt and prompt.group(1)
+    assert 'tex2jax_ignore' in re.search(r'<section class="ctm-stack[^"]*"', static).group(0)
+
+
+def test_author_html_runs_nothing_when_the_page_loads(opened):
+    page = opened('pwn', watch=True)
+    item = card(page)
+    state = hostile_state(page, item, '#pwn')
+    assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [] and state['forged'] == 0, state
+    # No handler and no script link was in the page at any moment (the observer saw every node from the first byte), and none is now.
+    assert page.evaluate('() => window.__seen') == [], page.evaluate('() => window.__seen')
+    assert page.evaluate('() => document.querySelectorAll("#pwn [onerror], #pwn [onload], #pwn [onclick], #pwn a[href^=javascript]").length') == 0
+    for target in ('#pwnb', '#pwna'):
+        item.locator(target).click(timeout=5000, no_wait_after=True)
+    page.wait_for_timeout(300)
+    assert page.evaluate('() => window.__pwned || 0') == 0
+    # The computed text {@t@} is typeset without its link, the page's macros are what they were, and the test entry points are not on the page.
+    assert page.evaluate(HOOKS) == ['undefined'] * 4
+    # What the card typesets (a command that it may not use is shown as text) is not what the page's own math sees.
+    assert 'HACKEDPI' not in page.evaluate('() => { const body = document.body.cloneNode(true); body.querySelectorAll(".ctm-stack").forEach(e => e.remove()); return body.textContent; }')
+    assert not [line for line in page.log if line.startswith('pageerror')], page.log[-10:]
+
+
+def test_with_the_script_of_the_page_missing_none_of_the_text_is_on_the_page(opened):
+    page = opened('pwn', block='**/ctm-stack.js', watch=True)
+    page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise', timeout=120000)
+    page.evaluate('() => MathJax.startup.promise')
+    page.wait_for_timeout(1500)
+    assert page.evaluate('() => window.__seen') == []
+    assert page.evaluate('() => window.__pwned || 0') == 0
+    assert page.evaluate('() => document.querySelector(".stack-prompt").innerText.trim()') == 'This question needs JavaScript.'
+    assert page.evaluate('() => document.querySelector(".ctm-stack").querySelectorAll("mjx-container, img, svg, a").length') == 0
+    assert page.evaluate('() => document.querySelectorAll("#pwn, #pwnb, #pwna").length') == 0
+
+
+def test_a_card_with_a_forged_place_does_not_stop_the_next_card(opened):
+    page = opened('two', watch=True)
+    page.wait_for_function('() => document.querySelectorAll(".ctm-stack[data-backend=maxima] .stack-answer").length >= 2', timeout=240000)
+    page.locator('#after mjx-container').first.wait_for(timeout=120000)
+    # The place that card A writes is not the card's: it keeps no class and no data of one, and the card's own input is there.
+    assert page.evaluate('() => document.querySelectorAll("#forged .stack-matrix, #forged [data-matrix-spec]").length') == 0
+    assert page.locator('#forged').count() == 1 and page.locator('#after').count() == 1
+    assert page.evaluate('() => window.__seen') == [] and page.evaluate('() => window.__pwned || 0') == 0
+    assert not [line for line in page.log if line.startswith('pageerror')], page.log[-10:]
+    # The computed TeX of card B is typeset without its link.
+    assert page.evaluate('() => [...document.querySelectorAll("#after a")].map(a => a.getAttribute("href"))') == []

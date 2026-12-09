@@ -135,7 +135,7 @@
       + 'true)'];
     // The state that the library's own functions change and that outlives a Maxima program (facts and orderings are undone by
     // ctm_isolation_end above): the TeX and declaration properties of symbols, the values that library functions assign (j, %j, stackfltsep),
-    // the features list. The first program finds what each such function changes by running it once (ISOLATION_PREWARM) and comparing the
+    // the features list. When the session opens (prepareIsolation), before any program, the layer finds what each such function changes by running it once (ISOLATION_PREWARM) and comparing the
     // symbols of the Maxima package before and after; the baseline of those properties and values is restored after every program, from outside
     // the program. What a program changes in any other symbol (the caches of the simplifier, the definitions that a package adds when it
     // loads) is not touched. The properties and values are compared in bulk with C-level calls, so a program that changes nothing costs
@@ -224,7 +224,7 @@ t)`;
     // state of every symbol of the Maxima package is taken as the baseline: its property list (a copy of the list), whether it has a value, the
     // value (a deep copy of a list value, so that an element changed in place is seen), and the set of the symbols themselves. After every
     // program (ctm-g-end), outside the program: (1) a baseline symbol whose property list or value differs from its baseline (compared with equal, not
-    // eql) is put back, a list value in place, so that a library list that a program changed through a variable (zt:stack_unit_si_tex; zt[1]:...) or a
+    // eql) is put back, a list value in place, so that a library list that a program changed through a variable (zt:stack_unit_si_unit_tex; zt[1]:...) or a
     // symbol that a program gave a property (declare(zf,oddfun), whose features are properties of the symbol and not facts of the context) has its
     // baseline again; (2) a symbol that the program interned (a name of its text: the program is parsed in the Maxima package) has its property
     // list, value and function removed and is uninterned, so that nothing a program attached to a new name is there for the next one. The comparison uses
@@ -233,8 +233,11 @@ t)`;
     // baseline's. The library files that load on first use (the compiled modules of integration, limits, solve and the like, and the
     // trigonometric simplifier) are loaded before the baseline is taken, so that what they define is the baseline; a library file that opens during a program
     // after that is seen by the file system (see session.evaluate) and the worker is retired instead of trusting the baseline. What the general layer does not see:
-    // state that is not a property or value of a symbol (the tables and caches that the Lisp functions of the library keep), the elements of the lists that
-    // a property list holds, hash tables and arrays that are values.
+    // Containers are handled too: a hash table, an array or a gensym (the hashed arrays of Maxima, such as function_inverse, function_domain, function_zeros,
+    // one_to_one_reduce and all_transp, keep their elements in one) that a baseline symbol holds as value, as a property or in its mprops, or that sits in a list
+    // spine of those, is snapshotted at the baseline and put back by replacing its elements (ctm-g-find, ctm-g-snap, ctm-g-crestore); *gensym-counter* is put back
+    // as well. What the general layer does not see: Lisp specials named *...* and the tables and caches that the Lisp functions of the library keep, containers
+    // that are not reachable from a baseline symbol at the places above, elements past the copy budget (100000 cells for each container), and structures.
     const ISOLATION_GENERAL = String.raw`(progn
 (defvar maxima::*ctm-g-set* nil) (defvar maxima::*ctm-g-n* 0)
 (defvar maxima::*ctm-g-sym* (vector)) (defvar maxima::*ctm-g-pl* (vector)) (defvar maxima::*ctm-g-t1* (vector)) (defvar maxima::*ctm-g-t4* (vector))
@@ -273,6 +276,80 @@ t)`;
   (let ((r nil))
     (loop for (k v) on plist by (function cddr) do (push k r) (push (if (eq k (quote maxima::mprops)) (maxima::ctm-g-copy-mprops v) v) r))
     (nreverse r)))
+(defvar maxima::*ctm-g-cs* (vector)) (defvar maxima::*ctm-g-cc* (vector)) (defvar maxima::*ctm-g-seenc* nil) (defvar maxima::*ctm-g-found* nil)
+(defvar maxima::*ctm-g-gc* 0) (defvar maxima::*ctm-g-ncont* 0)
+(defun maxima::ctm-g-container-p (x)
+  ;; the objects that hold state and that a program changes in place: a Lisp array that is not a string (a hashed or declared array of Maxima, make_array), a hash table,
+  ;; and an uninterned symbol (Maxima keeps a hashed array in the property list of one: function_inverse[asin] is in the array property of the symbol that the property
+  ;; hashar of function_inverse names)
+  (or (hash-table-p x) (and (arrayp x) (not (stringp x))) (and (symbolp x) x (not (symbol-package x)))))
+(defun maxima::ctm-g-find (x depth)
+  ;; the containers that a value reaches, at the places a program reads: the value itself, the elements of a list, the contents of a container found
+  (cond ((maxima::ctm-g-container-p x)
+         (unless (or (gethash x maxima::*ctm-g-seenc*) (> depth 60))
+           (setf (gethash x maxima::*ctm-g-seenc*) t)
+           (push x maxima::*ctm-g-found*)
+           (cond ((hash-table-p x) (maphash (lambda (k v) (maxima::ctm-g-find k (+ depth 10)) (maxima::ctm-g-find v (+ depth 10))) x))
+                 ((arrayp x) (when (eq (array-element-type x) t) (dotimes (i (array-total-size x)) (maxima::ctm-g-find (row-major-aref x i) (+ depth 10)))))
+                 (t (loop for (k v) on (symbol-plist x) by (function cddr) do (maxima::ctm-g-find v (+ depth 10)))
+                    (when (boundp x) (maxima::ctm-g-find (symbol-value x) (+ depth 10)))))))
+        ((and (consp x) (< depth 4))
+         (let ((rest x) (n 0))
+           (loop while (and (consp rest) (< (incf n) 60))
+                 do (maxima::ctm-g-find (car rest) (+ depth 2)) (setq rest (cdr rest)))
+           (unless (consp rest) (maxima::ctm-g-find rest (+ depth 2)))))))
+(defun maxima::ctm-g-pcopy (plist)
+  (let ((r nil)) (loop for (k v) on plist by (function cddr) do (push k r) (push (maxima::ctm-g-copy v 100000) r)) (nreverse r)))
+(defun maxima::ctm-g-flat (c) (if (simple-vector-p c) c (make-array (array-total-size c) :element-type (array-element-type c) :displaced-to c)))
+(defun maxima::ctm-g-snap (c)
+  ;; what a container holds, copied: the elements of an array, the keys and values of a hash table, the property list and value of an uninterned symbol
+  (cond ((hash-table-p c)
+         (let ((h (make-hash-table :test (hash-table-test c) :size (max 8 (hash-table-count c)))))
+           (maphash (lambda (k v) (setf (gethash k h) (maxima::ctm-g-copy v 100000))) c) h))
+        ((arrayp c)
+         (let* ((flat (maxima::ctm-g-flat c)) (copy (make-array (length flat) :element-type (array-element-type c))))
+           (dotimes (i (length flat)) (setf (aref copy i) (maxima::ctm-g-copy (aref flat i) 100000)))
+           (cons (array-dimensions c) copy)))
+        (t (vector (maxima::ctm-g-pcopy (symbol-plist c)) (and (boundp c) t) (and (boundp c) (maxima::ctm-g-copy (symbol-value c) 100000))))))
+(defun maxima::ctm-g-csame (c s)
+  (cond ((hash-table-p c)
+         (and (= (hash-table-count c) (hash-table-count s))
+              (block done (maphash (lambda (k v) (multiple-value-bind (sv p) (gethash k s) (unless (and p (equal v sv)) (return-from done nil)))) c) t)))
+        ((arrayp c)
+         (and (equal (array-dimensions c) (car s)) (every (function equal) (maxima::ctm-g-flat c) (cdr s))))
+        (t (and (equal (symbol-plist c) (svref s 0))
+                (eq (and (boundp c) t) (svref s 1))
+                (or (not (svref s 1)) (equal (symbol-value c) (svref s 2)))))))
+(defun maxima::ctm-g-cfix (c s)
+  (cond ((hash-table-p c)
+         (let ((pairs nil))
+           (maphash (lambda (k sv) (push (cons k (maxima::ctm-g-copy sv 100000)) pairs)) s)
+           (clrhash c)
+           (dolist (p pairs) (setf (gethash (car p) c) (cdr p)))))
+        ((arrayp c)
+         (let ((flat (maxima::ctm-g-flat c)) (copy (cdr s)))
+           (dotimes (i (min (length flat) (length copy)))
+             (unless (equal (aref flat i) (aref copy i)) (setf (aref flat i) (maxima::ctm-g-copy (aref copy i) 100000))))))
+        (t (setf (symbol-plist c) (maxima::ctm-g-pcopy (svref s 0)))
+           (if (svref s 1) (setf (symbol-value c) (maxima::ctm-g-copy (svref s 2) 100000)) (when (boundp c) (makunbound c))))))
+(defun maxima::ctm-g-track (syms)
+  ;; the containers that the baseline symbols hold (as a value, a property, a value of the property store or an element of a list), with a copy of their contents
+  (let ((maxima::*ctm-g-seenc* (make-hash-table :test (quote eq))) (maxima::*ctm-g-found* nil))
+    (loop for s across syms
+          do (when (boundp s) (maxima::ctm-g-find (symbol-value s) 0))
+             (loop for (k v) on (symbol-plist s) by (function cddr)
+                   do (if (and (eq k (quote maxima::mprops)) (consp v))
+                          (loop for c = (cdr v) then (cddr c) while (consp c) do (maxima::ctm-g-find (cadr c) 4))
+                          (maxima::ctm-g-find v 4))))
+    (let ((found (coerce (nreverse maxima::*ctm-g-found*) (quote simple-vector))))
+      (setq maxima::*ctm-g-cs* found maxima::*ctm-g-cc* (map (quote simple-vector) (function maxima::ctm-g-snap) found)))
+    (length maxima::*ctm-g-cs*)))
+(defun maxima::ctm-g-crestore ()
+  (let ((cs maxima::*ctm-g-cs*) (cc maxima::*ctm-g-cc*))
+    (dotimes (i (length cs))
+      (unless (maxima::ctm-g-csame (svref cs i) (svref cc i))
+        (maxima::ctm-g-note (let ((c (svref cs i))) (if (symbolp c) c (quote maxima::container))))
+        (maxima::ctm-g-cfix (svref cs i) (svref cc i))))))
 (defun maxima::ctm-g-own (s)
   (let ((n (symbol-name s)))
     (or (and (> (length n) 0) (char= (char n 0) (code-char 42)))
@@ -305,6 +382,8 @@ t)`;
         (dotimes (i (length vlist)) (setf (gethash (svref maxima::*ctm-g-vs* i) vi) i))
         (setq maxima::*ctm-g-vi* vi)))
     (setq maxima::*ctm-g-n* (maxima::ctm-g-count))
+    (setq maxima::*ctm-g-ncont* (maxima::ctm-g-track maxima::*ctm-g-ns*))
+    (setq maxima::*ctm-g-gc* *gensym-counter*)
     t))
 (defun maxima::ctm-g-same ()
   (and (progn (map-into maxima::*ctm-g-t1* (function symbol-plist) maxima::*ctm-g-sym*)
@@ -352,6 +431,7 @@ t)`;
           (when (and (consp v) (not (eq v c)))
             (setf (car v) (car c) (cdr v) (cdr c))
             (setf (svref vc i) (copy-tree v)))))))
+  (maxima::ctm-g-crestore)
   t)
 (defun maxima::ctm-g-fresh-p (s)
   (and s (eq (symbol-package s) (find-package :maxima)) (not (gethash s maxima::*ctm-g-set*))))
@@ -374,6 +454,7 @@ t)`;
   (incf (svref maxima::*ctm-g-stats* 0))
   (setq maxima::*ctm-g-seen* nil)
   (maxima::ctm-g-restore)
+  (setq *gensym-counter* maxima::*ctm-g-gc*)
   (when maxima::*ctm-g-seen* (incf (svref maxima::*ctm-g-stats* 1)))
   (unless (= (maxima::ctm-g-count) maxima::*ctm-g-n*)
     (dolist (name names) (maxima::ctm-g-name name))

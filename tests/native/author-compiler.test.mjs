@@ -350,3 +350,23 @@ test('an evaluation flag keeps its value; a value that would run code is refused
   for (const hostile of ['{@x+1, simp=eval_string("1")@}', '{@x+1, simp=3+4@}', '{@x+1, simp=map(castext,[1])@}', '{@x+1, simp=[1]@}', '{@x+1, simp=lambda([u],u)@}'])
     assert.throws(() => compileIR(question(hostile, 'a:1;x:2;')), /an evaluation flag takes a truth value, a number, a string or a variable/, hostile);
 });
+
+test('TeX that writes into the page, loads code or defines a macro of the page is refused in a question text; the ordinary commands are not', () => {
+  // The page neutralises the same commands in every text that it typesets (ctm-stack.js, UNSAFE_TEX); the build refuses what it can see.
+  const refused = ['href{javascript:alert(1)}{x}', 'url{x}', 'cssId{a}{x}', 'class{a}{x}', 'style{color:red}{x}', 'unicode{x41}', 'data{a=b}{x}', 'mmlToken{mi}{x}', 'csname href\\endcsname', 'bbox[red]{x}', 'htmlClass{a}{x}',
+    'require{html}', 'def\\pi{x}', 'gdef\\pi{x}', 'edef\\pi{x}', 'xdef\\pi{x}', 'let\\pi\\alpha', 'futurelet\\a\\b\\c', 'global\\def\\pi{x}', 'newcommand{\\pi}{x}', 'renewcommand{\\pi}{x}', 'providecommand{\\pi}{x}',
+    'DeclareMathOperator{\\pi}{x}', 'newenvironment{a}{b}{c}', 'renewenvironment{a}{b}{c}', 'newcolumntype{a}{b}', 'Newextarrow{\\a}{1,2}{3}', 'setOptions[tex]{tags=all}', 'begingroup', 'endgroup'];
+  for (const command of refused) {
+    for (const wrap of [text => '\\(\\' + text + '\\)', text => '$$\\' + text + '$$', text => '\\[\\' + text + '\\]'])
+      assert.throws(() => compileIR(question(wrap(command))), /writes the TeX command/, command);
+  }
+  // Words that start like a refused command, and the commands that are ordinary, are not.
+  for (const fine of ['\\left(x\\right)', '\\deg x', '\\det A', '\\defined', '\\letter', '\\globally', '\\classical', '\\datum', '\\urlx', '\\styles',
+    '\\require{mhchem}', '\\require{ams}', '\\mathrm{d}x', '\\frac{1}{2}', '\\text{def}', '\\newline', '\\begin{matrix}1\\end{matrix}'])
+    assert.doesNotThrow(() => compileIR(question('\\(' + fine + '\\)')), fine);
+  // Also in the text of a feedback.
+  const model = question('ok');
+  model.inputs = [{name: 'ans', type: 'algebraic', teacher: 'a'}];
+  model.generalfeedback = '\\(\\def\\pi{x}\\)';
+  assert.throws(() => compileIR(model), /writes the TeX command/);
+});

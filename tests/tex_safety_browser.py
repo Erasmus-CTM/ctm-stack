@@ -6,8 +6,10 @@ that the build cannot see (`{@s@}` of a question variable, the learner's own wor
 a class, a style or an attribute into the page, wherever it sits: in a paragraph, in a <pre> or <code> that carries a class that MathJax processes,
 in a text that this component set or that the page typeset itself.
 
-No Maxima and no Quarto here: the page holds a card's frame (`.ctm-stack`) and the component's two entry points for text on a page (CTMStackSetAuthorHTML and
-CTMStackTypeset). The test runs in the browsers that CI names:
+No Maxima and no Quarto here: the page holds a card's frame (`.ctm-stack`) and the component's entry points for text on a page (CTMStackSetAuthorHTML,
+CTMStackTypeset, CTMStackSanitize and CTMStackMathGuard, which exist only on a page that sets window.CTMStackTestHooks before the script, as these pages do).
+It also covers what a card holds when the page is loaded (the first typesetting of the page's own MathJax), the macros that a card defines (which must not
+change the page's formulas) and the clean-up's treatment of the card's own places. The test runs in the browsers that CI names:
 
     CTM_STACK_BROWSER=chromium python -m pytest -q tests/tex_safety_browser.py
 
@@ -57,11 +59,45 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def page_html(config=''):
+# Text that is in a card when the page is loaded, which the page's own MathJax finds when it typesets the page (the build writes none, but the filters must hold
+# whatever the page does): commands that write into the page, a macro that it defines, and ordinary math.
+STATIC = (r'<p id="static">\(\href{javascript:window.__pwned=21}{CLICK}\) \(\cssId{AIFeedback}{ID}\) \(\def\pi{\text{HACKEDPI}}x\) \(x^2\)</p>'
+          r'<pre class="mathjax_process">\(\href{javascript:window.__pwned=22}{PRE}\)</pre>')
+
+
+def page_html(config='', hooks=True, card_class='ctm-stack', host=''):
     # The page loads MathJax first, as Quarto's pages do, then the component. The page's own MathJax is the production one: tex-chtml-full, no ui/safe.
-    return ('<!doctype html><html><head><meta charset="utf-8"><title>tex</title><script>window.__pwned = 0;%s</script>'
-            '<script src="%s"></script><script src="ctm-stack.js"></script></head>'
-            '<body><div id="outside"></div><div class="ctm-stack" id="card" data-mathjax="%s"><div id="host"></div></div></body></html>') % (config, MATHJAX, MATHJAX)
+    # The page's own math (#outside) is what the macros of a card must not change.
+    return ('<!doctype html><html><head><meta charset="utf-8"><title>tex</title><script>window.__pwned = 0;%s%s</script>'
+            '<script src="%s"></script></head>'
+            '<body><p id="outside">\\(\\pi\\) \\(\\alpha\\) \\(\\frac{1}{2}\\)</p>'
+            '<div class="%s" id="card" data-mathjax="%s"><div id="host">%s</div></div>'
+            '<div class="ctm-stack" id="card2" data-mathjax="%s"><div id="host2"></div></div>'
+            '<script src="ctm-stack.js"></script></body></html>') % ('window.CTMStackTestHooks = true;' if hooks else '', config, MATHJAX, card_class, MATHJAX, host, MATHJAX)
+
+
+def card_html(identifier, backend, question_html):
+    """A card as the build writes it (ctm-stack.lua): its frame, a prompt that says it needs JavaScript, and its data; the stubs below stand in for ctm-libs."""
+    payload = {'version': 2, 'id': identifier, 'common': {'inputs': [{'name': 'ans'}], 'renderMode': 'run'}, 'backend': {'question': {}},
+               'variants': [{'n': 1, 'id': 'v1', 'hash': 'h1', 'display': {'question_html': question_html}, 'plan': {}}], 'review': False}
+    data = json.dumps(payload).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+    return ('<section class="ctm-stack tex2jax_ignore mathjax_ignore" id="%s" data-stack-id="%s" data-backend="%s" data-lang="en" data-stop-after="5" data-mathjax="%s">'
+            '<div class="stack-toolbar"><span class="stack-variant-number"></span><button type="button" class="stack-new-variant">New</button><span class="stack-variant-approval"></span></div>'
+            '<div class="stack-prompt stack-question"><p class="stack-pending">This question needs JavaScript.</p></div>'
+            '<div class="stack-actions"><button type="button" class="stack-validate">V</button><button type="button" class="stack-check" disabled>C</button></div>'
+            '<div class="stack-result" aria-live="polite"></div><div class="stack-generalfeedback" hidden></div>'
+            '<script type="application/json" class="ctm-stack-data">%s</script></section>') % (identifier, identifier, backend, MATHJAX, data)
+
+
+def cards_page():
+    # Card a names a backend that the page does not describe, so its setup throws; card b is fine. Both hold hostile author text in their data.
+    hostile = ('<p id="aq">A <img src="x" onerror="window.__pwned=41"> <span class="stack-answer stack-matrix" data-name="ans" data-matrix-spec="{">m</span></p>'
+               '<input class="stack-answer" data-name="ans">')
+    fine = '<p id="bq">B \\(x^2\\) \\(\\href{javascript:window.__pwned=42}{CLICK}\\) \\(\\def\\pi{\\text{HACKEDPI}}x\\)</p><input class="stack-answer" data-name="ans">'
+    descriptor = '<script type="application/json" class="ctm-stack-backend" data-backend="stub">{"id":"stub","version":"1","adapter":"stub.js","requires":{"isolation":false}}</script>'
+    return ('<!doctype html><html><head><meta charset="utf-8"><title>cards</title><script>window.__pwned = 0; window.CTMLocales = {format: function (component, key) { return key; }};</script>'
+            '<script src="%s"></script></head><body><p id="outside">\\(\\pi\\)</p>%s%s%s<script src="ctm-stack.js"></script></body></html>') % (
+        MATHJAX, descriptor, card_html('a', 'missing', hostile), card_html('b', 'stub', fine))
 
 
 @pytest.fixture(scope='module')
@@ -72,6 +108,15 @@ def site(tmp_path_factory):
     # A page that configures which classes MathJax processes and ignores, and which tags it skips (a <code> that it does typeset).
     (folder / 'configured.html').write_text(page_html(
         'window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}, options: {processHtmlClass: "page_process|mathjax_process", ignoreHtmlClass: "page_ignore", skipHtmlTags: ["script", "style"]}};'))
+    # Text that is in the card at load, in a page that MathJax typesets by itself when it is ready: the card holds back (the class that the build gives it),
+    # a page that gives no such class, and a page whose MathJax is configured with other class names (so the class is no help and the filters are what holds).
+    (folder / 'static.html').write_text(page_html(card_class='ctm-stack tex2jax_ignore mathjax_ignore', host=STATIC))
+    (folder / 'static-bare.html').write_text(page_html(host=STATIC))
+    (folder / 'static-configured.html').write_text(page_html(
+        'window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}, options: {processHtmlClass: "page_process", ignoreHtmlClass: "page_ignore"}};',
+        card_class='ctm-stack tex2jax_ignore mathjax_ignore', host=STATIC))
+    (folder / 'nohooks.html').write_text(page_html(hooks=False))
+    (folder / 'cards.html').write_text(cards_page())
     if MATHJAX_DIR:
         (folder / '__mathjax').symlink_to(Path(MATHJAX_DIR).resolve(), target_is_directory=True)
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder)))
@@ -85,13 +130,14 @@ def opened(site):
     with sync_playwright() as pw:
         browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
 
-        def open_page(name):
+        def open_page(name, hooks=True):
             page = browser.new_page()
             page.log = []
             page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
             page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
             page.goto('http://127.0.0.1:%d/%s.html' % (site.server_port, name), wait_until='load')
-            page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise && typeof MathJax.typesetPromise === "function" && typeof CTMStackTypeset === "function"', timeout=120000)
+            page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise && typeof MathJax.typesetPromise === "function"'
+                                   + (' && typeof CTMStackTypeset === "function"' if hooks else ''), timeout=120000)
             page.evaluate('() => MathJax.startup.promise')
             return page
         yield open_page
@@ -205,13 +251,109 @@ def test_text_that_a_learner_types_and_a_card_writes_as_text(opened):
 
 def test_the_clean_up_removes_the_classes_that_steer_mathjax_and_the_card(opened):
     page = opened('configured')
-    out = page.evaluate('''() => {
+    out = page.evaluate("""() => {
       const clean = (html, options) => { const box = document.createElement('div'); box.innerHTML = CTMStackSanitize(html, options); return box.firstElementChild; };
+      const places = {places: {inputs: ['ans1']}};
       const a = clean('<pre class="mathjax_process TeX2jax_ignore page_process page_ignore keep mjx-container MathJax_x stack-result ctm-card">x</pre>');
-      const b = clean('<span class="stack-answer stack-choice other" data-name="ans1" data-choice="radio" data-matrix-spec="{}" data-k="v">x</span>');
-      const c = clean('<span class="stack-answer stack-choice other" data-name="ans1" data-choice="radio" data-matrix-spec="{}" data-k="v">x</span>', {feedback: true});
-      const d = clean('<div class="stack-comment">x</div>');
+      // Without the places of the question, and in the feedback of a tree, none of the card's own classes and data survives.
+      const html = '<span class="stack-answer stack-choice other" data-name="ans1" data-choice="radio" data-matrix-spec="{}" data-k="v">x</span>';
+      const b = clean(html), c = clean(html, {feedback: true}), d = clean('<div class="stack-comment">x</div>');
+      // The question text keeps the places that the build writes (the tag, the classes and the data of each, naming an input of the question).
+      const kept = ['<input class="stack-answer" data-name="ans1" aria-label="Answer ans1" size="15" autocomplete="off">',
+        '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="ans1"><option value="1">x</option></select>',
+        '<div class="stack-answer stack-choice" data-choice="radio" data-name="ans1" role="radiogroup"><div class="option"><label><input type="radio" value="1"> <span class="stack-choice-label">x</span></label></div></div>',
+        '<span class="stack-answer stack-matrix" data-name="ans1" data-matrix-spec="{&quot;name&quot;:&quot;ans1&quot;}" role="group"></span>',
+        '<span class="stack-validation" data-name="ans1" aria-live="polite"></span>', '<span class="stack-feedback" data-name="prt1"></span>'];
+      const keptAs = kept.map(text => { const e = clean(text, places); return [/stack-/.test(e.className), e.hasAttribute('data-name'), /stack-/.test(clean(text).className), clean(text).hasAttribute('data-name')].join(); });
+      // Not what an author writes that is not that: a specification that is not readable, one for another name, another name, another tag, a label outside a choice,
+      // and the data of the card's own element.
+      const forged = ['<span class="stack-answer stack-matrix" data-name="ans1" data-matrix-spec="{">m</span>', '<span class="stack-answer stack-matrix" data-name="zz" data-matrix-spec="{&quot;name&quot;:&quot;zz&quot;}">m</span>',
+        '<span class="stack-answer stack-matrix" data-name="ans1" data-matrix-spec="{&quot;name&quot;:&quot;other&quot;}">m</span>', '<div class="stack-answer" data-name="ans1">d</div>', '<input class="stack-answer" data-name="nope">',
+        '<span class="stack-answer stack-choice" data-choice="radio" data-name="ans1">s</span>', '<span class="stack-validation other" data-name="ans1">v</span>', '<b class="stack-choice-label">l</b>'].map(text => {
+        const e = clean(text, places); return [e.getAttribute('class'), e.getAttribute('data-name'), e.getAttribute('data-choice'), e.getAttribute('data-matrix-spec')].join('|'); });
+      const card = clean('<p class="x" data-ctm-id="a" data-stack-id="b" data-backend="maxima" data-ai-feedback-x="1" data-validation="x" data-mathjax="x" data-lang="x" data-keep="1">p</p>', places);
       return [a.getAttribute('class'), b.getAttribute('class') + '|' + b.getAttribute('data-name') + '|' + b.getAttribute('data-k'),
-        c.getAttribute('class') + '|' + c.getAttribute('data-name') + '|' + c.getAttribute('data-choice') + '|' + c.getAttribute('data-k'), d.getAttribute('class')];
-    }''')
-    assert out == ['keep', 'stack-answer stack-choice other|ans1|v', 'other|null|null|v', 'stack-comment'], out
+        c.getAttribute('class') + '|' + c.getAttribute('data-name') + '|' + c.getAttribute('data-choice') + '|' + c.getAttribute('data-k'), d.getAttribute('class'), keptAs, forged,
+        [...card.getAttributeNames()].join()];
+    }""")
+    assert out[:4] == ['keep', 'other|null|v', 'other|null|null|v', 'stack-comment'], out
+    assert out[4] == ['true,true,false,false'] * 6, out
+    # class|data-name|data-choice|data-matrix-spec of each: nothing of a place is left (the validation's own other class stays)
+    assert out[5] == ['|||'] * 6 + ['other|||', '|||'], out
+    assert out[6] == 'class,data-keep', out
+
+
+def test_the_exported_clean_up_neutralises_tex_too(opened):
+    page = opened('plain')
+    out = page.evaluate("() => CTMStackSanitize('<p>\\\\(\\\\href{javascript:window.__pwned=1}{x}\\\\) \\\\(\\\\def\\\\pi{y}\\\\) \\\\(x\\\\)</p>')")
+    assert '\\href' not in out and '\\def' not in out and '\\​href' in out and '\\​def' in out and '\\(x\\)' in out, out
+
+
+def test_the_test_entry_points_exist_only_on_a_page_that_asks_for_them(opened):
+    page = opened('nohooks', hooks=False)
+    assert page.evaluate('() => [typeof CTMStackSanitize, typeof CTMStackSetAuthorHTML, typeof CTMStackTypeset, typeof CTMStackMathGuard]') == ['undefined'] * 4
+    assert page.evaluate('() => window.CTMStackTestHooks === undefined')
+
+
+@pytest.mark.parametrize('name', ['static', 'static-bare', 'static-configured'])
+def test_text_that_a_card_holds_when_the_page_is_loaded_is_limited_in_the_first_typesetting(opened, name):
+    # MathJax typesets the page by itself when it is ready, and the card holds raw TeX (the build writes none, but whatever the page does): the filters
+    # went into the page's MathJax when the component's script ran, before that typesetting, so nothing that the card holds writes into the page.
+    page = opened(name)
+    page.evaluate('() => MathJax.startup.promise')
+    click_every_link(page)
+    state = page.evaluate(STATE)
+    assert_clean(page, state, (name, 'first typesetting'))
+    if name == 'static':
+        # The card's class holds the page's typesetting back: nothing of it is typeset until the component has done so itself.
+        assert page.evaluate("() => document.querySelectorAll('#static mjx-container').length") == 0 and page.evaluate("() => document.getElementById('card').classList.contains('tex2jax_ignore')"), state
+    page.evaluate('() => CTMStackTypeset(document.getElementById("card"))')
+    click_every_link(page)
+    state = page.evaluate(STATE)
+    assert_clean(page, state, (name, 'typeset by the component'))
+    assert state['math'] >= 1 and page.evaluate("() => !document.getElementById('card').classList.contains('tex2jax_ignore')"), state
+    # The page's own math is typeset and is not touched.
+    assert page.evaluate('() => document.getElementById("outside").querySelectorAll("mjx-container").length') == 3
+    assert 'HACKEDPI' not in page.evaluate('() => document.getElementById("outside").innerText')
+
+
+MACROS = [r'\def\pi{\text{HACKEDPI}}', r'\gdef\pi{\text{HACKEDPI}}', r'\edef\pi{\text{HACKEDPI}}', r'\xdef\pi{\text{HACKEDPI}}', r'\let\pi\alpha', r'\newcommand{\pi}{\text{HACKEDPI}}',
+          r'\renewcommand{\pi}{\text{HACKEDPI}}', r'\providecommand{\R}{\text{HACKEDR}}', r'\DeclareMathOperator{\pi}{HACKEDPI}', r'\global\def\pi{\text{HACKEDPI}}',
+          r'\begingroup\gdef\pi{\text{HACKEDPI}}\endgroup', r'\newenvironment{matrix}{\text{HACKEDENV}}{}', r'\renewenvironment{matrix}{\text{HACKEDENV}}{}',
+          r'\futurelet\pi\alpha\beta', r'\def\x{HACKEDX}\x', r'\newcommand{\x}{HACKEDX}\x']
+
+
+@pytest.mark.parametrize('name', ['plain', 'configured'])
+def test_a_macro_that_a_card_defines_does_not_change_the_math_of_the_page(opened, name):
+    page = opened(name)
+    for macro in MACROS:
+        page.evaluate('([html]) => { CTMStackSetAuthorHTML(document.getElementById("host"), html); return CTMStackTypeset(document.getElementById("card")); }',
+                      ['<p>\\(' + macro + ' x\\) \\(\\pi\\)</p>'])
+        # Another card, and the page's own formulas, typeset after the definition.
+        page.evaluate("""async () => {
+          CTMStackSetAuthorHTML(document.getElementById('host2'), '<p>\\\\(\\\\pi\\\\) \\\\(\\\\x\\\\) \\\\(\\\\R\\\\)</p>');
+          await CTMStackTypeset(document.getElementById('card2'));
+          const outside = document.getElementById('outside');
+          MathJax.typesetClear([outside]);
+          outside.innerHTML = '\\\\(\\\\pi\\\\) \\\\(\\\\alpha\\\\) \\\\(\\\\frac{1}{2}\\\\)';
+          await MathJax.typesetPromise([outside]);
+        }""")
+        after = page.evaluate('() => [document.getElementById("outside").innerText, document.getElementById("card2").innerText, document.getElementById("card").innerText]')
+        # (The card's own text shows what was written, as text: the definition is not made. The other card and the page must not show it.)
+        assert 'HACKED' not in after[0] + after[1], (name, macro, after)
+
+
+def test_a_card_that_cannot_start_is_an_error_state_and_the_other_cards_start(opened):
+    page = opened('cards', hooks=False)
+    # Card b is set up and typeset although card a (before it on the page) throws while it is set up; card a is an error state with none of its text.
+    page.locator('#b .stack-prompt mjx-container').first.wait_for(timeout=60000)
+    assert page.evaluate('() => document.getElementById("b").querySelector(".stack-answer[data-name=ans]") !== null')
+    assert page.evaluate('() => document.getElementById("a").querySelector(".stack-result").dataset.state') == 'error'
+    assert page.evaluate('() => document.querySelector("#a .stack-prompt").textContent.trim()') == ''
+    assert page.evaluate('() => [...document.querySelectorAll("#a button")].every(b => b.disabled)')
+    assert page.evaluate('() => document.querySelectorAll("#a img, #a .stack-matrix, #a [onerror]").length') == 0
+    # Nothing of either card wrote into the page: no link that runs script, no macro of the page changed.
+    assert page.evaluate('() => window.__pwned') == 0
+    assert page.evaluate('() => [...document.querySelectorAll("a")].filter(a => /^\\s*javascript:/i.test(a.getAttribute("href") || "")).length') == 0
+    page.evaluate('async () => { const outside = document.getElementById("outside"); MathJax.typesetClear([outside]); outside.innerHTML = "\\\\(\\\\pi\\\\)"; await MathJax.typesetPromise([outside]); }')
+    assert 'HACKED' not in page.evaluate('() => document.getElementById("outside").innerText')

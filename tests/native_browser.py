@@ -408,6 +408,8 @@ def test_author_html_is_cleaned_before_it_reaches_the_page():
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.set_content('<!doctype html><html><body><div id="host"></div></body></html>')
+        # The clean-up is exported for tests only, on a page that asks for it before the script runs (a production page has none, see tex_safety_browser.py).
+        page.evaluate('() => { window.CTMStackTestHooks = true; }')
         page.add_script_tag(path=str(ROOT / '_extensions/ctm-stack/ctm-stack.js'))
         assert page.evaluate('typeof window.CTMStackSanitize') == 'function'
         for html in HOSTILE_HTML:
@@ -427,8 +429,9 @@ def test_author_html_is_cleaned_before_it_reaches_the_page():
         forged = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-1])
         assert forged == '<div class="stack-jsxgraph"></div>', forged
         # What the browser itself makes of the text, so that the engines' own way of writing a node does not matter.
+        places = {'places': {'inputs': ['ans1', 'a', 'r']}}
         for html in KEPT_HTML:
-            assert page.evaluate('html => window.CTMStackSanitize(html)', html) == page.evaluate(
+            assert page.evaluate('([html, options]) => window.CTMStackSanitize(html, options)', [html, places]) == page.evaluate(
                 "html => { const t = document.createElement('template'); t.innerHTML = html; return t.innerHTML; }", html), html
         browser.close()
 

@@ -166,7 +166,7 @@ local function render(block)
   if not ok then
     local detail = type(output) == 'table' and (output.output or tostring(output.error_code)) or tostring(output)
     if bool(opts,'diagnostics') then
-      return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic" role="alert"><strong>'
+      return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic tex2jax_ignore mathjax_ignore" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
     end
     -- The default never falls back to SymPy; say how to choose it.
@@ -186,7 +186,8 @@ local function render(block)
   for _, variant in ipairs(payload.variants) do
     if variant.display.question_html:find('class="stack-jsxgraph"', 1, true) then boardResources(); break end
   end
-  local attrs = ' class="ctm-stack" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
+  -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
+  local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
     .. '" data-lang="' .. documentLanguage .. '" data-stop-after="' .. tostring(ctm.runtime.stopAfter('stack')) .. '"'
   local validation = opts.validation or ctm.settings.choice('stack','validation',{'instant','button'},{default='instant'})
   if validation ~= 'instant' and validation ~= 'button' then fail('validation must be instant or button') end
@@ -216,13 +217,15 @@ local function render(block)
     .. json({id=cas,version=ctm.checkers.require('ctm-stack','1.1').version,adapter='backends/' .. cas .. '.js',
       runtimeHash=cas == 'maxima' and nativePackageHash or nil,warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
   local sourcePanels = bool(opts,'source-panels',ctm.settings.bool('stack','source-panels',{default=false}))
-  local source = sourcePanels and '<div class="stack-source-panels">'
+  local source = sourcePanels and '<div class="stack-source-panels tex2jax_ignore mathjax_ignore">'
     .. sourcePanel(text('showSource'),'markdown',authoredSource(block))
     .. sourcePanel(text('showStackSource'),'xml',readFile(file)) .. '</div>' or ''
   local mathjax = ctm.assets and ctm.assets.url('mathjax3','es5/tex-chtml.js') or 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'
   return pandoc.RawBlock('html','<div class="stack-question-group ai-feedback-ignore">' .. descriptor
     .. '<section' .. attrs .. ' data-mathjax="' .. escape(mathjax) .. '">' .. toolbar
-    .. '<div class="stack-prompt stack-question">' .. payload.variants[1].display.question_html .. '</div><div class="stack-actions">' .. buttons
+    -- The page holds none of the question's text: it is written by the question's author (and by the engine, from values that the build cannot see), so
+    -- ctm-stack.js puts it into the card through its clean-up (setAuthorHTML), from the data below. Until then, and where the script does not run, the card says so.
+    .. '<div class="stack-prompt stack-question"><p class="stack-pending" lang="en">This question needs JavaScript.</p></div><div class="stack-actions">' .. buttons
     .. '</div><div class="stack-result" aria-live="polite"></div><div class="stack-generalfeedback" hidden></div>'
     -- Keep backend map order: qtest diagnostics follow the authored PRT order.
     .. '<script type="application/json" class="ctm-stack-data">' .. output:gsub('<','\\u003c'):gsub('>','\\u003e'):gsub('&','\\u0026') .. '</script></section>' .. source .. '</div>')

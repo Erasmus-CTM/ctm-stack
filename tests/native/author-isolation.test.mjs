@@ -133,6 +133,31 @@ if (isMainThread) {
     forbidden: '5,'});
   cases.push({name: 'property of a baseline symbol', trusted: 'errcatch((put(sin,2,zprop2),put(km,3,zprop3),declare(sin,oddfun)))',
     probe: 'string([get(sin,zprop2),get(km,zprop3),properties(sin)])'});
+  // The state that is not a property or a value but an object that a property or a value holds, which a program changes in place: the hashed arrays of the
+  // library (function_inverse and four others, which to_poly_solve reads), and the Lisp arrays and hash tables that a baseline symbol holds as a value or a property.
+  const lisp = text => 'eval_string_lisp(' + JSON.stringify(text) + ')';
+  const hashars = ['function_inverse', 'function_domain', 'function_zeros', 'one_to_one_reduce'], hasharSymbols = hashars.map(n => 'maxima::$' + n).concat(['maxima::|$all_transp|']);
+  const hasharLisp = '(let ((r nil)) (dolist (s (quote (' + hasharSymbols.join(' ') + '))) (push (let ((g (getf (cdr (get s (quote maxima::mprops))) (quote maxima::hashar)))) (and g (get g (quote array)))) r)) (format nil "~S" r))';
+  const fiProbe = 'string([function_inverse[asin],function_inverse[acos],function_inverse[zq],to_poly_solve(asin(x)=1/2,x)])';
+  // The reproducer of the fourth review: an element of a list that a hashed array holds, changed in place through a variable, changes to_poly_solve for the next question.
+  cases.push({name: 'hashed array of the library, an element of its list changed through a variable', author: 'zp:part(function_inverse[asin],1);zp[1]:y;a:1;', probe: fiProbe});
+  cases.push({name: 'hashed array of the library, the array reached through a second name', author: 'zh:function_inverse;zh[zq]:sin;a:1;', probe: fiProbe});
+  // The counter of the Lisp symbols that the library makes (the integer constants %z1, %z2 ... of to_poly_solve are numbered by it) is the same at the start of every program.
+  cases.push({name: 'counter of generated symbols', author: 'a:to_poly_solve(sin(x)=1/2,x);', probe: 'string([to_poly_solve(sin(x)=1/2,x),to_poly_solve(cos(x)=1/2,x)])'});
+  // Written by a trusted program, in Maxima and in Lisp, in every one of the library's hashed arrays: an element, a bucket, the counts.
+  cases.push({name: 'hashed array of the library written by a trusted program', trusted: 'errcatch((function_inverse[asin]:lambda([s],0),function_inverse[zq]:cos,function_domain[asin]:5))', probe: fiProbe});
+  cases.push({name: 'all hashed arrays of the library changed in Lisp', trusted: lisp('(dolist (s (quote (' + hasharSymbols.join(' ') + '))) (let ((v (get (getf (cdr (get s (quote maxima::mprops))) (quote maxima::hashar)) (quote array)))) (dotimes (i (length v)) (let ((x (svref v i))) (cond ((consp x) (setf (car x) (quote zz)) (setf (svref v i) (cons (quote zy) x))) ((integerp x) (setf (svref v i) (+ x 1)))))) (setf (svref v 1) 77)))'),
+    probe: lisp(hasharLisp)});
+  // A Lisp array, a hash table and a declared array that a baseline symbol holds (the fixtures are made by a trusted program and the baseline is taken again).
+  const fixture = '(progn (setf (symbol-value (quote maxima::$zarr)) (make-array 3 :initial-element 7)) (setf (get (quote maxima::$zhash) (quote zprop)) (let ((h (make-hash-table :test (quote equal)))) (setf (gethash "k" h) (list 1 (list 2 3))) h))'
+    + ' (setf (get (quote maxima::$zdecl) (quote array)) (make-array 4 :initial-element (list 1 2))) (setf (get (quote maxima::$zkeep) (quote maxima::mprops)) (list nil (quote maxima::hashar) (let ((g (make-symbol "G"))) (setf (get g (quote array)) (vector 4 1 0 (list (cons (quote a) (list 1))))) g)))'
+    + ' (maxima::ctm-g-begin))';
+  const fixtureProbe = lisp('(format nil "~S" (list (symbol-value (quote maxima::$zarr)) (let (r) (maphash (lambda (k v) (push (list k v) r)) (get (quote maxima::$zhash) (quote zprop))) (sort r (function string<) :key (function car))) (get (quote maxima::$zdecl) (quote array)) (get (getf (cdr (get (quote maxima::$zkeep) (quote maxima::mprops))) (quote maxima::hashar)) (quote array))))');
+  cases.push({name: 'Lisp array held as the value of a baseline symbol, changed through a variable', setup: lisp(fixture), author: 'zz:zarr;zz[1]:99;a:1;', probe: 'string(zarr)'});
+  cases.push({name: 'array, hash table, declared array and hashed array held by baseline symbols, changed in Lisp', setup: lisp(fixture),
+    trusted: lisp('(progn (setf (svref (symbol-value (quote maxima::$zarr)) 1) 5) (let ((h (get (quote maxima::$zhash) (quote zprop)))) (setf (car (gethash "k" h)) 9) (setf (gethash "j" h) 1) (remhash "none" h)) (setf (cdr (aref (get (quote maxima::$zdecl) (quote array)) 2)) (list 8)) (let ((v (get (getf (cdr (get (quote maxima::$zkeep) (quote maxima::mprops))) (quote maxima::hashar)) (quote array)))) (setf (cdr (car (svref v 3))) (list 5) (svref v 1) 2)))'),
+    probe: fixtureProbe});
+  cases.push({name: 'hash table of a baseline symbol emptied', setup: lisp(fixture), trusted: lisp('(clrhash (get (quote maxima::$zhash) (quote zprop)))'), probe: fixtureProbe});
   const general = await new Promise((resolve, reject) => {
     const compiled = cases.map(c => [c, c.author === undefined ? null : compileIR(question(c.author))]);
     const w = new Worker(new URL(import.meta.url), {workerData: {root, mode: 'general', cases: compiled.map(([c, ir]) => ({...c, ir})), observer: compileIR(question('a:1;'))}});
@@ -223,8 +248,11 @@ if (isMainThread) {
   const leaks = [], cases = []; let ran = 0;
   for (const c of workerData.cases) {
     const probe = () => String(session.evaluate(engine.program(observer, null, [c.probe])));
-    const baseline = probe();
+    // A fixture: a trusted program puts objects on baseline symbols and the baseline of the general layer is taken again (ctm-g-begin, which the program calls).
+    let baseline;
     try {
+      if (c.setup) session.evaluate('block([%ERR:["stack_map"]],' + c.setup + ')');
+      baseline = probe();
       if (c.ir) session.evaluate(engine.program(q(c.ir), null, ['1']));
       else session.evaluate('block([%ERR:["stack_map"]],' + c.trusted + ')');
       ran++;
