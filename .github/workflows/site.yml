@@ -81,6 +81,10 @@ jobs:
             CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/native_card_php_parity.py > "$RUNNER_TEMP/php-parity-card-$browser.txt" || { cat "$RUNNER_TEMP/php-parity-card-$browser.txt"; exit 1; }
             cat "$RUNNER_TEMP/php-parity-card-$browser.txt"
             if grep -q SKIPPED "$RUNNER_TEMP/php-parity-card-$browser.txt"; then echo "::error::a STACK PHP parity card test was skipped"; exit 1; fi
+            # The TeX of a card on a page whose MathJax is the page's own (no ui/safe): must run, not skip.
+            CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/tex_safety_browser.py > "$RUNNER_TEMP/tex-safety-$browser.txt" || { cat "$RUNNER_TEMP/tex-safety-$browser.txt"; exit 1; }
+            cat "$RUNNER_TEMP/tex-safety-$browser.txt"
+            if grep -q SKIPPED "$RUNNER_TEMP/tex-safety-$browser.txt"; then echo "::error::a TeX safety browser test was skipped"; exit 1; fi
           done
       - uses: actions/upload-artifact@v4
         if: always()

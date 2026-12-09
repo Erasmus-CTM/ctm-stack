@@ -285,9 +285,10 @@ What a question may do:
   returns equations (`ev(r, solve(eq,r))`), flags (`simp`, `numer`, `nouns`, `fullratsimp`, `float`, ...) and a statement flag
   (`expr, simp;`, which is `ev(expr, simp=true)`).
 - **Statements that act on the Maxima context.** `ordergreat(a,b,...)` or `orderless(...)` (one per question, symbols given by
-  name, `%i` included), `stack_reset_vars(true)`, `declare(symbols, feature)` with a feature that the Maxima context holds
-  (`constant`, `integer`, `noninteger`, `even`, `odd`, `rational`, `irrational`, `real`, `imaginary`, `complex`, `increasing`,
-  `decreasing`, `posfun`, `commutative`, `lassociative`, `rassociative`, `symmetric`, `antisymmetric`, `evenfun`, `oddfun`) and
+  name, `%i` included), `stack_reset_vars(true)`, `declare(symbols, feature)` with one of `constant`, `integer`, `noninteger`, `even`, `odd`, `rational`, `irrational`, `real`,
+  `imaginary`, `complex`, `increasing`, `decreasing`, `posfun` (facts of the Maxima context, which `ctm_isolation_end` forgets) or
+  `commutative`, `lassociative`, `rassociative`, `symmetric`, `antisymmetric`, `evenfun`, `oddfun` (properties of the symbol, which the
+  general layer below removes), and
   `assume(...)`, which may also be called inside an expression, a function or a lambda. An ordering acts on the symbols that are
   read after it, so the program runs the ordering statements first and reads the rest of the question afterwards (`eval_string` of
   text the compiler wrote). Every program is followed by `ctm_isolation_end` (in `direct-runtime.js`): `unorder()` and `kill` of the
@@ -313,14 +314,32 @@ What a question may do:
   lists `features`, `values`, `props`, `aliases`, `gradefs`, `dependencies`, `rules` and `weightlevels`. After every program, whatever its result, that state is put
   back to what it was before any program (`ISOLATION_LISP` in `direct-runtime.js`: a bulk comparison, a few milliseconds when nothing
   changed, so a program that calls the unit functions pays for `stack_unit_si_declare` again). Inside a program the effects work as
-  before. Anything else a program changes in a symbol (the caches of the simplifier, what a package defines when it loads) stays: restoring
-  it would leave the package half-loaded. `tests/native/author-isolation.test.mjs` runs each of these functions in a first question and compares
+  before. The general layer below puts back the rest of what a program changes in a symbol. `tests/native/author-isolation.test.mjs` runs each of these functions in a first question and compares
   what a later question sees (features, the properties of `c`, `r`, `pi` and `km`, the TeX of `%i`, `i`, units, products, logic, fractions,
   inverse trigonometric functions and matrices, `j`, `%j`, `stackfltsep`, the facts), and scans the STACK library for functions that call a
   function that declares, puts, kills or sets a property: a new one must be accounted for there. The functions of the security map
   that change the context (`contextvariable`, `blockexternal`: `texput` and its relatives, `stack_unit_si_declare`,
   `stack_linear_algebra_declare`, `stack_chemistry_declare`, `stack_matrix_col`, `stack_reset_vars` as a function value) are refused as a call,
   as a written name and as a value, and `%_C` refuses them at run time; `stack_reset_vars(true)` and the orderings remain statements.
+- **The general layer: everything else that a program leaves in a symbol.** The two mechanisms above know what to look for. The general layer
+  (`ISOLATION_GENERAL` in `direct-runtime.js`) does not. When the first program of a worker has run the library functions above, it takes the
+  state of every symbol of the Maxima package as the baseline: the property list (a copy of the list), whether the symbol has a value, the
+  value (a deep copy of a list, so that an element changed in place is seen) and the set of symbols itself. After every program, from outside
+  the program, it compares the state with the baseline using `equal` (not `eql`: a library list that a program changed through a variable,
+  `zt:stack_unit_si_tex; zt[1]:"..."`, is the same object afterwards) and puts back what differs, a list value in place. A symbol that the program
+  interned (its name is in the text of the program, or it was built from text) loses its property list, value and function and is removed from the
+  package, so a property that `declare` gave a new name (`oddfun`, `evenfun`, `commutative`, `lassociative`, `rassociative`, `symmetric` and
+  `antisymmetric` are properties of the symbol, not facts of the context) or a value that a program bound is not there for the next question. The
+  library files that load on first use (the compiled modules of integration, limits, solve, matrix algebra, number theory, Poisson series,
+  QUADPACK and SLATEC, the trigonometric simplifier and `collectterms`) are loaded before the baseline is taken, so what they define is part of it. A
+  library file that opens during a program after that is not in the baseline: the worker is retired with an error instead of being reused.
+  What the layer does not see is state that is not a property or a value of a symbol: the tables and caches that the Lisp functions of the
+  library keep, the elements of the lists that a property list holds, and hash tables and arrays that a value holds.
+  `tests/native/author-isolation.test.mjs` (third part) declares each of the seven features on a new symbol and every feature that `declare` accepts,
+  changes a library list in place, and binds, defines and puts properties on new symbols, and compares what the next question sees with the
+  state before. The comparison is made with C-level mapping and comparison functions over vectors of about 17 000 symbols and costs 20 to 25 ms per program
+  (the median of a trivial program went from 19 to 40 ms, of a `factor` or `integrate` program from 24 to 45 ms), and the baseline is taken once per worker,
+  with the library files above, for about 0.1 s more on the first program.
 
 How it stays inside the sandbox. The call wrapper is kept: every call of a function the author names runs through `%_C`
 (`996_call_modification.filter.php`; `%_C` and `%_E` are in `stack/maxima/utils.mac:256-270` and check `FORBIDDEN_SYMBOLS_SET`),
@@ -377,12 +396,25 @@ question whose own text (question text, feedback, general feedback, tree feedbac
 of `author-compiler.mjs`; `\require{mhchem}` and the other extensions that only take TeX stay, the chemistry questions of the library use
 it); (2) the page writes every text that it is about to typeset (what the author computed, and a learner's words that feedback repeats)
 with a zero-width space after the backslash of those commands, which TeX reads as another, undefined, command (`neutraliseTeX` in
-`ctm-stack.js`; it first joins the text that comments and `wbr` split): this holds whether the page loaded MathJax or this component did;
-(3) when this component starts MathJax it loads `ui/safe` with the policy `SAFE_MATHJAX` (links only http and https, no ids, classes or styles).
+`ctm-stack.js`; it first joins the text that comments and `wbr` split). Every text node is neutralised, in a `<pre>` or `<code>` too: MathJax
+typesets inside those when they carry a class that the page names for processing (`mathjax_process`, or what the page configured), and the
+text of a computed value reaches them through `{@...@}`, where the build cannot read it. The sanitizer of the author's HTML also removes the classes that
+steer MathJax (its processing and ignore classes, the default and the configured ones, in any case, and `mjx-` and `MathJax` classes) and the
+classes and `data-` attributes that name the places of the card; (3) the MathJax of the page is limited in the same way whoever loaded it. When this component
+starts MathJax it loads `ui/safe` with the policy `SAFE_MATHJAX` (links only http and https, no ids, classes or styles). A page that loaded its own
+MathJax without `ui/safe` (Quarto's `html-math-method: mathjax` loads `tex-chtml-full`, which the site's own `_quarto.yml` uses) cannot get it added after
+the start, so `guardMathJax` in `ctm-stack.js` gives its TeX input jax two filters that act on the math items inside a `.ctm-stack` card and on no other: before
+the TeX is read, the commands above are neutralised in the string that MathJax parses, and after it is read, the tree that MathJax built
+loses every id, class, style, source and `data-` attribute and every link that is not an equation reference, whatever command wrote it.
+This holds when MathJax was loaded before or after this component, and when the page typesets the card itself (`MathJax.typesetPromise()` on the
+whole page); a MathJax that is not a MathJax 3 with filter lists on its TeX input is limited by (1) and (2) only.
 A question's `id` is kept by the sanitizer unless it names something of the page: a name of the window or document, or one that begins
 with the prefixes of the page's own globals (`ctm`, `stack`, `qpyodide`, `mathjax`, `jxg`, `mathexercise`, `pyexercise`, `aifeedback`,
 `matrixinput`, `pyodide`, `loadpyodide`, `sre`). Browser tests in `tests/native_card_php_parity.py` (one question whose values hold the
-hostile TeX, one where the learner types it; every link is clicked) run on Chromium, Firefox and WebKit.
+hostile TeX, one where the learner types it; every link is clicked) and in `tests/tex_safety_browser.py` (a page whose MathJax is `tex-chtml-full`
+without `ui/safe`, loaded before this component, with the commands in a paragraph, in a `<pre class="mathjax_process">`, in a `<code>`, in a value
+and in a learner's text; every link is clicked and no script may run, and no id, class or style of MathJax's output may come from the text) run on
+Chromium, Firefox and WebKit.
 
 What stays refused, and why:
 

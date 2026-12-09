@@ -36,10 +36,13 @@ for(const name of ['eval_string','parse_string','kill','remvalue','reset','remfu
 // They are accepted only as statements of the question or feedback variables, and the session ends every program with
 // ctm_isolation_end (direct-runtime.js), which undoes them.
 const CONTEXT_ORDER=new Set(['ordergreat','orderless']);
-// Facts of the Maxima context: declare(x,feature) with one of these features is stored in the context (facts()), which the
-// session forgets at the end of every program. The other features (linear, additive, evfun, mainvar, ...) are properties of
-// the symbol that no later program removes, and stay refused.
-const CONTEXT_FEATURES=new Set(['constant','integer','noninteger','even','odd','rational','irrational','real','imaginary','complex',
+// Features that declare(x,feature) may give a symbol. constant, integer, noninteger, even, odd, rational, irrational, real, imaginary,
+// complex, increasing, decreasing and posfun are facts of the Maxima context (facts()), which ctm_isolation_end forgets at the end of
+// every program. commutative, lassociative, rassociative, symmetric, antisymmetric, evenfun and oddfun are properties of the symbol,
+// not facts: the general layer of direct-runtime.js removes them, because it compares the property list of every symbol of the session
+// with its baseline after every program and removes the symbols that the program interned. The other features (linear, additive,
+// evfun, mainvar, ...) stay refused.
+export const CONTEXT_FEATURES=new Set(['constant','integer','noninteger','even','odd','rational','irrational','real','imaginary','complex',
   'increasing','decreasing','posfun','commutative','lassociative','rassociative','symmetric','antisymmetric','evenfun','oddfun']);
 // assume(...) may be called anywhere (its facts are forgotten with the rest, see above); the ordering functions and declare act on
 // symbols and are statements of the question and feedback variables only.

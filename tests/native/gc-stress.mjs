@@ -11,7 +11,9 @@ const targets = request.programs.filter(row => row.expression.includes('_ctm_s:e
   && row.expression.includes('_ctm_t:eval_string("[2,2]")') && row.expression.includes(',startx,ans]'));
 assert.equal(targets.length, 8);
 assert.equal(request.programs.length, 327);
-const session = new NodeMaximaSession(root, {gcFreeSpaceDivisor: 1000});
+// The session takes the baseline of its isolation when it starts (direct-runtime.js, prepareIsolation); with a collection at every thousandth of the heap
+// that is a few minutes, so the load limit is wider than the default.
+const session = new NodeMaximaSession(root, {gcFreeSpaceDivisor: 1000, loadTimeout: 900000});
 const report = {schema: 1, divisor: 1000, repetitions: 400, targets: targets.length,
   replayPrograms: request.programs.length, completedTargets: 0, completedReplay: 0, deviations: [], passed: false};
 const started = performance.now();

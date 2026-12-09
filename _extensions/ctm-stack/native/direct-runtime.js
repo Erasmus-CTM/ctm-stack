@@ -95,7 +95,8 @@
     "adapth_depth", "eval", "lambda", "ratvars",
   ];
   // END GENERATED UNSAFE NAMES
-    let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false;
+    let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false, watching = false;
+    const opened = [];
     // Two Maxima definitions in one text: the baseline of the context facts and of the arrays, and the function that ends the
     // effects of a program that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols
     // they renamed; kill removes what is left of the renaming. remarray removes the hashed arrays that the program created (b[i]:x) and
@@ -139,6 +140,8 @@
     // the program. What a program changes in any other symbol (the caches of the simplifier, the definitions that a package adds when it
     // loads) is not touched. The properties and values are compared in bulk with C-level calls, so a program that changes nothing costs
     // a few milliseconds.
+    const LAZY_LIBRARY = ['integration', 'limits', 'matrix-algebra', 'number-theory', 'poisson-series', 'quadpack', 'slatec', 'solve'];
+    const LAZY_CALLS = ['trigsimp(sin(x)^2+cos(x)^2)', 'collectterms(a*x+b*x,x)'];
     const ISOLATION_LISP = String.raw`(progn
 (defvar maxima::*ctm-none* (list 'none))
 (defvar maxima::*ctm-s0* nil)
@@ -217,6 +220,166 @@
       nil))
   t)
 t)`;
+    // The general layer, which does not depend on what a program is known to call. After the library, the prewarm and the restore above, the
+    // state of every symbol of the Maxima package is taken as the baseline: its property list (a copy of the list), whether it has a value, the
+    // value (a deep copy of a list value, so that an element changed in place is seen), and the set of the symbols themselves. After every
+    // program (ctm-g-end), outside the program: (1) a baseline symbol whose property list or value differs from its baseline (compared with equal, not
+    // eql) is put back, a list value in place, so that a library list that a program changed through a variable (zt:stack_unit_si_tex; zt[1]:...) or a
+    // symbol that a program gave a property (declare(zf,oddfun), whose features are properties of the symbol and not facts of the context) has its
+    // baseline again; (2) a symbol that the program interned (a name of its text: the program is parsed in the Maxima package) has its property
+    // list, value and function removed and is uninterned, so that nothing a program attached to a new name is there for the next one. The comparison uses
+    // C-level mapping and comparison functions over vectors, so a program that changes nothing costs a few milliseconds; the symbols that a program
+    // interned are found by their names (the names of its text), and by a scan of the package only when the number of symbols in it is still not the
+    // baseline's. The library files that load on first use (the compiled modules of integration, limits, solve and the like, and the
+    // trigonometric simplifier) are loaded before the baseline is taken, so that what they define is the baseline; a library file that opens during a program
+    // after that is seen by the file system (see session.evaluate) and the worker is retired instead of trusting the baseline. What the general layer does not see:
+    // state that is not a property or value of a symbol (the tables and caches that the Lisp functions of the library keep), the elements of the lists that
+    // a property list holds, hash tables and arrays that are values.
+    const ISOLATION_GENERAL = String.raw`(progn
+(defvar maxima::*ctm-g-set* nil) (defvar maxima::*ctm-g-n* 0)
+(defvar maxima::*ctm-g-sym* (vector)) (defvar maxima::*ctm-g-pl* (vector)) (defvar maxima::*ctm-g-t1* (vector)) (defvar maxima::*ctm-g-t4* (vector))
+(defvar maxima::*ctm-g-ns* (vector)) (defvar maxima::*ctm-g-bd* (vector)) (defvar maxima::*ctm-g-t2* (vector)) (defvar maxima::*ctm-g-t5* (vector))
+(defvar maxima::*ctm-g-vs* (vector)) (defvar maxima::*ctm-g-vv* (vector)) (defvar maxima::*ctm-g-vc* (vector)) (defvar maxima::*ctm-g-t3* (vector))
+(defvar maxima::*ctm-g-vi* nil)
+(defvar maxima::*ctm-g-stats* (vector 0 0 0 0)) (defvar maxima::*ctm-g-seen* nil)
+(defun maxima::ctm-g-note (s)
+  (when (< (length maxima::*ctm-g-seen*) 12) (push (symbol-name s) maxima::*ctm-g-seen*)))
+(defvar maxima::*ctm-g-budget* 0)
+(defun maxima::ctm-g-bcopy (x depth)
+  ;; a copy of a list structure that stops (by a throw) when it is deeper or larger than a bound, which a circular structure always is
+  (cond ((atom x) x)
+        ((or (> depth 100) (< (decf maxima::*ctm-g-budget*) 0)) (throw (quote maxima::ctm-g-big) nil))
+        (t (let* ((head (cons (maxima::ctm-g-bcopy (car x) (1+ depth)) nil)) (tail head) (rest (cdr x)))
+             (loop while (consp rest)
+                   do (when (< (decf maxima::*ctm-g-budget*) 0) (throw (quote maxima::ctm-g-big) nil))
+                      (let ((cell (cons (maxima::ctm-g-bcopy (car rest) (1+ depth)) nil))) (setf (cdr tail) cell tail cell))
+                      (setq rest (cdr rest)))
+             (setf (cdr tail) rest)
+             head))))
+(defun maxima::ctm-g-copy (v &optional (budget 20000))
+  (if (consp v)
+      (let ((maxima::*ctm-g-budget* budget)) (let ((c (catch (quote maxima::ctm-g-big) (maxima::ctm-g-bcopy v 0)))) (or c v)))
+      v))
+(defun maxima::ctm-g-copy-mprops (v)
+  ;; the property store of a symbol is (nil key value key value ...); put and declare change the list of user properties ($props) in place, while the
+  ;; other values (the definition of a function is a large one) are replaced and are compared as they are
+  (if (and (consp v) (null (cdr (last v))))
+      (let* ((c (copy-list v)) (cell (member (quote maxima::$props) (cdr c) :test (function eq))))
+        (when (consp (cdr cell)) (setf (cadr cell) (maxima::ctm-g-copy (cadr cell) 2000)))
+        c)
+      v))
+(defun maxima::ctm-g-copy-plist (plist)
+  ;; the list, and a copy of the property store of Maxima (mprops), a list that put and declare change in place
+  (let ((r nil))
+    (loop for (k v) on plist by (function cddr) do (push k r) (push (if (eq k (quote maxima::mprops)) (maxima::ctm-g-copy-mprops v) v) r))
+    (nreverse r)))
+(defun maxima::ctm-g-own (s)
+  (let ((n (symbol-name s)))
+    (or (and (> (length n) 0) (char= (char n 0) (code-char 42)))
+        (and (>= (length n) 5) (string-equal n "$ctm_" :end1 5))
+        (string= n "+LABS"))))
+(defun maxima::ctm-g-count ()
+  (multiple-value-bind (i e) (si:package-hash-tables (find-package :maxima))
+    (+ (hash-table-count i) (hash-table-count e))))
+(defun maxima::ctm-g-begin ()
+  (let* ((pk (find-package :maxima)) (set (make-hash-table :test (quote eq) :size 40000)) (all nil))
+    (do-symbols (s :maxima) (when (eq (symbol-package s) pk) (setf (gethash s set) t) (push s all)))
+    (setq all (coerce all (quote simple-vector)))
+    (let* ((ns (remove-if (function maxima::ctm-g-own) all)) (n (length all)) (m (length ns)) (vlist nil) (bd (make-array m)))
+      (dotimes (i m)
+        (let ((s (svref ns i)))
+          (cond ((boundp s) (setf (svref bd i) t) (let ((v (symbol-value s))) (push (list s v (maxima::ctm-g-copy v)) vlist)))
+                (t (setf (svref bd i) nil)))))
+      (setq vlist (coerce (nreverse vlist) (quote simple-vector)))
+      (setq maxima::*ctm-g-set* set
+            maxima::*ctm-g-sym* all
+            maxima::*ctm-g-pl* (map (quote simple-vector) (lambda (s) (maxima::ctm-g-copy-plist (symbol-plist s))) all)
+            maxima::*ctm-g-t1* (make-array n) maxima::*ctm-g-t4* (make-array n)
+            maxima::*ctm-g-ns* ns maxima::*ctm-g-t2* (make-array m) maxima::*ctm-g-t5* (make-array m)
+            maxima::*ctm-g-bd* bd
+            maxima::*ctm-g-vs* (map (quote simple-vector) (function first) vlist)
+            maxima::*ctm-g-vv* (map (quote simple-vector) (function second) vlist)
+            maxima::*ctm-g-vc* (map (quote simple-vector) (function third) vlist)
+            maxima::*ctm-g-t3* (make-array (length vlist)))
+      (let ((vi (make-hash-table :test (quote eq) :size (max 100 (length vlist)))))
+        (dotimes (i (length vlist)) (setf (gethash (svref maxima::*ctm-g-vs* i) vi) i))
+        (setq maxima::*ctm-g-vi* vi)))
+    (setq maxima::*ctm-g-n* (maxima::ctm-g-count))
+    t))
+(defun maxima::ctm-g-same ()
+  (and (progn (map-into maxima::*ctm-g-t1* (function symbol-plist) maxima::*ctm-g-sym*)
+              (every (function equal) maxima::*ctm-g-t1* maxima::*ctm-g-pl*))
+       (progn (map-into maxima::*ctm-g-t2* (function boundp) maxima::*ctm-g-ns*)
+              (every (function eq) maxima::*ctm-g-t2* maxima::*ctm-g-bd*))
+       (progn (map-into maxima::*ctm-g-t3* (function symbol-value) maxima::*ctm-g-vs*)
+              (and (every (function eq) maxima::*ctm-g-t3* maxima::*ctm-g-vv*)
+                   (every (function equal) maxima::*ctm-g-t3* maxima::*ctm-g-vc*)))))
+(defun maxima::ctm-g-strip (plist)
+  (let ((r nil))
+    (loop for (k v) on plist by (function cddr) do (unless (eq k (quote maxima::+labs)) (push k r) (push v r)))
+    (nreverse r)))
+(defun maxima::ctm-g-restore ()
+  (let ((syms maxima::*ctm-g-sym*) (pl maxima::*ctm-g-pl*) (t1 maxima::*ctm-g-t1*) (t4 maxima::*ctm-g-t4*) (k 0))
+    (map-into t1 (function symbol-plist) syms)
+    (map-into t4 (function equal) t1 pl)
+    (loop (let ((i (position nil t4 :start k)))
+            (unless i (return))
+            ;; the bookkeeping property +labs, which Maxima puts on the symbols that a program evaluated, is no change of the symbol
+            (if (equal (maxima::ctm-g-strip (svref t1 i)) (maxima::ctm-g-strip (svref pl i)))
+                (setf (svref pl i) (maxima::ctm-g-copy-plist (svref t1 i)))
+                (progn (maxima::ctm-g-note (svref syms i))
+                       (setf (symbol-plist (svref syms i)) (maxima::ctm-g-copy-plist (svref pl i)))))
+            (setq k (1+ i)))))
+  ;; a baseline value that is unbound now is bound again, a symbol that had no value is unbound again
+  (let ((ns maxima::*ctm-g-ns*) (bd maxima::*ctm-g-bd*) (t2 maxima::*ctm-g-t2*) (t5 maxima::*ctm-g-t5*) (k 0))
+    (map-into t2 (function boundp) ns)
+    (map-into t5 (function eq) t2 bd)
+    (loop (let ((i (position nil t5 :start k)))
+            (unless i (return))
+            (let ((s (svref ns i)))
+              (maxima::ctm-g-note s)
+              (if (svref bd i)
+                  (let ((j (gethash s maxima::*ctm-g-vi*))) (setf (symbol-value s) (svref maxima::*ctm-g-vv* j)))
+                  (makunbound s)))
+            (setq k (1+ i)))))
+  (let ((vs maxima::*ctm-g-vs*) (vv maxima::*ctm-g-vv*) (vc maxima::*ctm-g-vc*) (t3 maxima::*ctm-g-t3*))
+    (map-into t3 (function symbol-value) vs)
+    (dotimes (i (length vs))
+      (let ((v (svref vv i)) (c (svref vc i)) (cur (svref t3 i)) (s (svref vs i)))
+        (unless (and (eq cur v) (equal cur c))
+          (maxima::ctm-g-note s)
+          (setf (symbol-value s) v)
+          (when (and (consp v) (not (eq v c)))
+            (setf (car v) (car c) (cdr v) (cdr c))
+            (setf (svref vc i) (copy-tree v)))))))
+  t)
+(defun maxima::ctm-g-fresh-p (s)
+  (and s (eq (symbol-package s) (find-package :maxima)) (not (gethash s maxima::*ctm-g-set*))))
+(defun maxima::ctm-g-clean (s)
+  (setf (symbol-plist s) nil)
+  (when (boundp s) (makunbound s))
+  (when (fboundp s) (fmakunbound s))
+  (unintern s :maxima)
+  (incf (svref maxima::*ctm-g-stats* 2)))
+(defun maxima::ctm-g-name (name)
+  (let ((s (find-symbol (concatenate (quote string) "$" (maxima::maybe-invert-string-case name)) :maxima)))
+    (when (maxima::ctm-g-fresh-p s) (maxima::ctm-g-clean s))))
+(defun maxima::ctm-g-sweep ()
+  (let ((fresh nil) (pk (find-package :maxima)))
+    (do-symbols (s :maxima)
+      (when (and (eq (symbol-package s) pk) (not (gethash s maxima::*ctm-g-set*))) (push s fresh)))
+    (dolist (s fresh) (maxima::ctm-g-clean s))
+    (incf (svref maxima::*ctm-g-stats* 3))))
+(defun maxima::ctm-g-end (names)
+  (incf (svref maxima::*ctm-g-stats* 0))
+  (setq maxima::*ctm-g-seen* nil)
+  (maxima::ctm-g-restore)
+  (when maxima::*ctm-g-seen* (incf (svref maxima::*ctm-g-stats* 1)))
+  (unless (= (maxima::ctm-g-count) maxima::*ctm-g-n*)
+    (dolist (name names) (maxima::ctm-g-name name))
+    (unless (= (maxima::ctm-g-count) maxima::*ctm-g-n*) (maxima::ctm-g-sweep)))
+  t)
+t)`;
     // The library functions that change that state, run once with every value that a question option can give them. The library
     // runs the unit and linear algebra declarations when a program first needs them.
     const ISOLATION_PREWARM = ['stack_unit_si_declare(true)', 'stack_linear_algebra_declare(true)', 'stack_reset_vars(true)', 'stack_disp_fractions("i")', 'stack_disp_fractions("d")',
@@ -272,6 +435,13 @@ t)`;
             }
             return ioctl.call(this, stream, operation, argument);
           };
+          // The library files that open while a program runs (see ISOLATION_GENERAL): the opens that succeed are recorded.
+          const open = FS.open;
+          FS.open = function (path, ...rest) {
+            const stream = open.call(this, path, ...rest);
+            if (watching && /\.(mac|lisp|fas|fasl|o)$/i.test(String(path)) && opened.length < 8) opened.push(String(path));
+            return stream;
+          };
           for (const path of ['/ctm/tmp', '/ctm/plots', '/ctm/obj', '/ctm/moodle-qtype_stack-master/tmp']) FS.mkdirTree(path);
           for (const file of stackFiles) {
             const path = '/ctm/moodle-qtype_stack-master/' + file.path;
@@ -283,7 +453,9 @@ t)`;
           if (scope.ABORT || !marker || marker[1] !== String(manifest.stackLibraryVersion)) {
             fail(new RuntimeFault('Maxima did not reach the pinned STACK version: ' + output.slice(-4000))); return;
           }
-          session.maximaVersion = marker[2]; output = ''; started = true; resolve(session);
+          session.maximaVersion = marker[2];
+          try { prepareIsolation(); } catch (error) { fail(error); return; }
+          output = ''; started = true; resolve(session);
         });
         scope.importScripts = (...urls) => {
           for (const url of urls) {
@@ -325,6 +497,31 @@ t)`;
           return scope.resolveGlobalSymbol('si_safe_eval').sym(3, form, 1, optional);
         } finally { scope.stackRestore(saved); }
       }
+      function prepareIsolation() {
+        const maxima = text => lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
+        for (const text of ISOLATION) maxima(text);
+        lisp(ISOLATION_LISP); lisp('(maxima::ctm-begin)');
+        // Forward and in reverse: the state after the last option of a function is compared with the baseline, and the baseline may be that option.
+        for (const order of [ISOLATION_PREWARM, [...ISOLATION_PREWARM].reverse()]) {
+          for (const text of order) maxima('errcatch(' + text + ')');
+          lisp('(maxima::ctm-collect)'); lisp('(maxima::ctm-seal)');
+        }
+        // The library files that load on first use are loaded now, so that what they define is part of the baseline of the general layer, which
+        // takes the state that is left as the baseline of every symbol.
+        for (const name of LAZY_LIBRARY) lisp('(si:load-binary "/maxima-' + name + '.fas" nil nil :default)');
+        for (const text of LAZY_CALLS) maxima('errcatch(' + text + ')');
+        lisp(ISOLATION_GENERAL); lisp('(maxima::ctm-g-begin)');
+        isolationReady = true;
+      }
+      session.isolationStats = () => {
+        // The counters of the general layer: programs checked, programs that needed a restore, the symbols that were removed, scans of the
+        // package, and the names of the first baseline symbols that the last restore put back.
+        if (!isolationReady) return null;
+        output = '';
+        lisp('(progn (format t "~%CTMSTACK-STATS|~{~D~^,~}|~{~A~^,~}~%" (coerce maxima::*ctm-g-stats* (quote list)) maxima::*ctm-g-seen*) (finish-output))');
+        const record = /CTMSTACK-STATS\|([^|]*)\|([^\r\n]*)/.exec(output);
+        return record ? {counters: record[1].split(',').map(Number), restored: record[2] ? record[2].split(',') : []} : null;
+      };
       session.evaluate = expression => {
         if (!started || poisoned) throw new RuntimeFault('Maxima session is unavailable');
         if (typeof expression !== 'string' || !expression.trim() || expression.length > 300000 || expression.includes('\0')) {
@@ -333,23 +530,14 @@ t)`;
         output = '';
         // The question program may order symbols or add facts to the Maxima context (ordergreat, orderless, assume,
         // declare); both outlive the program. ctm_isolation_end ends them after every program, whatever the program did.
-        // The facts that the library itself holds at start are the baseline and stay.
-        if (!isolationReady) {
-          const maxima = text => lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
-          for (const text of ISOLATION) maxima(text);
-          lisp(ISOLATION_LISP); lisp('(maxima::ctm-begin)');
-          // Forward and in reverse: the state after the last option of a function is compared with the baseline, and the baseline may be that option.
-          for (const order of [ISOLATION_PREWARM, [...ISOLATION_PREWARM].reverse()]) {
-            for (const text of order) maxima('errcatch(' + text + ')');
-            lisp('(maxima::ctm-collect)'); lisp('(maxima::ctm-seal)');
-          }
-          output = ''; isolationReady = true;
-        }
+        // The facts that the library itself holds at start are the baseline and stay. The baseline of everything else is taken when the
+        // session starts (prepareIsolation).
         const command = 'block([%ERR:["stack_map"],%NOTES:["stack_map"],%FEEDBACK:["stack_map"],%stmt:"ctm-native",_ctm_result],'
           + '_ctm_result:ctm_classified_errcatch(' + expression + '),'
           + 'ctm_isolation_end(),'
           + 'if length(%ERR)>1 then _ctm_result:["learner"],'
           + 'ctm_emit(sconcat("CTMSTACK-RESULT|",stackjson_stringify(_ctm_result))))';
+        opened.length = 0; watching = true;
         try {
           lisp('(maxima::$eval_string "' + command.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
           const records = output.split(/\r?\n/).filter(line => line.startsWith('CTMSTACK-RESULT|'));
@@ -364,8 +552,16 @@ t)`;
           throw error;
         } finally {
           // What the program's library calls changed (see ISOLATION_LISP) is put back, outside the program and whatever its result.
+          watching = false;
           if (!poisoned) {
-            try { lisp('(maxima::ctm-restore)'); } catch (error) { poisoned = true; throw new RuntimeFault('Maxima state could not be restored: ' + error); }
+            try {
+              // A library file that opened in the program is a load that the baseline does not hold: the worker is not reused.
+              if (opened.length) throw new RuntimeFault('a library file loaded during the program: ' + opened.join(', '));
+              lisp('(maxima::ctm-restore)');
+              // The names of the program's text: the symbols that it interned are looked up by them (see ISOLATION_GENERAL).
+              const names = [...new Set(command.match(/[\p{L}_%][\p{L}\p{N}_%]*/gu) || [])].filter(name => name.length < 200);
+              lisp('(maxima::ctm-g-end (quote (' + names.map(name => '"' + name + '"').join(' ') + ')))');
+            } catch (error) { poisoned = true; throw new RuntimeFault('Maxima state could not be restored: ' + error); }
           }
         }
       };

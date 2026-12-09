@@ -3,6 +3,8 @@
 // defines, fills hashed arrays and changes simp; the second question, compiled and run afterwards in the same worker, must see none of it.
 // Second part (mode 'leak'): a question that reaches a library function that changes the state of the session (the unit and linear algebra
 // declarations, the option setters, stack_reset_vars) by a call, by a name written first and applied later, or by a string, leaves nothing behind.
+// Third part (mode 'general'): what a question can leave in a symbol that the two mechanisms above do not know about (the properties that declare gives
+// a symbol, a library list changed in place through a variable, the value, function, array and properties of a symbol that a program interned).
 // Runs on the staged runtime-v3 and never skips.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -103,6 +105,46 @@ if (isMainThread) {
   const found = leak.mutators;
   assert.deepEqual(found.filter(n => !mutators.has(n)), [], 'a function of the library that changes the state of the session is not accounted for');
   assert.deepEqual([...mutators].filter(([n, how]) => how !== 'self-undoing' && !found.includes(n)).map(([n]) => n), [], 'a function listed here is no longer found in the library');
+  // ---- Third part: the general layer (direct-runtime.js, ISOLATION_GENERAL) --------------------------------------------------------------
+  // What a question can leave in the session besides the facts of the context and the state of the library's own functions: the properties
+  // that declare gives a symbol (oddfun, evenfun, commutative, lassociative, rassociative, symmetric and antisymmetric are properties of the symbol, not
+  // facts), a library list that a question changes in place through a variable, and what a program binds, defines or puts on a symbol that it interned.
+  const {CONTEXT_FEATURES} = await import(N + 'teacher-code.mjs');
+  const seven = ['oddfun', 'evenfun', 'commutative', 'lassociative', 'rassociative', 'symmetric', 'antisymmetric'];
+  assert.deepEqual(seven.filter(f => !CONTEXT_FEATURES.has(f)), [], 'a feature that this test covers is no longer accepted by declare');
+  const features = [...CONTEXT_FEATURES];
+  const cases = [];
+  // The reproducer: one question declares the seven features of seven symbols, the next one asks for them.
+  cases.push({name: 'seven features in one question', author: seven.map((f, i) => 'declare(zq' + i + ',' + f + ');').join('') + 'a:1;',
+    probe: 'string([' + seven.map((f, i) => 'featurep(zq' + i + ',' + f + ')').join(',') + ',' + seven.map((f, i) => 'properties(zq' + i + ')').join(',') + '])'});
+  // Every feature that declare accepts, on a symbol that no earlier program named.
+  features.forEach((f, i) => cases.push({name: 'declare ' + f, author: 'declare(zf' + i + ',' + f + ');a:1;',
+    probe: 'string([featurep(zf' + i + ',' + f + '),properties(zf' + i + '),facts(zf' + i + ')])', absent: 'featurep'}));
+  // A library list that the question changes in place through a variable: the TeX of the units and of their prefixes, which the unit functions
+  // read when they declare the units, so a later question that uses a unit reads the changed text.
+  const unitProbe = 'string([stack_unit_si_unit_tex[1],stack_unit_si_prefix_tex[13],tex1(stackunits_make(3*m)),tex1(3*kg),tex1(x*km)])';
+  cases.push({name: 'element of a library list (units)', author: 'zt:stack_unit_si_unit_tex;zt[1]:"\\\\fcolorbox{red}{red}{HACKED}";a:1;', probe: unitProbe, forbidden: 'HACKED'});
+  cases.push({name: 'elements of two library lists (units, prefixes)', author: 'zt:stack_unit_si_unit_tex;zt[2]:"HACKED";zu:stack_unit_si_prefix_tex;zu[13]:"HACKED";a:1;',
+    probe: unitProbe, forbidden: 'HACKED'});
+  // The trusted programs below bind, define and put on a symbol that is new to the worker, which a compiled program cannot do: the next program
+  // must find no value, function, array element or property of the symbol.
+  cases.push({name: 'value, function, array and property of a new symbol', trusted: 'errcatch((zlk:5,zlf(x):=x+1,zla[1]:2,put(zlp,1,zprop),declare(zlc,oddfun),declare(zlo,evenfun),zlm:lambda([x],x+2)))',
+    probe: 'string([zlk,zlf(2),zla[1],get(zlp,zprop),featurep(zlc,oddfun),featurep(zlo,evenfun),zlm(1),properties(zlk),properties(zlf),properties(zlp)])',
+    forbidden: '5,'});
+  cases.push({name: 'property of a baseline symbol', trusted: 'errcatch((put(sin,2,zprop2),put(km,3,zprop3),declare(sin,oddfun)))',
+    probe: 'string([get(sin,zprop2),get(km,zprop3),properties(sin)])'});
+  const general = await new Promise((resolve, reject) => {
+    const compiled = cases.map(c => [c, c.author === undefined ? null : compileIR(question(c.author))]);
+    const w = new Worker(new URL(import.meta.url), {workerData: {root, mode: 'general', cases: compiled.map(([c, ir]) => ({...c, ir})), observer: compileIR(question('a:1;'))}});
+    w.on('message', resolve); w.on('error', reject);
+  });
+  assert.deepEqual(general.leaks, [], 'a later question sees what an earlier one left: ' + JSON.stringify(general.leaks).slice(0, 2000));
+  assert.ok(general.ran >= cases.length, 'the programs ran: ' + general.ran);
+  for (const c of general.cases) {
+    assert.ok(c.baseline, c.name + ': no baseline');
+    if (c.absent) assert.ok(/^\[false/.test(c.baseline), c.name + ' starts as ' + c.baseline);
+  }
+  assert.ok(general.stats.counters[0] >= cases.length, 'the general layer saw the programs: ' + JSON.stringify(general.stats));
   console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s), 'leak', leak.ran);
 } else if (workerData.mode === 'leak') {
   const {openNode} = await import(N + 'node-runtime.mjs');
@@ -168,6 +210,31 @@ if (isMainThread) {
     }
   }
   parentPort.postMessage({unmatched, ran, reproducers, mutators: [...mutators].sort()});
+  process.exit(0);
+} else if (workerData.mode === 'general') {
+  const {openNode} = await import(N + 'node-runtime.mjs');
+  const {Engine} = require(N + 'question-engine.js');
+  const STACK = require(N + 'stack-pin.js');
+  const session = await openNode(workerData.root, {onOutput() {}});
+  const engine = new Engine(x => session.evaluate(x), {stackCommit: STACK}, undefined);
+  const q = compiled => ({inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}], simplify: true, assumepositive: false, assumereal: false, options: {}, prts: [],
+    native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64), compiled: {...compiled, prts: {}}, seed: 1}});
+  const observer = q(workerData.observer);
+  const leaks = [], cases = []; let ran = 0;
+  for (const c of workerData.cases) {
+    const probe = () => String(session.evaluate(engine.program(observer, null, [c.probe])));
+    const baseline = probe();
+    try {
+      if (c.ir) session.evaluate(engine.program(q(c.ir), null, ['1']));
+      else session.evaluate('block([%ERR:["stack_map"]],' + c.trusted + ')');
+      ran++;
+    } catch (error) { leaks.push([c.name, 'the program failed: ' + String(error).slice(0, 300)]); continue; }
+    const after = probe();
+    cases.push({name: c.name, baseline, absent: c.absent});
+    if (after !== baseline) leaks.push([c.name, baseline.slice(0, 300), after.slice(0, 300)]);
+    if (c.forbidden && after.includes(c.forbidden)) leaks.push([c.name, 'contains ' + c.forbidden, after.slice(0, 300)]);
+  }
+  parentPort.postMessage({leaks, ran, cases, stats: session.isolationStats ? session.isolationStats() : null});
   process.exit(0);
 } else {
   const {openNode} = await import(N + 'node-runtime.mjs');

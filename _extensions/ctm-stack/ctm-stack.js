@@ -129,7 +129,14 @@
   // that only take TeX (mhchem is used by the chemistry questions of the library). The build refuses such text in a question (author-compiler.mjs).
   var UNSAFE_TEX = new RegExp('\\\\(?:(?:href|url|cssId|class|style|unicode|data|mmlToken|csname|bbox|html[A-Za-z]*)(?![A-Za-z])'
     + '|require(?![A-Za-z])(?!\\s*\\{\\s*(?:ams|boldsymbol|braket|cancel|color|enclose|mathtools|mhchem|physics)\\s*\\}))', 'g');
-  var NO_TEX = {CODE: 1, PRE: 1, SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, ANNOTATION: 1, 'ANNOTATION-XML': 1};
+  // The text that this component hands to MathJax is neutralised wherever it is: every text node of what is typeset, whatever its tag or class (MathJax
+  // typesets inside a <pre> or <code> that has its processing class, and the page decides which classes those are), except the nodes that hold data for the
+  // card's own scripts (a <script> or <style>, a <textarea>), which MathJax reads only when the page names a class for them and which no text of an author or a
+  // learner can reach (the clean-up below drops them, and the classes that steer MathJax).
+  var NO_TEX = {SCRIPT: 1, STYLE: 1, TEXTAREA: 1};
+  function neutraliseText(text) {
+    return text.replace(UNSAFE_TEX, function (word) { return '\\' + String.fromCharCode(0x200b) + word.slice(1); });
+  }
   function neutraliseTeX(element) {
     // MathJax reads the text of an element without comments and soft breaks: a control word may be split by them.
     var comments = document.createTreeWalker(element, NodeFilter.SHOW_COMMENT), found = [];
@@ -138,21 +145,75 @@
     element.querySelectorAll('wbr').forEach(function (node) { node.remove(); });
     element.normalize();
     var walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {acceptNode: function (node) {
-      for (var parent = node.parentNode; parent && parent !== element; parent = parent.parentNode) if (NO_TEX[parent.nodeName.toUpperCase()]) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
+      return node.parentNode && NO_TEX[node.parentNode.nodeName.toUpperCase()] ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     }}), texts = [];
     while (walker.nextNode()) texts.push(walker.currentNode);
     texts.forEach(function (node) {
-      var text = node.nodeValue.replace(UNSAFE_TEX, function (word) { return '\\' + String.fromCharCode(0x200b) + word.slice(1); });
+      var text = neutraliseText(node.nodeValue);
       if (text !== node.nodeValue) node.nodeValue = text;
     });
   }
+  // The same limits inside the MathJax of the page, whoever loaded it. A page may have loaded MathJax without its ui/safe extension (Quarto's
+  // html-math-method: mathjax loads tex-chtml-full), and ui/safe can only be added to a MathJax before it starts. So the TeX input jax gets two filters
+  // of its own, which act on the math items that belong to a card (their text is inside a .ctm-stack) and on no other: before the TeX is read,
+  // the control words above are neutralised in the very string that MathJax parses (whatever the page did to the text before, and
+  // whoever asked MathJax to typeset it); after it is read, the tree that MathJax built loses every attribute that writes into the page, whichever command
+  // wrote it: ids, classes, styles, sources, data attributes and every link that is not an equation reference.
+  var KEEP_ID = /^mjx-eqn[:%\w.\-]*$/i, KEEP_HREF = /^#mjx-eqn[:%\w.\-]*$/i;
+  function ofCard(item) {
+    var node = item && item.start && item.start.node;
+    var element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return !!(element && element.closest && element.closest('.ctm-stack'));
+  }
+  function guardTeX(args) {
+    if (ofCard(args.math) && typeof args.math.math === 'string') args.math.math = neutraliseText(args.math.math);
+  }
+  function guardTree(args) {
+    if (!ofCard(args.math)) return;
+    var root = (args.data && args.data.root) || args.math.root;
+    if (!root || typeof root.walkTree !== 'function') throw new Error('MathJax gave no tree to limit');
+    root.walkTree(function (node) {
+      var attributes = node.attributes && typeof node.attributes.getAllAttributes === 'function' ? node.attributes.getAllAttributes() : null;
+      if (!attributes) return;
+      Object.keys(attributes).forEach(function (name) {
+        var value = String(attributes[name]);
+        if (name === 'id' ? !KEEP_ID.test(value) : name === 'href' ? !KEEP_HREF.test(value)
+          : /^(?:class|style|src|altimg|background|xlink:.*|on.*|xmlns.*)$/i.test(name) || /^data-(?!latex)/i.test(name)) delete attributes[name];
+      });
+    });
+  }
+  var guarded = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function guardMathJax(mj) {
+    // Returns whether the filters are in place. Where the MathJax of the page is not a MathJax 3 with filter lists on its TeX input jax, they are
+    // not and the neutralised text (neutraliseTeX, which runs before every typesetting of this component) is what holds.
+    try {
+      var document_ = mj && mj.startup && mj.startup.document;
+      if (!document_ || !Array.isArray(document_.inputJax)) return false;
+      if (guarded && guarded.has(document_)) return true;
+      var jax = document_.inputJax.find(function (item) { return item && item.name === 'TeX'; });
+      if (!jax || !jax.preFilters || typeof jax.preFilters.add !== 'function' || !jax.postFilters || typeof jax.postFilters.add !== 'function') return false;
+      jax.preFilters.add(guardTeX, -10); jax.postFilters.add(guardTree, -10);
+      if (guarded) guarded.add(document_);
+      return true;
+    } catch (error) { console.warn('CTM STACK math guard:', error); return false; }
+  }
+  window.CTMStackMathGuard = function () { return !!(window.MathJax && guardMathJax(window.MathJax)); };
+  // A MathJax that the page loads, now or later, gets the filters as soon as it has started.
+  (function watch() {
+    var mj = window.MathJax;
+    if (mj && mj.startup && mj.startup.promise && typeof mj.startup.promise.then === 'function') mj.startup.promise.then(function () { guardMathJax(window.MathJax); }, function () {});
+    else if (document.readyState !== 'complete') window.addEventListener('load', function () {
+      var late = window.MathJax;
+      if (late && late.startup && late.startup.promise && typeof late.startup.promise.then === 'function') late.startup.promise.then(function () { guardMathJax(window.MathJax); }, function () {});
+    }, {once: true});
+  })();
   async function ensureMathJax() {
     if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
     if (!window.MathJax || !window.MathJax.typesetPromise) {
       var existing = document.querySelector('script[src*="mathjax"]');
       // MathJax as this component starts it: its ui/safe extension limits what the TeX of a question may write into the page (a link that is not
-      // http or https, an id, a class, a style). A page that already loaded MathJax is not changed here; neutraliseTeX is the defence that holds for both.
+      // http or https, an id, a class, a style). A page that already loaded MathJax keeps its configuration; the filters of guardMathJax and the
+      // neutralised text limit the TeX of the cards in it in the same way.
       if (!window.MathJax) window.MathJax = {tex: {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]},
         loader: {load: ['ui/safe']}, options: {safeOptions: SAFE_MATHJAX}};
       var card = document.querySelector('.ctm-stack');
@@ -160,6 +221,7 @@
     }
     if (window.MathJax.startup) await window.MathJax.startup.promise;
     if (typeof window.MathJax.typesetPromise !== 'function') throw new Error('MathJax did not expose a typesetting API.');
+    guardMathJax(window.MathJax);
     return window.MathJax;
   }
   function structuredMessage(card, item) {
@@ -215,11 +277,47 @@
     var plain = plainValue(value);
     return !/[\\<>]|expression|javascript|vbscript|url\(|@import|behavior|binding|image-set|-webkit-image/.test(plain);
   }
-  function cleanAttributes(element, svg) {
+  // Classes that steer MathJax or that name a place of the card are not the author's to set. MathJax typesets the content of a <pre> or a <code> that carries
+  // its processing class and leaves alone what carries its ignore class, and the page configures their names; the card finds its own places (the inputs,
+  // the validation and the feedback of a tree, the result, the buttons) by class, and an element of the author's with that class would stand in for it.
+  // So the processing and ignore classes (the default ones and the ones that the page's MathJax is configured with, in any case), the classes of MathJax's own output and the
+  // classes of the card's own parts are removed from the text of an author. What the build writes into the question text (the places of the inputs, of the
+  // validation and of the feedback, and the boards) is on the list that the question text keeps; the feedback of a tree has none of them.
+  var MATHJAX_CLASS = /^(?:mathjax_(?:process|ignore)|tex2jax_(?:process|ignore)|mathjax.*|mjx-.*)$/i;
+  var CARD_CLASS = /^(?:ctm-.*|stack-(?:prompt|result|check|validate|actions|tests|new-variant|variant-.*|withdrawn|verdict|input-feedback|prt-feedback|diagnostic|source.*))$/;
+  var PLACE_CLASS = /^(?:stack-(?:answer|matrix|choice|choice-label|validation|feedback))$/;
+  var PLACE_DATA = /^data-(?:name|choice|matrix-spec)$/;
+  function configuredClasses() {
+    var patterns = [];
+    try {
+      var mj = window.MathJax, sources = [];
+      [mj && mj.config && mj.config.options, mj && mj.options, mj && mj.startup && mj.startup.document && mj.startup.document.options].forEach(function (options) {
+        if (options) ['processHtmlClass', 'ignoreHtmlClass'].forEach(function (key) {
+          if (typeof options[key] === 'string') sources.push(options[key]); else if (options[key] instanceof RegExp) sources.push(options[key].source);
+        });
+      });
+      sources.forEach(function (source) { try { patterns.push(new RegExp('^(?:' + source + ')$', 'i')); } catch (error) { /* not a pattern */ } });
+    } catch (error) { /* MathJax is not configured yet */ }
+    return patterns;
+  }
+  function cleanClasses(value, options) {
+    var configured = configuredClasses();
+    return value.split(/\s+/).filter(function (token) {
+      return token && !MATHJAX_CLASS.test(token) && !CARD_CLASS.test(token) && !(options.feedback && PLACE_CLASS.test(token))
+        && !configured.some(function (pattern) { return pattern.test(token); });
+    }).join(' ');
+  }
+  function cleanAttributes(element, svg, options) {
     var tag = element.localName;
     Array.from(element.attributes).forEach(function (attribute) {
       var name = attribute.name.toLowerCase(), value = attribute.value, keep = false;
+      if (name === 'class') {
+        var kept = cleanClasses(value, options);
+        if (!kept) element.removeAttribute(attribute.name); else if (kept !== value) element.setAttribute(attribute.name, kept);
+        return;
+      }
       if (/^on/.test(name)) keep = false;
+      else if (/^data-(?:mjx|latex)/.test(name) || (options.feedback && PLACE_DATA.test(name))) keep = false;
       else if (name === 'style') keep = safeStyle(value);
       else if (/^(data|aria)-[a-z0-9_.\-]*$/.test(name)) keep = true;
       else if (name === 'id') keep = !svg && safeIdentifier(value);
@@ -233,34 +331,35 @@
     });
     if (tag === 'a') { element.setAttribute('rel', 'noopener noreferrer'); if (element.getAttribute('target') !== '_blank') element.removeAttribute('target'); }
   }
-  function cleanChildren(parent) {
+  function cleanChildren(parent, options) {
     Array.from(parent.childNodes).forEach(function (node) {
       if (node.nodeType === 3) return;
       if (node.nodeType !== 1) { parent.removeChild(node); return; }
       var name = node.localName.toLowerCase(), namespace = node.namespaceURI;
       if (namespace === 'http://www.w3.org/2000/svg') {
         if (!SAFE_SVG.has(name)) { parent.removeChild(node); return; }
-        cleanAttributes(node, true); cleanChildren(node); return;
+        cleanAttributes(node, true, options); cleanChildren(node, options); return;
       }
       if (namespace !== 'http://www.w3.org/1999/xhtml' || DROP_HTML.has(name)) { parent.removeChild(node); return; }
       if (!SAFE_HTML.has(name)) {
-        cleanChildren(node);
+        cleanChildren(node, options);
         while (node.firstChild) parent.insertBefore(node.firstChild, node);
         parent.removeChild(node);
         return;
       }
-      cleanAttributes(node, false); cleanChildren(node);
+      cleanAttributes(node, false, options); cleanChildren(node, options);
     });
   }
   // The data of a board is a script of type application/json that the card writes as the first child of a .stack-jsxgraph place. It is taken out of
   // the text before the clean-up (which drops every script) and a script of that kind is made again for each place that is still in the text.
-  function cleanFragment(fragment) {
+  function cleanFragment(fragment, options) {
+    options = options || {};
     var boards = new Map();
     fragment.querySelectorAll('div.stack-jsxgraph').forEach(function (board) {
       var script = board.querySelector(':scope > script.stack-jsxgraph-code[type="application/json"]');
       if (script) { boards.set(board, script.textContent); script.remove(); }
     });
-    cleanChildren(fragment);
+    cleanChildren(fragment, options);
     boards.forEach(function (code, board) {
       if (!fragment.contains(board)) return;
       var script = document.createElement('script');
@@ -269,21 +368,29 @@
     });
     return fragment;
   }
-  function authorFragment(html) {
+  function authorFragment(html, options) {
     var template = document.createElement('template');
     template.innerHTML = String(html === undefined || html === null ? '' : html);
-    return cleanFragment(template.content);
+    return cleanFragment(template.content, options);
   }
-  // Sets the content of `target` to author HTML, cleaned as described above.
-  function setAuthorHTML(target, html) { target.replaceChildren(authorFragment(html)); }
-  window.CTMStackSanitize = function (html) { var box = document.createElement('div'); box.appendChild(authorFragment(html)); return box.innerHTML; };
+  // Sets the content of `target` to author HTML, cleaned as described above, and its TeX neutralised before the text is part of the page: whatever
+  // typesets the page next (this component, or the page's own MathJax) reads the neutralised text. `options.feedback` is for the feedback of a tree.
+  function setAuthorHTML(target, html, options) {
+    var fragment = authorFragment(html, options);
+    neutraliseTeX(fragment);
+    target.replaceChildren(fragment);
+  }
+  window.CTMStackSanitize = function (html, options) { var box = document.createElement('div'); box.appendChild(authorFragment(html, options)); return box.innerHTML; };
+  // The same two steps for a page that tests them: the text as a card puts it on the page, and the typesetting that a card asks for.
+  window.CTMStackTypeset = function (element) { return math(element); };
+  window.CTMStackSetAuthorHTML = setAuthorHTML;
   function prtFeedback(card, target, detail) {
     target.replaceChildren();
-    if (!Array.isArray(detail.feedbackParts)) { setAuthorHTML(target, detail.feedback || ''); return; }
+    if (!Array.isArray(detail.feedbackParts)) { setAuthorHTML(target, detail.feedback || '', {feedback: true}); return; }
     detail.feedbackParts.forEach(function (part, index) {
       if (index) target.appendChild(document.createTextNode(' '));
       if (typeof part.html === 'string') {
-        var span = document.createElement('span'); setAuthorHTML(span, part.html); target.appendChild(span);
+        var span = document.createElement('span'); setAuthorHTML(span, part.html, {feedback: true}); target.appendChild(span);
       } else if (part.message) target.appendChild(document.createTextNode(structuredMessage(card, part.message)));
     });
   }
