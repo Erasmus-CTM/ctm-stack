@@ -68,14 +68,16 @@
     "set_random_state", "set_tex_environment", "set_tex_environment_default", "set_up_dot_simplifications", "setcheck", "setcheckbreak", "sethash",
     "setunits", "setup_autoload", "setup_autoload_macro", "setval", "sf", "showcomps", "showtime", "similaritytransform", "simpfuncall",
     "simpfunmake", "simplify_sum", "simpmetderiv", "simtran", "solve_rec", "solve_rec_rat", "somrac", "sparse6_decode", "sparse6_encode",
-    "sparse6_export", "sparse6_import", "splice", "sprint", "sqrtdenest", "sstatus", "stack_randseed", "stack_reset", "staircase", "starplot",
-    "status", "stemplot", "stirling", "stringout", "sublis", "subst_parallel", "substpart", "summand_to_rec", "supcontext", "system", "take_channel",
-    "tcl_output", "tcontract", "tellrat", "tellsimp", "tellsimpafter", "tentex", "terminal", "testsuite_files", "tex", "texinit", "texput",
-    "texput_decimal", "texput_scientificnotation", "throw", "time", "timedate", "timer", "timer_devalue", "timer_info", "timer_reset", "to_lisp",
-    "totaldisrep", "tpartpol", "tr_warnings_get", "trace", "trace_it", "trace_options", "transcompile", "translate", "translate_file", "transrun",
-    "treillis", "treinat", "ttyoff", "tube", "tutte_graph", "ueivects", "uforget", "ultraspherical", "undiff", "uniteigenvectors", "unitvector",
-    "unorder", "untellrat", "untimer", "untrace", "untrace_it", "uppercasep", "uricci", "uriemann", "use_fast_arrays", "user_preamble", "uvect",
-    "values", "vconcat", "vector", "verbify", "weyl", "with_stdout", "write_binary_data", "write_data", "writebyte", "writefile", "zlange",
+    "sparse6_export", "sparse6_import", "splice", "sprint", "sqrtdenest", "sstatus", "stack_chemistry_declare", "stack_include",
+    "stack_include_contrib", "stack_linear_algebra_declare", "stack_matrix_col", "stack_randseed", "stack_reset", "stack_reset_vars",
+    "stack_unit_si_declare", "staircase", "starplot", "status", "stemplot", "stirling", "stringout", "sublis", "subst_parallel", "substpart",
+    "summand_to_rec", "supcontext", "system", "take_channel", "tcl_output", "tcontract", "tellrat", "tellsimp", "tellsimpafter", "tentex", "terminal",
+    "testsuite_files", "tex", "texinit", "texput", "texput_decimal", "texput_scientificnotation", "throw", "time", "timedate", "timer",
+    "timer_devalue", "timer_info", "timer_reset", "to_lisp", "totaldisrep", "tpartpol", "tr_warnings_get", "trace", "trace_it", "trace_options",
+    "transcompile", "translate", "translate_file", "transrun", "treillis", "treinat", "ttyoff", "tube", "tutte_graph", "ueivects", "uforget",
+    "ultraspherical", "undiff", "uniteigenvectors", "unitvector", "unorder", "untellrat", "untimer", "untrace", "untrace_it", "uppercasep", "uricci",
+    "uriemann", "use_fast_arrays", "user_preamble", "uvect", "values", "vconcat", "vector", "verbify", "weyl", "with_stdout", "write_binary_data",
+    "write_data", "writebyte", "writefile", "zlange",
   ];
   const UNSAFE_CALLEE = [
     "addmatrices", "all_listp", "any_listp", "apply", "at", "bf_find_root", "block", "compose_functions", "create_list", "errcatch", "ev",
@@ -105,7 +107,7 @@
     // run time refuses them too: a symbol that reaches a call as a value (a variable, an element of a list, a name that the learner typed) is
     // checked by %_C, which STACK's library defines against FORBIDDEN_SYMBOLS_SET only; the set is widened here, and %_C also stops the
     // functions that apply or evaluate (ctm_CALLEE_SET) and the names that reach Lisp. A string is no function name (apply, map and the like
-    // refuse one) and the library calls %_C with the name of every variable of an answer (a variable may be called lambda or vector), so a
+    // refuse one) and %_C accepts a string that names a readable variable (a variable may be called lambda or vector), so a
     // string is checked against STACK's own set (ctm_FORBIDDEN0), the names that reach Lisp, and every other name of the lists unless a program may
     // read it as a plain name (UNSAFE_VALUE_OK). ctm_bindcheck checks the equations that ev and at bind.
     const set = list => '{' + list.map(name => '"' + name + '"').join(',') + '}';
@@ -130,6 +132,99 @@
       + 'ctm_r:errcatch(setdifference(setify(arrays),setify(ctm_arrays0))),'
       + 'if listp(ctm_r) and length(ctm_r)=1 and not emptyp(ctm_r[1]) then errcatch(apply(remarray,listify(ctm_r[1]))),'
       + 'true)'];
+    // The state that the library's own functions change and that outlives a Maxima program (facts and orderings are undone by
+    // ctm_isolation_end above): the TeX and declaration properties of symbols, the values that library functions assign (j, %j, stackfltsep),
+    // the features list. The first program finds what each such function changes by running it once (ISOLATION_PREWARM) and comparing the
+    // symbols of the Maxima package before and after; the baseline of those properties and values is restored after every program, from outside
+    // the program. What a program changes in any other symbol (the caches of the simplifier, the definitions that a package adds when it
+    // loads) is not touched. The properties and values are compared in bulk with C-level calls, so a program that changes nothing costs
+    // a few milliseconds.
+    const ISOLATION_LISP = String.raw`(progn
+(defvar maxima::*ctm-none* (list 'none))
+(defvar maxima::*ctm-s0* nil)
+(defvar maxima::*ctm-info* nil)
+(defvar maxima::*ctm-ws* (vector)) (defvar maxima::*ctm-wi* (vector)) (defvar maxima::*ctm-wb* (vector))
+(defvar maxima::*ctm-wn* (vector)) (defvar maxima::*ctm-wt* (vector))
+(defvar maxima::*ctm-vs* (vector)) (defvar maxima::*ctm-vb* (vector)) (defvar maxima::*ctm-vv* (vector))
+(defun maxima::ctm-own-name-p (s)
+  (let ((n (symbol-name s)))
+    (or (and (> (length n) 0) (char= (char n 0) (code-char 42)))
+        (and (>= (length n) 5) (string-equal n "$ctm_" :end1 5))
+        (string= n "+LABS"))))
+(defun maxima::ctm-begin ()
+  (let ((h (make-hash-table :test 'eq :size 20000)))
+    (do-symbols (s :maxima)
+      (when (eq (symbol-package s) (find-package :maxima))
+        (setf (gethash s h) (cons (copy-list (symbol-plist s)) (if (boundp s) (list (symbol-value s)) nil)))))
+    (setq maxima::*ctm-s0* h)
+    (setq maxima::*ctm-info* nil)
+    (dolist (s '(maxima::$features maxima::$aliases maxima::$gradefs maxima::$dependencies maxima::$rules maxima::$props maxima::$weightlevels maxima::$values))
+      (when (and (boundp s) (consp (symbol-value s))) (push (cons s (copy-list (symbol-value s))) maxima::*ctm-info*)))
+    t))
+(defvar maxima::*ctm-pairs* nil) (defvar maxima::*ctm-vals* nil)
+(defun maxima::ctm-collect ()
+  (let ((none maxima::*ctm-none*))
+    (do-symbols (s :maxima)
+      (when (eq (symbol-package s) (find-package :maxima))
+        (let* ((e (gethash s maxima::*ctm-s0*)) (old (car e)) (cur (symbol-plist s)))
+          (unless (equal cur old)
+            (let ((keys nil))
+              (loop for (k nil) on cur by (function cddr) do (pushnew k keys))
+              (loop for (k nil) on old by (function cddr) do (pushnew k keys))
+              (dolist (k keys)
+                (unless (or (eq k (quote maxima::+labs)) (eq (getf old k none) (getf cur k none)))
+                  (pushnew (list s k (getf old k none)) maxima::*ctm-pairs* :test (function equal))))))
+          (unless (maxima::ctm-own-name-p s)
+            (when (or (eq s (quote maxima::$batch))
+                      (not (eq (and (boundp s) t) (and (cdr e) t)))
+                      (and (boundp s) (cdr e) (not (eql (symbol-value s) (cadr e)))))
+              (pushnew (cons s (cdr e)) maxima::*ctm-vals* :key (function car)))))))
+    t))
+(defun maxima::ctm-seal ()
+  (let ((pairs maxima::*ctm-pairs*) (vals maxima::*ctm-vals*) (none maxima::*ctm-none*))
+    (setq maxima::*ctm-ws* (map (quote simple-vector) (function first) pairs)
+          maxima::*ctm-wi* (map (quote simple-vector) (function second) pairs)
+          maxima::*ctm-wb* (map (quote simple-vector) (function third) pairs)
+          maxima::*ctm-wn* (make-array (length pairs) :initial-element none)
+          maxima::*ctm-wt* (make-array (length pairs))
+          maxima::*ctm-vs* (map (quote simple-vector) (function car) vals)
+          maxima::*ctm-vb* (map (quote simple-vector) (lambda (v) (and (cdr v) t)) vals)
+          maxima::*ctm-vv* (map (quote simple-vector) (lambda (v) (cadr v)) vals))
+    (maxima::ctm-restore t)
+    (length pairs)))
+(defun maxima::ctm-same ()
+  (and (progn (map-into maxima::*ctm-wt* (function get) maxima::*ctm-ws* maxima::*ctm-wi* maxima::*ctm-wn*)
+              (every (function eq) maxima::*ctm-wt* maxima::*ctm-wb*))
+       (dotimes (i (length maxima::*ctm-vs*) t)
+         (let ((s (svref maxima::*ctm-vs* i)))
+           (unless (if (boundp s)
+                       (and (svref maxima::*ctm-vb* i) (eql (symbol-value s) (svref maxima::*ctm-vv* i)))
+                       (not (svref maxima::*ctm-vb* i)))
+             (return nil))))
+       (every (lambda (i) (and (boundp (car i)) (equal (symbol-value (car i)) (cdr i)))) maxima::*ctm-info*)))
+(defun maxima::ctm-restore (&optional force)
+  (when (or force (not (maxima::ctm-same)))
+    (dotimes (i (length maxima::*ctm-ws*))
+      (let ((s (svref maxima::*ctm-ws* i)) (k (svref maxima::*ctm-wi* i)) (b (svref maxima::*ctm-wb* i)))
+        (if (eq b maxima::*ctm-none*) (remprop s k) (setf (get s k) b))))
+    (dotimes (i (length maxima::*ctm-vs*))
+      (let ((s (svref maxima::*ctm-vs* i)))
+        (if (svref maxima::*ctm-vb* i) (setf (symbol-value s) (svref maxima::*ctm-vv* i)) (makunbound s))))
+    (dolist (i maxima::*ctm-info*)
+      (if (and (boundp (car i)) (consp (symbol-value (car i))))
+          (setf (cdr (symbol-value (car i))) (copy-list (cddr i)))
+          (setf (symbol-value (car i)) (copy-list (cdr i))))
+      nil))
+  t)
+t)`;
+    // The library functions that change that state, run once with every value that a question option can give them. The library
+    // runs the unit and linear algebra declarations when a program first needs them.
+    const ISOLATION_PREWARM = ['stack_unit_si_declare(true)', 'stack_linear_algebra_declare(true)', 'stack_reset_vars(true)', 'stack_disp_fractions("i")', 'stack_disp_fractions("d")',
+      ...['"i"', '"j"', '"symi"', '"symj"'].map(v => 'make_complexJ(' + v + ')'),
+      ...['"dot"', '"cross"', '"onum"', '"none"', '"space"'].map(v => 'make_multsgn(' + v + ')'),
+      ...['"lang"', '"symbol"'].map(v => 'make_logic(' + v + ')'),
+      ...['"cos-1"', '"acos"', '"arccos"', '"arsinh"'].map(v => 'make_arccos(' + v + ')'),
+      'texput_decimal(",")', 'texput_scientificnotation("E")'];
     if (gcFreeSpaceDivisor !== undefined) {
       if (!Number.isInteger(gcFreeSpaceDivisor) || gcFreeSpaceDivisor < 1 || gcFreeSpaceDivisor > 10000) throw new TypeError('Invalid GC diagnostic divisor');
       startup += '\n:lisp (defun maxima::$ctm_gc_stats () (cons (quote (maxima::mlist)) (multiple-value-list (si::gc-stats t))))\n';
@@ -240,7 +335,14 @@
         // declare); both outlive the program. ctm_isolation_end ends them after every program, whatever the program did.
         // The facts that the library itself holds at start are the baseline and stay.
         if (!isolationReady) {
-          for (const text of ISOLATION) lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
+          const maxima = text => lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
+          for (const text of ISOLATION) maxima(text);
+          lisp(ISOLATION_LISP); lisp('(maxima::ctm-begin)');
+          // Forward and in reverse: the state after the last option of a function is compared with the baseline, and the baseline may be that option.
+          for (const order of [ISOLATION_PREWARM, [...ISOLATION_PREWARM].reverse()]) {
+            for (const text of order) maxima('errcatch(' + text + ')');
+            lisp('(maxima::ctm-collect)'); lisp('(maxima::ctm-seal)');
+          }
           output = ''; isolationReady = true;
         }
         const command = 'block([%ERR:["stack_map"],%NOTES:["stack_map"],%FEEDBACK:["stack_map"],%stmt:"ctm-native",_ctm_result],'
@@ -260,6 +362,11 @@
         } catch (error) {
           if (!(error instanceof CASError)) poisoned = true;
           throw error;
+        } finally {
+          // What the program's library calls changed (see ISOLATION_LISP) is put back, outside the program and whatever its result.
+          if (!poisoned) {
+            try { lisp('(maxima::ctm-restore)'); } catch (error) { poisoned = true; throw new RuntimeFault('Maxima state could not be restored: ' + error); }
+          }
         }
       };
     });

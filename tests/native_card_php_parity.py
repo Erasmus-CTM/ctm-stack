@@ -30,6 +30,7 @@ from test_php_parity_engine import input_xml, prt_xml, make  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+MATHJAX_DIR = os.environ.get('CTM_STACK_MATHJAX_DIR')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file()), reason='needs a staged runtime-v3')
 
 
@@ -78,6 +79,11 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 def serve(site):
+    if MATHJAX_DIR:
+        # Offline runs: a folder holding the es5/ tree of mathjax@3.2.2 stands in for the CDN the pages name.
+        (site / '__mathjax').symlink_to(Path(MATHJAX_DIR).resolve(), target_is_directory=True)
+        for page in site.rglob('*.html'):
+            page.write_text(re.sub(r'https://cdn\.jsdelivr\.net/npm/mathjax@[^/"\']+/es5/', '/__mathjax/', page.read_text()))
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(site)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
@@ -109,7 +115,18 @@ def site(tmp_path_factory):
     # A board in the feedback of a tree node (item 1 of batch 6): it arrives with the feedback after the check and must mount then.
     board = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')],
         [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', escape('<p>Look at the board.</p>[[jsxgraph]]var b = JXG.JSXGraph.initBoard(divid, {boundingbox: [-5, 5, 5, -5]}); b.create("point", [1, 2], {name: "P"});[[/jsxgraph]]'), 'Not yet.')])
-    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, **modes, **choices}))
+    # TeX that writes into the page. The question text holds none (the build refuses it): the values do, the way a question that computes its text
+    # or a learner's string does. Each is a link or an id or a style that MathJax would write into the page.
+    hostile = ('\\\\(\\\\href{javascript:window.__pwned=1}{click}\\\\) \\\\( \\\\href{ javascript:window.__pwned=2}{space}\\\\) '
+               '\\\\(\\\\cssId{AIFeedback}{id}\\\\) \\\\(\\\\style{background:url(http://127.0.0.1:9/x.png)}{style}\\\\) '
+               '\\\\(\\\\class{stack-answer}{cls}\\\\) \\\\(\\\\csname href\\\\endcsname{javascript:window.__pwned=3}{csn}\\\\) '
+               '\\\\(\\\\unicode{x41}\\\\) \\\\(\\\\require{action}\\\\) \\\\(x^2+1\\\\)')
+    tex = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
+        variables='s:"%s";' % hostile, text='<p id="hostile">{@s@}</p>')
+    # The learner's own words reach the page in the feedback: a string input and the feedback that repeats it.
+    echo = make([input_xml('ans1', '"a"', type='string', mustverify='0', showvalidation='0')],
+        [both('prt1', 'AlgEquiv', 'ans1', '"a"', '', escape('<span id="echo">You wrote {@ans1@}</span>'), escape('<span id="echo">You wrote {@ans1@}</span>'))])
+    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, **modes, **choices}))
 
 
 @pytest.fixture()
@@ -322,3 +339,68 @@ def test_a_boolean_input_offers_false_true_and_no_choice(opened):
     choose(item, 'Wrong choice.').wait_for(timeout=120000)
     select.select_option(value='true')
     choose(item, 'Right choice.').wait_for(timeout=120000)
+
+
+HOSTILE_TEX_PAGE = """() => {
+  const card = document.querySelector('.ctm-stack');
+  const links = [...document.querySelectorAll('a')].map(a => a.getAttribute('href') || '');
+  return {
+    javascriptLinks: links.filter(h => /^[\\s\\u0000-\\u001f]*javascript:/i.test(h)),
+    // The ids that the page's own scripts define later must not belong to an element of a question.
+    clobbered: ['AIFeedback', 'MatrixInput', 'MathExerciseRuntime', 'loadPyodide'].filter(name => document.getElementById(name)),
+    styleUrls: [...card.querySelectorAll('[style]')].map(e => e.getAttribute('style')).filter(v => /url\\(/i.test(v)),
+    forged: card.querySelectorAll('mjx-container .stack-answer, mjx-container [class~="stack-answer"]').length,
+    pwned: window.__pwned || 0,
+    math: card.querySelectorAll('mjx-container').length,
+  };
+}"""
+
+
+def hostile_state(page, item, text_selector):
+    # Every anchor of the text is clicked: a link that runs script would set window.__pwned.
+    try:
+        page.wait_for_function('selector => document.querySelector(selector) && document.querySelector(selector).querySelector("mjx-container")', arg=text_selector, timeout=120000)
+    except Exception as error:
+        raise AssertionError('no typeset math in %s: %s\n%s\n%s' % (text_selector, item.inner_html()[:1500], '\n'.join(page.log[-20:]), error)) from None
+    for index in range(item.locator(text_selector + ' a').count()):
+        try:
+            item.locator(text_selector + ' a').nth(index).click(timeout=2000, no_wait_after=True)
+        except Exception:
+            pass
+    page.wait_for_timeout(300)
+    return page.evaluate(HOSTILE_TEX_PAGE)
+
+
+def test_tex_of_a_question_cannot_write_links_ids_or_styles_into_the_page(opened):
+    page = opened('tex')
+    item = card(page)
+    state = hostile_state(page, item, '#hostile')
+    assert state['javascriptLinks'] == [] and state['pwned'] == 0, state
+    assert state['clobbered'] == [] and state['styleUrls'] == [] and state['forged'] == 0, state
+    # The ordinary math of the same text is typeset.
+    assert state['math'] >= 1, state
+    assert re.search('[x\U0001d465]', item.locator('#hostile mjx-container').last.inner_text())
+    # The page's own MathJax limits TeX by itself too (ui/safe), without the rewriting of the text above: typeset the commands as they are.
+    raw = page.evaluate('''async () => {
+      const out = [];
+      for (const tex of ['\\\\href{javascript:window.__pwned=9}{a}', '\\\\cssId{AIFeedback}{a}', '\\\\class{stack-answer}{a}', '\\\\style{color:red}{a}']) {
+        const node = await MathJax.tex2chtmlPromise(tex);
+        out.push([...node.querySelectorAll('a')].map(a => a.getAttribute('href')).join() + '|' + node.querySelectorAll('[id]').length + '|'
+          + node.querySelectorAll('.stack-answer').length + '|' + node.querySelectorAll('[style*="red"]').length);
+      }
+      return out;
+    }''')
+    assert raw == ['|0|0|0'] * 4, raw
+
+
+def test_tex_that_a_learner_types_cannot_write_links_into_the_page(opened):
+    page = opened('echo')
+    item = card(page)
+    item.locator('.stack-answer[data-name="ans1"]').fill('\\(\\href{javascript:window.__pwned=7}{click}\\) \\(\\cssId{AIFeedback}{id}\\) \\(x^2\\)')
+    item.locator('.stack-check').click(timeout=240000)
+    try:
+        item.locator('#echo').wait_for(timeout=120000)
+    except Exception as error:
+        raise AssertionError('no feedback: %s\n%s\n%s' % (item.inner_html()[:2500], '\n'.join(page.log[-20:]), error)) from None
+    state = hostile_state(page, item, '#echo')
+    assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [], state

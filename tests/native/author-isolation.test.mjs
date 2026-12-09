@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Isolation between two questions that share one Maxima worker. The first question writes, orders, assumes, declares,
 // defines, fills hashed arrays and changes simp; the second question, compiled and run afterwards in the same worker, must see none of it.
+// Second part (mode 'leak'): a question that reaches a library function that changes the state of the session (the unit and linear algebra
+// declarations, the option setters, stack_reset_vars) by a call, by a name written first and applied later, or by a string, leaves nothing behind.
 // Runs on the staged runtime-v3 and never skips.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -60,7 +62,113 @@ if (isMainThread) {
   assert.ok(result.refused.includes('ordergreat(stack_unit_si_prefix_code,URL_BASE);a:1'), 'the ordering of library symbols was not refused: ' + JSON.stringify(result.refused));
   assert.equal(result.after.simp, 'true');
   assert.equal(result.after.baseline, 'true', 'the library facts present at start were lost');
-  console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s));
+  // ---- Second part: the state that the library's own functions change -------------------------------------------------------------------
+  const fs = await import('node:fs');
+  const refusedAtBuild = [
+    // The names that the security map marks as changing the context, written first and applied later as a value.
+    ...['stack_linear_algebra_declare', 'stack_unit_si_declare', 'stack_chemistry_declare', 'stack_matrix_col', 'stack_reset_vars'].flatMap(n =>
+      [n + ":0;f:'" + n + ';a:apply(f,[true]);', n + ':0;a:map(' + n + ',[true]);', 'a:' + n + '(true);', "f:'" + n + ';a:apply(f,[true]);']),
+  ];
+  for (const text of refusedAtBuild) assert.throws(() => compileIR(question(text)), undefined, 'a name that changes the context was accepted: ' + text);
+  // The programs of the first question: each reaches state of the library that outlives a program.
+  const leakers = [
+    // run-time paths that the build cannot see: a name that a string holds
+    'fn:"stack_linear_algebra_declare";a:apply(fn,[true]);', 'fn:"stack_unit_si_declare";a:apply(fn,[true]);', 'fn:"stack_reset_vars";a:apply(fn,[1]);',
+    'fn:sconcat("stack_linear_algebra_","declare");a:map(fn,[true]);',
+    // direct calls of library functions that set the units, the TeX of the symbols and the values j and %j
+    'a:listofunits(x*km);', 'a:listofnonunits(x*km);', 'a:stackunits_make(3*m);', 'a:stack_validate_units(3*m,2);', 'a:ATUnitsFun(3*m,3*m);',
+    'a:stackunitstex(3*m);', 'a:make_complexJ("j");', 'a:make_complexJ("symj");', 'a:make_complexJ("symi");', 'a:make_multsgn("cross");', 'a:make_multsgn("space");',
+    'a:make_logic("symbol");', 'a:stack_disp_fractions("i");', 'a:make_arccos("acos");', 'a:stack_matrix_disp(matrix([1,2]));',
+  ];
+  const leak = await new Promise((resolve, reject) => {
+    const compiled = leakers.flatMap(text => { try { return [[text, compileIR(question(text))]]; } catch (error) { return [[text, null]]; } });
+    const w = new Worker(new URL(import.meta.url), {workerData: {root, mode: 'leak', programs: compiled, observer: compileIR(question('a:1;'))}});
+    w.on('message', resolve); w.on('error', reject);
+  });
+  assert.deepEqual(leak.unmatched, [], 'a later question sees the state that an earlier one left: ' + JSON.stringify(leak.unmatched));
+  assert.ok(leak.ran >= 14, 'the library calls ran: ' + leak.ran);
+  assert.equal(leak.reproducers.j, 'baseline', 'j and %j after make_complexJ("j")');
+  // The state-changing functions of the library: every function whose body calls a function that declares, puts, kills or sets a property or
+  // a TeX output is in this list, with what the engine does about it. A new function of the library that does so must be put here.
+  const mutators = new Map(Object.entries({
+    // The engine undoes their effect after every program (ISOLATION_PREWARM in direct-runtime.js).
+    texput_scientificnotation: 'isolated', stack_linear_algebra_declare: 'isolated', stack_reset_vars: 'isolated', make_complexJ: 'isolated', make_multsgn: 'isolated',
+    make_logic: 'isolated', stack_disp_fractions: 'isolated', listofnonunits: 'isolated', listofunits: 'isolated', stack_unit_si_declare: 'isolated',
+    stackunits_make: 'isolated', stack_validate_units: 'isolated', stackunitstex: 'isolated', ATUnitsFun: 'isolated',
+    // Refused to every program.
+    stack_reset: 'refused', stack_randseed: 'refused',
+    // Define a function and remove it again, or kill their own block locals.
+    verb_arith: 'self-undoing', noun_arith: 'self-undoing', plot: 'self-undoing', ATSysEquiv: 'self-undoing',
+  }));
+  const found = leak.mutators;
+  assert.deepEqual(found.filter(n => !mutators.has(n)), [], 'a function of the library that changes the state of the session is not accounted for');
+  assert.deepEqual([...mutators].filter(([n, how]) => how !== 'self-undoing' && !found.includes(n)).map(([n]) => n), [], 'a function listed here is no longer found in the library');
+  console.log('author-isolation ok', JSON.stringify(result.first), JSON.stringify(s), 'leak', leak.ran);
+} else if (workerData.mode === 'leak') {
+  const {openNode} = await import(N + 'node-runtime.mjs');
+  const {Engine} = require(N + 'question-engine.js');
+  const STACK = require(N + 'stack-pin.js');
+  const fs = await import('node:fs');
+  const session = await openNode(workerData.root, {onOutput() {}});
+  const engine = new Engine(x => session.evaluate(x), {stackCommit: STACK}, undefined);
+  const q = compiled => ({inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}], simplify: true, assumepositive: false, assumereal: false, options: {}, prts: [],
+    native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64), compiled: {...compiled, prts: {}}, seed: 1}});
+  // What a later question can observe: features, properties of the symbols that the library declares, the TeX of symbols and operators, the
+  // values that library functions assign, the facts of the context.
+  const probe = 'string([member(units,features),features,properties(c),properties(r),properties(pi),properties(km),tex1(%i),tex1(i),j,%j,tex1(m),tex1(2*x*y),'
+    + 'tex1(a and b),tex1(not a),tex1(a/b),tex1(asin(x)),tex1(acosh(x)),tex1(1.5),tex1(kg),tex1(x*km),stackfltsep,tex1(c(1,2)),tex1(r(1,2)),tex1(matrix([1,2])),'
+    + 'tex1(%pi),tex1(e),tex1(pi),facts(),is(equal(properties(j),[])),is(equal(properties(%j),[]))])';
+  const observer = q(workerData.observer);
+  const observe = () => String(session.evaluate(engine.program(observer, null, [probe])));
+  const baseline = observe();
+  const unmatched = [];
+  let ran = 0;
+  const reproducers = {};
+  for (const [text, compiled] of workerData.programs) {
+    if (compiled === null) { ran += 0; continue; }
+    // A program that a run-time check stops ends with an error: the state must still be the baseline.
+    try { session.evaluate(engine.program(q(compiled), null, ['1'])); ran++; } catch (error) { /* stopped at run time */ }
+    const after = observe();
+    if (after !== baseline) unmatched.push([text, after.slice(0, 200)]);
+    if (text.startsWith('a:make_complexJ("j")')) reproducers.j = after === baseline ? 'baseline' : after;
+  }
+  // The same functions called by a trusted program with every option value that they accept, and the state that the function leaves in a program
+  // of its own: the baseline again.
+  const raw = ['listofunits(x*km)', 'listofnonunits(x*km)', 'stackunits_make(3*m)', 'stack_validate_units(3*m,2)', 'ATUnitsFun(3*m,3*m)', 'stackunitstex(3*m)',
+    'stack_unit_si_declare(true)', 'stack_linear_algebra_declare(true)', 'stack_reset_vars(1)', 'stack_disp_fractions("i")', 'texput_decimal(",")', 'texput_scientificnotation("E")',
+    ...['i', 'j', 'symi', 'symj'].map(v => 'make_complexJ("' + v + '")'), ...['dot', 'cross', 'onum', 'none', 'space'].map(v => 'make_multsgn("' + v + '")'),
+    ...['lang', 'symbol'].map(v => 'make_logic("' + v + '")'), ...['cos-1', 'acos', 'arccos', 'arsinh'].map(v => 'make_arccos("' + v + '")'),
+    'stack_unit_si_present(3*m,km)', 'ATUnits(3*m,3*m)'];
+  for (const call of raw) {
+    try { session.evaluate('block([%ERR:["stack_map"]],errcatch(' + call + '))'); ran++; } catch (error) { unmatched.push([call, String(error)]); continue; }
+    const after = observe();
+    if (after !== baseline) unmatched.push(['trusted ' + call, after.slice(0, 200)]);
+  }
+  // Which library functions change state: the bodies of the definitions of the STACK library that call a function that declares, puts, kills ...
+  const dir = workerData.root + '/stack/stack/maxima/';
+  const mutating = /\b(declare|texput|put|qput|tellsimp|tellsimpafter|defrule|matchdeclare|kill|remove|remvalue|remfunction|gradef|depends|alias|infix|prefix|postfix|nary|matchfix|nofix|let|ordergreat|orderless|newcontext|activate|supcontext|set_random_state|defstruct|array|define|forget|tellrat|ratvars|load|batch|setval|funmake|assume|define_variable|mode_declare|sethash|stack_unit_si_declare|stack_linear_algebra_declare|stack_chemistry_declare|make_complexJ|make_multsgn|make_logic|stack_disp_fractions|texput_decimal|texput_scientificnotation|make_arccos)\s*\(/;
+  const statements = text => {
+    const out = []; let depth = 0, start = 0, i = 0;
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
+      if (c === '"') { i++; while (i < text.length && text[i] !== '"') { if (text[i] === '\\') i++; i++; } i++; continue; }
+      if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--;
+      else if (depth <= 0 && (c === ';' || c === '$')) { out.push(text.slice(start, i)); start = i + 1; }
+      i++;
+    }
+    out.push(text.slice(start)); return out;
+  };
+  const mutators = new Set();
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.mac') && !/test|demo/.test(f))) {
+    for (const statement of statements(fs.readFileSync(dir + file, 'utf8'))) {
+      const code = statement.replace(/\/\*[\s\S]*?\*\//g, '');
+      const head = /^\s*([A-Za-z_%][A-Za-z0-9_%]*)\s*\(([^()]*(\([^()]*\))*[^()]*)\)\s*:=/.exec(code);
+      if (head && mutating.test(code.slice(code.indexOf(':=') + 2))) mutators.add(head[1]);
+    }
+  }
+  parentPort.postMessage({unmatched, ran, reproducers, mutators: [...mutators].sort()});
+  process.exit(0);
 } else {
   const {openNode} = await import(N + 'node-runtime.mjs');
   const {Engine} = require(N + 'question-engine.js');

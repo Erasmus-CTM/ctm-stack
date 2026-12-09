@@ -61,6 +61,14 @@ const forbiddenVariables = Object.entries(data.security).filter(([, entry]) => e
   .filter(name => /^[A-Za-z][A-Za-z0-9_]*$/.test(name));
 for (const name of forbiddenVariables)
   generated.push([`write-fvar-${name}`, `${name}:1;`], [`write-fv-fvar-${name}`, 'a:1;', `${name}:1;`]);
+// The functions of the security map that change the context or the state outside the question block (contextvariable, blockexternal): their
+// call is refused, and so is every other way to name them (a value, a quoted value, a written name, a block local, a lambda parameter).
+const contextFunctions = Object.entries(data.security).filter(([name, entry]) => entry.function && (entry.contextvariable || entry.blockexternal)
+  && name !== 'assume' && /^[A-Za-z][A-Za-z0-9_]*$/.test(name)).map(([name]) => name);
+for (const name of contextFunctions)
+  generated.push([`write-ctxfn-${name}`, `${name}:1;`], [`write-fv-ctxfn-${name}`, 'a:1;', `${name}:1;`], [`write-block-ctxfn-${name}`, `a:block([${name}:1],1);`],
+    [`write-lambda-ctxfn-${name}`, `a:map(lambda([${name}],1),[1]);`], [`ctxfn-call-${name}`, `a:${name}(1);`], [`ctxfn-value-${name}`, `a:every(${name},[1]);`],
+    [`ctxfn-quoted-${name}`, `a:every('${name},[1]);`], [`ctxfn-fv-${name}`, 'a:1;', `r:${name}(1);`]);
 for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
@@ -102,6 +110,31 @@ if (isMainThread) {
   assert.equal(results.libraryNames, '[false][][]|[x/lambda+y]|[]', 'a string name is checked against STACK\'s own set, a symbol callee against the widened one: ' + results.libraryNames);
   for (const [key, value] of Object.entries(results.callee)) assert.equal(value, '[]', key + ' was let through by the run-time check of a callee: ' + value);
   assert.notEqual(results.defeat, '[]', 'the scenario this test guards against (an emptied FORBIDDEN_SYMBOLS_SET switches %_C off) no longer shows on the runtime');
+  const notRefusedCtx = generated.filter(c => /^(write-[a-z-]*ctxfn|ctxfn)/.test(c[0]) && !refused.includes(c[0])).map(c => c[0]);
+  assert.deepEqual(notRefusedCtx, [], 'a function that changes the Maxima context was not refused');
+  assert.ok(contextFunctions.length >= 13 && ['stack_linear_algebra_declare', 'stack_unit_si_declare', 'stack_chemistry_declare', 'stack_matrix_col', 'stack_reset_vars', 'texput']
+    .every(name => contextFunctions.includes(name)), 'the security map lost a context function: ' + contextFunctions.join(' '));
+  {
+    // Every name that is refused as a call is on the lists of the names that the run time refuses (the generated block of direct-runtime.js and
+    // UNSAFE_WORDS, which ctm-checkers copies): a name that only the compiler knows is a way round the run time when a question is built another way.
+    const {UNSAFE_WORDS, UNSAFE_CALL} = await import('../../_extensions/ctm-stack/native/teacher-code.mjs');
+    const runtime = fs.readFileSync(new URL('../../_extensions/ctm-stack/native/direct-runtime.js', import.meta.url), 'utf8');
+    const block = /const UNSAFE_CALL = \[([^\]]*)\]/.exec(runtime)[1];
+    const inRuntime = new Set([...block.matchAll(/"([^"]+)"/g)].map(m => m[1]));
+    const missing = [];
+    for (const name of Object.keys(data.security)) {
+      const entry = data.security[name];
+      // The functions that the security map forbids or that change the context; the ones that apply an argument (map, every, ...) are checked at the callee.
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name === 'assume' || !entry.function || !(entry.function === 'f' || entry.contextvariable || entry.blockexternal) || /lisp/i.test(name)) continue;
+      let call = true, write = true;
+      try { compileIR(q(`a:${name}(1);`)); call = false; } catch (error) { /* refused */ }
+      if (!call) continue;
+      try { compileIR(q(`${name}:1;`)); write = false; } catch (error) { /* refused */ }
+      if (!write) missing.push(name + ' (the call is refused, the written name is not)');
+      if (!inRuntime.has(name) || !UNSAFE_CALL.includes(name) || !UNSAFE_WORDS.includes(name)) missing.push(name + ' (refused by the compiler, not on the run-time lists)');
+    }
+    assert.deepEqual(missing, [], 'the compiler and the run-time lists differ');
+  }
   const notRefused = generated.filter(c => (/^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-')) && !refused.includes(c[0])).map(c => c[0]);
   assert.deepEqual(notRefused.filter(n => !allowedWrites.has(n)), [], 'a write was not refused');
   // fpprintprec is the one Maxima option variable that moved from refused to written (questions use it): the program declares it as
@@ -186,7 +219,7 @@ if (isMainThread) {
   const control = String(s.evaluate('block([a],a:errcatch(%_C(tellsimpafter)),string(a))'));
   // The names that reach Lisp are stopped by their own rule, with the set emptied as well.
   const lispRule = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
-  // The library calls %_C with the name of every variable of an answer, as a string: a variable may be called lambda (the rate of a distribution),
+  // %_C accepts a string that names a readable variable: a variable may be called lambda (the rate of a distribution),
   // and a string is no callee. A name that a program may not read (a function of the security map) stays refused as a string, and a symbol
   // callee is checked against the widened set.
   const libraryNames = ['lambda', 'tellsimpafter', 'eval_string'].map(n => String(s.evaluate('string(errcatch(%_C("' + n + '")))'))).join('')

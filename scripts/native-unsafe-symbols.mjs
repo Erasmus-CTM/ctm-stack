@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import {UNSAFE_CALL, UNSAFE_CALLEE, UNSAFE_BIND, UNSAFE_WORDS} from '../_extensions/ctm-stack/native/teacher-code.mjs';
 const check = process.argv.includes('--check');
 // The names of those lists that the security map lets a program read as a variable: a variable may be called lambda (the rate of a
-// distribution), and the library hands the name of every variable of an answer to %_C as a string.
+// distribution), and %_C accepts a string that names a readable variable.
 const security = JSON.parse(fs.readFileSync(new URL('../_extensions/ctm-stack/native/compiler-data.json', import.meta.url), 'utf8')).security;
 const UNSAFE_VALUE_OK = [...new Set([...UNSAFE_CALL, ...UNSAFE_CALLEE])].filter(name => {
   const entry = security[name]; return !!entry && (entry.variable === 's' || entry.constant === 's');

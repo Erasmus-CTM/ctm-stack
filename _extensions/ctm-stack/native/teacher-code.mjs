@@ -65,6 +65,14 @@ for(const name of ['aload_mac','load_package','file_search1','herald_package','s
   'remove_index_properties','remove_plot_option','texinit','timer_reset','stack_reset','STACK_SETUP','mminusbp134','trace_it','untrace_it','request_rational_matrix','texput','texput_decimal','texput_scientificnotation',
   'set_plot_option','arraysetapply','herald_package','kill','reset'])FORBIDDEN_SYMBOLS.add(name);
 for(const name of HEAD_BUILDERS)FORBIDDEN_SYMBOLS.add(name);
+// Functions that the security map marks as changing the Maxima context or the state of the session (contextvariable, blockexternal:
+// texput and its relatives, the declare functions of the unit, linear algebra and chemistry libraries, stack_reset_vars, tellsimp ...) and
+// the include functions. assume has a statement of its own (CONTEXT above), declare, ordergreat and orderless are listed above. A name that
+// callRefusal refuses is also an unwritable name and a name that the run time refuses (UNSAFE_CALL below, written into direct-runtime.js):
+// a program that wrote such a name could otherwise hand the name to a call as a value, which only the run time sees.
+for(const [name,entry] of Object.entries(data.security))
+  if(entry.function&&(entry.contextvariable||entry.blockexternal)&&name!=='assume')FORBIDDEN_SYMBOLS.add(name);
+for(const name of ['stack_include','stack_include_contrib'])FORBIDDEN_SYMBOLS.add(name);
 const lispLike=name=>/^\?|lisp|^eval_string|^parse_string|^ev_string|^to_lisp/i.test(name);
 const unsafeSymbol=name=>FORBIDDEN_SYMBOLS.has(name)||lispLike(name);
 
@@ -167,7 +175,11 @@ export const UNSAFE_BIND=[...FUNCTION_OPTIONS,'ibase','obase'].sort();
 // The names that no input's allowed words may unlock: a learner who may type one of them supplies a symbol that a question's program can apply
 // or evaluate. The calls above, the variables that hold the library's state, the names of the compiler, and the names that reach Lisp.
 // ctm-checkers holds the same list (stack/unsafe_words.py, written by scripts/native-unsafe-symbols.mjs) and checks it on import and at admission.
-export const UNSAFE_WORDS=[...new Set([...UNSAFE_CALL,...UNSAFE_CALLEE,...UNSAFE_BIND,...globals.stack,...globals.runtime,...globals.options])].sort();
+// Library functions that change the state of the session (units, TeX output, the values j and %j, the matrix display). A program may call them: the
+// engine puts that state back after every program (ISOLATION_PREWARM in direct-runtime.js). A word that a learner may type is not one of them.
+export const STATE_FUNCTIONS=['listofunits','listofnonunits','stackunits_make','stack_validate_units','ATUnitsFun','stackunitstex','make_complexJ','make_multsgn',
+  'make_logic','make_arccos','stack_disp_fractions','stack_matrix_disp','stack_unit_si_present'];
+export const UNSAFE_WORDS=[...new Set([...UNSAFE_CALL,...UNSAFE_CALLEE,...UNSAFE_BIND,...STATE_FUNCTIONS,...globals.stack,...globals.runtime,...globals.options])].sort();
 export const unsafeWord=word=>typeof word==='string'&&(UNSAFE_WORDS.includes(word)||/^(ctm_|%_)/.test(word)||lispLike(word));
 const PLOT_OPTIONS=new Set(['box','axes','grid','legend','xlabel','ylabel','style','color','nticks','logx','logy','xtics','ytics','same_xy','same_xyz']);
 
