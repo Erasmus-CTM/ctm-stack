@@ -89,6 +89,9 @@
     "errorfun", "ibase", "linear_solver", "logconcoeffp", "matrix_element_add", "matrix_element_mult", "matrix_element_transpose",
     "modular_linear_solver", "obase", "sortfun",
   ];
+  const UNSAFE_VALUE_OK = [
+    "adapth_depth", "eval", "lambda", "ratvars",
+  ];
   // END GENERATED UNSAFE NAMES
     let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false;
     // Two Maxima definitions in one text: the baseline of the context facts and of the arrays, and the function that ends the
@@ -101,13 +104,17 @@
     // The names that no program may call or bind (generated from teacher-code.mjs, where the compiler refuses them at build time). The
     // run time refuses them too: a symbol that reaches a call as a value (a variable, an element of a list, a name that the learner typed) is
     // checked by %_C, which STACK's library defines against FORBIDDEN_SYMBOLS_SET only; the set is widened here, and %_C also stops the
-    // functions that apply or evaluate (ctm_CALLEE_SET) and the names that reach Lisp. ctm_bindcheck checks the equations that ev and at bind.
+    // functions that apply or evaluate (ctm_CALLEE_SET) and the names that reach Lisp. A string is no function name (apply, map and the like
+    // refuse one) and the library calls %_C with the name of every variable of an answer (a variable may be called lambda or vector), so a
+    // string is checked against STACK's own set (ctm_FORBIDDEN0), the names that reach Lisp, and every other name of the lists unless a program may
+    // read it as a plain name (UNSAFE_VALUE_OK). ctm_bindcheck checks the equations that ev and at bind.
     const set = list => '{' + list.map(name => '"' + name + '"').join(',') + '}';
     const SAFETY = [
-      'FORBIDDEN_SYMBOLS_SET:union(FORBIDDEN_SYMBOLS_SET,' + set(UNSAFE_CALL) + ')',
-      'ctm_CALLEE_SET:' + set(UNSAFE_CALLEE), 'ctm_BIND_SET:' + set(UNSAFE_BIND),
+      'if not setp(ctm_FORBIDDEN0) then ctm_FORBIDDEN0:FORBIDDEN_SYMBOLS_SET',
+      'FORBIDDEN_SYMBOLS_SET:union(ctm_FORBIDDEN0,' + set(UNSAFE_CALL) + ')',
+      'ctm_CALLEE_SET:' + set(UNSAFE_CALLEE), 'ctm_BIND_SET:' + set(UNSAFE_BIND), 'ctm_VALUE_OK:' + set(UNSAFE_VALUE_OK),
       'ctm_lisp_like(%_s):=block([%_t],%_t:sdowncase(%_s),is(ssearch("lisp",%_t)#false) or is(charat(%_t,1)="?") or is(ssearch("eval_string",%_t)=1) or is(ssearch("parse_string",%_t)=1) or is(ssearch("ev_string",%_t)=1) or is(ssearch("to_lisp",%_t)=1) or is(ssearch("ctm_",%_t)=1) or is(ssearch("%_",%_t)=1))',
-      '%_C(%_id):=block([simp:true,%_s],%_s:sconcat(%_id),if elementp(%_s,FORBIDDEN_SYMBOLS_SET) or elementp(%_s,ctm_CALLEE_SET) or ((symbolp(%_id) or stringp(%_id)) and ctm_lisp_like(%_s)) then error(sconcat("Attempt to call forbidden function detected: ",%_id)))',
+      '%_C(%_id):=block([simp:true,%_s],%_s:sconcat(%_id),if (if stringp(%_id) then elementp(%_s,ctm_FORBIDDEN0) or ((elementp(%_s,FORBIDDEN_SYMBOLS_SET) or elementp(%_s,ctm_CALLEE_SET)) and not elementp(%_s,ctm_VALUE_OK)) else elementp(%_s,FORBIDDEN_SYMBOLS_SET) or elementp(%_s,ctm_CALLEE_SET)) or ((symbolp(%_id) or stringp(%_id)) and ctm_lisp_like(%_s)) then error(sconcat("Attempt to call forbidden function detected: ",%_id)))',
       'ctm_bindcheck(%_v):=block([simp:true],if listp(%_v) then (for %_e in %_v do ctm_bindcheck(%_e)) else if not atom(%_v) and string(op(%_v))="=" then (%_C(rhs(%_v)),if symbolp(lhs(%_v)) and (elementp(string(lhs(%_v)),FORBIDDEN_SYMBOLS_SET) or elementp(string(lhs(%_v)),ctm_BIND_SET)) then error(sconcat("Attempt to bind a forbidden name: ",lhs(%_v)))),%_v)'];
     const ISOLATION = [...SAFETY, 'ctm_facts0:facts()', 'ctm_arrays0:append(arrays,[])',
       'ctm_v0:map(lambda([ctm_s],[string(ctm_s),ev(ctm_s)]),values)',

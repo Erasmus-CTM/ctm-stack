@@ -383,6 +383,7 @@ HOSTILE_HTML = [
     '<p style="background:url(javascript:window.__ran=12)">a</p><style>@import "x";</style><div style="width:expression(window.__ran=13)">c</div>',
     '<iframe srcdoc="<script>parent.__ran=14</script>"></iframe><object data="x"></object><embed src="x"><form action="x"><button>b</button></form><input type="image" src="x" onerror="window.__ran=15">',
     '<math><mi>x</mi><annotation-xml encoding="text/html"><img src=x onerror="window.__ran=16"></annotation-xml></math><base href="//example.org/"><meta http-equiv="refresh" content="0;url=//example.org/"><link rel="stylesheet" href="//example.org/x.css">',
+    '<img id="CTMStackFiles" src="ctm-stack-file:x.png"><a id="location" name="x">l</a><p id="document" class="a">t</p><img id="top" name="y"><b id="addEventListener">z</b><b id="toString">z</b>',
     '<div class="stack-jsxgraph"><script>window.__ran=17</script></div><script type="application/json" class="stack-jsxgraph-code">window.__ran=18</script>',
 ]
 # What the card writes itself, and the text of an ordinary question: kept as it is.
@@ -394,6 +395,7 @@ KEPT_HTML = [
     '<span class="stack-validation" data-name="a" aria-live="polite"></span><span class="stack-feedback" data-name="prt1"></span>',
     '<p style="text-align:center">\\(x^2\\) <b>b</b> <a href="https://example.org/" rel="noopener noreferrer">l</a></p><table><tbody><tr><td rowspan="2" style="width:10px">1</td></tr></tbody></table>',
     '<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">',
+    '<img id="pic" src="ctm-stack-file:pic.png"><p id="note-1">n</p><a href="#note-1" rel="noopener noreferrer">to the note</a>',
     '<svg><g><path d="M0 0" fill="red"></path></g></svg>',
 ]
 
@@ -418,6 +420,9 @@ def test_author_html_is_cleaned_before_it_reaches_the_page():
         page.wait_for_timeout(500)
         assert page.evaluate('window.__ran') is None, page.evaluate('window.__ran')
         assert not errors, errors
+        # An id that names something of the page (a window or document property, the page's own prefixes) is removed, any other is kept.
+        clobber = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-2])
+        assert 'id=' not in clobber, clobber
         # Only the card's own board data is a script, and it is kept once.
         forged = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-1])
         assert forged == '<div class="stack-jsxgraph"></div>', forged

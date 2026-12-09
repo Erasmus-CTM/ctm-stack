@@ -168,6 +168,14 @@
     if (!image && (scheme[1] === 'mailto' || scheme[1] === 'tel')) return true;
     return !!image && /^data:image\/(png|jpe?g|gif|webp)[;,]/.test(plain);
   }
+  // An id is kept (a question's own anchors and `#id` selectors need it) unless it would name something of the page: the browser makes a window
+  // property of every id, which hides a member of the window, of EventTarget or of Object that the page has not set as its own, so a name that the window
+  // (its own properties and those of its interfaces) or the document has, or that starts with the page's own prefixes, is removed. The ids that
+  // earlier text already put on the page are no such members (they are named properties, not own ones), so a card that renders again keeps its ids.
+  function safeIdentifier(value) {
+    return /^[A-Za-z][A-Za-z0-9_\-]{0,63}$/.test(value) && !/^(ctm|stack|qpyodide|mathjax|jxg|jsxgraph)/i.test(value)
+      && ![window, Window.prototype, EventTarget.prototype, Object.prototype].some(function (owner) { return Object.prototype.hasOwnProperty.call(owner, value); }) && !(value in document);
+  }
   function safeStyle(value) {
     var plain = plainValue(value);
     return !/[\\<>]|expression|javascript|vbscript|url\(|@import|behavior|binding|image-set|-webkit-image/.test(plain);
@@ -179,6 +187,7 @@
       if (/^on/.test(name)) keep = false;
       else if (name === 'style') keep = safeStyle(value);
       else if (/^(data|aria)-[a-z0-9_.\-]*$/.test(name)) keep = true;
+      else if (name === 'id') keep = !svg && safeIdentifier(value);
       else if (svg) keep = SAFE_SVG_ATTRIBUTES.has(name) && !/url\(|javascript|\\/i.test(value);
       else if (name === 'href') keep = tag === 'a' && safeURL(value, false);
       else if (name === 'src') keep = (tag === 'img' || tag === 'audio' || tag === 'video' || tag === 'source') && safeURL(value, tag === 'img');

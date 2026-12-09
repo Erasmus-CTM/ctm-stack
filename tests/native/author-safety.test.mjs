@@ -99,6 +99,7 @@ if (isMainThread) {
   // The attack that needs a write to FORBIDDEN_SYMBOLS_SET: it works on the runtime, so the compiler must refuse the write.
   assert.equal(results.control, '[]', '%_C must stop tellsimpafter (FORBIDDEN_SYMBOLS_SET holds the compiler\'s names too): ' + results.control);
   assert.equal(results.lispRule, '[]', '%_C must stop the names that reach Lisp whatever FORBIDDEN_SYMBOLS_SET holds: ' + results.lispRule);
+  assert.equal(results.libraryNames, '[false][][]|[x/lambda+y]|[]', 'a string name is checked against STACK\'s own set, a symbol callee against the widened one: ' + results.libraryNames);
   for (const [key, value] of Object.entries(results.callee)) assert.equal(value, '[]', key + ' was let through by the run-time check of a callee: ' + value);
   assert.notEqual(results.defeat, '[]', 'the scenario this test guards against (an emptied FORBIDDEN_SYMBOLS_SET switches %_C off) no longer shows on the runtime');
   const notRefused = generated.filter(c => (/^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-')) && !refused.includes(c[0])).map(c => c[0]);
@@ -185,6 +186,11 @@ if (isMainThread) {
   const control = String(s.evaluate('block([a],a:errcatch(%_C(tellsimpafter)),string(a))'));
   // The names that reach Lisp are stopped by their own rule, with the set emptied as well.
   const lispRule = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
+  // The library calls %_C with the name of every variable of an answer, as a string: a variable may be called lambda (the rate of a distribution),
+  // and a string is no callee. A name that a program may not read (a function of the security map) stays refused as a string, and a symbol
+  // callee is checked against the widened set.
+  const libraryNames = ['lambda', 'tellsimpafter', 'eval_string'].map(n => String(s.evaluate('string(errcatch(%_C("' + n + '")))'))).join('')
+    + '|' + String(s.evaluate('string(errcatch(exdowncase(x/lambda+Y)))')) + '|' + String(s.evaluate('string(errcatch(%_C(lambda)))'));
   // A symbol or a string that reaches a callee position (a variable that holds it, a list element, a learner's allowed word) is stopped by the
   // run-time check, whichever way it was built: %_C accepts only what the compiler and the library allow to be called.
   const calleeNames = ['tellsimpafter', 'tellsimp', 'declare', 'put', 'gradef', 'infix', 'verbify', 'nounify', 'remove', 'depends', 'newcontext', 'ordergreat',
@@ -204,6 +210,6 @@ if (isMainThread) {
   const applyShadow = String(s.evaluate('block([apply],apply:1,string(errcatch(apply(sin,[0]))))'));
   const fp = String(s.evaluate('fpprintprec'));
   const fpCase = cases.find(c => c.name === 'positive-fpprintprec')?.value ?? '';
-  parentPort.postMessage({cases, callee, simp, grader, setSize, defeat, control, lispRule, fp, fpBefore, fpCase, applyShadow});
+  parentPort.postMessage({cases, callee, simp, grader, setSize, defeat, control, lispRule, libraryNames, fp, fpBefore, fpCase, applyShadow});
   process.exit(0);
 }

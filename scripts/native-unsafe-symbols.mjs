@@ -8,6 +8,12 @@
 import fs from 'node:fs';
 import {UNSAFE_CALL, UNSAFE_CALLEE, UNSAFE_BIND, UNSAFE_WORDS} from '../_extensions/ctm-stack/native/teacher-code.mjs';
 const check = process.argv.includes('--check');
+// The names of those lists that the security map lets a program read as a variable: a variable may be called lambda (the rate of a
+// distribution), and the library hands the name of every variable of an answer to %_C as a string.
+const security = JSON.parse(fs.readFileSync(new URL('../_extensions/ctm-stack/native/compiler-data.json', import.meta.url), 'utf8')).security;
+const UNSAFE_VALUE_OK = [...new Set([...UNSAFE_CALL, ...UNSAFE_CALLEE])].filter(name => {
+  const entry = security[name]; return !!entry && (entry.variable === 's' || entry.constant === 's');
+}).sort();
 const target = new URL('../_extensions/ctm-stack/native/direct-runtime.js', import.meta.url);
 const begin = '  // BEGIN GENERATED UNSAFE NAMES (scripts/native-unsafe-symbols.mjs)\n', end = '  // END GENERATED UNSAFE NAMES\n';
 for (const name of [...UNSAFE_CALL, ...UNSAFE_CALLEE, ...UNSAFE_BIND, ...UNSAFE_WORDS]) if (/["\\\s]/.test(name)) throw new Error('A name that cannot be written in a Maxima string: ' + name);
@@ -18,7 +24,7 @@ const wrap = (name, list, indent = '  ', open = 'const ' + name + ' = [', close 
   out.push(line, indent + close);
   return out.join('\n') + '\n';
 };
-const block = begin + wrap('UNSAFE_CALL', UNSAFE_CALL) + wrap('UNSAFE_CALLEE', UNSAFE_CALLEE) + wrap('UNSAFE_BIND', UNSAFE_BIND) + end;
+const block = begin + wrap('UNSAFE_CALL', UNSAFE_CALL) + wrap('UNSAFE_CALLEE', UNSAFE_CALLEE) + wrap('UNSAFE_BIND', UNSAFE_BIND) + wrap('UNSAFE_VALUE_OK', UNSAFE_VALUE_OK) + end;
 const text = fs.readFileSync(target, 'utf8');
 const from = text.indexOf(begin), to = text.indexOf(end);
 if (from < 0 || to < from) throw new Error('direct-runtime.js has no generated block');
