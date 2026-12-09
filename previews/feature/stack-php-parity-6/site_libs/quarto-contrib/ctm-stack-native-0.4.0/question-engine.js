@@ -556,6 +556,13 @@
       if (!question || question.native?.schema !== 1 || question.native.stackRevision !== STACK || !/^[a-f0-9]{64}$/.test(question.native.questionHash)) throw fault('Malformed native question plan');
       if (variant && (variant.schema !== 1 || variant.questionHash !== question.native.questionHash || !Number.isInteger(variant.seed) || variant.seed < 1 || variant.seed > 2147483647)) throw fault('Stale native variant plan');
       if (!this.admission || this.admission.stackCommit !== STACK) throw fault('Shared admission does not match native STACK');
+      // An input's allowed words never unlock a name that the engine refuses to run (the program of the question calls what a learner types).
+      for (const input of question.inputs || []) {
+        if (!input.allowedWords?.length) continue;
+        if (typeof this.admission.isUnsafeWord !== 'function') throw fault('Shared admission does not name the words that no input may allow');
+        const unsafe = input.allowedWords.find(word => this.admission.isUnsafeWord(word));
+        if (unsafe !== undefined) throw fault('The allowed word ' + JSON.stringify(unsafe) + ' of the input ' + JSON.stringify(input.name) + ' names a function or a variable that the native engine never runs');
+      }
     }
     program(question, variant, expressions) {
       this.check(question, variant);

@@ -10,6 +10,89 @@
     constructor(message) { super(message); this.kind = 'cas'; this.code = 'maxima-cas'; }
   }
   function open({scope, execute, bytes, manifest, stackFiles, startup, onOutput = () => {}, locateFile = path => path, gcFreeSpaceDivisor}) {
+  // BEGIN GENERATED UNSAFE NAMES (scripts/native-unsafe-symbols.mjs)
+  const UNSAFE_CALL = [
+    "%_ce_expedite", "%_ce_rem", "%th", "ATValidator", "AntiDifference", "FORBIDDEN_SYMBOLS_SET", "Gosper", "GosperSum", "Lindstedt", "STACK_SETUP",
+    "Zeilberger", "_APPEND_ERR", "_APPEND_FEEDBACK", "_APPEND_NOTE", "_CS2dv", "_CS2dvv", "_CS2l", "_CS2v", "_EC", "_RESET_FEEDBACK", "_RESET_NOTES",
+    "_UNDO_ERR", "abasep", "absolute_real_time", "activate", "adapth_depth", "af", "alg_type", "alias", "aliases", "aload_mac", "alphabetic", "antid",
+    "antidiff", "appendfile", "apply1", "apply2", "applyb1", "applyb2", "apropos", "array", "arrayapply", "arrayinfo", "arraymake", "arraysetapply",
+    "assoc_legendre_p", "assoc_legendre_q", "assume_external_byte_order", "atensimp", "atvalue", "augmented_lagrangian_method", "av", "backtrace",
+    "bars", "barsplot", "bashindices", "batch", "batchload", "bdvac", "bfpsi", "bfpsi0", "bimetric", "bode_gain", "bode_phase", "boxchar", "boxplot",
+    "break", "bug_report", "build_info", "buildq", "canform", "canten", "catch", "cbffac", "cdisplay", "cgeodesic", "changename", "chaosgame",
+    "chdir", "chebyshev_t", "chebyshev_u", "check_overlaps", "checkdiv", "christof", "clear_rules", "close", "closefile", "cmetric", "cograd",
+    "collapse", "compfile", "compile", "compile_file", "components", "concan", "concat", "conmetderiv", "constvalue", "contortion", "contract_edge",
+    "contragrad", "contrib_ode", "controlw", "convert", "coord", "copy_graph", "covdiff", "csetup", "ct_coordsys", "ctaylor", "ctransform", "cunlisp",
+    "current_let_rule_package", "data_file_name", "deactivate", "debugmode", "declare", "declare_constvalue", "declare_dimensions",
+    "declare_fundamental_dimensions", "declare_fundamental_units", "declare_index_properties", "declare_linear_operator", "declare_qty",
+    "declare_translated", "declare_unit_conversion", "declare_units", "declare_weights", "decsym", "default_let_rule_package", "defcon", "define",
+    "define_opproperty", "define_variable", "defmatch", "defrule", "defstruct", "deftaylor", "del_cmd", "deleten", "demo", "dependencies", "depends",
+    "describe", "diagmatrixp", "dimacs_export", "dimacs_import", "dimension", "dimensionless", "dimensions", "dimensions_as_list", "direct",
+    "directory", "dispcon", "dispfun", "display", "disprule", "dispterms", "dotsimp", "draw", "draw2d", "draw3d", "draw_file", "draw_graph",
+    "dscalar", "ed", "ef_set_again", "ef_set_data", "ef_unset", "einstein", "elapsed_real_time", "elapsed_run_time", "ellipse", "entermatrix",
+    "entertensor", "error", "error_size", "error_syms", "errormsg", "eval", "eval_string", "evolution", "evolution2d", "evundiff", "example",
+    "explicit", "explose", "expt", "extdiff", "extract_linear_equations", "f90", "facts", "fast_central_elements", "fast_linsolve", "feature",
+    "featurep", "features", "file_name", "file_output_append", "file_search", "file_search1", "file_search_demo", "file_search_lisp",
+    "file_search_maxima", "file_search_tests", "file_search_usage", "file_type", "filename_merge", "fillarray", "findde", "flength", "flush",
+    "flush1deriv", "flushd", "flushnd", "forget", "fortindent", "fortran", "fortspaces", "fposition", "frame_bracket", "freshline", "functions",
+    "fundamental_units", "fundef", "funmake", "gcfac", "gen_laguerre", "gensym", "geomap", "get", "get_output_stream_string", "get_pixel",
+    "get_plot_option", "get_tex_environment", "get_tex_environment_default", "gf_make_arrays", "gf_make_logs", "gf_set", "gf_set_again",
+    "gf_set_data", "gf_unset", "ggf", "gnuplot_close", "gnuplot_cmd", "gnuplot_file_name", "gnuplot_out_file", "gnuplot_preamble",
+    "gnuplot_ps_term_command", "gnuplot_replot", "gnuplot_reset", "gnuplot_restart", "gnuplot_send", "gnuplot_start", "gnuplot_term", "gr2d", "gr3d",
+    "gradef", "graph6_decode", "graph6_encode", "graph6_export", "graph6_import", "grind", "grobner_basis", "help", "herald_package", "hermite",
+    "histogram", "hodge", "ic_convert", "ichr1", "ichr2", "icurvature", "idiff", "idim", "idummy", "ieqn", "iframes", "igeodesic_coords", "image",
+    "imetric", "implicit", "implicit_derivative", "implicit_plot", "inchar", "indexed_tensor", "indices", "infeval", "infix", "infolists",
+    "init_atensor", "init_ctensor", "inprod", "intopois", "invariant1", "invariant2", "invert_by_lu", "ishow", "isolate", "jacobi_p", "julia",
+    "kdels", "kdelta", "kill", "killcontext", "kostka", "labels", "laguerre", "lbfgs", "lc2kdt", "lc_l", "lc_u", "lcharp", "ldisp", "ldisplay",
+    "leftjust", "legendre_p", "legendre_q", "leinstein", "let", "let_rule_packages", "letsimp", "levi_civita", "lgtreillis", "li", "liediff",
+    "linear", "linechar", "linel", "linenum", "linsolvewarn", "lisp", "list_nc_monomials", "list_remove", "listarray", "listoftens", "load",
+    "load_package", "load_pathname", "loadfile", "loadprint", "logand", "logor", "logxor", "lorentz_gauge", "lpart", "lriemann", "lsquares_estimates",
+    "lsquares_estimates_approximate", "lsquares_estimates_exact", "lsquares_mse", "lsquares_residual_mse", "lsquares_residuals", "ltreillis",
+    "macroexpand", "macroexpand1", "macroexpansion", "macros", "make_array", "make_level_picture", "make_poly_continent", "make_poly_country",
+    "make_polygon", "make_random_state", "make_rgb_picture", "make_string_input_stream", "make_string_output_stream", "makebox", "mandelbrot",
+    "manual_demo", "matchdeclare", "matchfix", "maxima_tempdir", "maxima_userdir", "maybe", "mesh", "metricexpandall", "mkdir", "mminusbp134",
+    "mnewton", "mode_declare", "mode_identity", "modedeclare", "mono", "monomial_dimensions", "multi_elem", "multi_orbit", "multi_pui", "multinomial",
+    "multiplot_mode", "multsym", "myoptions", "nary", "natural_unit", "nc_degree", "negative_picture", "newcontext", "newline", "newton",
+    "niceindices", "nofix", "nolabels", "nonmetricity", "nounify", "nptetrad", "ntermst", "numbered_boundaries", "numerval", "ode_check", "odelin",
+    "opena", "opena_binary", "openr", "openr_binary", "openw", "openw_binary", "opsubst", "optimize", "orbit", "orbits", "ordergreat", "orderless",
+    "orthopoly_recur", "orthopoly_weight", "outchar", "outofpois", "packagefile", "parGosper", "parametric_surface", "parse_string", "partial",
+    "partialdiff", "partpol", "pathname_directory", "pathname_name", "pathname_type", "permut", "petrov", "pickapart", "picture_equalp", "picturep",
+    "piece", "piechart", "playback", "plot2d", "plot3d", "plotdf", "ploteq", "plsquares", "pochhammer", "polar", "polar_to_xy", "polygon", "postfix",
+    "prederror", "prefix", "print", "print_graph", "printf", "printfile", "printprops", "prodrac", "prompt", "propvars", "psfile", "psubst", "put",
+    "qput", "qty", "quad_control", "quit", "random", "ratvars", "ratweight", "read", "read_array", "read_binary_array", "read_binary_list",
+    "read_binary_matrix", "read_hashed_array", "read_list", "read_matrix", "read_nested_list", "read_xpm", "readbyte", "readchar", "readline",
+    "readonly", "rearray", "rectangle", "rediff", "reduce_consts", "reduce_order", "refcheck", "region_boundaries", "region_boundaries_plus",
+    "remarray", "rembox", "remcomps", "remcon", "remcoord", "remfunction", "remlet", "remove", "remove_dimensions", "remove_fundamental_dimensions",
+    "remove_fundamental_units", "remove_index_properties", "remove_plot_option", "remrule", "remsym", "remvalue", "rename", "request_rational_matrix",
+    "reset", "reset_verbosely", "revert", "revert2", "rgb2level", "ricci", "riemann", "rinvariant", "rk", "rmxchar", "room", "run_testsuite",
+    "run_viewer", "safer_subst", "save", "savedef", "scatterplot", "scurvature", "sequal_lisp", "set_draw_defaults", "set_plot_option",
+    "set_random_state", "set_tex_environment", "set_tex_environment_default", "set_up_dot_simplifications", "setcheck", "setcheckbreak", "sethash",
+    "setunits", "setup_autoload", "setup_autoload_macro", "setval", "sf", "showcomps", "showtime", "similaritytransform", "simpfuncall",
+    "simpfunmake", "simplify_sum", "simpmetderiv", "simtran", "solve_rec", "solve_rec_rat", "somrac", "sparse6_decode", "sparse6_encode",
+    "sparse6_export", "sparse6_import", "splice", "sprint", "sqrtdenest", "sstatus", "stack_randseed", "stack_reset", "staircase", "starplot",
+    "status", "stemplot", "stirling", "stringout", "sublis", "subst_parallel", "substpart", "summand_to_rec", "supcontext", "system", "take_channel",
+    "tcl_output", "tcontract", "tellrat", "tellsimp", "tellsimpafter", "tentex", "terminal", "testsuite_files", "tex", "texinit", "texput",
+    "texput_decimal", "texput_scientificnotation", "throw", "time", "timedate", "timer", "timer_devalue", "timer_info", "timer_reset", "to_lisp",
+    "totaldisrep", "tpartpol", "tr_warnings_get", "trace", "trace_it", "trace_options", "transcompile", "translate", "translate_file", "transrun",
+    "treillis", "treinat", "ttyoff", "tube", "tutte_graph", "ueivects", "uforget", "ultraspherical", "undiff", "uniteigenvectors", "unitvector",
+    "unorder", "untellrat", "untimer", "untrace", "untrace_it", "uppercasep", "uricci", "uriemann", "use_fast_arrays", "user_preamble", "uvect",
+    "values", "vconcat", "vector", "verbify", "weyl", "with_stdout", "write_binary_data", "write_data", "writebyte", "writefile", "zlange",
+  ];
+  const UNSAFE_CALLEE = [
+    "addmatrices", "all_listp", "any_listp", "apply", "at", "bf_find_root", "block", "compose_functions", "create_list", "errcatch", "ev",
+    "eval_when", "every", "extract_matching_parts", "find_root", "fullmap", "fullmapl", "fullratsubst", "funcall", "genmatrix", "if", "lambda",
+    "local", "lratsubst", "lreduce", "lsum", "makelist", "makeset", "map", "maplist", "mat_function", "matrixfun", "matrixmap", "outermap", "poismap",
+    "product", "prog1", "quad_qag", "quad_qagi", "quad_qags", "quad_qawc", "quad_qawf", "quad_qawo", "quad_qaws", "ratsubst", "romberg", "rreduce",
+    "scanmap", "select", "select_apply", "some", "sort", "sublist", "sublist_indices", "subst", "substinpart", "sum", "table_zip_with", "tr_ev",
+    "tree_reduce", "xreduce", "zip_with", "zip_with_matrix",
+  ];
+  const UNSAFE_BIND = [
+    "errorfun", "ibase", "linear_solver", "logconcoeffp", "matrix_element_add", "matrix_element_mult", "matrix_element_transpose",
+    "modular_linear_solver", "obase", "sortfun",
+  ];
+  const UNSAFE_VALUE_OK = [
+    "adapth_depth", "eval", "lambda", "ratvars",
+  ];
+  // END GENERATED UNSAFE NAMES
     let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false;
     // Two Maxima definitions in one text: the baseline of the context facts and of the arrays, and the function that ends the
     // effects of a program that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols
@@ -18,7 +101,22 @@
     // persistent definers (operators, let rules, structures, array declarations) are refused in teacher code, see teacher-code.mjs.
     // ctm_v0 is the baseline of the values that the runtime and STACK's library start with: kill, which ends an ordering, would remove one that
     // an ordering named, so it is bound again from this list (the compiler and ctm_order_guard also refuse to order a symbol that has a property).
-    const ISOLATION = ['ctm_facts0:facts()', 'ctm_arrays0:append(arrays,[])',
+    // The names that no program may call or bind (generated from teacher-code.mjs, where the compiler refuses them at build time). The
+    // run time refuses them too: a symbol that reaches a call as a value (a variable, an element of a list, a name that the learner typed) is
+    // checked by %_C, which STACK's library defines against FORBIDDEN_SYMBOLS_SET only; the set is widened here, and %_C also stops the
+    // functions that apply or evaluate (ctm_CALLEE_SET) and the names that reach Lisp. A string is no function name (apply, map and the like
+    // refuse one) and the library calls %_C with the name of every variable of an answer (a variable may be called lambda or vector), so a
+    // string is checked against STACK's own set (ctm_FORBIDDEN0), the names that reach Lisp, and every other name of the lists unless a program may
+    // read it as a plain name (UNSAFE_VALUE_OK). ctm_bindcheck checks the equations that ev and at bind.
+    const set = list => '{' + list.map(name => '"' + name + '"').join(',') + '}';
+    const SAFETY = [
+      'if not setp(ctm_FORBIDDEN0) then ctm_FORBIDDEN0:FORBIDDEN_SYMBOLS_SET',
+      'FORBIDDEN_SYMBOLS_SET:union(ctm_FORBIDDEN0,' + set(UNSAFE_CALL) + ')',
+      'ctm_CALLEE_SET:' + set(UNSAFE_CALLEE), 'ctm_BIND_SET:' + set(UNSAFE_BIND), 'ctm_VALUE_OK:' + set(UNSAFE_VALUE_OK),
+      'ctm_lisp_like(%_s):=block([%_t],%_t:sdowncase(%_s),is(ssearch("lisp",%_t)#false) or is(charat(%_t,1)="?") or is(ssearch("eval_string",%_t)=1) or is(ssearch("parse_string",%_t)=1) or is(ssearch("ev_string",%_t)=1) or is(ssearch("to_lisp",%_t)=1) or is(ssearch("ctm_",%_t)=1) or is(ssearch("%_",%_t)=1))',
+      '%_C(%_id):=block([simp:true,%_s],%_s:sconcat(%_id),if (if stringp(%_id) then elementp(%_s,ctm_FORBIDDEN0) or ((elementp(%_s,FORBIDDEN_SYMBOLS_SET) or elementp(%_s,ctm_CALLEE_SET)) and not elementp(%_s,ctm_VALUE_OK)) else elementp(%_s,FORBIDDEN_SYMBOLS_SET) or elementp(%_s,ctm_CALLEE_SET)) or ((symbolp(%_id) or stringp(%_id)) and ctm_lisp_like(%_s)) then error(sconcat("Attempt to call forbidden function detected: ",%_id)))',
+      'ctm_bindcheck(%_v):=block([simp:true],if listp(%_v) then (for %_e in %_v do ctm_bindcheck(%_e)) else if not atom(%_v) and string(op(%_v))="=" then (%_C(rhs(%_v)),if symbolp(lhs(%_v)) and (elementp(string(lhs(%_v)),FORBIDDEN_SYMBOLS_SET) or elementp(string(lhs(%_v)),ctm_BIND_SET)) then error(sconcat("Attempt to bind a forbidden name: ",lhs(%_v)))),%_v)'];
+    const ISOLATION = [...SAFETY, 'ctm_facts0:facts()', 'ctm_arrays0:append(arrays,[])',
       'ctm_v0:map(lambda([ctm_s],[string(ctm_s),ev(ctm_s)]),values)',
       'ctm_isolation_end():=block([ctm_o,ctm_d,ctm_r,ctm_cur],'
       + 'ctm_o:errcatch(unorder()),'
