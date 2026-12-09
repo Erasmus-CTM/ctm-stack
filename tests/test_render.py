@@ -297,7 +297,7 @@ def test_feedback_cards_in_a_build_without_ai(switch):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "feedback-core.js" not in output
     assert "data-stack-feedback" not in output
-    assert output.count('class="ctm-stack"') == 1
+    assert output.count('class="ctm-stack tex2jax_ignore mathjax_ignore"') == 1
     assert output.count("ctm-checkers-stack.js") == 1
     assert "ctm-stack feedback (#| feedback: true)" in result.stdout + result.stderr
 
