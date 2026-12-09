@@ -119,11 +119,42 @@
     state.active = false;
   }
   var mathQueue = Promise.resolve();
+  var SAFE_MATHJAX = {allow: {URLs: 'safe', classes: 'none', cssIDs: 'none', styles: 'none'},
+    safeProtocols: {http: true, https: true, file: false, javascript: false, data: false}};
+  // The TeX that reaches MathJax is written by the author of a question or contains words of a learner. MathJax lets TeX write links (\href, \url),
+  // ids, classes and styles into the page (a link with the scheme javascript: runs script when it is clicked, an id names a member of the window,
+  // a style loads a url), set attributes (\data, \mmlToken, \bbox), load extensions (\require) and build a command from text (\csname). Whatever
+  // MathJax's own configuration is (the page may have loaded it before this component), the text that is typeset has none of them: the control
+  // word is written with a zero-width space after its backslash, which TeX reads as another, undefined, command. \require stays for the extensions
+  // that only take TeX (mhchem is used by the chemistry questions of the library). The build refuses such text in a question (author-compiler.mjs).
+  var UNSAFE_TEX = new RegExp('\\\\(?:(?:href|url|cssId|class|style|unicode|data|mmlToken|csname|bbox|html[A-Za-z]*)(?![A-Za-z])'
+    + '|require(?![A-Za-z])(?!\\s*\\{\\s*(?:ams|boldsymbol|braket|cancel|color|enclose|mathtools|mhchem|physics)\\s*\\}))', 'g');
+  var NO_TEX = {CODE: 1, PRE: 1, SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, ANNOTATION: 1, 'ANNOTATION-XML': 1};
+  function neutraliseTeX(element) {
+    // MathJax reads the text of an element without comments and soft breaks: a control word may be split by them.
+    var comments = document.createTreeWalker(element, NodeFilter.SHOW_COMMENT), found = [];
+    while (comments.nextNode()) found.push(comments.currentNode);
+    found.forEach(function (node) { node.remove(); });
+    element.querySelectorAll('wbr').forEach(function (node) { node.remove(); });
+    element.normalize();
+    var walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {acceptNode: function (node) {
+      for (var parent = node.parentNode; parent && parent !== element; parent = parent.parentNode) if (NO_TEX[parent.nodeName.toUpperCase()]) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }}), texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    texts.forEach(function (node) {
+      var text = node.nodeValue.replace(UNSAFE_TEX, function (word) { return '\\' + String.fromCharCode(0x200b) + word.slice(1); });
+      if (text !== node.nodeValue) node.nodeValue = text;
+    });
+  }
   async function ensureMathJax() {
     if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
     if (!window.MathJax || !window.MathJax.typesetPromise) {
       var existing = document.querySelector('script[src*="mathjax"]');
-      if (!window.MathJax) window.MathJax = {tex: {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]}};
+      // MathJax as this component starts it: its ui/safe extension limits what the TeX of a question may write into the page (a link that is not
+      // http or https, an id, a class, a style). A page that already loaded MathJax is not changed here; neutraliseTeX is the defence that holds for both.
+      if (!window.MathJax) window.MathJax = {tex: {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]},
+        loader: {load: ['ui/safe']}, options: {safeOptions: SAFE_MATHJAX}};
       var card = document.querySelector('.ctm-stack');
       await window.MathExerciseRuntime.loadScript(existing ? existing.src : card.dataset.mathjax);
     }
@@ -173,7 +204,11 @@
   // (its own properties and those of its interfaces) or the document has, or that starts with the page's own prefixes, is removed. The ids that
   // earlier text already put on the page are no such members (they are named properties, not own ones), so a card that renders again keeps its ids.
   function safeIdentifier(value) {
-    return /^[A-Za-z][A-Za-z0-9_\-]{0,63}$/.test(value) && !/^(ctm|stack|qpyodide|mathjax|jxg|jsxgraph)/i.test(value)
+    // The page's own globals that scripts define later (the CTM components, the exercise and feedback runtimes, Pyodide and its page state, MathJax,
+    // JSXGraph) are named by prefix: an element with such an id would stand in for the object before it exists.
+    return /^[A-Za-z][A-Za-z0-9_\-]{0,63}$/.test(value)
+      && !/^(ctm|stack|qpyodide|mathjax|jxg|jsxgraph|mathexercise|pyexercise|ai-?feedback|matrix-?input|pyodide|loadpyodide|mainpyodide|sre)/i.test(value)
+      && !/^(RESULT|AUTO)$/.test(value)
       && ![window, Window.prototype, EventTarget.prototype, Object.prototype].some(function (owner) { return Object.prototype.hasOwnProperty.call(owner, value); }) && !(value in document);
   }
   function safeStyle(value) {
@@ -268,6 +303,7 @@
   }
   function math(element) {
     resolveFiles(element);
+    neutraliseTeX(element);
     // MathJax's document state is shared across cards and is not reentrant.
     mathQueue = mathQueue.catch(function () {}).then(async function () {
       var mj = await ensureMathJax();
