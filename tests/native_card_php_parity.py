@@ -62,7 +62,9 @@ def project(tmp, questions, pages=None):
     (folder / '_extensions').mkdir(parents=True)
     shutil.copytree(ROOT / '_extensions/ctm-stack', folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
     ctm_parts.install(folder, '')
-    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nfilters:\n  - ctm-stack\n')
+    # The page's own math is MathJax 3.2.2 tex-chtml-full from the CDN (which an offline run serves from CTM_STACK_MATHJAX_DIR), loaded in the head without ui/safe.
+    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nfilters:\n  - ctm-stack\nformat:\n  html:\n    html-math-method:\n'
+                                        '      method: mathjax\n      url: https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml-full.js\n')
     # One page per question: every card boots its own Maxima, and several on one page starve a small CI runner.
     for name, labels in (pages or {}).items():
         (folder / (name + '.qmd')).write_text('---\ntitle: Parity\nstack:\n  cas: maxima\n---\n\nPage math $x^2$.\n\n' + ''.join(
@@ -186,7 +188,7 @@ def opened(site):
         browser.close()
 
 
-def card(page):
+def settled(page):
     # The page reloads once while the service worker isolates it (ctm-libs' bounded COI protocol), unless something was touched first: let that
     # settle before the test touches anything, so no step runs on a document that is about to be replaced.
     # coi-serviceworker.js sets qpyodideCoiOutcome ("ready", then after the reload that did not isolate: "unavailable"). Only WebKit may end
@@ -198,6 +200,10 @@ def card(page):
     except Exception as error:
         state = page.evaluate('() => [window.crossOriginIsolated, window.qpyodideCoiOutcome]')
         raise AssertionError('the page never settled its cross-origin isolation in %s (isolated, outcome) = %s: %s' % (engine, state, error)) from None
+
+
+def card(page):
+    settled(page)
     item = page.locator('.ctm-stack[data-backend="maxima"]').first
     item.locator('.stack-answer').first.wait_for(timeout=240000)
     try:
@@ -498,6 +504,7 @@ def test_with_the_script_of_the_page_missing_none_of_the_text_is_on_the_page(ope
 
 def test_a_card_with_a_forged_place_does_not_stop_the_next_card(opened):
     page = opened('two', watch=True)
+    settled(page)
     page.wait_for_function('() => document.querySelectorAll(".ctm-stack[data-backend=maxima] .stack-answer").length >= 2', timeout=240000)
     page.locator('#after mjx-container').first.wait_for(timeout=120000)
     # The place that card A writes is not the card's: it keeps no class and no data of one, and the card's own input is there.

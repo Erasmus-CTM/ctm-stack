@@ -65,15 +65,15 @@ STATIC = (r'<p id="static">\(\href{javascript:window.__pwned=21}{CLICK}\) \(\css
           r'<pre class="mathjax_process">\(\href{javascript:window.__pwned=22}{PRE}\)</pre>')
 
 
-def page_html(config='', hooks=True, card_class='ctm-stack', host=''):
+def page_html(config='', hooks=True, card_class='ctm-stack', host='', defer=False):
     # The page loads MathJax first, as Quarto's pages do, then the component. The page's own MathJax is the production one: tex-chtml-full, no ui/safe.
     # The page's own math (#outside) is what the macros of a card must not change.
     return ('<!doctype html><html><head><meta charset="utf-8"><title>tex</title><script>window.__pwned = 0;%s%s</script>'
-            '<script src="%s"></script></head>'
+            '<script %ssrc="%s"></script></head>'
             '<body><p id="outside">\\(\\pi\\) \\(\\alpha\\) \\(\\frac{1}{2}\\)</p>'
             '<div class="%s" id="card" data-mathjax="%s"><div id="host">%s</div></div>'
             '<div class="ctm-stack" id="card2" data-mathjax="%s"><div id="host2"></div></div>'
-            '<script src="ctm-stack.js"></script></body></html>') % ('window.CTMStackTestHooks = true;' if hooks else '', config, MATHJAX, card_class, MATHJAX, host, MATHJAX)
+            '<script src="ctm-stack.js"></script></body></html>') % ('window.CTMStackTestHooks = true;' if hooks else '', config, 'defer ' if defer else '', MATHJAX, card_class, MATHJAX, host, MATHJAX)
 
 
 def card_html(identifier, backend, question_html):
@@ -115,6 +115,11 @@ def site(tmp_path_factory):
     (folder / 'static-configured.html').write_text(page_html(
         'window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}, options: {processHtmlClass: "page_process", ignoreHtmlClass: "page_ignore"}};',
         card_class='ctm-stack tex2jax_ignore mathjax_ignore', host=STATIC))
+    # MathJax loaded with `defer` (newer Quarto does): its script runs after the component's, which finds the page's configuration object only.
+    (folder / 'static-deferred.html').write_text(page_html('window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}};', host=STATIC, defer=True))
+    (folder / 'static-deferred-configured.html').write_text(page_html(
+        'window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}, options: {processHtmlClass: "page_process", ignoreHtmlClass: "page_ignore"}};',
+        card_class='ctm-stack tex2jax_ignore mathjax_ignore', host=STATIC, defer=True))
     (folder / 'nohooks.html').write_text(page_html(hooks=False))
     (folder / 'cards.html').write_text(cards_page())
     if MATHJAX_DIR:
@@ -295,7 +300,7 @@ def test_the_test_entry_points_exist_only_on_a_page_that_asks_for_them(opened):
     assert page.evaluate('() => window.CTMStackTestHooks === undefined')
 
 
-@pytest.mark.parametrize('name', ['static', 'static-bare', 'static-configured'])
+@pytest.mark.parametrize('name', ['static', 'static-bare', 'static-configured', 'static-deferred', 'static-deferred-configured'])
 def test_text_that_a_card_holds_when_the_page_is_loaded_is_limited_in_the_first_typesetting(opened, name):
     # MathJax typesets the page by itself when it is ready, and the card holds raw TeX (the build writes none, but whatever the page does): the filters
     # went into the page's MathJax when the component's script ran, before that typesetting, so nothing that the card holds writes into the page.

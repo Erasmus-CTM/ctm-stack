@@ -433,9 +433,11 @@ Order, which matters because Quarto loads `tex-chtml-full` synchronously in the 
 at all, neither the question text nor a value computed in it nor the feedback (the card holds a notice that it needs JavaScript, and the data of the
 question in a `<script type="application/json">` in which `<`, `>` and `&` are written as `\u003c`, `\u003e` and `\u0026`, so that neither `</script` nor
 `<!--` can be written there); the text is inserted by `ctm-stack.js` through the sanitizer, so a page whose script does not load, or is blocked,
-shows no text and runs nothing from the question; (b) when `ctm-stack.js` runs (a script at the end of the body) the TeX input jax of MathJax exists
-and nothing has been typeset, and `mathGuard` puts the two filters in then, synchronously, before the first typesetting of the page (and again when
-MathJax has started, if it was not there yet); (c) until that has happened the cards carry the classes `tex2jax_ignore` and `mathjax_ignore`, which the
+shows no text and runs nothing from the question; (b) when `ctm-stack.js` runs (a script at the end of the body) a MathJax that the page loaded in the head without `defer`
+has its TeX input jax and has typeset nothing yet, and `mathGuard` puts the two filters in then, synchronously, before the first typesetting of the page; a
+MathJax whose script has not run yet (loaded with `defer`, as newer Quarto does) is still the page's configuration object, and the `startup.ready` hook in it
+is wrapped, so that the filters go in as soon as its document and TeX input jax exist and before it queues the typesetting of the page (the component waits for that script rather than loading a second MathJax over it); and again when
+MathJax has started, if it was not there yet; (c) until that has happened the cards carry the classes `tex2jax_ignore` and `mathjax_ignore`, which the
 page's typesetting skips, and the script takes them off a card just before it typesets that card itself; a page that configured other ignore classes
 does not skip them, so the filters, which act on every math item inside a card, are the defence and the classes only a second one; (d) each card starts in a `try`: a card that cannot start (its data does
 not parse, its backend is missing, an input of it throws) is emptied, its buttons are disabled and it shows the error of question data, and the next card

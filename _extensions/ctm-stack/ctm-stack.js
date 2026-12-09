@@ -208,6 +208,22 @@
   // text can be typeset. The cards also hold no text that MathJax would typeset until the filters are in (the class that the build gives them, see
   // releaseCard), whatever happens to the page's MathJax after this point.
   mathGuard();
+  // A MathJax whose script has not run yet (the page loads it with `defer`, as newer Quarto does, or later) is still the page's configuration object: its
+  // `startup.ready` hook, which MathJax calls when its components are loaded and before it queues the typesetting of the page, is wrapped, so that the
+  // filters are in the moment its document and TeX input jax exist and before anything of the page is typeset.
+  (function hookReady() {
+    var config = window.MathJax;
+    try {
+      if (!config || typeof config !== 'object' || config.version || (config.startup && config.startup.document)) return;
+      if (config.startup === undefined) config.startup = {};
+      var previous = config.startup.ready;
+      config.startup.ready = function () {
+        var result = typeof previous === 'function' ? previous.apply(this, arguments) : window.MathJax.startup.defaultReady();
+        guardMathJax(window.MathJax);
+        return result;
+      };
+    } catch (error) { console.warn('CTM STACK math guard:', error); }
+  })();
   // A MathJax that the page loads later, or that has not made its document yet, gets the filters as soon as it has started.
   (function watch() {
     var mj = window.MathJax;
@@ -217,10 +233,18 @@
       if (late && late.startup && late.startup.promise && typeof late.startup.promise.then === 'function') late.startup.promise.then(function () { guardMathJax(window.MathJax); }, function () {});
     }, {once: true});
   })();
+  function mathJaxStarted() { return !!(window.MathJax && window.MathJax.startup && window.MathJax.startup.promise); }
   async function ensureMathJax() {
+    var existing = document.querySelector('script[src*="mathjax"]');
+    // A MathJax script of the page that has not run yet (it is loaded with `defer`, as newer Quarto does, and this script runs first): wait for it
+    // rather than loading a second MathJax over it.
+    if (existing && !mathJaxStarted()) await new Promise(function (resolve) {
+      var timer = setInterval(function () { if (mathJaxStarted()) finish(); }, 25), limit = setTimeout(finish, 15000);
+      function finish() { clearInterval(timer); clearTimeout(limit); existing.removeEventListener('error', finish); resolve(); }
+      existing.addEventListener('error', finish);
+    });
     if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
     if (!window.MathJax || !window.MathJax.typesetPromise) {
-      var existing = document.querySelector('script[src*="mathjax"]');
       // MathJax as this component starts it: its ui/safe extension limits what the TeX of a question may write into the page (a link that is not
       // http or https, an id, a class, a style). A page that already loaded MathJax keeps its configuration; the filters of guardMathJax and the
       // neutralised text limit the TeX of the cards in it in the same way.
