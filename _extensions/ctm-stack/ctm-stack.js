@@ -931,9 +931,10 @@
         var value = item.getAttribute(attribute);
         if (value && value.indexOf('ctm-stack-file:') === 0) {
           // A name is a file that the build served (an own property of the table, whose value is its address): any other name (`constructor`, `__proto__`,
-          // a name that the build did not serve) is no file, and the attribute goes.
+          // a name that the build did not serve) is no file, and the attribute goes. The table is written by a script that loads after the body, so
+          // before the page is complete a name that is not there yet stays as it is and is read again on `load`.
           var name = value.slice('ctm-stack-file:'.length), url = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
-          if (typeof url === 'string' && url) item.setAttribute(attribute, url); else item.removeAttribute(attribute);
+          if (typeof url === 'string' && url) item.setAttribute(attribute, url); else if (document.readyState === 'complete') item.removeAttribute(attribute);
         }
       });
     });

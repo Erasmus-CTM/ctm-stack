@@ -910,6 +910,23 @@ def test_a_file_of_the_question_is_a_name_that_the_build_served_and_no_name_of_a
     assert sorted(item[1] or item[2] for item in out['attributes']) == ['files/a.png', 'files/b.pdf'], out['attributes']
 
 
+def test_a_file_that_the_build_has_not_registered_yet_stays_until_the_page_is_complete(opened):
+    # The script that registers the files of a question loads after the body: a card that starts before it must keep the name, and read it again on `load` (CI: the image of a card was lost).
+    page = opened('plain')
+    out = page.evaluate("""async () => {
+      Object.defineProperty(document, 'readyState', {get: () => window.__state, configurable: true});
+      window.__state = 'interactive'; delete window.CTMStackFiles;
+      CTMStackSetAuthorHTML(document.getElementById('host'), '<p><img src="ctm-stack-file:a.png" alt="i"><img src="ctm-stack-file:missing" alt="j"></p>');
+      await CTMStackTypeset(document.getElementById('card'));
+      const early = [...document.querySelectorAll('#host img')].map(e => e.getAttribute('src'));
+      window.CTMStackFiles = {'a.png': 'files/a.png'}; window.__state = 'complete';
+      await CTMStackTypeset(document.getElementById('card'));
+      return {early, late: [...document.querySelectorAll('#host img')].map(e => e.getAttribute('src'))};
+    }""")
+    assert out['early'] == ['ctm-stack-file:a.png', 'ctm-stack-file:missing'], out
+    assert out['late'] == ['files/a.png', None], out
+
+
 # ---- the choice of the MathJax of a card is made once ----
 
 def timed(page):
