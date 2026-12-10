@@ -70,7 +70,7 @@ def run(pw, name, page_name, mode, wait):
     httpd.shutdown()
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and not os.environ.get('DIAG_PAGES'):
     with sync_playwright() as pw:
         for name in sys.argv[1:]:
             for page_name, mode in [('defer', 'none'), ('defer', 'continue'), ('defer', 'fetch'), ('plain', 'continue'), ('async', 'continue'), ('mj3', 'continue')]:
@@ -78,3 +78,55 @@ if __name__ == '__main__':
                     run(pw, name, page_name, mode, 15)
                 except Exception as error:
                     print('DIAG ERROR', name, page_name, mode, str(error)[:300])
+
+
+# ---- the pages of tests/tex_safety_browser.py, with and without the route of the tests ----
+def pages_run(pw, name):
+    import shutil
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tex_safety_browser as T
+    folder = Path(__file__).resolve().parent / '_diag_site2'
+    folder.mkdir(exist_ok=True)
+    shutil.copy(Path(__file__).resolve().parents[1] / '_extensions/ctm-stack/ctm-stack.js', folder / 'ctm-stack.js')
+    (folder / 'quarto111.html').write_text(T.page_html('quarto111'))
+    (folder / 'quarto111-alone.html').write_text(T.page_html('quarto111').replace('<script src="ctm-stack.js"></script>', ''))
+    (folder / 'quarto18.html').write_text(T.page_html('quarto18'))
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    sample = '''async () => { const r = {}; r.has = !!window.MathJax; r.version = window.MathJax && MathJax.version; r.startup = !!(window.MathJax && MathJax.startup && MathJax.startup.promise);
+      if (r.startup) r.state = await Promise.race([MathJax.startup.promise.then(() => 'started', e => 'failed ' + e), new Promise(res => setTimeout(() => res('pending'), 2000))]);
+      return r; }'''
+    for label, page_name, routed in [('alone, no route', 'quarto111-alone', False), ('alone, route', 'quarto111-alone', True), ('component, no route', 'quarto111', False), ('component, route', 'quarto111', True), ('quarto18, route', 'quarto18', True)]:
+        browser = getattr(pw, name).launch(headless=True)
+        context = browser.new_context(service_workers='block')
+        if routed:
+            context.route('**/*', T.serve_mathjax)
+        page = context.new_page()
+        log = []
+        t0 = time.time()
+        stamp = lambda: '%5.1f' % (time.time() - t0)
+        page.on('console', lambda m: log.append('%s console %s: %s' % (stamp(), m.type, m.text[:200])))
+        page.on('pageerror', lambda e: log.append('%s pageerror: %s' % (stamp(), str(e)[:300])))
+        page.on('requestfailed', lambda r: log.append('%s REQUESTFAILED %s %s' % (stamp(), r.url[:120], r.failure)))
+        page.goto('http://127.0.0.1:%d/%s.html' % (httpd.server_port, page_name), wait_until='load')
+        print('=== %s: %s (%s)' % (name, label, page_name))
+        for wait in (3, 7, 15, 30):
+            page.wait_for_timeout(wait * 1000 - (0 if wait == 3 else {7: 3000, 15: 7000, 30: 15000}[wait]))
+            try:
+                page.wait_for_function('() => true', timeout=5000)
+                print(' %2d s' % wait, json.dumps(page.evaluate(sample)))
+            except Exception as error:
+                print(' %2d s page does not answer: %s' % (wait, str(error)[:80]))
+                break
+        print('\n'.join('   ' + line for line in log[:14]))
+        try:
+            browser.close()
+        except Exception as error:
+            print('close', error)
+    httpd.shutdown()
+
+
+if __name__ == '__main__' and os.environ.get('DIAG_PAGES'):
+    with sync_playwright() as pw:
+        for name in sys.argv[1:]:
+            pages_run(pw, name)
