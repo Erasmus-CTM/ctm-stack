@@ -413,6 +413,14 @@
   // The MathJax that the cards use is decided once (the first card asks, every card gets the same answer, a failure too) and a card never waits for it again.
   // The math of a card is typeset only by a MathJax that is limited: one that this component started with ui/safe, or one whose TeX input jax has the filters of
   // guardMathJax. Any other MathJax of the page (MathJax 2, one whose script failed and left a configuration only) is not used for a card: its TeX stays text.
+  // A promise that MathJax makes, with a ceiling: a MathJax that never answers (a script that did not load all of itself, a font that never arrives) costs a
+  // card this long and no more, and its math stays text.
+  function within(promise, milliseconds, what) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error(what + ' did not finish in ' + Math.round(milliseconds / 1000) + ' s')); }, milliseconds);
+      Promise.resolve(promise).then(function (value) { clearTimeout(timer); resolve(value); }, function (error) { clearTimeout(timer); reject(error); });
+    });
+  }
   var mathJaxChoice = null;
   function ensureMathJax() {
     if (!mathJaxChoice) mathJaxChoice = (async function () {
@@ -424,7 +432,7 @@
         await startOwnMathJax();
         own = true;
       }
-      await window.MathJax.startup.promise;
+      await within(window.MathJax.startup.promise, 120000, 'The start of MathJax');
       if (typeof window.MathJax.typesetPromise !== 'function') throw new Error('MathJax did not expose a typesetting API.');
       if (!guardMathJax(window.MathJax) && !own) throw new Error('The MathJax of this page has no filters that this card can use.');
       return window.MathJax;
@@ -843,7 +851,7 @@
     mathQueue = mathQueue.catch(function () {}).then(async function () {
       var mj = await ensureMathJax();
       releaseCard(element);
-      try { if (element.isConnected) await mj.typesetPromise([element]); }
+      try { if (element.isConnected) await within(mj.typesetPromise([element]), 120000, 'The typesetting of a card'); }
       finally { putBack(); }
     }).catch(function (error) { console.warn('CTM STACK math display:', error); });
     return mathQueue;

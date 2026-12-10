@@ -17,6 +17,7 @@ Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, 
 `quarto` of the path, or $QUARTO), CTM_STACK_EXTENSION (the ctm-stack extension folder to build with: the repository's by default), CTM_STACK_MATHJAX_DIR /
 CTM_STACK_MATHJAX4_DIR / CTM_STACK_MATHJAX4_FONT_DIR (offline stand-ins for the MathJax CDN, as in tex_safety_browser.py).
 """
+import faulthandler
 import functools
 import json
 import os
@@ -109,6 +110,17 @@ def question(evil):
                [prt_xml('prt1', 'ans1', 'x+1').replace('<truefeedback format="html"><text/>', '<truefeedback format="html"><text>%s</text>' % feedback_text(evil).replace('<', '&lt;').replace('>', '&gt;'))],
                text=hostile_text(evil))
     return xml
+
+
+@pytest.fixture(autouse=True)
+def a_page_that_never_answers_ends_the_run_with_the_stack(request):
+    # Playwright's `evaluate` has no time limit: a page whose script never settles would hold the run until the job's limit and say nothing. A test that has not
+    # finished after five minutes ends the run, with the name of the test and the stack of every thread on the error output.
+    sys.stderr.write('\n[start] %s\n' % request.node.nodeid)
+    sys.stderr.flush()
+    faulthandler.dump_traceback_later(300, exit=True)
+    yield
+    faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(scope='module')

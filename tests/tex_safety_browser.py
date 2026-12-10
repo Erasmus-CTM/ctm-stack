@@ -21,6 +21,7 @@ MathJax comes from the CDN of the pages. In an offline run, CTM_STACK_MATHJAX_DI
 (the @mathjax/src package, whose bundle/ is mathjax@4) and CTM_STACK_MATHJAX4_FONT_DIR (@mathjax/mathjax-newcm-font) stand in for it; a page whose MathJax is
 not available is skipped.
 """
+import faulthandler
 import functools
 import json
 import os
@@ -29,6 +30,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
+import sys
 import threading
 
 import pytest
@@ -148,6 +150,17 @@ def stall_page(kind):
     else:
         raise ValueError(kind)
     return '<!doctype html><html><head><meta charset="utf-8"><title>stall</title>%s</head><body>%s</body></html>' % (head, cards % (own, own))
+
+
+@pytest.fixture(autouse=True)
+def a_page_that_never_answers_ends_the_run_with_the_stack(request):
+    # Playwright's `evaluate` has no time limit: a page whose script never settles would hold the run until the job's limit and say nothing. A test that has not
+    # finished after five minutes ends the run, with the name of the test and the stack of every thread on the error output.
+    sys.stderr.write('\n[start] %s\n' % request.node.nodeid)
+    sys.stderr.flush()
+    faulthandler.dump_traceback_later(300, exit=True)
+    yield
+    faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(scope='module')
