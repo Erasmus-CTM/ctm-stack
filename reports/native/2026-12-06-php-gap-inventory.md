@@ -1,5 +1,38 @@
 # STACK PHP behaviour vs the ctm-stack native reimplementation: gap inventory
 
+> **Follow-up (batch 7, branch `feature/stack-php-parity-7`; field `after_batch7` of the JSON).** The 104 own-test failures, the "Maxima could not evaluate" errors, the teacher-vector refusals and the response-tree faults that batch 6 left (191 questions that build and do not pass) were sorted by root cause, the causes fixed in the order of the questions they affect, and the inputs `freetext`, `singlechar`, `textarea`, `notes` and `varmatrix` and `texput` were added (`docs/native-authoring.qmd`, "Text and list inputs, `texput` and the tolerance of feedback variables"). Re-measured by `scripts/measure/` on all 2691 questions at seed 1: **2511 build (batch 6f: 2493), 2445 run (2406), 2407 pass (2302)**; every one of the 2302 that passed after batch 6f (and after batch 5, 6, 6b to 6e) passes now (`after_batch7.lost_from_baseline` is 0 for each earlier field), and 105 more pass (build +18, run +41; none stops building). Two questions that ran before and failed an own test stop at the 150 s limit now (3.5.2.7, 5.2.6): their test inputs are now admitted and ask Maxima for a result that does not return in time; they did not pass before either. The engine of the measurement is ctm-stack `320c93de39fa2874b236b63347f10dd66d40ee48` (the `native/` of that commit) with ctm-checkers `bea1558fe579c63ed014adbe4e6b3e419ed7726d`; native code changed only as described next. A second run of 22 questions (the ones that use the new inputs, and the ones that the first run had cut off: a calculation that timed out in the same session left the driver in a state that refused the next calls: "Concurrent trusted Maxima calls are not supported", a fault of the measurement script, not of a question) was made on the engine as committed, and its rows replace the first ones. The one change of `native/` between the two runs is that the byte length of a free text is counted with `TextEncoder` and not with `Buffer` (the page's worker has no `Buffer`; the browser test found it; Node gives the same lengths).
+>
+> What fixed the 105 (first error after batch 6f):
+>
+> | root cause | questions | what was done |
+> |---|---|---|
+> | the learner's answer was refused or read differently: relations (`<`, `>`, `<=`, `>=`, `#`), `!`, strings, calls of names of up to two characters, the apostrophe message; test inputs and teacher answers written with `ev(x, simp:true)` or with a question variable named `e`, `i`, `pi`; the own tests then differed | 69 | the opt-in `extended` mode of the shared admission (ctm-checkers), `learnerSource` for the new node kinds (`compare`, `postfix`, `string`, vetted calls), `ev` flags of the form `name:value` are bindings of the flag and not writes, `e:%e` is an ordinary name in test inputs; the default boundary is unchanged and the new grammar is compared with PHP over 31 texts |
+> | the teacher's answer scores below 1 on a tree (9.4.6 to 9.4.11 asks 2 significant figures of a full-precision model answer, 5.1.1.6, 3.1.1.4, ...): a CTM approval gate, not a behaviour of STACK | 11 | when the question's own XML tests pass, the shortfall is a build warning; with no test of its own the gate stays |
+> | a statement of the feedback variables fails at run time (`apply` of a `true` where a list was expected, `args` of an atom, ...): the whole grade was aborted | 9 | each statement is recorded and the tree goes on; a fault of the runtime still stops it |
+> | `texput(deltax, "\\delta x")` and the like | 7 | accepted as a statement of the variables only, the text through the TeX refusal of author text, undone with the program (isolation test) |
+> | the five new input kinds | 5 | see the docs |
+> | a wrong-answer probe (0 or 1) that the question's own tree cannot evaluate refused the build | 4 | a build warning |
+>
+> What is left: 104 questions that build and do not pass, and 180 that do not build. The 104, by cause:
+>
+> | root cause | questions | a defect of the native engine? |
+> |---|---|---|
+> | `plot(...)` (and `draw`) in the text or the variables: the runtime has no gnuplot ("CTM plotting unavailable; use JSXGraph") | 47 | by design |
+> | an own test whose tree does not fire (no answer note at all): the printed value of a computed test input loses its trailing zeros, so a "decimal places" or "significant figures" message follows that a seed-dependent value triggers (14.2.1.7, 36.1.4.3, 36.1.6.1, 36.1.6.2, 36.1.5.3, 37.2.3.1, 37.3.2.1, 43.1.2.6, 43.2.1.1, 6.1.2.3, 6.2.2.2, 8.0.12, 9.3.4.6 (a boolean input given a value that is not `true` or `false`), ...); about 17 of them pass at seed 2 or 3 | 23 | no: the same texts are produced by the PHP classes for the same value |
+> | an own test that a random draw at seed 1 makes degenerate (`n: rand(35)` draws 0 so that two different answers are equal, `3x(3x-3)` is not fully factored, ...) or whose expected note differs | 12 | no (the tests do not cover the draw) |
+> | `load("simplification/stopex")`, `load("orthopoly")`, `ode2`: share files that the runtime does not have | 5 | by design |
+> | the matrix teacher is beyond the shape bound (16 x 16, 64 cells) | 3 | bound of the engine |
+> | Maxima timeout (43.1.4.4, 5.2.6, 3.5.2.7) or an incomplete result (8.0.24, 8.0.25, Set_Interval_1) | 6 | open |
+> | the PythonChecker bytes bound | 2 | bound of the engine |
+> | the expected answer note ends with `)` (AlgMap-2.4, AlgMap-8.3): the comparison of the PHP treats that as "any note may follow", and the note that is expected is then not found | 2 | no: the port of `test_answer_note` fails the same |
+> | `CR-Diff-04-product-2.b`, `CR-Diff-08-parametrical-1.c`: a tree faults in the node (`integrate: variable must not be a number`, an array operator) | 2 | open |
+> | `37.2.3.6`: a teacher's answer below 1 and no test of its own | 1 | gate kept |
+> | `Notes`: its own test expects `NULL` and a tree reads a notes input | 1 | open |
+>
+> The 180 that do not build, by the first refusal: 33 `stack_include`, 29 units input or unit declarations, 23 CASText blocks (`javascript`, `ascii`, `extractor`, a `hint` in a text), 19 `parsons`, 14 questions with duplicate or dangling names (a broken export), 9 `equiv`, 9 `allowempty` on an algebraic input, 7 `stack_linear_algebra_declare`, 6 `validator`, 6 `manualgraded` (a switch of Moodle's attempt behaviour, refused on purpose), 6 written names that the runtime reserves (`sf`, `save`, `af`), 4 `#pm#`, 3 `simp` and 13 others, one each. Not done in batch 7: the leftover parsing details of the first list (`e`/`%e` leniency in a student answer, the `at` noun, the left grouping of a product, the decimals option); no question that remains was traced to them.
+>
+> `teacher-answer-clash` of the supplement is a deliberate refusal case of ctm-checkers, not a defect. The table of section 6.1 is the first measurement's and is not rewritten: dropdown, checkbox, radio and boolean (batch 5) and freetext, singlechar, textarea, notes and varmatrix (batch 7) are supported now.
+
 > **Follow-up (batch 1, branch `feature/stack-php-parity-1`).** The measurement below was taken at ctm-stack `eaff656`. Batch 1 closes the silent differences of section 4 items for per-tree input gating, display options (not `decimals` `,` and `scientificnotation` `E`, which the build refuses), empty inputs, `syntaxhint`, `[[BASIC-*]]` forbidden words, XML test expectations, `showvalidation`/`mustverify`, untranslated messages, `hideanswer` (accepted) and embedded files; `foreach` is refused early with its name. Re-measured with the same method on the 634 questions that ran (533) or diverged at runtime (101), at seed 1:
 >
 > | | before | after |
