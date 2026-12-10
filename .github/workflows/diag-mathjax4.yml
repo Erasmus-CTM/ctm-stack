@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install 'playwright<2,>=1.55'
+      - run: pip install 'playwright<2,>=1.55' pytest
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - run: python -u tests/_diag_mathjax4.py ${{ matrix.browser }} 2>&1 | tee diag.txt
       - run: DIAG_PAGES=1 python -u tests/_diag_mathjax4.py ${{ matrix.browser }} 2>&1 | tee diag2.txt
