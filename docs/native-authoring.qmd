@@ -439,7 +439,8 @@ class, role, data attribute, id and tag and act on them whoever wrote the elemen
    element that the page itself makes from the engine's markup, read as data (`makePlace`) and checked against the inputs that the question declares: an input of an unknown name,
    a second one of a name, a markup that is not the one of that input's type is not made. So an exact copy of the markup of a place in an author's text is not a place, and a
    card has exactly one input for each declared name. A variant without `question_places` and a question with declared inputs, or a list that is not valid, is refused
-   (the card is an error state).
+   (the card is an error state). A board in the feedback of a tree is a place in the same way: the result of a tree carries `feedback_places` beside its `feedback` (only boards;
+   a list that is not valid is not used, and the feedback is then cleaned as plain author HTML, which has no board).
 3. *TeX.* MathJax lets TeX write links (`\href`, `\url`), ids (`\cssId`), classes, styles and attributes (`\class`, `\style`, `\bbox`, `\data`, `\mmlToken`), set a
    character from a code (`\unicode`), build a command from text (`\csname`), load a file (`\require`: refused whole, the build and the page) and define something that
    MathJax keeps for every later formula of the page: a macro, an environment, a delimiter (`\DeclarePairedDelimiter`, `X`, `XPP` and the plural forms of mathtools), a colour

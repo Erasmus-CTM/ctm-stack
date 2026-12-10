@@ -121,3 +121,22 @@ test('a STACK message without an English text degrades visibly and is reported, 
   assert.match(unknown,/untranslated/);assert.match(unknown,/Unknown_Key/);
   assert.equal(report.length,1);assert.match(report[0],/unknown translation key: Unknown_Key/);
 });
+
+test('a board in the feedback of a tree is a place of the feedback, with the offsets of the text that is shown (also after the symbol of the compact style)',async()=>{
+  const board=['jsxgraph',JSON.stringify({id:'board0',refs:{}}),'b=1;'];
+  for(const [style,symbol] of [[1,false],[2,true]]){
+    const compiled={prts:{p:{sig:'p()',feedbackStyle:style}},statics:{}};
+    const question={prts:[{name:'p',value:1}],inputs:[],native:{compiled}};
+    const feedback=['%root','<p>Look <b>here</b></p>',board,' <div class="stack-jsxgraph" data-board="board0">forged copy</div>'];
+    const engine=new Engine(async()=>({p:[[],1,0,feedback,[]]}));
+    engine.validate=async()=>({status:'valid',inputs:{}});
+    engine.admit=()=>({admitted:{}});engine.program=()=>'';
+    const result=(await engine.grade(question,{},{})).prts.p;
+    assert.equal(result.feedback_places.length,1,'one board is a place, the copy that the text holds is none');
+    const place=result.feedback_places[0];
+    assert.deepEqual([place.kind,place.name],['board','board0']);
+    assert.ok(result.feedback.slice(place.start,place.end).startsWith('<div class="stack-jsxgraph" data-board="board0"><script type="application/json"'),JSON.stringify(result.feedback.slice(place.start,place.end)));
+    assert.ok(result.feedback.slice(place.start,place.end).endsWith('</div>'));
+    if(symbol)assert.ok(place.start>20&&!result.feedback.startsWith('<p>'),'the symbol of the compact style stands before the text and the offsets are after it');
+  }
+});

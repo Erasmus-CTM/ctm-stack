@@ -910,10 +910,16 @@
         // statement of the question is not rendered by this engine), 2 compact puts a symbol of the score before it and 3 is
         // the symbol alone.
         const style = c.prts[prt.name].feedbackStyle ?? 1;
-        let shown = casttext(feedback,c,undefined,report);
-        if (style === 2 || style === 3) shown = scoreSymbol(fraction) + (style === 2 ? shown : '');
+        // The boards in the feedback travel as places beside it, as the places of the question text do (the page makes a board from them and from nothing else).
+        let feedbackPlaces = [], shown = casttext(feedback,c,undefined,report,feedbackPlaces);
+        if (style === 2 || style === 3) {
+          const symbol = scoreSymbol(fraction);
+          if (style === 2) feedbackPlaces = feedbackPlaces.map(place => ({...place, start: place.start + symbol.length, end: place.end + symbol.length}));
+          else feedbackPlaces = [];
+          shown = symbol + (style === 2 ? shown : '');
+        }
         prts[prt.name] = {score:fraction, penalty:fraction === 1 ? 0 : penalty,
-          feedback:shown, notes, answerNotes, note:notes.join(' | '), path};
+          feedback:shown, feedback_places:feedbackPlaces.filter(place => place.kind === 'board'), notes, answerNotes, note:notes.join(' | '), path};
         score += total ? fraction * prt.value / total : 0;
       }
       if(checkerRuns){

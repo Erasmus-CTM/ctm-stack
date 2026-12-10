@@ -790,9 +790,24 @@
     // Switches the neutralising of the control words off, so that a test can show that the state of the TeX input jax is kept without it.
     window.CTMStackTeXTests = texTests;
   }
+  // The feedback of a tree: author HTML, and the boards that the engine wrote into it (`feedback_places`, the same form as the places of the question text,
+  // of which only the boards are made here: the inputs, validations and feedbacks of the question are places of its text only). A list that is not valid is not
+  // used and the feedback is cleaned as plain author HTML, which has no board.
+  function setFeedbackHTML(target, html, places) {
+    var boards = Array.isArray(places) ? places.filter(function (place) { return place && place.kind === 'board'; }) : [];
+    if (boards.length) {
+      try {
+        var fragment = questionFragment({inputs: {}}, {question_html: html, question_places: boards});
+        neutraliseTeX(fragment);
+        target.replaceChildren(fragment);
+        return;
+      } catch (error) { console.warn('CTM STACK feedback places:', error); }
+    }
+    setAuthorHTML(target, html);
+  }
   function prtFeedback(card, target, detail) {
     target.replaceChildren();
-    if (!Array.isArray(detail.feedbackParts)) { setAuthorHTML(target, detail.feedback || ''); return; }
+    if (!Array.isArray(detail.feedbackParts)) { setFeedbackHTML(target, detail.feedback || '', detail.feedback_places); return; }
     detail.feedbackParts.forEach(function (part, index) {
       if (index) target.appendChild(document.createTextNode(' '));
       if (typeof part.html === 'string') {
