@@ -85,17 +85,32 @@ export class QuestionCompiler {
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
-    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):question.inputs.find(i=>i.name===k)?.type==='string'&&/^"(?:\\.|[^"\\])*"$/.test(v.source)?v.source.slice(1,-1).replace(/\\(.)/g,'$1'):questionEngine.written(v.source)])):plan.testInputs[full];
+    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source)])):plan.testInputs[full];
     const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
-    if(teacher.status!=='graded'||teacher.unattempted?.length||Math.abs(teacher.score-1)>1e-8||Object.values(teacher.prts).some(p=>p.score!==1))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
-    const probes=[];
+    // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
+    // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
+    // is how some questions are written), the shortfall is reported with the build's warnings and the question runs as written.
+    const graded=teacher.status==='graded'&&!teacher.unattempted?.length;
+    const shortfall=Object.entries(teacher.prts||{}).filter(([,p])=>p.score!==1).map(([n,p])=>n+' '+p.score);
+    if(!graded||(Math.abs(teacher.score-1)>1e-8||shortfall.length)&&!question.qtests.length)throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
+    const teacherWarning=Math.abs(teacher.score-1)>1e-8||shortfall.length?['seed='+seed+': the teacher\'s answer does not score 1 on every response tree ('+(shortfall.join(', ')||teacher.score)+'); the question\'s own tests pass']:[];
+    const probes=[],probeWarnings=[];
     for(const input of question.inputs)if(input.type==='algebraic')for(const answer of ['0','1']) {
       if(answer===teacherInputs[input.name])continue;
-      const result=await this.engine.grade(question,plan,{...teacherInputs,[input.name]:answer},{acceptValid:true,teacher:true});
+      // A probe is evidence for the author, not a gate. A response tree of the question that cannot evaluate its own arguments for the
+      // answer (a function of the feedback variables that needs a list, given 0) is reported as a warning; a fault of the runtime still stops the build.
+      let result;
+      try {result=await this.engine.grade(question,plan,{...teacherInputs,[input.name]:answer},{acceptValid:true,teacher:true});}
+      catch(error) {
+        if(error.code!=='maxima-question'||error.kind!=='author')throw error;
+        probeWarnings.push('seed='+seed+': a response tree of the question cannot grade the answer '+answer+' to '+input.name+' ('+error.message+')');
+        probes.push({input:input.name,answer,error:error.message,warning:true});
+        continue;
+      }
       probes.push({input:input.name,answer,result,warning:result.score===1});
     }
     // Messages of STACK that this build has no English text for: shown visibly on the card, reported to the build.
-    const warnings=[...new Set([...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result.warnings||[])])];
+    const warnings=[...new Set([...teacherWarning,...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
     const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
     if(filename) {
       await fs.mkdir(this.cache,{recursive:true});

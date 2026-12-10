@@ -222,7 +222,7 @@ function definitionName(lhs){
 // ---------------------------------------------------------------------------------------------------------------------
 // The teacher-code compiler of one question
 // ---------------------------------------------------------------------------------------------------------------------
-export function createTeacherCode(){
+export function createTeacherCode({texCheck=()=>null}={}){
   // State of the question being compiled.
   const state={inputs:new Set(),variableNames:new Set(),functionNames:new Set(),noMap:new Set()};
 
@@ -606,7 +606,9 @@ export function createTeacherCode(){
         if(n.args.length<1)fail(where,'ev needs an expression');
         const payload=n.args[0];
         for(const flag of n.args.slice(1))evFlag(flag,depth);
-        for(const arg of n.args)visit(arg,depth+1);
+        // `name:value` as a flag binds the name for this evaluation only (ev(x,simp:true)): it is no write of the program, so only the
+        // value is visited (the name was checked by evFlag, as the left side of name=value is).
+        for(const [at,arg] of n.args.entries())visit(at>0&&arg.kind==='MPOperation'&&arg.op===':'&&arg.lhs.kind==='MPIdentifier'?arg.rhs:arg,depth+1);
         const flags=n.args.slice(1).map(flag=>{
           // A flag that is no literal equation (a variable that holds equations, an index, a call) binds names to values that the compiler does not
           // read: ctm_bindcheck stops a bound name or a value that no program may use.
@@ -789,8 +791,24 @@ export function createTeacherCode(){
       // program with ctm_isolation_end (direct-runtime.js), which undoes them.
       if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'){
         const head=norm(node.name.value);
-        if(['assume','declare','stack_reset_vars',...CONTEXT_ORDER].includes(head)){
+        if(['assume','declare','stack_reset_vars','texput',...CONTEXT_ORDER].includes(head)){
           if(statement.flags.length)fail(where,head+' takes no evaluation flags');
+          if(head==='texput'){
+            // texput(name,"TeX"): the TeX that a symbol is written with. A statement of the question or feedback variables with the name of an
+            // ordinary symbol and a TeX text written out, and nothing else (no function of TeX, no operator form, no name from a variable). The
+            // text is checked as any other TeX of an author (the build refuses what MathJax would turn into a link, an id, a class, a style, a
+            // loaded extension or a definition), and the property that it puts on the symbol is undone with the program (direct-runtime.js).
+            const [target,text]=node.args;
+            if(node.args.length!==2||target.kind!=='MPIdentifier'||text.kind!=='MPString')
+              fail(where,'texput is supported as texput(name, "TeX") with a name and a text written out (a function of TeX, an operator form and a computed text are not supported)');
+            const name=norm(target.value);
+            if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)||name.startsWith('ctm_')||unsafeSymbol(name))fail(where,'texput names an ordinary symbol');
+            const tex=String(text.value);
+            if(tex.length>500||/[\u0000-\u0008\u000b-\u001f]/.test(tex))fail(where,'texput: the TeX text is longer than 500 characters or holds control characters');
+            const unsafe=texCheck(tex);
+            if(unsafe)fail(where,'texput writes the TeX command '+unsafe+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
+            contexts.add('tex');steps.push(ec('texput('+name+','+quote(tex)+')',label));continue;
+          }
           if(CONTEXT_ORDER.has(head)){
             for(const arg of node.args){
               const name=arg.kind==='MPIdentifier'?norm(arg.value):'';

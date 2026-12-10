@@ -11,7 +11,7 @@ if (request.kind === 'admission') {
   vm.runInNewContext(fs.readFileSync(request.folder + '/' + descriptor.parts.stack.script, 'utf8'), context, {timeout: 20000});
   const admission = context.CTMCheckersStack.admission;
   process.stdout.write(JSON.stringify(request.cases.map(c => {
-    const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || []});
+    const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || [], extended: c.extended === true});
     return {status: r.status, canonical: r.canonical, feedback: r.feedback};
   })));
 } else {

@@ -122,6 +122,13 @@ def site(tmp_path_factory):
         variables = 'ta:[[x+1,true],[x+2,%s],[x+3,false]];' % ('true' if kind == 'checkbox' else 'false')
         choices['choice-' + label] = make([input_xml('ans1', teacher, type=kind, options=options, mustverify='0', showvalidation='0')],
             [both('prt1', test, 'ans1', tans, '', 'Right choice.', 'Wrong choice.')], variables=variables if kind != 'boolean' else '')
+    # The text and list inputs of batch 7: the card draws a text area or a box of one character from the engine's markup.
+    texts = {}
+    for label, kind, teacher, test, tans in (
+            ('freetext', 'freetext', '"hello"', 'String', '"hello"'), ('textarea', 'textarea', '[1,2]', 'AlgEquiv', '[1,2]'),
+            ('singlechar', 'singlechar', 'x', 'AlgEquiv', 'x'), ('varmatrix', 'varmatrix', 'matrix([1,2],[3,4])', 'AlgEquiv', 'matrix([1,2],[3,4])')):
+        texts['text-' + label] = make([input_xml('ans1', teacher, type=kind, mustverify='0', showvalidation='0')],
+            [both('prt1', test, 'ans1', tans, '', 'Right text.', 'Wrong text.')])
     # A board in the feedback of a tree node (item 1 of batch 6): it arrives with the feedback after the check and must mount then.
     board = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')],
         [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', escape('<p>Look at the board.</p>[[jsxgraph]]var b = JXG.JSXGraph.initBoard(divid, {boundingbox: [-5, 5, 5, -5]}); b.create("point", [1, 2], {name: "P"});[[/jsxgraph]]'), 'Not yet.')])
@@ -154,7 +161,7 @@ def site(tmp_path_factory):
     after = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
         variables=pwn_variables, text='<p class="HELM_keypoint">Card B \\({@t@}\\) and \\(x^2\\)</p>')
     return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
-                               **modes, **choices}, pages={'two': ['zforged', 'zafter']}))
+                               **modes, **choices, **texts}, pages={'two': ['zforged', 'zafter']}))
 
 
 @pytest.fixture()
@@ -388,6 +395,48 @@ def test_a_boolean_input_offers_false_true_and_no_choice(opened):
     choose(item, 'Wrong choice.').wait_for(timeout=120000)
     select.select_option(value='true')
     choose(item, 'Right choice.').wait_for(timeout=120000)
+
+
+def answer_text(item, text_selector, text, expect):
+    """Type into a box of the card, check, and wait for the feedback of the tree."""
+    box = item.locator(text_selector)
+    box.fill(text)
+    item.locator('.stack-check').click(timeout=240000)
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text=expect).wait_for(timeout=120000)
+
+
+def test_a_text_area_takes_one_expression_on_each_line(opened):
+    page = opened('text-textarea')
+    item = card(page)
+    area = item.locator('textarea.stack-answer')
+    assert area.get_attribute('aria-label') == 'Answer ans1'
+    assert int(area.get_attribute('rows')) >= 2 and area.get_attribute('autocomplete') == 'off'
+    # Enter is a new line in a text area, not the check button.
+    area.fill('1')
+    area.press('Enter')
+    area.type('2')
+    assert area.input_value() == '1\n2'
+    answer_text(item, 'textarea.stack-answer', '1\n2', 'Right text.')
+    answer_text(item, 'textarea.stack-answer', '1\n3', 'Wrong text.')
+
+
+def test_a_free_text_is_a_text_area_and_a_single_character_is_a_box_of_one(opened):
+    page = opened('text-freetext')
+    item = card(page)
+    answer_text(item, 'textarea.stack-answer', 'hello', 'Right text.')
+    answer_text(item, 'textarea.stack-answer', 'Hello', 'Wrong text.')
+    page = opened('text-singlechar')
+    item = card(page)
+    box = item.locator('input.stack-answer')
+    assert box.get_attribute('maxlength') == '1' and box.get_attribute('size') == '1'
+    answer_text(item, 'input.stack-answer', 'x', 'Right text.')
+
+
+def test_a_variable_size_matrix_is_typed_by_rows_and_spaces(opened):
+    page = opened('text-varmatrix')
+    item = card(page)
+    answer_text(item, 'textarea.stack-answer', '1 2\n3 4', 'Right text.')
+    answer_text(item, 'textarea.stack-answer', '1 2\n3 5', 'Wrong text.')
 
 
 HOSTILE_TEX_PAGE = """() => {

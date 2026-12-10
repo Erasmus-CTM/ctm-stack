@@ -183,6 +183,14 @@ def compile_tree(tree):
     body=(['local('+','.join(identifier(n) for n in tree.feedback_functions)+')'] if tree.feedback_functions else [])
     body.append('simp:'+('true' if tree.simplify else 'false'))
 
+    def tolerated(expression):
+        # The feedback variables: a statement that fails is recorded (%ERR) and the response tree goes on, as in the PHP
+        # (`_EC(errcatch(...))` per statement, the errors are reported with the debug information, not a reason to stop).
+        # A fault of the runtime itself still stops the tree. The failed statement leaves its names as they were.
+        return ['ctm_caught:ctm_classified_errcatch('+expression+')',
+            'if ctm_caught[1]#"ok" then return(["CTM_PRT_ERROR",ctm_caught[1],"feedback variables"])',
+            '%ERR:["stack_map"]']
+
     def checked(expression,where):
         # Preserve internal-fault classification across an authored compiled
         # function. A nested errcatch must not turn a runtime fault into a
@@ -193,13 +201,13 @@ def compile_tree(tree):
 
     if continuations:
         fields=['ctm_score','ctm_penalty','ctm_feedback','ctm_path','ctm_notes','ctm_active']
-        initialize=checked(tree.feedback_program,'feedback variables') if tree.feedback_program else ['false']
+        initialize=tolerated(tree.feedback_program) if tree.feedback_program else ['false']
         restore=['simp:false','ctm_saved:eval_string(ctm_resume)',
                  *[key+':ctm_saved['+str(index+1)+']' for index,key in enumerate(fields)]]
         body.extend(initialize)
         body.append('if stringp(ctm_resume) then ('+','.join(restore)+')')
     elif tree.feedback_program:
-        body.extend(checked(tree.feedback_program,'feedback variables'))
+        body.extend(tolerated(tree.feedback_program))
     for node in ordered:
         if isinstance(node.predicate,PythonCheck):
             descriptor=node.predicate.descriptor

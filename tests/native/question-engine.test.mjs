@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-const {Engine,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+const {Engine,inputText,isText,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
 
 test('question test notes use ordered subsequences with explicit anchoring',()=>{
   for(const [expected,actual,passed] of [
@@ -77,6 +77,26 @@ test('a board is page data: its code cannot close the script element or run on t
 test('a string input keeps its text as a Maxima string',()=>{
   assert.equal(maximaString('say "hi" \\ now'),'"say \\"hi\\" \\\\ now"');
   assert.equal(maximaString(''),'""');
+});
+
+test('what a learner types for the value of a text, a notes, a textarea or a varmatrix input', () => {
+  const input = type => ({name: 'a', type});
+  assert.equal(isText(input('freetext')), true);
+  assert.equal(isText(input('string')), true);
+  assert.equal(isText(input('textarea')), false);
+  assert.equal(inputText(input('freetext'), '"two words \\"quoted\\""'), 'two words "quoted"');
+  assert.equal(inputText(input('freetext'), 'unquoted'), 'unquoted');
+  assert.equal(inputText(input('notes'), 'true'), 'Notes');
+  assert.equal(inputText(input('textarea'), '[x^2+1,3*x]'), 'x^2+1\n3*x');
+  assert.equal(inputText(input('textarea'), 'EMPTYANSWER'), '');
+  assert.equal(inputText(input('varmatrix'), 'matrix([1,2*x],[3,4])'), '1 2*x\n3 4');
+  assert.equal(inputText(input('algebraic'), 'x+1'), 'x+1');
+});
+
+test('the engine runs in the page\'s worker: it uses no Node-only global', async () => {
+  const {readFileSync} = await import('node:fs');
+  const text = readFileSync(new URL('../../_extensions/ctm-stack/native/question-engine.js', import.meta.url), 'utf8');
+  for (const name of ['Buffer', 'process', 'require(']) assert.ok(!new RegExp('(^|[^.\\w])' + name.replace('(', '\\(')).test(text.replace(/\/\/.*$/gm, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''")) || name === 'require(', name + ' appears in question-engine.js');
 });
 
 test('a matrix input is checked cell by cell, so a forbidden structural word does not reject every matrix',()=>{

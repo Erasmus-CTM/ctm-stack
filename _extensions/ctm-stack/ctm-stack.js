@@ -869,8 +869,19 @@
       });
       return group;
     }
-    if (tag === 'input' && kind === 'stack-answer' && type !== 'matrix' && type !== 'dropdown' && type !== 'checkbox' && type !== 'radio' && type !== 'boolean') {
+    // The multi-line inputs (free text, text area, notes, variable-size matrix): a text area of bounded size, its hint as the text or the placeholder.
+    if (tag === 'textarea' && kind === 'stack-answer' && (type === 'freetext' || type === 'textarea' || type === 'notes' || type === 'varmatrix')) {
+      var area = element('textarea', 'stack-answer', {'data-name': name, rows: String(integerIn(source.getAttribute('rows'), 2, 40, 5)), cols: String(integerIn(source.getAttribute('cols'), 10, 120, 40)),
+        autocomplete: 'off', spellcheck: 'false'});
+      var areaHint = source.getAttribute('placeholder');
+      if (areaHint !== null && areaHint.length <= 2000) area.setAttribute('placeholder', areaHint);
+      if (source.textContent.length <= 2000) area.textContent = source.textContent;
+      return area;
+    }
+    if (tag === 'input' && kind === 'stack-answer' && type !== 'matrix' && type !== 'dropdown' && type !== 'checkbox' && type !== 'radio' && type !== 'boolean'
+        && type !== 'freetext' && type !== 'textarea' && type !== 'notes' && type !== 'varmatrix') {
       var field = element('input', 'stack-answer', {'data-name': name, size: String(integerIn(source.getAttribute('size'), 1, 60, 15)), autocomplete: 'off'});
+      if (type === 'singlechar') field.setAttribute('maxlength', '1');
       ['placeholder', 'value'].forEach(function (attribute) {
         var hint = source.getAttribute(attribute);
         if (hint !== null && hint.length <= 2000) field.setAttribute(attribute, hint);
@@ -1564,7 +1575,7 @@
       });
     }
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice')) return;
+      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.localName === 'textarea') return;
       event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
     });
     // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.

@@ -55,12 +55,19 @@ if (isMainThread) {
   const corpus = ['a*b*c', 'a+b+c', 'a*(b*c)', '(a*b)*c', 'a-(b-c)', 'a-b-c', 'a/b/c', 'a/(b/c)', '2^3^4', '(2^3)^4', '-a*b', '-(a*b)', '-(a+b)', '-a^2', '(-a)^2',
     'a*b*c*d*e', '1+2+3+4', 'a+(b+c)+d', 'x^2-2*x+1', '-x-y-z', 'a*b/c*d', 'a*(b+c)*d', '(a+b)*(c+d)*(e+f)', 'sin(a+b+c)*cos(a*b*c)', '[a+b+c,a*b*c]', '{a,b,a*b*c}',
     'a+b+c=a*b*c', 'matrix([a,b,c],[1,2,3])', '3-2-1', '2*3*4', '-2-3', 'a^-b', 'a*-b', '1/2*3', '1/(2*3)', 'sqrt(a*b*c)', 'abs(-a-b-c)'];
-  const answers = [...corpus];
-  while (answers.length < 400) answers.push(gen(1 + rnd(3)));
+  // The grammar the engine admits beyond the shared one (option `extended`, as STACK's own filters read it): relations,
+  // factorial, strings and the calls of names that STACK lets a student call (names of one or two letters, and every name
+  // of its map that is not forbidden). The default grammar still refuses them, so the shared golden vectors do not move.
+  const extra = ['a<b', 'a<=b', 'a>=b', 'x>3', 'a#b', 'a+1<b*2', '(a<b)', '5!', 'n!', '(n+1)!', 'n!!', '2*n!', '"abc"', '"a b"', 'u(t)', 'f(x+1)', 'G(x,y)', 'lg(x)', 'u(t)*2',
+    'f(g(x))', 'x(t)', 'a<b+c', '-a<b'];
+  for (const raw of extra)
+    assert.notEqual(admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: []}).status, 'admitted', 'not extended: ' + raw);
+  const answers = [...corpus, ...extra];
+  while (answers.length < 420) answers.push(gen(1 + rnd(3)));
   const pairs = [];
   for (const raw of answers) {
-    const r = admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: []});
-    if (r.status !== 'admitted') continue;
+    const r = admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: [], extended: true});
+    if (r.status !== 'admitted') { assert.ok(!extra.includes(raw), 'the extended grammar refused ' + raw + ': ' + JSON.stringify(r)); continue; }
     let text;
     try { text = learnerSource(r.tree); } catch (e) { continue; }
     pairs.push([raw, text]);

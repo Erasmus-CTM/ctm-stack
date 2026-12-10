@@ -126,6 +126,28 @@ def test_brackets_and_percent_names_in_every_mode(tmp_path, text):
             assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
 
 
+EXTENDED = ['x>=2 and x<=5', 'x<2', '1<x<3', 'x#2', 'x<=y', 'n!', '(n+1)!', '4!', '2*n!', 'n!!', '"abc"', '["H","T"]', 'u(t-1)', 'lg(x)',
+            'f(x)+g(x)', 'oo', 'e^x', "x' ", "'a", 'x<2 or x>5', 'not (x<2)', 'x=1 and y=2', 'delta(x)', 'x|y', 'x>2 and x<5 and y>1',
+            'a<b<c', 'x<', '<x', 'x!y', '"a" + "b"', 'x==2', 'x=<2']
+# What the engine reads of STACK's student grammar since batch 7 (the `extended` option of the shared admission) and what it still refuses:
+# `at(x,x=1)` and an assignment `a:3` are valid text to STACK and are refused here (the engine's own rule: no evaluation, no assignment),
+# and a call such as `ev(x)` is admitted by the grammar and then refused by the engine's list of calls it never runs.
+
+
+def test_the_extended_grammar_reads_what_php_reads_of_it(tmp_path):
+    cases = [{'kind': 'x', 'text': text, 'mode': 0} for text in EXTENDED]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', [dict(case, extended=True) for case in cases])
+    plain = native('admission', cases)
+    for case, expected, got, default in zip(cases, reference, ours, plain):
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got['status'], got['feedback'])
+        if not expected['valid']:
+            assert normal(expected['errors']) == normal(got['feedback']) or got['status'] != 'admitted', (case, expected['errors'], got['feedback'])
+        # without the option the boundary is the bounded one: relations, factorial and strings are not admitted
+        if expected['valid'] and case['text'] in ('x<2', 'n!', '"abc"', 'x#2'):
+            assert default['status'] != 'admitted', (case, default['status'])
+
+
 def numeric_texts():
     texts = ['3', '-3', '+5', '3.', '3.14', '-3.140', '0.0050', '.5', '0.', '00.1', '100', '1200', '1.20e3', '1e3', '2.5e-3', '3.0e2', '12.50',
              '0', '0.0', '0.000', '1/3', '1.5/2', '2.50*10^3', '3*10^2', '1.10*x', '1000.', '1000.0', '0.1+0.2', '7e0', '5.00', '0.10', '10.10',

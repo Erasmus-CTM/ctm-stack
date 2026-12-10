@@ -126,6 +126,13 @@ if (isMainThread) {
   cases.push({name: 'element of a library list (units)', author: 'zt:stack_unit_si_unit_tex;zt[1]:"\\\\fcolorbox{red}{red}{HACKED}";a:1;', probe: unitProbe, forbidden: 'HACKED'});
   cases.push({name: 'elements of two library lists (units, prefixes)', author: 'zt:stack_unit_si_unit_tex;zt[2]:"HACKED";zu:stack_unit_si_prefix_tex;zu[13]:"HACKED";a:1;',
     probe: unitProbe, forbidden: 'HACKED'});
+  // texput(name, "TeX") of a question: the TeX of a symbol that no earlier program named, of a symbol of the library's own TeX rules (theta, QMCHAR, the units),
+  // of a function name and of a symbol that already has a rule of its own, as a statement of the question variables and of the feedback variables. The next
+  // question writes every one of them as the library does.
+  const texProbe = 'string([tex1(zta),tex1(theta),tex1(QMCHAR),tex1(km),tex1(sin(x)),tex1(zta+theta),tex1(x*km),tex1(zfn(x)),tex1(%pi),tex1(alpha)])';
+  cases.push({name: 'texput on a new symbol, on symbols with rules of the library and on a function', author: 'texput(zta,"HACKED");texput(theta,"HACKED");texput(QMCHAR,"HACKED");texput(km,"HACKED");texput(sin,"HACKED");texput(zfn,"HACKED");texput(alpha,"HACKED");a:zta;',
+    probe: texProbe, forbidden: 'HACKED'});
+  cases.push({name: 'texput twice on one symbol', author: 'texput(theta,"A");texput(theta,"B");texput(zta,"C");texput(zta,"D");a:1;', probe: texProbe, forbidden: 'D'});
   // The trusted programs below bind, define and put on a symbol that is new to the worker, which a compiled program cannot do: the next program
   // must find no value, function, array element or property of the symbol.
   cases.push({name: 'value, function, array and property of a new symbol', trusted: 'errcatch((zlk:5,zlf(x):=x+1,zla[1]:2,put(zlp,1,zprop),declare(zlc,oddfun),declare(zlo,evenfun),zlm:lambda([x],x+2)))',

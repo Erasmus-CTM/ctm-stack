@@ -70,9 +70,12 @@ def test_validation_defaults_of_stack(tmp_path):
 
 
 def test_allowempty_is_for_string_inputs_only(tmp_path):
-    refuses(tmp_path,'allowempty is supported on string and choice inputs only',input={'options':'allowempty'})
+    refuses(tmp_path,'allowempty is supported on string, free text, notes and choice inputs only',input={'options':'allowempty'})
     question,_=build(tmp_path,input={'type':'string','options':'allowempty,hideanswer'})
     assert question['inputs'][0]['inputoptions']=={'allowempty':True,'hideanswer':True}
+    for kind in ('freetext','notes'):
+        question,_=build(tmp_path,input={'type':kind,'options':'allowempty'})
+        assert question['inputs'][0]['inputoptions']=={'allowempty':True}
 
 
 def test_foreach_is_refused_early(tmp_path):
