@@ -764,6 +764,19 @@ def test_a_package_that_a_card_makes_mathjax_load_adds_nothing_to_the_page_for_e
 
 
 @pytest.mark.parametrize('name', ['plain', 'quarto18', 'quarto111'])
+def test_a_card_reads_the_labels_of_the_page_and_cannot_change_them(opened, name):
+    # The labels of the page are read only for a card: its `\\eqref` finds them, and a label that the card defines with the same name does not replace the page's.
+    page = opened(name)
+    page.evaluate("() => { const o = document.getElementById('outside'); MathJax.typesetClear([o]); o.textContent = '\\\\[y=1\\\\label{pg}\\\\tag{7}\\\\]'; window.__typeset = 'pending'; MathJax.typesetPromise([o]).then(() => { window.__typeset = 'done'; }); }")
+    page.wait_for_function("() => window.__typeset === 'done'", timeout=30000)
+    card = typeset_within(page, 'card', 'host', '<p>\\(\\eqref{pg}\\)</p><p>\\[z=1\\label{pg}\\tag{9}\\]</p>', 30, 'page label')
+    assert '(7)' in page.evaluate("() => document.querySelector('#host p:nth-child(1)').innerText"), card
+    page.evaluate("() => { const o = document.getElementById('outside'); MathJax.typesetClear([o]); o.textContent = '\\\\(\\\\eqref{pg}\\\\)'; window.__typeset = 'pending'; MathJax.typesetPromise([o]).then(() => { window.__typeset = 'done'; }); }")
+    page.wait_for_function("() => window.__typeset === 'done'", timeout=30000)
+    assert '(7)' in page.evaluate("() => document.getElementById('outside').innerText")
+
+
+@pytest.mark.parametrize('name', ['plain', 'quarto18', 'quarto111'])
 def test_a_label_of_a_card_is_seen_by_the_formulas_of_that_card_only(opened, name):
     # \label and \eqref between the formulas of one card resolve (the labels and the numbers of the equations are kept for the card while it is typeset),
     # and a label of a card is not one that another card or the page can use.
@@ -908,6 +921,14 @@ def test_a_file_of_the_question_is_a_name_that_the_build_served_and_no_name_of_a
     }""")
     assert 'function' not in out['all'] and 'object' not in out['all'].lower().replace('<object', '') and '[native code]' not in out['all'], out['all'][:400]
     assert sorted(item[1] or item[2] for item in out['attributes']) == ['files/a.png', 'files/b.pdf'], out['attributes']
+    # the scheme is read as the allow lists read it (they keep `CTM-Stack-File:` too), so a name of the build is found whatever the case of the scheme
+    mixed = page.evaluate("""async () => {
+      window.CTMStackFiles = {'a.png': 'files/a.png', 'b.pdf': 'files/b.pdf'};
+      CTMStackSetAuthorHTML(document.getElementById('host'), '<p><img src="CTM-Stack-File:a.png" alt="i"><a href="Ctm-stack-file:b.pdf">l</a><img src="CTM-STACK-FILE:constructor" alt="j"></p>');
+      await CTMStackTypeset(document.getElementById('card'));
+      return [...document.querySelectorAll('#host [src], #host [href]')].map(e => e.getAttribute('src') || e.getAttribute('href'));
+    }""")
+    assert mixed == ['files/a.png', 'files/b.pdf'], mixed
 
 
 def test_a_file_that_the_build_has_not_registered_yet_stays_until_the_page_is_complete(opened):

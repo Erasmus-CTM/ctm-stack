@@ -926,10 +926,11 @@
   // placeholder ctm-stack-file:<name> (no network, no Moodle URL), which is replaced by that URL.
   function resolveFiles(element) {
     var files = window.CTMStackFiles && typeof window.CTMStackFiles === 'object' ? window.CTMStackFiles : {};
-    element.querySelectorAll('[src^="ctm-stack-file:"],[href^="ctm-stack-file:"],[poster^="ctm-stack-file:"]').forEach(function (item) {
+    element.querySelectorAll('[src^="ctm-stack-file:" i],[href^="ctm-stack-file:" i],[poster^="ctm-stack-file:" i]').forEach(function (item) {
       ['src', 'href', 'poster'].forEach(function (attribute) {
         var value = item.getAttribute(attribute);
-        if (value && value.indexOf('ctm-stack-file:') === 0) {
+        // (the scheme is read as the allow lists read it, whatever its case)
+        if (value && value.slice(0, 15).toLowerCase() === 'ctm-stack-file:') {
           // A name is a file that the build served (an own property of the table, whose value is its address): any other name (`constructor`, `__proto__`,
           // a name that the build did not serve) is no file, and the attribute goes. The table is written by a script that loads after the body, so
           // before the page is complete a name that is not there yet stays as it is and is read again on `load`.
