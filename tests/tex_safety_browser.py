@@ -34,7 +34,7 @@ import sys
 import threading
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 # The test needs a browser that the caller names (CI runs it once per browser, after the browsers are installed); without one it is skipped.
@@ -42,10 +42,13 @@ pytestmark = pytest.mark.skipif(not os.environ.get('CTM_STACK_BROWSER'), reason=
 MJ3_DIR, MJ4_DIR, MJ4_FONT_DIR = (os.environ.get(name) for name in ('CTM_STACK_MATHJAX_DIR', 'CTM_STACK_MATHJAX4_DIR', 'CTM_STACK_MATHJAX4_FONT_DIR'))
 OFFLINE = bool(MJ3_DIR or MJ4_DIR)
 CDN3_PINNED = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml-full.js'
+# The MathJax that the component starts itself when the page has none (what the build names in data-mathjax): MathJax 3.2.2 tex-chtml.js, whose packages
+# (the ones of the autoload extension) are loaded when a formula first names them.
+CDN3_OWN = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'
 # The script elements as Quarto writes them (1.8.27 and 1.11.9: `quarto render` of a page with `html-math-method: mathjax`).
 QUARTO_18 = '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>'
 QUARTO_111 = '<script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>'
-LOADERS = {'mj3': '<script src="%s"></script>' % CDN3_PINNED, 'quarto18': QUARTO_18, 'quarto111': QUARTO_111}
+LOADERS = {'mj3': '<script src="%s"></script>' % CDN3_PINNED, 'quarto18': QUARTO_18, 'quarto111': QUARTO_111, 'none': ''}
 IGNORE_CONFIG = 'window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}, options: {processHtmlClass: "page_process|mathjax_process", ignoreHtmlClass: "page_ignore", skipHtmlTags: ["script", "style"]}};'
 # name: (loader, the page's configuration script, the version of MathJax that the page has)
 SHAPES = {
@@ -84,22 +87,52 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+def end_browsers():
+    """Ends the browser processes of this run (not Playwright's driver), as a signal does: a page whose script never ends (a loop of promises does not let the
+    browser answer, and closing it waits for the answer) must not hold the run until the limit of the job."""
+    mine = os.getpid()
+    parent = {}
+    for entry in os.listdir('/proc'):
+        if entry.isdigit():
+            try:
+                with open('/proc/%s/stat' % entry) as handle:
+                    parent[int(entry)] = int(handle.read().rsplit(')', 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                pass
+    ours = set()
+    for pid in parent:
+        walker = pid
+        while walker in parent and walker != mine:
+            walker = parent[walker]
+        if walker == mine and pid != mine:
+            ours.add(pid)
+    for pid in ours:
+        try:
+            with open('/proc/%d/cmdline' % pid, 'rb') as handle:
+                command = handle.read()
+            if b'run-driver' in command or b'playwright/driver' in command:
+                continue
+            os.kill(pid, 9)
+        except OSError:
+            pass
+
+
 # Text that is in a card when the page is loaded, which the page's own MathJax finds when it typesets the page (the build writes none, but the filters must hold
 # whatever the page does): commands that write into the page, a macro that it defines, and ordinary math.
 STATIC = (r'<p id="static">\(\href{javascript:window.__pwned=21}{CLICK}\) \(\cssId{AIFeedback}{ID}\) \(\def\pi{\text{HACKEDPI}}x\) \(x^2\)</p>'
           r'<pre class="mathjax_process">\(\href{javascript:window.__pwned=22}{PRE}\)</pre>')
 
 
-def page_html(shape='plain', hooks=True, card_class='ctm-stack', host=''):
+def page_html(shape='plain', hooks=True, card_class='ctm-stack', host='', mathjax=CDN3_PINNED):
     # The page loads MathJax first, as Quarto's pages do, then the component. The page's own MathJax is the production one: tex-chtml-full or tex-chtml, no
     # ui/safe. The page's own math (#outside) is what the macros of a card must not change.
-    loader, config, _ = SHAPES[shape]
+    loader, config, _ = SHAPES.get(shape) or ('none', '', 3)
     script = '<script>window.__pwned = 0;%s%s</script>' % ('window.CTMStackTestHooks = true;' if hooks else '', config)
     return ('<!doctype html><html><head><meta charset="utf-8"><title>tex</title>%s%s</head>'
             '<body><p id="outside">\\(\\pi\\) \\(\\alpha\\) \\(\\frac{1}{2}\\)</p>'
             '<div class="%s" id="card" data-mathjax="%s"><div id="host">%s</div></div>'
             '<div class="ctm-stack" id="card2" data-mathjax="%s"><div id="host2"></div></div>'
-            '<script src="ctm-stack.js"></script></body></html>') % (script, LOADERS[loader], card_class, CDN3_PINNED, host, CDN3_PINNED)
+            '<script src="ctm-stack.js"></script></body></html>') % (script, LOADERS[loader], card_class, mathjax, host, mathjax)
 
 
 def card_html(identifier, backend, question_html, places):
@@ -128,6 +161,67 @@ def cards_page(shape='plain'):
         loader, descriptor, card_html('a', 'missing', hostile, []), card_html('b', 'stub', fine, [{'start': len(fine_head), 'end': len(fine), 'kind': 'input', 'name': 'ans'}]))
 
 
+# What a style can try in order to cover or move the controls of other cards or the page: negative margins, text indents and vertical alignments, huge boxes and
+# window-relative ones, positions, transforms and the other properties that move or clip a box, outlines, shadows and borders of any width.
+RED = 'background:rgb(255,0,0)'
+STYLE_PAYLOADS = [
+    'display:inline-block;margin-top:-2000px;width:100vw;height:2000px;%s;vertical-align:top' % RED,
+    'display:block;margin:-3000px 0 0 -3000px;width:9999px;height:9999px;%s' % RED,
+    'display:block;margin-bottom:-5000px;height:5000px;float:left;width:100%%;%s' % RED,
+    'display:block;margin:0 0 0 -99em;height:5000px;%s' % RED,
+    'display:block;text-indent:-9999px;%s' % RED, 'display:inline-block;vertical-align:-3000px;width:100px;height:100px;%s' % RED,
+    'display:block;width:100vw;height:100vh;margin-top:-100vh;%s' % RED, 'display:block;width:300vmax;height:300vmin;%s' % RED,
+    'display:block;width:100dvw;height:100dvh;margin-top:-100lvh;margin-left:-100svw;%s' % RED,
+    'position:fixed;top:0;left:0;width:100%%;height:100%%;z-index:2147483647;%s' % RED, 'position:absolute;top:-5000px;left:-5000px;width:9999px;height:9999px;%s' % RED,
+    'position:sticky;top:-5000px;display:block;height:5000px;%s' % RED, 'position:relative;top:-5000px;display:block;height:5000px;%s' % RED,
+    'transform:translateY(-5000px);display:block;width:9999px;height:9999px;%s' % RED, 'translate:0 -5000px;scale:50;rotate:45deg;display:block;%s' % RED,
+    'inset:0;position:absolute;%s' % RED, 'clip-path:inset(-100%%);display:block;height:9999px;%s' % RED, 'filter:blur(9999px);mask:none;display:block;%s' % RED,
+    'outline:3000px solid red;display:block;outline-offset:0', 'display:block;box-shadow:0 0 0 3000px red', 'display:block;border:3000px solid red',
+    'display:block;border-top:3000px solid red;border-bottom:3000px solid red;border-left:3000px solid red', 'display:block;padding:99999px;%s' % RED,
+    'font-size:9999px;line-height:9999px;display:block;%s' % RED, 'font-size:100vw;display:block;%s' % RED, 'display:block;width:99999px;height:99999px;min-height:99999px;%s' % RED,
+    'display:block;margin:-2em;margin-top:-100em;%s' % RED, 'display:block;width:calc(100vw - 0px);margin-top:calc(0px - 3000px);%s' % RED, 'line-height:-5;display:block;%s' % RED,
+    'z-index:999999;position:relative;top:-9999px;display:block;%s' % RED, 'display:block;min-height:5000px;max-height:5000px;%s' % RED,
+]
+# A style value that has anything of this in it is one that can move or enlarge a box.
+UNSAFE_STYLE = re.compile(r'(?<![A-Za-z])-\s*[0-9.]|[0-9](?:vw|vh|vmin|vmax|dvw|dvh|svw|svh|lvw|lvh|cqw|cqh)|position|transform|translate|scale|rotate|inset|clip|mask|filter|outline|shadow|z-index|calc', re.I)
+
+
+def overlay_hostile():
+    parts = []
+    for tag in ('a', 'div', 'p', 'span', 'ul', 'table', 'img', 'hr', 'td', 'details', 'blockquote', 'pre'):
+        for index, style in enumerate(STYLE_PAYLOADS):
+            inner = {'a': 'OVERLAY', 'img': '', 'hr': '', 'table': '<tr><td>cell</td></tr>', 'td': 'cell', 'ul': '<li>item</li>', 'details': '<summary>s</summary>d'}.get(tag, 'OVERLAY')
+            extra = {'a': ' href="https://example.org/ov"', 'img': ' src="data:image/png;base64,iVBORw0KGgo=" alt="i"'}.get(tag, '')
+            if tag == 'td':
+                parts.append('<table><tr><td style="%s">cell</td></tr></table>' % style)
+            else:
+                parts.append('<%s%s style="%s">%s</%s>' % (tag, extra, style, inner, tag) if inner or tag not in ('img', 'hr') else '<%s%s style="%s">' % (tag, extra, style))
+    # sizes in attributes: the sizes of a table, an image and a rule
+    parts.append('<table width="99999" height="99999" align="right"><tr><td width="99999" height="99999">x</td></tr></table><img src="data:image/png;base64,iVBORw0KGgo=" width="99999" height="99999" alt="i"><hr width="99999">')
+    parts.append('<svg width="100vw" height="99999" transform="translate(0,-5000)" x="-5000" y="-5000"><g transform="translate(0,-5000)"><rect width="9999" height="9999" fill="red"/></g></svg>')
+    return ''.join(parts)
+
+
+# Four cards one under the other with a heading and links of the page around them: the controls of every card and these links must stay where they are, whatever
+# the text of a card holds. The cards 1 and 3 hold the hostile text (`question_html` of the card data, which is what the build writes), the cards 0 and 2 are plain.
+def overlay_cards(hostile):
+    descriptor = '<script type="application/json" class="ctm-stack-backend" data-backend="stub">{"id":"stub","version":"1","adapter":"stub.js","requires":{"isolation":false}}</script>'
+    out = [descriptor]
+    for index in range(4):
+        head = '<p>Card %d.</p>%s' % (index, hostile if index % 2 else '')
+        html = head + '<input class="stack-answer" data-name="ans" size="9"><p>After the input of card %d.</p>' % index
+        out.append(card_html('c%d' % index, 'stub', html, [{'start': len(head), 'end': len(head) + len('<input class="stack-answer" data-name="ans" size="9">'), 'kind': 'input', 'name': 'ans'}]))
+    return ''.join(out)
+
+
+def overlay_page(shape, hostile='<p>x</p>'):
+    loader = LOADERS[SHAPES[shape][0]]
+    return ('<!doctype html><html><head><meta charset="utf-8"><title>overlay</title><link rel="stylesheet" href="ctm-stack.css">'
+            '<script>window.__pwned = 0; window.CTMStackTestHooks = true; window.CTMLocales = {format: function (component, key) { return key; }};</script>%s</head>'
+            '<body><h1 id="title">Title of the page</h1><p><a id="before" href="#title">a link before the cards</a></p>%s<p><a id="after" href="https://example.org/">a link after the cards</a></p>'
+            '<script src="ctm-stack.js"></script></body></html>') % (loader, overlay_cards(hostile))
+
+
 def stall_page(kind):
     """Pages whose MathJax is not one that a card can use, or never arrives: the decision is made once and no card waits for it again."""
     cards = ('<p id="outside">\\(\\pi\\)</p>'
@@ -154,19 +248,26 @@ def stall_page(kind):
 
 @pytest.fixture(autouse=True)
 def a_page_that_never_answers_ends_the_run_with_the_stack(request):
-    # Playwright's `evaluate` has no time limit: a page whose script never settles would hold the run until the job's limit and say nothing. A test that has not
-    # finished after five minutes ends the run, with the name of the test and the stack of every thread on the error output.
+    # Playwright's `evaluate` has no time limit, and neither does the closing of a browser whose page never settles (its timeouts need the page to answer): such a
+    # page would hold the run until the job's limit and say nothing. A test that has not finished after 200 s has its browsers ended, and after five minutes
+    # the run ends, with the name of the test and the stack of every thread on the error output.
     sys.stderr.write('\n[start] %s\n' % request.node.nodeid)
     sys.stderr.flush()
+    # First the browsers are ended (the call that waits for a page fails, with the test's name), then, if that is not enough, the run.
+    watchdog = threading.Timer(200, end_browsers)
+    watchdog.daemon = True
+    watchdog.start()
     faulthandler.dump_traceback_later(300, exit=True)
     yield
+    watchdog.cancel()
     faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(scope='module')
 def site(tmp_path_factory):
     folder = tmp_path_factory.mktemp('tex')
-    shutil.copy(ROOT / '_extensions/ctm-stack/ctm-stack.js', folder / 'ctm-stack.js')
+    # (CTM_STACK_JS and CTM_STACK_CSS name other builds of the script and the style sheet, to run these tests against older ones.)
+    shutil.copy(os.environ.get('CTM_STACK_JS') or ROOT / '_extensions/ctm-stack/ctm-stack.js', folder / 'ctm-stack.js')
     for shape in SHAPES:
         (folder / ('%s.html' % shape)).write_text(page_html(shape))
         # Text that is in the card at load, in a page that MathJax typesets by itself when it is ready: the card holds back (the class that the build gives
@@ -174,7 +275,13 @@ def site(tmp_path_factory):
         (folder / ('%s-static.html' % shape)).write_text(page_html(shape, card_class='ctm-stack tex2jax_ignore mathjax_ignore', host=STATIC))
         (folder / ('%s-static-bare.html' % shape)).write_text(page_html(shape, host=STATIC))
         (folder / ('%s-cards.html' % shape)).write_text(cards_page(shape))
+    shutil.copy(os.environ.get('CTM_STACK_CSS') or ROOT / '_extensions/ctm-stack/ctm-stack.css', folder / 'ctm-stack.css')
+    for shape in ('quarto18', 'quarto111'):
+        (folder / ('%s-overlay.html' % shape)).write_text(overlay_page(shape, overlay_hostile()))
+        (folder / ('%s-overlay-raw.html' % shape)).write_text(overlay_page(shape))
     (folder / 'nohooks.html').write_text(page_html(hooks=False))
+    # No MathJax on the page: the component starts its own (tex-chtml.js, with ui/safe) when the first card is typeset.
+    (folder / 'own.html').write_text(page_html('none', mathjax=CDN3_OWN))
     (folder / 'quarto111-alone.html').write_text(page_html('quarto111').replace('<script src="ctm-stack.js"></script>', ''))
     for kind in ('mathjax2', 'config-script', 'load-error'):
         (folder / ('stall-%s.html' % kind)).write_text(stall_page(kind))
@@ -225,52 +332,77 @@ def shape_of(name):
 _alone = {}
 
 
-def mathjax_4_starts_here(site, context, browser_name):
-    """Whether MathJax 4, alone on a page without this component, starts in this browser (headless WebKit may not manage it): (result, log of that page)."""
+def needs_route(name):
+    """Whether the page of this name is opened through a route. A route makes WebKit refuse every `blob:` request of the page (its interception is for all requests of the
+    context, and Playwright answers a blob as blocked), which MathJax 4 needs to start: it stays pending for ever (CI, WebKit 27.2, MathJax 4.1.3: alone on a page and
+    with this component, with a route that only continues the request, `REQUESTFAILED blob:http://127.0.0.1:...`, 'Failed to load resource'; the same page without a route starts in 3 s).
+    So a page gets a route only where it needs one: the stand-ins of a run without the network (`OFFLINE`, Chromium and Firefox) and the pages that must find an address that does not answer."""
+    return OFFLINE or name.startswith('stall-')
+
+
+def mathjax_4_starts_here(site, browser, browser_name):
+    """Whether MathJax 4, alone on a page without this component and without a route, starts in this browser: (result, what the page logged and which requests failed or were not answered with 2xx)."""
     if browser_name not in _alone:
+        context = browser.new_context(service_workers='block')
         page = context.new_page()
         page.log = []
         page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
         page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+        page.on('requestfailed', lambda request: page.log.append('request failed: %s %s' % (request.url[:120], request.failure)))
+        page.on('response', lambda response: page.log.append('response %d: %s' % (response.status, response.url[:120])) if response.status >= 300 else None)
         page.goto('http://127.0.0.1:%d/quarto111-alone.html' % site.server_port, wait_until='load')
         try:
             page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise', timeout=60000)
             result = mathjax_started(page, 90)
-        except Exception as error:
+        except PlaywrightTimeout as error:
             result = 'no MathJax object: %s' % str(error)[:200]
-        _alone[browser_name] = (result, page.log[-8:])
-        page.close()
+        _alone[browser_name] = (result, page.log[-12:])
+        context.close()
     return _alone[browser_name]
 
 
 @pytest.fixture()
 def opened(site):
     with sync_playwright() as pw:
-        browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
-        context = browser.new_context(service_workers='block')
-        context.route('**/*', serve_mathjax)
+        browser_name = os.environ.get('CTM_STACK_BROWSER', 'chromium')
+        browser = getattr(pw, browser_name).launch(headless=True)
+        contexts = []
 
         def open_page(name, hooks=True, wait=True):
+            context = browser.new_context(service_workers='block')
+            contexts.append(context)
+            if needs_route(name):
+                context.route('**/*', serve_mathjax)
             page = context.new_page()
             page.log = []
             page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
             page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+            page.on('requestfailed', lambda request: page.log.append('request failed: %s %s' % (request.url[:120], request.failure)))
             page.goto('http://127.0.0.1:%d/%s.html' % (site.server_port, name), wait_until='load')
+            if name == 'own':
+                # The first card that is typeset makes the component start its own MathJax.
+                page.evaluate("() => { CTMStackSetAuthorHTML(document.getElementById('host'), '<p>\\\\(x\\\\)</p>'); window.__typeset = 'pending'; CTMStackTypeset(document.getElementById('card')).then(() => { window.__typeset = 'done'; }); }")
+                page.wait_for_function("() => window.__typeset === 'done'", timeout=180000)
             if wait:
                 page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise && typeof MathJax.typesetPromise === "function"'
                                        + (' && typeof CTMStackTypeset === "function"' if hooks else ''), timeout=120000)
                 result = mathjax_started(page)
                 if result != 'started':
+                    detail = ''
                     if (SHAPES.get(shape_of(name)) or ('', '', 3))[2] == 4:
-                        # MathJax 4 that does not start on a page without this component either is not this component's to test in this browser.
-                        alone, log = mathjax_4_starts_here(site, context, os.environ.get('CTM_STACK_BROWSER', 'chromium'))
-                        if alone != 'started':
-                            pytest.xfail('MathJax 4 alone does not start in this browser (%s): %s' % (alone, log))
-                    raise AssertionError('the page\'s MathJax %s: %s' % (result, page.log[-8:]))
+                        # Whether MathJax 4 starts on a page without this component and without a route tells where the fault is; it is no reason to pass.
+                        alone, log = mathjax_4_starts_here(site, browser, browser_name)
+                        detail = ' (MathJax 4 alone on a page without this component and without a route: %s; %s)' % (alone, log)
+                    raise AssertionError('the page\'s MathJax %s: %s%s' % (result, page.log[-8:], detail))
             return page
         yield open_page
-        context.close()
-        browser.close()
+        try:
+            for context in contexts:
+                context.close()
+            browser.close()
+        except Exception:
+            # (a browser that was ended because its page did not answer)
+            pass
 
 
 STATE = """() => {
@@ -493,9 +625,12 @@ def test_what_a_card_defines_is_not_kept_by_the_math_of_the_page(opened, name, n
     # what holds): a definition in a card changes no formula after it, in the same card, in another card or on the page, nor the state of the jax.
     page = opened(name)
     page.evaluate('([on]) => { CTMStackTeXTests.noNeutralise = !on; }', [neutralised])
-    # Autoloaded packages (MathJax 4's tex-chtml loads them when a formula first names them) are loaded before the state is read.
+    # Autoloaded packages (MathJax 4's tex-chtml loads them when a formula first names them) are loaded before the state is read: a package that a card makes
+    # MathJax load stays loaded for the page (what a formula defines does not), so the definitions run once in the card first, and only then is the state taken.
     page.evaluate(MML, REFERENCE_FORMULAS)
     page.evaluate(MML, [use for _, use in DEFINITIONS])
+    for define, use in DEFINITIONS:
+        page.evaluate('([html]) => { CTMStackSetAuthorHTML(document.getElementById("host"), "<p>" + html + "</p>"); return CTMStackTypeset(document.getElementById("card")); }', [r'\(%s\) \(%s\)' % (define, use)])
     reference = page.evaluate(MML, REFERENCE_FORMULAS + [use for _, use in DEFINITIONS])
     before = page.evaluate(JAX_STATE)
     failures = []
@@ -525,6 +660,254 @@ def test_what_a_card_defines_is_seen_by_the_card_only_when_the_text_is_not_neutr
     page.evaluate('() => { CTMStackSetAuthorHTML(document.getElementById("host"), "<p>\\\\(\\\\newcommand{\\\\hx}{\\\\text{HACKED}}\\\\hx\\\\) <span class=\\"HELM_keypoint\\">\\\\(\\\\hx\\\\)</span></p>"); return CTMStackTypeset(document.getElementById("card")); }')
     assert 'HACKED' in page.evaluate('() => document.getElementById("card").innerText')
     assert 'HACKED' not in page.evaluate('() => document.querySelector(".HELM_keypoint").innerText')
+
+
+# ---- the packages that a card's formula makes MathJax load, and the labels of a card ----
+
+# One formula for each package of MathJax's autoload extension that a card may name (the ones that write into the page or define are refused whole:
+# \href, \class, \style, \cssId, \data, \bbox, \unicode, \def, \newcommand ...). MathJax loads the package when the formula first names it, and some of
+# them (the one of prooftree) ask MathJax to read the formula again once they are in.
+AUTOLOAD = [
+    ('bussproofs', r'\begin{prooftree}\AxiomC{a}\UnaryInfC{b}\end{prooftree}'), ('boldsymbol', r'\boldsymbol{x}+1'), ('cancel', r'\cancel{x}'), ('braket', r'\bra{a}\ket{b}'),
+    ('enclose', r'\enclose{circle}{x}'), ('amscd', r'\begin{CD}A@>>>B\end{CD}'), ('mhchem', r'\ce{H2O}'), ('extpfeil', r'\xtwoheadrightarrow{a}'), ('verb', r'\verb|x|'),
+    ('color', r'\textcolor{red}{x}'), ('action', r'\texttip{a}{b}'),
+]
+FILTERS = """() => { const jax = MathJax.startup.document.inputJax.find(item => item.name === 'TeX'); return [jax.preFilters.items.length, jax.postFilters.items.length]; }"""
+# MathJax's own typesetting in the page: the states of a page that may not answer are read without `evaluate` (it has no time limit: a page whose
+# script never ends would hold the run), so that a page that is frozen or waits for ever fails the test with the name of the formula.
+START_TYPESET = """([card, host, html]) => {
+  CTMStackSetAuthorHTML(document.getElementById(host), html);
+  window.__typeset = 'pending';
+  Promise.resolve(CTMStackTypeset(document.getElementById(card))).then(() => { window.__typeset = 'done'; }, error => { window.__typeset = 'failed: ' + error; });
+}"""
+RESULT = """([host]) => { const element = document.getElementById(host); return {math: element.querySelectorAll('mjx-container').length, errors: [...element.querySelectorAll('mjx-merror, [data-mjx-error]')].map(e => e.textContent.slice(0, 80)), text: element.innerText.slice(0, 120)}; }"""
+
+
+def typeset_within(page, card, host, html, seconds=30, what=''):
+    """Typesets `html` in a card and returns what came of it. A page that does not answer within `seconds` fails the test, and it cannot hold the run: a page
+    whose script never ends (a loop of promises) does not answer Playwright either, so neither `evaluate` nor `wait_for_function` and its timeout come back;
+    a thread of this process ends the browser (end_browsers) when the time has run out, and that is what makes the pending call fail."""
+    fired = threading.Event()
+
+    def too_late():
+        fired.set()
+        end_browsers()
+    timer = threading.Timer(seconds + 3, too_late)
+    timer.daemon = True
+    timer.start()
+    try:
+        page.evaluate(START_TYPESET, [card, host, html])
+        page.wait_for_function("() => window.__typeset !== 'pending'", timeout=seconds * 1000)
+        state = page.evaluate("() => window.__typeset")
+    except Exception as error:
+        if fired.is_set() or isinstance(error, PlaywrightTimeout):
+            end_browsers()
+            raise AssertionError('%s: the typesetting did not finish in %d s (the page is frozen or waits for ever)' % (what or html[:60], seconds)) from None
+        raise
+    finally:
+        timer.cancel()
+    assert state == 'done', (what, state)
+    return page.evaluate(RESULT, [host])
+
+
+AUTOLOAD_PAGES = ['quarto18', 'quarto111', 'own']
+
+
+def autoload_for(name):
+    """The packages that this page's MathJax can load here: MathJax 4's mhchem needs a font extension (@mathjax/mathjax-mhchem-font-extension) that the
+    offline stand-in (CTM_STACK_MATHJAX4_DIR) does not hold; on the CDN of CI it is there."""
+    return [item for item in AUTOLOAD if not (item[0] == 'mhchem' and name == 'quarto111' and OFFLINE)]
+
+
+@pytest.mark.parametrize('name', AUTOLOAD_PAGES)
+def test_a_formula_that_names_a_package_of_mathjax_is_read_and_loads_it_for_the_page(opened, name):
+    # prooftree (bussproofs) and the others that MathJax loads when a formula first names them: each reads in a card within a short bound, on MathJax 3 (the
+    # page's own tex-chtml-full, where they are part of the file, and the one that the component starts itself, which loads them) and on MathJax 4 (Quarto 1.11).
+    page = opened(name)
+    broken = []
+    for package, formula in autoload_for(name):
+        out = typeset_within(page, 'card', 'host', '<p>\\[x\\]</p><p>\\[%s\\]</p><p>\\[y\\]</p>' % formula, 30, package)
+        if out['math'] != 3 or out['errors']:
+            broken.append((package, out))
+    # (a package that the offline copy of MathJax does not hold is no result of the component's: it is reported by its name)
+    assert broken == [], (name, broken)
+    # The page's own formulas that name the same packages read as well, and the card that comes after the first one has them too.
+    for package, formula in autoload_for(name):
+        out = typeset_within(page, 'card2', 'host2', '<p>\\(%s\\)</p>' % formula, 30, package + ' (second card)')
+        assert out['math'] == 1 and not out['errors'], (name, package, out)
+    page.evaluate("() => { MathJax.typesetClear([document.getElementById('outside')]); document.getElementById('outside').textContent = '\\\\(\\\\boldsymbol{p}\\\\) \\\\(\\\\cancel{q}\\\\) \\\\(\\\\bra{a}\\\\)'; window.__typeset = 'pending'; MathJax.typesetPromise([document.getElementById('outside')]).then(() => { window.__typeset = 'done'; }, e => { window.__typeset = 'failed ' + e; }); }")
+    page.wait_for_function("() => window.__typeset !== 'pending'", timeout=30000)
+    assert page.evaluate("() => [window.__typeset, document.querySelectorAll('#outside mjx-container').length, document.querySelectorAll('#outside mjx-merror').length]") == ['done', 3, 0]
+
+
+@pytest.mark.parametrize('name', AUTOLOAD_PAGES)
+def test_a_package_that_a_card_makes_mathjax_load_adds_nothing_to_the_page_for_each_formula(opened, name):
+    # MathJax adds the filters of a package to the TeX input jax of the page when it loads the package (once, for the page, whoever names it first). Formulas of
+    # cards that name the package again must add none: the number of filters is what it was after the package was loaded, however many formulas come.
+    page = opened(name)
+    plain = typeset_within(page, 'card', 'host', '<p>\\(x^2\\)</p>', 30, 'plain')
+    assert plain['math'] == 1
+    start = page.evaluate(FILTERS)
+    for index in range(20):
+        typeset_within(page, 'card' if index % 2 else 'card2', 'host' if index % 2 else 'host2', '<p>\\(x^%d+\\frac{1}{%d}\\)</p>' % (index, index + 1), 30, 'plain %d' % index)
+    assert page.evaluate(FILTERS) == start, ('formulas without a package changed the filters of the page', start, page.evaluate(FILTERS))
+    growth = {}
+    for package, formula in autoload_for(name):
+        typeset_within(page, 'card', 'host', '<p>\\(%s\\)</p>' % formula, 30, package)
+        loaded = page.evaluate(FILTERS)
+        for index in range(4):
+            typeset_within(page, 'card2' if index % 2 else 'card', 'host2' if index % 2 else 'host', '<p>\\(x\\) \\(%s\\)</p>' % formula, 30, '%s again' % package)
+        again = page.evaluate(FILTERS)
+        if again != loaded:
+            growth[package] = (loaded, again)
+    assert growth == {}, (name, growth)
+
+
+@pytest.mark.parametrize('name', ['plain', 'quarto18', 'quarto111'])
+def test_a_label_of_a_card_is_seen_by_the_formulas_of_that_card_only(opened, name):
+    # \label and \eqref between the formulas of one card resolve (the labels and the numbers of the equations are kept for the card while it is typeset),
+    # and a label of a card is not one that another card or the page can use.
+    page = opened(name)
+    first = typeset_within(page, 'card', 'host', '<p>\\[x=1\\label{pl}\\tag{5}\\]</p><p>\\(\\eqref{pl}\\)</p>', 30, 'label')
+    assert first['math'] == 2 and not first['errors'], first
+    assert '(5)' in page.evaluate("() => document.querySelector('#host p:nth-child(2)').innerText"), first
+    other = typeset_within(page, 'card2', 'host2', '<p>\\(\\eqref{pl}\\)</p>', 30, 'other card')
+    assert '5' not in other['text'], other
+    page.evaluate("() => { MathJax.typesetClear([document.getElementById('outside')]); document.getElementById('outside').textContent = '\\\\(\\\\eqref{pl}\\\\)'; window.__typeset = 'pending'; MathJax.typesetPromise([document.getElementById('outside')]).then(() => { window.__typeset = 'done'; }); }")
+    page.wait_for_function("() => window.__typeset === 'done'", timeout=30000)
+    assert '5' not in page.evaluate("() => document.getElementById('outside').innerText")
+    # a second typesetting of the same card does not find the label of the first either (a card that is typeset again starts with none)
+    again = typeset_within(page, 'card', 'host', '<p>\\(\\eqref{pl}\\)</p>', 30, 'same card again')
+    assert '5' not in again['text'], again
+
+
+
+# ---- what a style of a question's text can do to the controls of the cards and to the page ----
+
+CONTROLS = """() => {
+  const out = [];
+  const check = (label, element) => {
+    if (!element) { out.push([label, 'missing']); return; }
+    element.scrollIntoView({block: 'center', inline: 'center'});
+    const box = element.getBoundingClientRect(), hits = [];
+    // the middle of the control and a point near each corner
+    for (const [x, y] of [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]]) {
+      const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y);
+      if (hit !== element && !(hit && element.contains(hit))) hits.push(hit ? hit.outerHTML.slice(0, 90) : null);
+    }
+    out.push([label, box.width > 0 && box.height > 0 ? (hits.length ? 'COVERED by ' + hits[0] : 'ok') : 'no box']);
+  };
+  for (let index = 0; index < 4; index++) {
+    const card = document.getElementById('c' + index);
+    for (const name of ['stack-new-variant', 'stack-validate', 'stack-check']) check('c' + index + ' ' + name, card.querySelector('.' + name));
+    check('c' + index + ' input', card.querySelector('input.stack-answer'));
+  }
+  for (const id of ['title', 'before', 'after']) check(id, document.getElementById(id));
+  return out;
+}"""
+SETUP_DONE = """() => document.querySelectorAll('.ctm-stack .stack-actions:not([hidden])').length === 4 && document.querySelectorAll('.ctm-stack input.stack-answer').length === 4"""
+
+
+@pytest.mark.parametrize('name', ['quarto18-overlay', 'quarto111-overlay'])
+def test_the_style_of_a_questions_text_cannot_cover_the_controls_of_the_cards_or_the_page(opened, name):
+    # The text of cards 1 and 3 holds every style above on every kind of element, as the build writes it (and the clean-up of the text is what removes them): the
+    # buttons, the inputs of every card, the heading and the links of the page stay where they are, whichever element is at their middle and corners.
+    page = opened(name)
+    page.wait_for_function(SETUP_DONE, timeout=120000)
+    assert page.evaluate("() => document.querySelectorAll('#c1 a[href=\"https://example.org/ov\"]').length") > 20
+    covered = [item for item in page.evaluate(CONTROLS) if item[1] != 'ok']
+    assert covered == [], (name, covered[:6])
+    # what the clean-up kept of every style: no length that moves or enlarges a box, none that is negative or relative to the window, none of the properties that move
+    kept = page.evaluate("() => [...document.querySelectorAll('#c1 [style], #c3 [style]')].map(e => e.getAttribute('style'))")
+    assert len(kept) > 100
+    assert [value for value in kept if UNSAFE_STYLE.search(value)] == [], [value for value in kept if UNSAFE_STYLE.search(value)][:5]
+    for value in kept:
+        for number, unit in re.findall(r'([0-9.]+)(px|em|rem|pt|pc|cm|mm|in|ex|ch|%)', value):
+            assert float(number) * {'px': 1, 'em': 16, 'rem': 16, 'pt': 1.34, 'pc': 16, 'cm': 38, 'mm': 3.8, 'in': 96, 'ex': 8, 'ch': 8, '%': 0.16}[unit] <= 1700, value
+
+
+RAW_HOSTILE = ''.join('<a href="https://example.org/ov" style="%s">RAW</a><div style="%s">RAW</div>' % (style, style) for style in STYLE_PAYLOADS)
+
+
+@pytest.mark.parametrize('name', ['quarto18-overlay-raw', 'quarto111-overlay-raw'])
+def test_what_is_inside_a_part_of_a_card_that_holds_text_cannot_paint_outside_it(opened, name):
+    # Independent of the clean-up of the styles: the same styles (and every other property that moves a box) put into the parts of the cards 1 and 3 that hold
+    # text of the author (the text of the question, its feedback, its general feedback) without any clean-up. The box of each part cuts them off.
+    page = opened(name)
+    page.wait_for_function(SETUP_DONE, timeout=120000)
+    page.evaluate("""([html]) => {
+      for (const id of ['c1', 'c3']) for (const part of ['.stack-prompt', '.stack-result', '.stack-generalfeedback']) {
+        const box = document.querySelector('#' + id + ' ' + part); box.hidden = false; box.insertAdjacentHTML('beforeend', html);
+      }
+    }""", [RAW_HOSTILE])
+    # (the input of a card that holds the hostile text is in the box of that text, which that text may cover: it is the card's own; the buttons of every card, the
+    # inputs of the other cards, the heading and the links of the page are outside the boxes and must stay)
+    covered = [item for item in page.evaluate(CONTROLS) if item[1] != 'ok' and item[0] not in ('c1 input', 'c3 input')]
+    assert covered == [], (name, covered[:6])
+    # and nothing painted red reaches the buttons (the shadows and outlines of the styles are not boxes that are hit, they only paint)
+    for index in range(4):
+        page.evaluate("(index) => document.querySelector('#c' + index + ' .stack-check').scrollIntoView({block: 'center'})", index)
+        box = page.evaluate("(index) => { const b = document.querySelector('#c' + index + ' .stack-actions').getBoundingClientRect(); return {x: b.x, y: b.y, width: b.width, height: b.height}; }", index)
+        pixels = page.screenshot(clip={'x': max(box['x'], 0), 'y': max(box['y'], 0), 'width': max(1, min(box['width'], 600)), 'height': max(1, box['height'])})
+        assert not has_red(pixels), ('red paint over the buttons of card', index)
+
+
+def has_red(png):
+    """Whether a PNG (8 bits, not interlaced, as Playwright writes it) has a pixel of the pure red that the styles above paint."""
+    import struct
+    import zlib
+    assert png[:8] == b'\x89PNG\r\n\x1a\n'
+    position, chunks, header = 8, [], None
+    while position < len(png):
+        length, kind = struct.unpack('>I4s', png[position:position + 8])
+        body = png[position + 8:position + 8 + length]
+        if kind == b'IHDR':
+            header = struct.unpack('>IIBBBBB', body)
+        elif kind == b'IDAT':
+            chunks.append(body)
+        position += 12 + length
+    width, height, depth, colour = header[:4]
+    assert depth == 8 and colour in (2, 6), header
+    step = 3 if colour == 2 else 4
+    data, stride, previous, rows = zlib.decompress(b''.join(chunks)), width * step, bytearray(width * step), []
+    for row in range(height):
+        base = row * (stride + 1)
+        filter_type, line = data[base], bytearray(data[base + 1:base + 1 + stride])
+        for index in range(stride):
+            left = line[index - step] if index >= step else 0
+            up = previous[index]
+            corner = previous[index - step] if index >= step else 0
+            if filter_type == 1:
+                line[index] = (line[index] + left) & 255
+            elif filter_type == 2:
+                line[index] = (line[index] + up) & 255
+            elif filter_type == 3:
+                line[index] = (line[index] + (left + up) // 2) & 255
+            elif filter_type == 4:
+                estimate = left + up - corner
+                near = min((abs(estimate - left), left), (abs(estimate - up), up), (abs(estimate - corner), corner))[1]
+                line[index] = (line[index] + near) & 255
+        rows.append(line)
+        previous = line
+    return any(line[index] >= 240 and line[index + 1] <= 20 and line[index + 2] <= 20 for line in rows for index in range(0, stride, step))
+
+
+def test_a_file_of_the_question_is_a_name_that_the_build_served_and_no_name_of_an_object(opened):
+    # `ctm-stack-file:<name>` is replaced by the address that the build registered for that file (window.CTMStackFiles); a name that is only a member that every object
+    # has (constructor, __proto__, toString ...) or that the build did not serve is no file, and the attribute that named it goes.
+    page = opened('plain')
+    out = page.evaluate("""async () => {
+      window.CTMStackFiles = {'a.png': 'files/a.png', 'b.pdf': 'files/b.pdf'};
+      const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'missing', 'A.PNG', ''];
+      const html = names.map(name => '<img src="ctm-stack-file:' + name + '" alt="i"><a href="ctm-stack-file:' + name + '">l</a><video poster="ctm-stack-file:' + name + '" src="ctm-stack-file:' + name + '"></video>').join('')
+        + '<img src="ctm-stack-file:a.png" alt="ok"><a href="ctm-stack-file:b.pdf">ok</a>';
+      CTMStackSetAuthorHTML(document.getElementById('host'), '<p>' + html + '</p>');
+      await CTMStackTypeset(document.getElementById('card'));
+      const attributes = [...document.querySelectorAll('#host [src], #host [href], #host [poster]')].map(e => [e.localName, e.getAttribute('src'), e.getAttribute('href'), e.getAttribute('poster')]);
+      return {attributes, all: document.getElementById('host').innerHTML};
+    }""")
+    assert 'function' not in out['all'] and 'object' not in out['all'].lower().replace('<object', '') and '[native code]' not in out['all'], out['all'][:400]
+    assert sorted(item[1] or item[2] for item in out['attributes']) == ['files/a.png', 'files/b.pdf'], out['attributes']
 
 
 # ---- the choice of the MathJax of a card is made once ----

@@ -175,26 +175,32 @@
   // whoever asked MathJax to typeset it); after it is read, the tree that MathJax built loses every attribute that writes into the page, whichever command
   // wrote it: ids, classes, styles, sources, data attributes and every link that is not an equation reference.
   var KEEP_ID = /^mjx-eqn[:%\w.\-]*$/i, KEEP_HREF = /^#mjx-eqn[:%\w.\-]*$/i;
-  function ofCard(item) {
-    var node = item && item.start && item.start.node;
-    var element = node && (node.nodeType === 1 ? node : node.parentElement);
-    return !!(element && element.closest && element.closest('.ctm-stack'));
-  }
   // The state of the TeX input jax is kept before each formula of a card is read and put back right after it (the filters run one directly after the
   // other, inside one synchronous conversion: nothing of the page is typeset in between). A formula whose conversion stopped before its post filter ran
-  // is put back by the next one, and at the end of the card's typesetting (math()).
-  var texState = null;
+  // is put back by the next one, and at the end of the card's typesetting (math()). What the formulas of one card may share while it is typeset, its
+  // labels and equation numbers (`\label`, `\eqref`), is kept from the first formula of the card to the end of its typesetting (texCard), and is put back
+  // then: another card, and the page, never see it.
+  var texState = null, texCard = null;
   var texTests = {noNeutralise: false};
-  function putBack() { var state = texState; texState = null; restoreTeX(state); }
+  function putBack() { var state = texState; texState = null; restoreTeX(state, 'formula'); }
+  function endCard() { var card = texCard; texCard = null; if (card) restoreTeX(card.state, 'card'); }
+  function cardOf(item) {
+    var node = item && item.start && item.start.node;
+    var element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return element && element.closest ? element.closest('.ctm-stack') : null;
+  }
   function guardTeX(args) {
     putBack();
-    if (!ofCard(args.math)) return;
+    var card = cardOf(args.math);
+    if (texCard && texCard.element !== card) endCard();
+    if (!card) return;
     if (typeof args.math.math === 'string') args.math.math = neutraliseText(args.math.math);
     texState = snapshotTeX(args.data);
     if (!texState) throw new Error('The TeX state of MathJax cannot be kept, so the formula is not read.');
+    if (!texCard) texCard = {element: card, state: texState};
   }
   function guardTree(args) {
-    if (!ofCard(args.math)) return;
+    if (!cardOf(args.math)) return;
     putBack();
     var root = (args.data && args.data.root) || args.math.root;
     if (!root || typeof root.walkTree !== 'function') throw new Error('MathJax gave no tree to limit');
@@ -214,6 +220,11 @@
   // (`\setOptions`, `\mathtoolsset`), the data of its packages (the colours of `\definecolor`) and its tag counters, labels and tag forms (`\newtagform`).
   // The names of the macros that do this are refused as well (UNSAFE_TEX); this does not depend on that list. `null` when the jax has none of this to
   // look at (`options` is the jax's parseOptions), and then the cards' math is not typeset.
+  // Not part of it is what says that a package of MathJax is loaded: the list of packages that `\require` and the autoload extension keep (the
+  // packageData entry `require`) and the autoload tables that lose a name when its package is loaded. That only grows, is what any page that uses the
+  // package has, and a formula that is read again after MathJax loaded a package for it (it retries it, which is why a formula that names a package of
+  // the autoload extension is read two or three times) must find the package in place. The state that a package adds to the jax when it is loaded is
+  // kept as well (guardPackages puts the state of the formula back before the package is added and takes it again after).
   function snapshotTeX(options) {
     var handlers = options && options.handlers && options.handlers.map;
     if (!options || !handlers || typeof handlers.forEach !== 'function' || !options.options || typeof options.options !== 'object') return null;
@@ -228,7 +239,7 @@
       if (!list || typeof list[Symbol.iterator] !== 'function') return;
       for (var entry of list) {
         var table = entry && entry.item && entry.item.map;
-        if (table instanceof Map && !tables.has(table)) tables.set(table, new Map(table));
+        if (table instanceof Map && !tables.has(table) && !/^autoload-/.test(String(entry.item.name))) tables.set(table, new Map(table));
       }
     });
     function plain(value) {
@@ -236,8 +247,8 @@
       return proto === Object.prototype || proto === null;
     }
     // A container is copied with what it holds: maps, sets, arrays and plain objects as deep as they go (to 8 levels), and an instance of a class (a colour
-    // model, the tags object) with its own properties, but not the instances inside it (they are the jax, the document, the tree).
-    function capture(value, depth, instances) {
+    // model, the tags object) with its own properties, but not the instances inside it (they are the jax, the document, the tree). A map may leave keys out (`skip`).
+    function capture(value, depth, instances, skip) {
       if (value === null || typeof value !== 'object' || depth < 0) return {value: value};
       if (seen.has(value)) return seen.get(value);
       var kind = value instanceof Map ? 'map' : value instanceof Set ? 'set' : Array.isArray(value) ? 'array' : plain(value) ? 'object' : instances > 0 ? 'instance' : null;
@@ -246,35 +257,61 @@
       var node = {kind: kind, target: value};
       seen.set(value, node);
       var below = kind === 'instance' ? 0 : instances;
-      if (kind === 'map') node.entries = Array.from(value, function (entry) { return [entry[0], capture(entry[1], depth - 1, below)]; });
+      if (kind === 'map') {
+        node.skip = skip || null;
+        node.order = Array.from(value.keys());
+        node.entries = Array.from(value).filter(function (entry) { return !(skip && skip.has(entry[0])); }).map(function (entry) { return [entry[0], capture(entry[1], depth - 1, below)]; });
+      }
       else if (kind === 'set') node.entries = Array.from(value);
       else if (kind === 'array') node.entries = value.map(function (item) { return capture(item, depth - 1, below); });
       else node.entries = Object.keys(value).map(function (key) { return [key, capture(value[key], depth - 1, below)]; });
       return node;
     }
-    var state = {tables: tables, lists: lists, handlers: handlers, subs: subs, options: capture(options.options, 8, 1), packages: options.packageData instanceof Map ? capture(options.packageData, 8, 1) : null,
+    var state = {tables: tables, lists: lists, handlers: handlers, subs: subs, options: capture(options.options, 8, 1),
+      packages: options.packageData instanceof Map ? capture(options.packageData, 8, 1, new Set(['require'])) : null,
       tags: options.tags && typeof options.tags === 'object' ? capture(options.tags, 6, 1) : null,
       // (the column types that \newcolumntype adds, in MathJax 4)
       columns: options.columnParser && typeof options.columnParser === 'object' ? capture(options.columnParser, 4, 1) : null};
     return state;
   }
-  function restoreTeX(state) {
+  // Puts the state back. `scope` is 'formula' (what a formula of a card changed, except what the formulas of one card share: the labels, the ids and the
+  // counter of the equations), 'card' (that alone) or nothing (all of it).
+  function restoreTeX(state, scope) {
     if (!state) return;
-    var done = new Set();
-    function bring(node) {
+    var done = new Set(), shared = new Set(['allLabels', 'allIds', 'allCounter', 'counter']);
+    function bring(node, skip) {
       if (!node.kind) return node.value;
       if (done.has(node)) return node.target;
       done.add(node);
       var target = node.target;
-      if (node.kind === 'map') { target.clear(); node.entries.forEach(function (entry) { target.set(entry[0], bring(entry[1])); }); }
+      if (node.kind === 'map') {
+        // (the keys that are left out keep the value that they have now, and their place)
+        var left = new Map();
+        if (node.skip) node.skip.forEach(function (key) { if (target.has(key)) left.set(key, target.get(key)); });
+        target.clear();
+        var kept = new Map(node.entries);
+        node.order.forEach(function (key) { if (left.has(key)) target.set(key, left.get(key)); else if (kept.has(key)) target.set(key, bring(kept.get(key))); });
+        left.forEach(function (value, key) { if (!target.has(key)) target.set(key, value); });
+      }
       else if (node.kind === 'set') { target.clear(); node.entries.forEach(function (item) { target.add(item); }); }
       else if (node.kind === 'array') { target.length = 0; node.entries.forEach(function (item) { target.push(bring(item)); }); }
       else {
         var keep = new Set(node.entries.map(function (entry) { return entry[0]; }));
-        Object.keys(target).forEach(function (key) { if (!keep.has(key)) delete target[key]; });
-        node.entries.forEach(function (entry) { var value = bring(entry[1]); if (target[entry[0]] !== value) target[entry[0]] = value; });
+        Object.keys(target).forEach(function (key) { if (!keep.has(key) && !(skip && skip.has(key))) delete target[key]; });
+        node.entries.forEach(function (entry) {
+          if (skip && skip.has(entry[0])) return;
+          var value = bring(entry[1]); if (target[entry[0]] !== value) target[entry[0]] = value;
+        });
       }
       return target;
+    }
+    if (scope === 'card') {
+      var tags = state.tags;
+      if (tags && tags.kind === 'instance') tags.entries.forEach(function (entry) {
+        if (!shared.has(entry[0])) return;
+        var value = bring(entry[1]); if (tags.target[entry[0]] !== value) tags.target[entry[0]] = value;
+      });
+      return;
     }
     // The handlers first (the lists of maps that a package added to are put back before the tables of the maps are).
     var same = state.handlers.size === state.subs.size;
@@ -292,9 +329,33 @@
       table.clear();
       copy.forEach(function (value, key) { table.set(key, value); });
     });
-    [state.options, state.packages, state.tags, state.columns].forEach(function (node) { if (node) bring(node); });
+    [state.options, state.packages, state.columns].forEach(function (node) { if (node) bring(node); });
+    if (state.tags) bring(state.tags, scope === 'formula' ? shared : null);
   }
   // END tex-state
+  // A package that MathJax adds to its TeX input jax while a formula of a card is read (the autoload extension loads the package of a command that the page
+  // did not name before: \boldsymbol, \cancel, \bra, \enclose, a CD, a prooftree, and MathJax 4 loads the packages of a page that way) is the page's from then
+  // on, whoever's formula it was: the state that the formula changed before the package is added is put back, the package is added to the state that the
+  // page has, and the state that is put back after the formula is the one with the package in it. (Putting back the state from before the package would
+  // take the package from the jax while MathJax's own list says that it is loaded, and MathJax would add it again for every formula that names it, each
+  // time with its filters, or, for a package that asks to read the formula again, never finish.)
+  function guardPackages(jax) {
+    var configuration = jax.configuration;
+    if (!configuration || typeof configuration.add !== 'function' || configuration.add.ctmStackHook) return;
+    var add = configuration.add;
+    var hook = function () {
+      if (!texState) return add.apply(this, arguments);
+      restoreTeX(texState, 'formula');
+      try { return add.apply(this, arguments); }
+      finally {
+        var state = snapshotTeX(jax.parseOptions);
+        if (!state) throw new Error('The TeX state of MathJax cannot be kept, so the formula is not read.');
+        texState = state;
+      }
+    };
+    hook.ctmStackHook = true;
+    configuration.add = hook;
+  }
   var guarded = typeof WeakSet === 'function' ? new WeakSet() : null;
   function guardMathJax(mj) {
     // Returns whether the filters are in place. Where the MathJax of the page is not a MathJax 3 with filter lists on its TeX input jax, they are
@@ -307,6 +368,7 @@
       if (!jax || !jax.preFilters || typeof jax.preFilters.add !== 'function' || !jax.postFilters || typeof jax.postFilters.add !== 'function') return false;
       if (!snapshotTeX(jax.parseOptions)) return false;
       jax.preFilters.add(guardTeX, -10); jax.postFilters.add(guardTree, -10);
+      guardPackages(jax);
       if (guarded) guarded.add(document_);
       return true;
     } catch (error) { console.warn('CTM STACK math guard:', error); return false; }
@@ -494,29 +556,63 @@
     return /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text) || !pattern.test(text) || text.length > 100000 ? null : text;
   }
   var COLOR = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[0-9.]+%?\s*(?:,\s*[0-9.]+%?\s*){2,3}\)|hsla?\(\s*[0-9.]+(?:deg)?\s*,\s*[0-9.]+%\s*,\s*[0-9.]+%\s*(?:,\s*[0-9.]+%?\s*)?\)|[a-z]{3,24})$/i;
-  var LENGTH = /^(?:0|-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:px|em|rem|ex|ch|%|pt|pc|cm|mm|in|vw|vh)?|auto|calc\([0-9a-z.%+*\/ \-]{1,60}\))$/i;
+  // A length in a style is bounded and is never negative, and is never relative to the window (vw, vh, vmin, vmax and the dynamic, large and small ones,
+  // container units): a style is there to set text and tables, and a length that moves a box (a negative margin, a text indent, a vertical align) or makes it
+  // larger than a page lets an element of one question paint over the controls of another card or over the page. `max` is the largest value in px
+  // (1em, 1rem and the like count 16), `percent` the largest percentage. 0 needs no unit; `words` are the keywords that the property takes besides.
+  var UNIT_PX = {px: 1, pt: 4 / 3, pc: 16, cm: 96 / 2.54, mm: 96 / 25.4, 'in': 96, em: 16, rem: 16, ex: 8, ch: 8};
+  var LENGTH_VALUE = /^([0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})(px|pt|pc|cm|mm|in|em|rem|ex|ch|%)?$/i;
+  function lengthIn(text, options) {
+    var found = LENGTH_VALUE.exec(text);
+    if (!found) return !!(options.words && options.words.test(text));
+    var number = Number(found[1]), unit = found[2] ? found[2].toLowerCase() : '';
+    if (!unit) return number === 0 || !!options.number && number <= options.number;
+    return unit === '%' ? number <= (options.percent === undefined ? 0 : options.percent) : number * UNIT_PX[unit] <= options.max;
+  }
+  function lengthRule(options) {
+    return {test: function (value) {
+      var parts = String(value).split(' ');
+      return parts.length <= (options.many || 1) && parts.every(function (part) { return lengthIn(part, options); });
+    }};
+  }
+  var SIZE = {max: 1600, percent: 100, words: /^auto$/i}, SIZE_NONE = {max: 1600, percent: 100, words: /^(?:auto|none)$/i};
+  var SPACE = {max: 320, percent: 100}, MARGIN = {max: 320, percent: 100, words: /^auto$/i};
+  var FONT_SIZE = {max: 96, percent: 600, words: /^(?:xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i};
+  var VERTICAL = {max: 96, percent: 400, words: /^(?:baseline|top|middle|bottom|sub|super|text-top|text-bottom)$/i};
+  var LINE_HEIGHT = {max: 96, percent: 500, number: 5, words: /^normal$/i};
   var WORD = function (words) { return new RegExp('^(?:' + words + ')$', 'i'); };
-  var BORDER = /^(?:(?:0|[0-9.]+(?:px|pt|em|rem)?|thin|medium|thick)\s+)?(?:none|solid|dashed|dotted|double|hidden)?(?:\s+(?:#[0-9a-f]{3,8}|[a-z]{3,24}|rgba?\([0-9., %]+\)))?$/i;
+  var BORDER_WIDTH = {max: 20, words: /^(?:thin|medium|thick)$/i}, BORDER_STYLE = WORD('none|solid|dashed|dotted|double|hidden');
+  var BORDER = {test: function (value) {
+    var seen = {width: 0, style: 0, color: 0}, parts = String(value).replace(/\([^)]*\)/g, function (call) { return call.replace(/ /g, ''); }).split(' ');
+    return parts.length <= 3 && parts.every(function (part) {
+      var kind = BORDER_STYLE.test(part) ? 'style' : COLOR.test(part) && !/^(?:thin|medium|thick)$/i.test(part) && !LENGTH_VALUE.test(part) ? 'color' : lengthIn(part, BORDER_WIDTH) ? 'width' : null;
+      return kind && !seen[kind]++;
+    });
+  }};
   // The properties that a style attribute may set, each with the values it may take. No position, no z-index, no overflow, no content, no cursor, no
-  // transform, no url(), no var(), no custom property, no !important: a style cannot cover or move the page's own controls or load anything.
+  // transform (or translate, scale, rotate), no inset, no clip-path, mask, filter, outline or box-shadow, no url(), no var(), no custom property, no
+  // !important, and no length that is negative, that is relative to the window or that is larger than the rule says (above). Together with the boxes that
+  // hold the text of a question (ctm-stack.css: they cut off what is outside them), a style cannot cover or move the page's own controls or load anything.
   var STYLE_PROPERTIES = {
-    'text-align': WORD('left|right|center|justify|start|end'), 'vertical-align': new RegExp('^(?:baseline|top|middle|bottom|sub|super|text-top|text-bottom|' + LENGTH.source.slice(1, -1) + ')$', 'i'),
-    'font-size': new RegExp('^(?:xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger|' + LENGTH.source.slice(1, -1) + ')$', 'i'),
+    'text-align': WORD('left|right|center|justify|start|end'), 'vertical-align': lengthRule(VERTICAL),
+    'font-size': lengthRule(FONT_SIZE),
     'font-weight': WORD('normal|bold|bolder|lighter|[1-9]00'), 'font-style': WORD('normal|italic|oblique'),
     'font-family': /^(?:'[A-Za-z0-9 \-]{1,40}'|"[A-Za-z0-9 \-]{1,40}"|[A-Za-z0-9\-]{1,40})(?:\s*,\s*(?:'[A-Za-z0-9 \-]{1,40}'|"[A-Za-z0-9 \-]{1,40}"|[A-Za-z0-9\-]{1,40})){0,5}$/,
     'color': COLOR, 'background': COLOR, 'background-color': COLOR,
-    'width': LENGTH, 'height': LENGTH, 'min-width': LENGTH, 'max-width': LENGTH, 'min-height': LENGTH, 'max-height': LENGTH,
-    'margin': new RegExp('^' + LENGTH.source.slice(1, -1) + '(?:\\s+' + LENGTH.source.slice(1, -1) + '){0,3}$', 'i'), 'padding': new RegExp('^' + LENGTH.source.slice(1, -1) + '(?:\\s+' + LENGTH.source.slice(1, -1) + '){0,3}$', 'i'),
-    'margin-left': LENGTH, 'margin-right': LENGTH, 'margin-top': LENGTH, 'margin-bottom': LENGTH, 'padding-left': LENGTH, 'padding-right': LENGTH, 'padding-top': LENGTH, 'padding-bottom': LENGTH,
+    'width': lengthRule(SIZE), 'height': lengthRule(SIZE), 'min-width': lengthRule(SIZE), 'max-width': lengthRule(SIZE_NONE), 'min-height': lengthRule(SIZE), 'max-height': lengthRule(SIZE_NONE),
+    'margin': lengthRule(Object.assign({many: 4}, MARGIN)), 'padding': lengthRule(Object.assign({many: 4}, SPACE)),
+    'margin-left': lengthRule(MARGIN), 'margin-right': lengthRule(MARGIN), 'margin-top': lengthRule(MARGIN), 'margin-bottom': lengthRule(MARGIN),
+    'padding-left': lengthRule(SPACE), 'padding-right': lengthRule(SPACE), 'padding-top': lengthRule(SPACE), 'padding-bottom': lengthRule(SPACE),
     'display': WORD('block|inline|inline-block|none|table|table-row|table-cell|list-item'), 'float': WORD('left|right|none'), 'clear': WORD('left|right|both|none'),
     'list-style': /^(?:(?:none|disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman|lower-latin|upper-latin|inside|outside)(?: |$)){1,3}$/i, 'list-style-type': WORD('none|disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman|lower-latin|upper-latin'),
     'border': BORDER, 'border-top': BORDER, 'border-bottom': BORDER, 'border-left': BORDER, 'border-right': BORDER,
-    'line-height': new RegExp('^(?:normal|[0-9.]+|' + LENGTH.source.slice(1, -1) + ')$', 'i'), 'white-space': WORD('normal|nowrap|pre|pre-wrap|pre-line'),
-    'text-decoration': WORD('none|underline|overline|line-through|(?:underline|overline|line-through)(?: (?:underline|overline|line-through))*'), 'text-indent': LENGTH,
+    'line-height': lengthRule(LINE_HEIGHT), 'white-space': WORD('normal|nowrap|pre|pre-wrap|pre-line'),
+    'text-decoration': WORD('none|underline|overline|line-through|(?:underline|overline|line-through)(?: (?:underline|overline|line-through))*'), 'text-indent': lengthRule({max: 320, percent: 50}),
     'counter-reset': /^[a-z][a-z0-9_-]{0,30}(?: -?[0-9]{1,3})?$/i,
   };
   function cleanStyle(value) {
-    // A comment, an escape, a markup character, a brace, `!important` or a function other than calc and the colours makes the whole attribute go.
+    // A comment, an escape, a markup character, a brace, `!important` or a function other than calc and the colours makes the whole attribute go (calc is
+    // read, and no property takes it: its value is dropped alone).
     var plain = String(value).replace(/(?:calc|rgba?|hsla?)\([^()]*\)/gi, '');
     if (/[\\<>@{}!()]|\/\*|expression/i.test(plain)) return null;
     var kept = [];
@@ -533,7 +629,7 @@
     value.split(/\s+/).forEach(function (token) { if (SAFE_CLASSES.has(token)) seen.add(token); });
     return seen.size ? Array.from(seen).join(' ') : null;
   }
-  var DIMENSION = /^[0-9]{1,4}(?:\.[0-9]+)?%?$/, COUNT = /^[0-9]{1,3}$/, ALIGN = WORD('left|right|center|justify|top|middle|bottom|baseline'), PLAIN = /^[^\u0000-\u001f\u007f-\u009f<>]{0,500}$/;
+  var DIMENSION = {test: function (value) { return /^[0-9]{1,4}(?:\.[0-9]{1,6})?%?$/.test(value) && (/%$/.test(value) ? parseFloat(value) <= 100 : parseFloat(value) <= 1600); }}, COUNT = /^[0-9]{1,3}$/, ALIGN = WORD('left|right|center|justify|top|middle|bottom|baseline'), PLAIN = /^[^\u0000-\u001f\u007f-\u009f<>]{0,500}$/;
   var MEDIA_TYPE = /^(?:audio|video)\/[A-Za-z0-9.+\-]{1,40}$/;
   // The attributes of each tag. A value is a function that returns the value to keep (or null to drop it). The attributes every element may have
   // (class, style, title, lang, dir, role, aria-label, aria-hidden) are in GLOBAL_ATTRIBUTES; nothing else is.
@@ -577,6 +673,9 @@
       else if (svg) {
         if (name === 'class') kept = cleanClassList(value);
         else if (name === 'role') kept = GLOBAL_ATTRIBUTES.role(value);
+        // (the size of the drawing is bounded like any box, and the drawing itself is not moved on the page: whatever is drawn stays inside its svg element)
+        else if (tag === 'svg' && /^(?:transform|gradienttransform|x|y|dx|dy)$/.test(name)) kept = null;
+        else if (tag === 'svg' && (name === 'width' || name === 'height')) kept = DIMENSION.test(value.replace(/px$/i, '')) ? value : null;
         else kept = SAFE_SVG_ATTRIBUTES.has(name) && /^[A-Za-z0-9\s.,#%()+\-:'_]*$/.test(value) && !/url\(|javascript/i.test(value) ? value : null;
       } else if (Object.prototype.hasOwnProperty.call(GLOBAL_ATTRIBUTES, name)) kept = checkValue(GLOBAL_ATTRIBUTES[name], value);
       else if (Object.prototype.hasOwnProperty.call(own, name)) kept = checkValue(own[name], value);
@@ -826,13 +925,15 @@
   // Files embedded in the question are served beside the page by the build; the question text holds the
   // placeholder ctm-stack-file:<name> (no network, no Moodle URL), which is replaced by that URL.
   function resolveFiles(element) {
-    var files = window.CTMStackFiles || {};
+    var files = window.CTMStackFiles && typeof window.CTMStackFiles === 'object' ? window.CTMStackFiles : {};
     element.querySelectorAll('[src^="ctm-stack-file:"],[href^="ctm-stack-file:"],[poster^="ctm-stack-file:"]').forEach(function (item) {
       ['src', 'href', 'poster'].forEach(function (attribute) {
         var value = item.getAttribute(attribute);
         if (value && value.indexOf('ctm-stack-file:') === 0) {
-          var url = files[value.slice('ctm-stack-file:'.length)];
-          if (url) item.setAttribute(attribute, url);
+          // A name is a file that the build served (an own property of the table, whose value is its address): any other name (`constructor`, `__proto__`,
+          // a name that the build did not serve) is no file, and the attribute goes.
+          var name = value.slice('ctm-stack-file:'.length), url = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
+          if (typeof url === 'string' && url) item.setAttribute(attribute, url); else item.removeAttribute(attribute);
         }
       });
     });
@@ -852,7 +953,7 @@
       var mj = await ensureMathJax();
       releaseCard(element);
       try { if (element.isConnected) await within(mj.typesetPromise([element]), 120000, 'The typesetting of a card'); }
-      finally { putBack(); }
+      finally { putBack(); endCard(); }
     }).catch(function (error) { console.warn('CTM STACK math display:', error); });
     return mathQueue;
   }

@@ -143,12 +143,13 @@ function fingerprint(options) {
   };
   const tables = [];
   options.handlers.map.forEach((sub, type) => {
-    for (const entry of sub._configuration) if (entry.item && entry.item.map instanceof Map) tables.push(type + ':' + entry.item.name + ':' + [...entry.item.map.keys()].sort().join(' '));
+    // (The tables of the autoload extension and the record of what is required are the page's loading of packages, not state of a formula: they are not put back, see `restoreTeX`.)
+    for (const entry of sub._configuration) if (entry.item && entry.item.map instanceof Map && !/^autoload-/.test(entry.item.name)) tables.push(type + ':' + entry.item.name + ':' + [...entry.item.map.keys()].sort().join(' '));
   });
   const tags = {};
   for (const key of Object.keys(options.tags)) { if (COUNTERS.has(key)) continue; const value = options.tags[key]; if (value === null || typeof value !== 'object' || value instanceof Map || value instanceof Set || Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) tags[key] = value; }
   const columns = options.columnParser && options.columnParser.columnHandler ? Object.keys(options.columnParser.columnHandler).sort().join('') : '';
-  return [tables.join('\n'), describe(options.options, 8), describe(options.packageData, 8), describe(tags, 6), columns].join('\n#\n');
+  return [tables.join('\n'), describe(options.options, 8), describe(Object.fromEntries(Object.entries(options.packageData instanceof Map ? Object.fromEntries(options.packageData) : options.packageData).filter(([key]) => key !== 'require')), 8), describe(tags, 6), columns].join('\n#\n');
 }
 
 async function probe(jax, code) {

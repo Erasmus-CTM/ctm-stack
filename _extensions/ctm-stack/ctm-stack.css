@@ -7,6 +7,17 @@
   border-radius: var(--ctm-button-radius);
 }
 .ctm-stack [hidden] { display: none !important; }
+/* The parts of a card that hold what the question's author wrote (the text, the feedback, the general feedback) cannot paint outside themselves: the box
+   cuts off what is outside it (wide math and tables scroll sideways), it is a stacking context of its own (nothing inside it is above anything outside), and
+   an element inside it that is positioned, fixed or transformed has the box as its containing block. The card's own controls come after these boxes, outside
+   them, and above them. (ctm-stack.js lets a style set no position, offset or transform, and no negative or window-relative length; this holds without it.) */
+.ctm-stack .stack-prompt, .ctm-stack .stack-result, .ctm-stack .stack-generalfeedback {
+  position: relative; isolation: isolate; contain: paint; overflow-x: auto; overflow-y: hidden;
+}
+/* (room for the focus ring of an input at the edge of the box, which the box would cut off) */
+.ctm-stack .stack-prompt, .ctm-stack .stack-generalfeedback { padding: .15rem .3rem; margin-inline: -.3rem; }
+.ctm-stack .stack-toolbar, .ctm-stack .stack-actions { position: relative; z-index: 2; }
+.ctm-stack .stack-prompt input.stack-answer, .ctm-stack .stack-prompt select.stack-answer, .ctm-stack .stack-prompt .stack-choice, .ctm-stack .stack-prompt .stack-matrix { position: relative; z-index: 1; }
 .ctm-stack .stack-prompt { line-height: 1.65; }
 .ctm-stack input.stack-answer {
   max-width: 100%; padding: .45rem .6rem; margin: .2rem .25rem;
