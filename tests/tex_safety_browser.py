@@ -175,6 +175,7 @@ def site(tmp_path_factory):
         (folder / ('%s-static-bare.html' % shape)).write_text(page_html(shape, host=STATIC))
         (folder / ('%s-cards.html' % shape)).write_text(cards_page(shape))
     (folder / 'nohooks.html').write_text(page_html(hooks=False))
+    (folder / 'quarto111-alone.html').write_text(page_html('quarto111').replace('<script src="ctm-stack.js"></script>', ''))
     for kind in ('mathjax2', 'config-script', 'load-error'):
         (folder / ('stall-%s.html' % kind)).write_text(stall_page(kind))
     (folder / 'mathjax-config.js').write_text('window.MathJax = {tex: {inlineMath: [["\\\\(", "\\\\)"]]}};')
@@ -204,6 +205,48 @@ def serve_mathjax(route):
     return route.abort() if OFFLINE else route.continue_()
 
 
+START = """async (seconds) => {
+  const late = new Promise(resolve => setTimeout(() => resolve('did not start in ' + seconds + ' s'), seconds * 1000));
+  const started = (async () => { await MathJax.startup.promise; return 'started'; })().catch(error => 'failed: ' + error);
+  return Promise.race([started, late]);
+}"""
+
+
+def mathjax_started(page, seconds=90):
+    """Whether the page's MathJax has started: a MathJax that does not start (it is not this component's) is a result, not a wait without end."""
+    return page.evaluate(START, seconds)
+
+
+def shape_of(name):
+    """The shape (a key of SHAPES) that a page name starts with: the longest."""
+    return max((key for key in SHAPES if name == key or name.startswith(key + '-')), key=len, default='')
+
+
+_alone = {}
+
+
+def mathjax_4_starts_here(site, browser_name):
+    """Whether MathJax 4, alone on a page without this component, starts in this browser (headless WebKit may not load its fonts)."""
+    if browser_name not in _alone:
+        with sync_playwright() as pw:
+            browser = getattr(pw, browser_name).launch(headless=True)
+            context = browser.new_context(service_workers='block')
+            context.route('**/*', serve_mathjax)
+            page = context.new_page()
+            page.log = []
+            page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
+            page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+            page.goto('http://127.0.0.1:%d/quarto111-alone.html' % site.server_port, wait_until='load')
+            try:
+                page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise', timeout=60000)
+                result = mathjax_started(page, 60)
+            except Exception as error:
+                result = 'no MathJax object: %s' % error
+            _alone[browser_name] = (result, page.log[-8:])
+            browser.close()
+    return _alone[browser_name]
+
+
 @pytest.fixture()
 def opened(site):
     with sync_playwright() as pw:
@@ -220,7 +263,14 @@ def opened(site):
             if wait:
                 page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise && typeof MathJax.typesetPromise === "function"'
                                        + (' && typeof CTMStackTypeset === "function"' if hooks else ''), timeout=120000)
-                page.evaluate('() => MathJax.startup.promise')
+                result = mathjax_started(page)
+                if result != 'started':
+                    if (SHAPES.get(shape_of(name)) or ('', '', 3))[2] == 4:
+                        # MathJax 4 that does not start on a page without this component either is not this component's to test in this browser.
+                        alone, log = mathjax_4_starts_here(site, os.environ.get('CTM_STACK_BROWSER', 'chromium'))
+                        if alone != 'started':
+                            pytest.xfail('MathJax 4 alone does not start in this browser (%s): %s' % (alone, log))
+                    raise AssertionError('the page\'s MathJax %s: %s' % (result, page.log[-8:]))
             return page
         yield open_page
         context.close()
@@ -361,7 +411,7 @@ def test_text_that_a_card_holds_when_the_page_is_loaded_is_limited_in_the_first_
     # component takes the place of the configuration and puts them in when MathJax is ready), before that typesetting, so nothing that the card holds
     # writes into the page.
     page = opened(name)
-    page.evaluate('() => MathJax.startup.promise')
+    assert mathjax_started(page) == 'started'
     click_every_link(page)
     state = page.evaluate(STATE)
     assert_clean(page, state, (name, 'first typesetting'))

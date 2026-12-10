@@ -130,12 +130,12 @@ jobs:
         run: node scripts/mathjax-defining-macros.mjs --check
       - name: The TeX of a card on a page whose MathJax is the page's own (no ui/safe)
         run: |
-          CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -v -rs tests/tex_safety_browser.py 2>&1 | tee "$RUNNER_TEMP/tex-safety.txt"
+          CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/tex_safety_browser.py 2>&1 | tee "$RUNNER_TEMP/tex-safety.txt"
           test "${PIPESTATUS[0]}" = 0 || exit 1
           if grep -q SKIPPED "$RUNNER_TEMP/tex-safety.txt"; then echo "::error::a TeX safety browser test was skipped"; exit 1; fi
       - name: The text of a question against the scripts of a page that Quarto builds (the cross-reference and footnote tooltips, Bootstrap's data API)
         run: |
-          CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -v -rs tests/quarto_hooks_browser.py 2>&1 | tee "$RUNNER_TEMP/quarto-hooks.txt"
+          CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/quarto_hooks_browser.py 2>&1 | tee "$RUNNER_TEMP/quarto-hooks.txt"
           test "${PIPESTATUS[0]}" = 0 || exit 1
           if grep -q SKIPPED "$RUNNER_TEMP/quarto-hooks.txt"; then echo "::error::a Quarto hooks browser test was skipped"; exit 1; fi
 
