@@ -16,6 +16,8 @@ try {
 }
 if (session) parentPort.on('message', message => {
   try {
+    // The counters of the isolation layer (direct-runtime.js) are the only thing but a program that this worker answers for.
+    if (message.type === 'isolation-stats') { parentPort.postMessage({id: message.id, ok: true, result: session.isolationStats()}); return; }
     if (message.type !== 'evaluate') throw new Error('Unknown trusted build operation');
     const result = session.evaluate(message.expression);
     parentPort.postMessage({id: message.id, ok: true, result, heapBytes: session.heapBytes()});

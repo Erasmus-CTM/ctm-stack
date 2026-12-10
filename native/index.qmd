@@ -12,7 +12,7 @@ Native STACK runs STACK questions on **Maxima**, the same computer algebra syste
 | Page | What it shows |
 |---|---|
 | [Simple native questions](simple.qmd) | Rational equivalence, numerical precision (17.50 and 17.5), lists and sets, a fixed matrix, and more |
-| [STACK XML with JSXGraph](jsxgraph.qmd) | STACK's own interactive-graph questions. Drag a point and the answer follows |
+| [STACK XML with JSXGraph](jsxgraph.qmd) | STACK's own interactive-graph questions. Drag a point and the answer follows. Boards also work in the feedback of a response tree node (21 of STACK's 44 JSXGraph example questions run natively, 12 before) |
 | [The STACK corpus on Maxima](corpus.qmd) | The 35 STACK questions of the [SymPy corpus page](../corpus.qmd), run on Maxima. 33 pass all their tests on the seeds tried (one of them, AlgMap-8.10, only because those seeds avoid a known authoring bug in the question) |
 | [Custom Python checkers](python.qmd) | **Diverging development.** PythonChecker is a CTM extension and is not part of STACK. These questions do not run in Moodle STACK |
 

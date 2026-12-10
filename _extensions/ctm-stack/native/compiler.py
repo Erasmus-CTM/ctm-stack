@@ -203,7 +203,8 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     # allowempty. hideanswer only hides the model answer; this card never shows one, so it needs no effect.
     question = import_xml('<quiz>'+ET.tostring(selected[0],encoding='unicode')+'</quiz>',
                           checker=checker,checker_value=checker_value,tests=tests,native=True)[0]
-    from ctm_checkers.stack.forbidden import expand_forbidden_words
+    from ctm_checkers.stack.forbidden import expand_forbidden_words, unsafe_allowed_words
+    from ctm_checkers.stack.unsafe_words import is_unsafe_word
     # texput_decimal and texput_scientificnotation change STACK's TeX of floats through a Lisp-level hook
     # (?texnumformat). A stock Maxima that loads the STACK library writes 1{,}5 for decimals ',', the owned
     # runtime-v3 still writes 1.5 (tests/native/test_options_oracle.py), so these two options would differ silently.
@@ -224,6 +225,12 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
         if item['name'] in strings:item['type']='string'
         # The identifiers the forbidden words stand for, exactly as STACK expands them (cassecurity list_to_map).
         item['forbiddenWords']=expand_forbidden_words(item['forbidwords'])
+        # The allowed words are read by the same list_to_map (stack_cas_security::set_allowedwords); the key stays out of a model without them.
+        if item.get('allowwords'):
+            unsafe=unsafe_allowed_words(item['allowwords'])
+            if unsafe:raise UnsupportedQuestion(question_name,'input['+item['name']+']/allowwords',
+                'the allowed word '+repr(unsafe[0])+' is not supported: it names a function or a variable that the native engine never runs')
+            item['allowedWords']=[word for word in expand_forbidden_words(item['allowwords']) if not is_unsafe_word(word)]
         if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','dropdown','checkbox','radio','boolean'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
                 'the input option allowempty is supported on string and choice inputs only: the native engine does not yet read an empty '
@@ -257,7 +264,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     texts += [n[b]['feedback'] for p in question['prts'] for n in p['nodes'] for b in ['true','false']]
     for text in texts:
         blocks = re.findall(r'\[\[\s*/?\s*([A-Za-z][\w-]*)(?=[:\s/\]])',text)
-        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph'}
+        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','facts','lang','todo','hint'}
         if unsupported:
             raise UnsupportedQuestion(question_name,'CASText','Unsupported native block(s): '+', '.join(sorted(unsupported)))
     return question, sha(raw)

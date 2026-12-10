@@ -4,7 +4,7 @@ import sys
 if __name__ == '__main__' and not sys.flags.isolated:
     import os
     os.execv(sys.executable,[sys.executable,'-I',__file__]+sys.argv[1:])
-import hashlib,json,os
+import hashlib,json,os,re
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 INSTALL="Install CTM Assessment's native authoring distribution alongside ctm-checkers."
@@ -182,7 +182,35 @@ def request(payload):
             if hint:
                 raise ValueError(str(error) + hint) from error
             raise
-    return resolve(payload)
+    return with_places(resolve(payload))
+
+# The places of a question text (its inputs, validations and feedback) are given by the build, beside the text: the page makes them itself and takes none
+# from the text (ctm-stack.js, questionFragment). The Maxima engine writes them as it writes the text. The SymPy renderer writes the text from a source
+# whose HTML it has restricted to a few tags and to the attributes class, title and href, so that no text of an author can contain a data-name
+# attribute: every tag below that carries one is a place that the renderer wrote.
+SYMPY_PLACES=(('input',re.compile(r'<input class="stack-answer" data-name="([A-Za-z][A-Za-z0-9_]*)"[^<>]*>')),
+    ('input',re.compile(r'<span class="stack-answer stack-matrix" data-name="([A-Za-z][A-Za-z0-9_]*)"[^<>]*></span>')),
+    ('validation',re.compile(r'<span class="stack-validation" data-name="([A-Za-z][A-Za-z0-9_]*)"[^<>]*></span>')),
+    ('feedback',re.compile(r'<span class="stack-feedback" data-name="([A-Za-z][A-Za-z0-9_]*)"[^<>]*></span>')))
+
+def sympy_places(html):
+    found=sorted((m.start(),m.end(),kind,m.group(1)) for kind,pattern in SYMPY_PLACES for m in pattern.finditer(html))
+    return [{'start':a,'end':b,'kind':kind,'name':name} for a,b,kind,name in found]
+
+def with_places(result):
+    """The payload of a SymPy card with `display.question_places` (UTF-16 offsets, as the page counts them); a payload that has them is left as it is."""
+    if not isinstance(result,dict) or not isinstance(result.get('payloadJSON'),str):return result
+    payload=json.loads(result['payloadJSON'])
+    changed=False
+    for variant in payload.get('variants',[]):
+        display=variant.get('display',{})
+        if 'question_places' in display or not isinstance(display.get('question_html'),str):continue
+        html=display['question_html']
+        # JavaScript counts UTF-16 units, Python code points: the offsets are converted.
+        units=lambda text:len(text.encode('utf-16-le'))//2
+        display['question_places']=[dict(place,start=units(html[:place['start']]),end=units(html[:place['end']])) for place in sympy_places(html)]
+        changed=True
+    return dict(result,payloadJSON=json.dumps(payload,ensure_ascii=False,separators=(',',':'))) if changed else result
 
 PUBLISH_GATE = 'required variants publishing needs at least one current approved variant'
 

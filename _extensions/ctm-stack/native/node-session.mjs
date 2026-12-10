@@ -46,7 +46,10 @@ export class NodeMaximaSession {
     // stop() owns state invalidation; a late failure cannot clear a new start.
     return this.ready;
   }
-  async evaluate(expression) {
+  async evaluate(expression) { return this.send({type: 'evaluate', expression}); }
+  // The counters of the isolation layer of the running worker (measurement and tests): programs checked, restores, symbols removed, ...
+  async isolationStats() { return this.send({type: 'isolation-stats'}); }
+  async send(message) {
     const identity = await this.start();
     if (!this.child || this.identity !== identity) throw fault('Maxima session stopped');
     // Callers serialize programs. Reject concurrent use instead of consuming
@@ -56,7 +59,7 @@ export class NodeMaximaSession {
       const id = ++this.sequence;
       const timer = setTimeout(() => this.stop('Maxima calculation timed out', 'maxima-call-timeout'), this.callTimeout);
       this.pending.set(id, {resolve, reject, timer});
-      this.child.postMessage({id, type: 'evaluate', expression});
+      this.child.postMessage({id, ...message});
     });
   }
   async stop(reason = 'Maxima stopped', code) {

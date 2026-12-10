@@ -121,23 +121,42 @@
     return '<div class="stack-jsxgraph" data-board="' + meta.id + '"><script type="application/json" class="stack-jsxgraph-code">' + data
       + '</script><p class="stack-jsxgraph-note">This question has an interactive graph; it needs JavaScript.</p></div>';
   }
-  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null) {
+  // `places`, when given, receives where the engine wrote the places of the question's inputs, validations, feedbacks and boards into the text
+  // that it returns: {start, end, kind, name} (kind input, validation, feedback or board; offsets into the returned text, in UTF-16 units). The page
+  // takes its places from this list and from nothing the text itself says (ctm-stack.js, questionFragment): a text that an author wrote and that
+  // looks like a place is text.
+  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null, places = null) {
     const unmask=s=>s.replace(/QMCHAR/g,'?');
     let nodes = 0;
-    function render(v, depth, masked = false) {
+    // `at` is where the returned text begins in the whole text (null inside a board's code, which has no places).
+    function render(v, depth, masked = false, at = null) {
       if (++nodes > 10000 || depth > 64) throw fault('Native CASText output exceeded its bound');
       if (typeof v === 'string') {
         for (const [key, text] of Object.entries(compiled.statics)) v = v.split(key).join(text);
         return masked?unmask(v):v;
       }
       if (!Array.isArray(v)) throw fault('Malformed native CASText output', 'runtime');
-      if (v[0] === '%root') return v.slice(1).map(c => render(c, depth + 1, true)).join('');
+      if (v[0] === '%root') {
+        let position = at, text = '';
+        for (const child of v.slice(1)) {
+          const part = render(child, depth + 1, true, position);
+          text += part;
+          if (position !== null) position += part.length;
+        }
+        return text;
+      }
       if (v[0] === 'ctm_python_feedback' && v.length === 2 && typeof v[1] === 'string') return escape(v[1]);
       if (v[0] === 'smlt' && v.length === 2) { const text=tidy(v[1], compiled); return masked?unmask(text):text; }
-      if (v[0] === 'ioblock' && v.length === 3) { const text=io(v); return masked?unmask(text):text; }
+      if (v[0] === 'ioblock' && v.length === 3) {
+        const text=io(v), shown = masked?unmask(text):text;
+        if (places && at !== null) places.push({start: at, end: at + shown.length, kind: String(v[1]), name: String(v[2])});
+        return shown;
+      }
       if (v[0] === 'jsxgraph' && v.length === 3 && typeof v[1] === 'string') {
         let meta; try { meta = JSON.parse(v[1]); } catch (error) { throw fault('Malformed native board', 'runtime'); }
-        return boardHTML(meta, render(v[2], depth + 1, true));
+        const board = boardHTML(meta, render(v[2], depth + 1, true));
+        if (places && at !== null) places.push({start: at, end: at + board.length, kind: 'board', name: meta.id});
+        return board;
       }
       if (v[0] === '%strans' && v.length === 2) {
         if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
@@ -149,7 +168,7 @@
       }
       throw fault('Unsupported compiled CASText output block: ' + v[0]);
     }
-    return render(value, 0);
+    return render(value, 0, false, places ? 0 : null);
   }
 
   // ---- STACK's multiple choice inputs: dropdown, checkbox, radio (stack/input/dropdown/dropdown.class.php and its two
@@ -556,6 +575,13 @@
       if (!question || question.native?.schema !== 1 || question.native.stackRevision !== STACK || !/^[a-f0-9]{64}$/.test(question.native.questionHash)) throw fault('Malformed native question plan');
       if (variant && (variant.schema !== 1 || variant.questionHash !== question.native.questionHash || !Number.isInteger(variant.seed) || variant.seed < 1 || variant.seed > 2147483647)) throw fault('Stale native variant plan');
       if (!this.admission || this.admission.stackCommit !== STACK) throw fault('Shared admission does not match native STACK');
+      // An input's allowed words never unlock a name that the engine refuses to run (the program of the question calls what a learner types).
+      for (const input of question.inputs || []) {
+        if (!input.allowedWords?.length) continue;
+        if (typeof this.admission.isUnsafeWord !== 'function') throw fault('Shared admission does not name the words that no input may allow');
+        const unsafe = input.allowedWords.find(word => this.admission.isUnsafeWord(word));
+        if (unsafe !== undefined) throw fault('The allowed word ' + JSON.stringify(unsafe) + ' of the input ' + JSON.stringify(input.name) + ' names a function or a variable that the native engine never runs');
+      }
     }
     program(question, variant, expressions) {
       this.check(question, variant);
@@ -664,7 +690,10 @@
         if (field.startsWith('hint:')) continue;
         const target = {questiontext:'question_html', generalfeedback:'generalfeedback_html',
           specificfeedback:'specificfeedback_html', questionnote:'questionnote_html'}[field];
-        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report);
+        // The places of the question text (where its inputs, validations, feedbacks and boards stand in `question_html`) travel beside it.
+        const places = field === 'questiontext' ? [] : null;
+        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report, places);
+        if (places) variant.question_places = places;
       }
       if (report.length) variant.warnings = [...new Set(report)];
       return variant;
@@ -721,7 +750,7 @@
         const forbiddenWords = input.forbiddenWords || [];
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
-        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords};
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || []};
         let result = this.admission.admitExpression(raw, checkOptions);
         if (result.status === 'admitted' && cells) {
           const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');
@@ -881,10 +910,16 @@
         // statement of the question is not rendered by this engine), 2 compact puts a symbol of the score before it and 3 is
         // the symbol alone.
         const style = c.prts[prt.name].feedbackStyle ?? 1;
-        let shown = casttext(feedback,c,undefined,report);
-        if (style === 2 || style === 3) shown = scoreSymbol(fraction) + (style === 2 ? shown : '');
+        // The boards in the feedback travel as places beside it, as the places of the question text do (the page makes a board from them and from nothing else).
+        let feedbackPlaces = [], shown = casttext(feedback,c,undefined,report,feedbackPlaces);
+        if (style === 2 || style === 3) {
+          const symbol = scoreSymbol(fraction);
+          if (style === 2) feedbackPlaces = feedbackPlaces.map(place => ({...place, start: place.start + symbol.length, end: place.end + symbol.length}));
+          else feedbackPlaces = [];
+          shown = symbol + (style === 2 ? shown : '');
+        }
         prts[prt.name] = {score:fraction, penalty:fraction === 1 ? 0 : penalty,
-          feedback:shown, notes, answerNotes, note:notes.join(' | '), path};
+          feedback:shown, feedback_places:feedbackPlaces.filter(place => place.kind === 'board'), notes, answerNotes, note:notes.join(' | '), path};
         score += total ? fraction * prt.value / total : 0;
       }
       if(checkerRuns){

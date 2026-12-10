@@ -265,7 +265,9 @@
       queued = true;
       scope.requestAnimationFrame(() => { queued = false; scan(card); });
     };
-    new scope.MutationObserver(later).observe(card.querySelector('.stack-prompt') || card, {childList: true, subtree: true});
+    // The whole card: a board can come with the feedback of a response tree, which the page puts into the
+    // prompt (an inline feedback place) or into the result area after grading.
+    new scope.MutationObserver(later).observe(card, {childList: true, subtree: true});
     card.addEventListener('input', event => {
       const target = event.target;
       if (applying || !target.matches || !target.matches('.stack-answer[data-name]')) return;

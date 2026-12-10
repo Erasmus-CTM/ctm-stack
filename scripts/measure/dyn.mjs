@@ -41,6 +41,7 @@ for await(const line of lines){
   }catch(e){res.ok=false;res.error='open: '+String(e&&e.message||e).slice(0,400);}
   finally{try{await c?.checker?.close();}catch(e){}}
   res.ms=Date.now()-t0;
+  try{res.iso=await shared.isolationStats();}catch(e){}
   out.write(JSON.stringify(res)+'\n');
   if(++done%30===0)await shared.stop('periodic restart');
 }

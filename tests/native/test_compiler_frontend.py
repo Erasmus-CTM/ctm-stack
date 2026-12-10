@@ -37,3 +37,16 @@ def test_failed_server_request_exits_even_when_the_input_pipe_stays_open():
     finally:
         if child.poll() is None:child.kill();child.wait()
         child.stdin.close();child.stdout.close();child.stderr.close()
+
+
+@pytest.mark.parametrize('words',['af','tellsimpafter','deltax, lsum','apply','ctm_x'])
+def test_an_allowed_word_that_names_something_the_engine_never_runs_stops_the_build(tmp_path,words):
+    source=Path(os.environ.get('CTM_CHECKERS_SOURCE',ROOT/'_ctm-checkers-source'))/'examples/stack/polynomial-expansion.xml'
+    if not source.is_file():
+        pytest.skip('ctm-checkers source is absent; set CTM_CHECKERS_SOURCE to its checkout for XML frontend tests')
+    tree=ET.parse(source)
+    question=tree.getroot().find('question')
+    question.find('input/allowwords').text=words
+    target=tmp_path/'question.xml';tree.write(target,encoding='unicode')
+    with pytest.raises(Exception,match='is not supported: it names a function or a variable that the native engine never runs'):
+        compiler.model(target,question.findtext('name/text'))

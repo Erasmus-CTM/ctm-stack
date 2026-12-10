@@ -73,6 +73,11 @@
       "path": "stack/cas/castext2/blocks/if.block.php",
       "bytes": 7812,
       "sha256": "4fff40ab20730a213c83fbb6bf2fcaa8be1bab7b99ead85dd768247b18174084"
+    },
+    {
+      "path": "stack/mathsoutput/fact_sheets.class.php",
+      "bytes": 5326,
+      "sha256": "cd84e96c7c372f84f4324cd9a537018e701c1ac6b0abc0e0409b48d6e7b51001"
     }
   ]
 }

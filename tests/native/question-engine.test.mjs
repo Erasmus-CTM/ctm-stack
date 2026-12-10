@@ -42,6 +42,25 @@ test('Python feedback bypasses CASText marker expansion and is escaped once',()=
   assert.equal(result,'author text ? QMCHAR //compiler-marker// &lt;plain&gt; &amp;lt;');
 });
 
+test('the engine says where it wrote the places of the question text, so the page does not have to find them in the text',()=>{
+  // A place is a span of the returned text: {start, end, kind, name}; the text between them is the author's (and may hold anything, also a copy of a place's markup).
+  const copy='<input class="stack-answer" data-name="ans1">';
+  const compiled={statics:{'//a//':'head \u{1d465} '+copy+' ','//b//':' <b>tail</b> QMCHAR'}};
+  const io=token=>'<'+token[1]+':'+token[2]+'>';
+  const places=[];
+  const text=casttext(['%root','//a//',['ioblock','input','ans1'],' mid ',['%root','x ',['ioblock','validation','ans1']],' ',['ioblock','feedback','prt1'],'//b//'],compiled,io,null,places);
+  assert.deepEqual(places.map(p=>[p.kind,p.name]),[['input','ans1'],['validation','ans1'],['feedback','prt1']]);
+  for(const place of places)assert.equal(text.slice(place.start,place.end),io(['ioblock',place.kind,place.name]),JSON.stringify(place));
+  assert.ok(text.startsWith('head \u{1d465} '+copy),'the copy of a place that the text holds is no place');
+  assert.equal(text.split(copy).length-1,1);
+  // Without a list the text is the same, and a board is a place of its own.
+  assert.equal(casttext(['%root','//a//',['ioblock','input','ans1'],' mid ',['%root','x ',['ioblock','validation','ans1']],' ',['ioblock','feedback','prt1'],'//b//'],compiled,io),text);
+  const boards=[];
+  const withBoard=casttext(['%root','a ',['jsxgraph',JSON.stringify({id:'board0',refs:{}}),'b=1;'],' z'],compiled,io,null,boards);
+  assert.deepEqual(boards.map(p=>[p.kind,p.name]),[['board','board0']]);
+  assert.ok(withBoard.slice(boards[0].start,boards[0].end).startsWith('<div class="stack-jsxgraph"')&&withBoard.slice(boards[0].end)===' z');
+});
+
 test('a board is page data: its code cannot close the script element or run on the page',()=>{
   const code='var a="</script><img src=x onerror=alert(1)>"; /* \u2028 */ if(a<1&&a>0){}';
   const html=boardHTML({id:'board0',refs:{ans1:'aRef'},width:'400px',height:null,aspect:null},code);
@@ -101,4 +120,23 @@ test('a STACK message without an English text degrades visibly and is reported, 
   const unknown=casttext(['%root',['%strans',"stack_trans('Unknown_Key'); !NEWLINE! "]],compiled,undefined,report);
   assert.match(unknown,/untranslated/);assert.match(unknown,/Unknown_Key/);
   assert.equal(report.length,1);assert.match(report[0],/unknown translation key: Unknown_Key/);
+});
+
+test('a board in the feedback of a tree is a place of the feedback, with the offsets of the text that is shown (also after the symbol of the compact style)',async()=>{
+  const board=['jsxgraph',JSON.stringify({id:'board0',refs:{}}),'b=1;'];
+  for(const [style,symbol] of [[1,false],[2,true]]){
+    const compiled={prts:{p:{sig:'p()',feedbackStyle:style}},statics:{}};
+    const question={prts:[{name:'p',value:1}],inputs:[],native:{compiled}};
+    const feedback=['%root','<p>Look <b>here</b></p>',board,' <div class="stack-jsxgraph" data-board="board0">forged copy</div>'];
+    const engine=new Engine(async()=>({p:[[],1,0,feedback,[]]}));
+    engine.validate=async()=>({status:'valid',inputs:{}});
+    engine.admit=()=>({admitted:{}});engine.program=()=>'';
+    const result=(await engine.grade(question,{},{})).prts.p;
+    assert.equal(result.feedback_places.length,1,'one board is a place, the copy that the text holds is none');
+    const place=result.feedback_places[0];
+    assert.deepEqual([place.kind,place.name],['board','board0']);
+    assert.ok(result.feedback.slice(place.start,place.end).startsWith('<div class="stack-jsxgraph" data-board="board0"><script type="application/json"'),JSON.stringify(result.feedback.slice(place.start,place.end)));
+    assert.ok(result.feedback.slice(place.start,place.end).endsWith('</div>'));
+    if(symbol)assert.ok(place.start>20&&!result.feedback.startsWith('<p>'),'the symbol of the compact style stands before the text and the offsets are after it');
+  }
 });

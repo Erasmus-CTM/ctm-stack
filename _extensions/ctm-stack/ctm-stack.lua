@@ -8,6 +8,11 @@ local function fail(message) assert(false, 'ctm-stack: ' .. message) end
 local function escape(s) return tostring(s or ''):gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;'):gsub('"','&quot;') end
 local function json(value) return pandoc.json.encode(value):gsub('<','\\u003c'):gsub('>','\\u003e'):gsub('&','\\u0026') end
 local function text(key, ...) return ctm.locale.text('ctm-stack', key, documentLanguage, ...) end
+-- The notice of a card whose script does not run. The catalogue of the component (ctm-libs) has no text for it, so the component holds its own, for the
+-- same languages and chosen by the same document language as `text`; an unknown language falls back to English.
+local NEEDS_JAVASCRIPT = {en = 'This question needs JavaScript.', nb = 'Dette spørsmålet krever JavaScript.', nn = 'Dette spørsmålet krev JavaScript.',
+  de = 'Diese Aufgabe benötigt JavaScript.', sv = 'Den här frågan kräver JavaScript.', da = 'Dette spørgsmål kræver JavaScript.'}
+local function needsJavaScript() return NEEDS_JAVASCRIPT[tostring(documentLanguage):match('^[a-z]+')] or NEEDS_JAVASCRIPT.en end
 local function version()
   local f = assert(io.open(quarto.utils.resolve_path('_extension.yml'), 'r'))
   local value = f:read('*a'):match('\nversion:%s*([^%s]+)'); f:close(); return value
@@ -166,7 +171,7 @@ local function render(block)
   if not ok then
     local detail = type(output) == 'table' and (output.output or tostring(output.error_code)) or tostring(output)
     if bool(opts,'diagnostics') then
-      return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic" role="alert"><strong>'
+      return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic tex2jax_ignore mathjax_ignore" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
     end
     -- The default never falls back to SymPy; say how to choose it.
@@ -181,10 +186,13 @@ local function render(block)
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
+  -- A board can also be in the feedback of a response tree, which the page shows after grading.
+  if payload.common and payload.common.boards then boardResources() end
   for _, variant in ipairs(payload.variants) do
     if variant.display.question_html:find('class="stack-jsxgraph"', 1, true) then boardResources(); break end
   end
-  local attrs = ' class="ctm-stack" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
+  -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
+  local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
     .. '" data-lang="' .. documentLanguage .. '" data-stop-after="' .. tostring(ctm.runtime.stopAfter('stack')) .. '"'
   local validation = opts.validation or ctm.settings.choice('stack','validation',{'instant','button'},{default='instant'})
   if validation ~= 'instant' and validation ~= 'button' then fail('validation must be instant or button') end
@@ -204,23 +212,26 @@ local function render(block)
       source=pandoc.utils.sha1(block.text):sub(1,16),save=save}
     for key,value in pairs(record.attributes or {}) do attrs = attrs .. ' ' .. key .. '="' .. escape(value) .. '"' end
   end
-  local toolbar = '<div class="stack-toolbar"><span class="stack-variant-number" aria-live="polite"></span>'
-    .. '<button type="button" class="stack-new-variant">' .. escape(text('newVariant')) .. '</button>'
+  -- The toolbar and the buttons are hidden, and the buttons disabled, until ctm-stack.js has set the card up: where it does not run, there is nothing to press.
+  local toolbar = '<div class="stack-toolbar" hidden><span class="stack-variant-number" aria-live="polite"></span>'
+    .. '<button type="button" class="stack-new-variant" disabled>' .. escape(text('newVariant')) .. '</button>'
     .. '<span class="stack-variant-approval" role="status"></span></div>'
-  local buttons = '<button type="button" class="stack-validate">' .. escape(text('validateButton')) .. '</button>'
+  local buttons = '<button type="button" class="stack-validate" disabled>' .. escape(text('validateButton')) .. '</button>'
     .. '<button type="button" class="stack-check" disabled>' .. escape(text('checkButton')) .. '</button>'
-    .. (payload.review and '<button type="button" class="stack-tests">' .. escape(text('testsButton')) .. '</button>' or '')
+    .. (payload.review and '<button type="button" class="stack-tests" disabled>' .. escape(text('testsButton')) .. '</button>' or '')
   local descriptor = firstBackend and '<script type="application/json" class="ctm-stack-backend" data-backend="' .. cas .. '">'
     .. json({id=cas,version=ctm.checkers.require('ctm-stack','1.1').version,adapter='backends/' .. cas .. '.js',
       runtimeHash=cas == 'maxima' and nativePackageHash or nil,warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
   local sourcePanels = bool(opts,'source-panels',ctm.settings.bool('stack','source-panels',{default=false}))
-  local source = sourcePanels and '<div class="stack-source-panels">'
+  local source = sourcePanels and '<div class="stack-source-panels tex2jax_ignore mathjax_ignore">'
     .. sourcePanel(text('showSource'),'markdown',authoredSource(block))
     .. sourcePanel(text('showStackSource'),'xml',readFile(file)) .. '</div>' or ''
   local mathjax = ctm.assets and ctm.assets.url('mathjax3','es5/tex-chtml.js') or 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'
   return pandoc.RawBlock('html','<div class="stack-question-group ai-feedback-ignore">' .. descriptor
     .. '<section' .. attrs .. ' data-mathjax="' .. escape(mathjax) .. '">' .. toolbar
-    .. '<div class="stack-prompt stack-question">' .. payload.variants[1].display.question_html .. '</div><div class="stack-actions">' .. buttons
+    -- The page holds none of the question's text: it is written by the question's author (and by the engine, from values that the build cannot see), so
+    -- ctm-stack.js puts it into the card through its clean-up (setAuthorHTML), from the data below. Until then, and where the script does not run, the card says so.
+    .. '<div class="stack-prompt stack-question"><p class="stack-pending" lang="' .. escape(documentLanguage) .. '">' .. escape(needsJavaScript()) .. '</p></div><div class="stack-actions" hidden>' .. buttons
     .. '</div><div class="stack-result" aria-live="polite"></div><div class="stack-generalfeedback" hidden></div>'
     -- Keep backend map order: qtest diagnostics follow the authored PRT order.
     .. '<script type="application/json" class="ctm-stack-data">' .. output:gsub('<','\\u003c'):gsub('>','\\u003e'):gsub('&','\\u0026') .. '</script></section>' .. source .. '</div>')

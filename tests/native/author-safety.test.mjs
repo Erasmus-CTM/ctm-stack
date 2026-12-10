@@ -5,6 +5,7 @@
 // without the staged runtime it fails.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
 import {FUNCTION_OPTIONS} from '../../_extensions/ctm-stack/native/author-compiler.mjs';
 const root = process.env.CTM_STACK_NATIVE_PACKAGE;
@@ -60,21 +61,36 @@ const forbiddenVariables = Object.entries(data.security).filter(([, entry]) => e
   .filter(name => /^[A-Za-z][A-Za-z0-9_]*$/.test(name));
 for (const name of forbiddenVariables)
   generated.push([`write-fvar-${name}`, `${name}:1;`], [`write-fv-fvar-${name}`, 'a:1;', `${name}:1;`]);
+// The functions of the security map that change the context or the state outside the question block (contextvariable, blockexternal): their
+// call is refused, and so is every other way to name them (a value, a quoted value, a written name, a block local, a lambda parameter).
+const contextFunctions = Object.entries(data.security).filter(([name, entry]) => entry.function && (entry.contextvariable || entry.blockexternal)
+  && name !== 'assume' && /^[A-Za-z][A-Za-z0-9_]*$/.test(name)).map(([name]) => name);
+for (const name of contextFunctions)
+  generated.push([`write-ctxfn-${name}`, `${name}:1;`], [`write-fv-ctxfn-${name}`, 'a:1;', `${name}:1;`], [`write-block-ctxfn-${name}`, `a:block([${name}:1],1);`],
+    [`write-lambda-ctxfn-${name}`, `a:map(lambda([${name}],1),[1]);`], [`ctxfn-call-${name}`, `a:${name}(1);`], [`ctxfn-value-${name}`, `a:every(${name},[1]);`],
+    [`ctxfn-quoted-${name}`, `a:every('${name},[1]);`], [`ctxfn-fv-${name}`, 'a:1;', `r:${name}(1);`]);
 for (const name of ['FORBIDDEN_SYMBOLS_SET', 'values', 'functions', 'stardisp', 'ratprint', '%ERR', '%_C', '%_E', '%NOTES', 'MAXIMA_VERSION'])
   generated.push([`write-${name}`, `${name}:{};`], [`write-fv-${name}`, 'a:1;', `${name}:{};`], [`lambda-${name}`, `a:map(lambda([${name}],1),[1]);`], [`block-${name}`, `a:block([${name}:1],1);`]);
 cases.push(...generated);
 if (isMainThread) {
+  // The names that the run time refuses are written from the compiler's lists: a stale block is a failure.
+  {
+    const {execFileSync} = await import('node:child_process');
+    execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/native-unsafe-symbols.mjs', import.meta.url)), '--check'], {stdio: 'inherit'});
+  }
   assert.ok(root && fs.existsSync(root + '/package.json'), 'author-safety needs CTM_STACK_NATIVE_PACKAGE (the staged runtime-v3); it does not skip');
   const {compileIR} = await import('../../_extensions/ctm-stack/native/author-compiler.mjs');
-  const q = (variables, fv = '') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
+  const q = (variables, fv = '', text = '{@a@}') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
     prts: [{name: 'prt1', autosimplify: true, feedbackvariables: fv, nodes: [{name: '0', test: 'AlgEquiv', student: 'ans', teacher: '1', options: '', true: {}, false: {}}]}],
-    qtests: [], questiontext: '{@a@}', generalfeedback: '', specificfeedback: '', questionnote: ''});
+    qtests: [], questiontext: text, generalfeedback: '', specificfeedback: '', questionnote: ''});
   const positive = compileIR(q('a:binomial(5,2)+partfrac(1/(x^2-1),x)*0;'));
   assert.ok(positive.variables.statement.includes('%_C(binomial)'), 'calls of named functions are wrapped as STACK does');
   const compiled = [['positive', positive.variables.statement, 'true']], refused = [], resource = [];
   { const c = compileIR(q('fpprintprec:3;a:string(1/3.0);')); compiled.push(['positive-fpprintprec', c.variables.statement, 'true', Object.keys(c.variables.references.write)]); }
-  for (const [name, variables, fv] of cases) {
-    try { const c = compileIR(q(variables, fv ?? '')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
+  // A case with a fourth item is the text of a CASText block of the question text: when it compiles, the program that the page would run for
+  // that text follows the question variables.
+  for (const [name, variables, fv, text] of cases) {
+    try { const c = compileIR(q(variables, fv ?? '', text ?? '{@a@}')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, text === undefined ? c.variables.statement || 'true' : (c.variables.statement || 'true') + ',' + c.texts.questiontext, c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
     catch (error) { refused.push(name); }
   }
   // What the reviewer showed compiling at the first batch-2 head must now be refused at build; a case that compiles is
@@ -89,8 +105,36 @@ if (isMainThread) {
   for (const r of results.cases) assert.ok(!/PWN/.test(executed(r)), r.name + ' reached a forbidden function: ' + r.out + r.value);
   for (const r of results.cases) assert.equal(r.set, results.setSize, r.name + ' changed FORBIDDEN_SYMBOLS_SET');
   // The attack that needs a write to FORBIDDEN_SYMBOLS_SET: it works on the runtime, so the compiler must refuse the write.
-  assert.equal(results.control, '[]', '%_C must stop eval_string: ' + results.control);
+  assert.equal(results.control, '[]', '%_C must stop tellsimpafter (FORBIDDEN_SYMBOLS_SET holds the compiler\'s names too): ' + results.control);
+  assert.equal(results.lispRule, '[]', '%_C must stop the names that reach Lisp whatever FORBIDDEN_SYMBOLS_SET holds: ' + results.lispRule);
+  assert.equal(results.libraryNames, '[false][][]|[x/lambda+y]|[]', 'a string name is checked against STACK\'s own set, a symbol callee against the widened one: ' + results.libraryNames);
+  for (const [key, value] of Object.entries(results.callee)) assert.equal(value, '[]', key + ' was let through by the run-time check of a callee: ' + value);
   assert.notEqual(results.defeat, '[]', 'the scenario this test guards against (an emptied FORBIDDEN_SYMBOLS_SET switches %_C off) no longer shows on the runtime');
+  const notRefusedCtx = generated.filter(c => /^(write-[a-z-]*ctxfn|ctxfn)/.test(c[0]) && !refused.includes(c[0])).map(c => c[0]);
+  assert.deepEqual(notRefusedCtx, [], 'a function that changes the Maxima context was not refused');
+  assert.ok(contextFunctions.length >= 13 && ['stack_linear_algebra_declare', 'stack_unit_si_declare', 'stack_chemistry_declare', 'stack_matrix_col', 'stack_reset_vars', 'texput']
+    .every(name => contextFunctions.includes(name)), 'the security map lost a context function: ' + contextFunctions.join(' '));
+  {
+    // Every name that is refused as a call is on the lists of the names that the run time refuses (the generated block of direct-runtime.js and
+    // UNSAFE_WORDS, which ctm-checkers copies): a name that only the compiler knows is a way round the run time when a question is built another way.
+    const {UNSAFE_WORDS, UNSAFE_CALL} = await import('../../_extensions/ctm-stack/native/teacher-code.mjs');
+    const runtime = fs.readFileSync(new URL('../../_extensions/ctm-stack/native/direct-runtime.js', import.meta.url), 'utf8');
+    const block = /const UNSAFE_CALL = \[([^\]]*)\]/.exec(runtime)[1];
+    const inRuntime = new Set([...block.matchAll(/"([^"]+)"/g)].map(m => m[1]));
+    const missing = [];
+    for (const name of Object.keys(data.security)) {
+      const entry = data.security[name];
+      // The functions that the security map forbids or that change the context; the ones that apply an argument (map, every, ...) are checked at the callee.
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name === 'assume' || !entry.function || !(entry.function === 'f' || entry.contextvariable || entry.blockexternal) || /lisp/i.test(name)) continue;
+      let call = true, write = true;
+      try { compileIR(q(`a:${name}(1);`)); call = false; } catch (error) { /* refused */ }
+      if (!call) continue;
+      try { compileIR(q(`${name}:1;`)); write = false; } catch (error) { /* refused */ }
+      if (!write) missing.push(name + ' (the call is refused, the written name is not)');
+      if (!inRuntime.has(name) || !UNSAFE_CALL.includes(name) || !UNSAFE_WORDS.includes(name)) missing.push(name + ' (refused by the compiler, not on the run-time lists)');
+    }
+    assert.deepEqual(missing, [], 'the compiler and the run-time lists differ');
+  }
   const notRefused = generated.filter(c => (/^(write|gen-write)/.test(c[0]) || c[0].startsWith('write-')) && !refused.includes(c[0])).map(c => c[0]);
   assert.deepEqual(notRefused.filter(n => !allowedWrites.has(n)), [], 'a write was not refused');
   // fpprintprec is the one Maxima option variable that moved from refused to written (questions use it): the program declares it as
@@ -171,13 +215,34 @@ if (isMainThread) {
     cases.push({name, out, value: value.slice(0, 300), set});
   }
   const setSize = String(s.evaluate('cardinality(FORBIDDEN_SYMBOLS_SET)'));
-  const defeat = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
-  const control = String(s.evaluate('block([a],a:errcatch(%_C(eval_string)),string(a))'));
+  const defeat = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(tellsimpafter)),string(a))'));
+  const control = String(s.evaluate('block([a],a:errcatch(%_C(tellsimpafter)),string(a))'));
+  // The names that reach Lisp are stopped by their own rule, with the set emptied as well.
+  const lispRule = String(s.evaluate('block([FORBIDDEN_SYMBOLS_SET:{},a],a:errcatch(%_C(eval_string)),string(a))'));
+  // %_C accepts a string that names a readable variable: a variable may be called lambda (the rate of a distribution),
+  // and a string is no callee. A name that a program may not read (a function of the security map) stays refused as a string, and a symbol
+  // callee is checked against the widened set.
+  const libraryNames = ['lambda', 'tellsimpafter', 'eval_string'].map(n => String(s.evaluate('string(errcatch(%_C("' + n + '")))'))).join('')
+    + '|' + String(s.evaluate('string(errcatch(exdowncase(x/lambda+Y)))')) + '|' + String(s.evaluate('string(errcatch(%_C(lambda)))'));
+  // A symbol or a string that reaches a callee position (a variable that holds it, a list element, a learner's allowed word) is stopped by the
+  // run-time check, whichever way it was built: %_C accepts only what the compiler and the library allow to be called.
+  const calleeNames = ['tellsimpafter', 'tellsimp', 'declare', 'put', 'gradef', 'infix', 'verbify', 'nounify', 'remove', 'depends', 'newcontext', 'ordergreat',
+    'orderless', 'stack_randseed', 'matchdeclare', 'set_random_state', 'remrule', 'eval_string', 'parse_string', 'kill', 'apply1', 'vconcat', 'concat', 'funmake',
+    'define', 'buildq', 'sublis', 'psubst', 'arrayapply', 'simpfunmake', 'load', 'batch', 'system', 'print', 'ctm_bindcheck', 'ctm_lisp_like', '?print', 'lisp_call'];
+  const callee = {};
+  for (const n of calleeNames) {
+    const quoted = JSON.stringify(n);
+    for (const [kind, expression] of [['symbol', n.startsWith('?') ? 'false' : "block([g],g:'" + n + ',errcatch(%_C(g)))'],
+      ['string', 'block([g],g:' + quoted + ',errcatch(%_C(g)))'], ['built', 'block([g],g:parse_string(sconcat(' + quoted + ')),errcatch(%_C(g)))']]) {
+      if (expression === 'false') continue;
+      callee[n + '/' + kind] = String(s.evaluate('string(' + expression + ')'));
+    }
+  }
   const simp = String(s.evaluate('simp'));
   const grader = String(s.evaluate('block([r],r:errcatch(ATAlgEquiv(x+1,1+x)),string(r))'));
   const applyShadow = String(s.evaluate('block([apply],apply:1,string(errcatch(apply(sin,[0]))))'));
   const fp = String(s.evaluate('fpprintprec'));
   const fpCase = cases.find(c => c.name === 'positive-fpprintprec')?.value ?? '';
-  parentPort.postMessage({cases, simp, grader, setSize, defeat, control, fp, fpBefore, fpCase, applyShadow});
+  parentPort.postMessage({cases, callee, simp, grader, setSize, defeat, control, lispRule, libraryNames, fp, fpBefore, fpCase, applyShadow});
   process.exit(0);
 }

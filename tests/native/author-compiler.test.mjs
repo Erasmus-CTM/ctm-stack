@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {compileIR} from '../../_extensions/ctm-stack/native/author-compiler.mjs';
 
 function question(text, variables='x:1;') {
@@ -163,8 +164,7 @@ test('function values, lambdas and bound names compile and are checked on the ca
   for(const [source,needle] of [
     ['f:lambda([x],x+1);a:map(f,[1]);','%_C(f)'],
     ['a:map(lambda([g],g("1")),[1]);','%_C(g)'],
-    ['a:apply(sin,[1]);','%_C(apply)'],
-    ['f:["eval_string_lisp"];a:map(first(f),['+lisp+']);','%_C(ctm_c)'],
+    ['a:apply(sin,[1]);','apply(sin,[1])'],
     ['f(x):=x^2;a:f(3);','%_C(f)'],
     ['b:sin;a:b(0);','%_C(b)'],
     ['a:assume(x>0);','%_C(assume)'],
@@ -175,7 +175,7 @@ test('function values, lambdas and bound names compile and are checked on the ca
     assert.ok(compiled.variables.statement.includes(needle),source+' -> '+compiled.variables.statement);
   }
   // A function name given literally as the callee is refused at build as well.
-  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);"])
+  for(const bad of ['a:map("eval_string",["1"]);',"a:apply('eval_string,[\"1\"]);",'f:["eval_string_lisp"];a:map(first(f),['+lisp+']);'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),undefined,bad);
 });
 
@@ -252,10 +252,36 @@ test('JSXGraph blocks outside the supported subset fail with a precise reason', 
   }
 });
 
-test('a JSXGraph block is allowed in the question text only', () => {
+test('a JSXGraph block is allowed where the page shows text: question text, feedback of every kind and node feedback', () => {
+  const code = '[[jsxgraph input-ref-ans1="aRef"]]var a = aRef;[[/jsxgraph]]';
+  for (const field of ['generalfeedback', 'specificfeedback']) {
+    const model = board("input-ref-ans1='aRef'");
+    model[field] = code;
+    const compiled = compileIR(model);
+    assert.ok(compiled.texts[field].includes('"jsxgraph"'), field);
+    assert.equal(compiled.boards, 2, field);
+  }
   const model = board("input-ref-ans1='aRef'");
-  model.generalfeedback = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
-  assert.throws(() => compileIR(model), /question text only/);
+  model.prts = [{name: 'prt1', autosimplify: true, feedbackvariables: '', nodes: [{name: '0', test: 'AlgEquiv', student: 'ans1', teacher: '[0,0]',
+    options: '', true: {feedback: code}, false: {feedback: code}}]}];
+  const compiled = compileIR(model);
+  assert.equal(compiled.boards, 3);
+  assert.ok(JSON.stringify(compiled.prts).includes('jsxgraph'));
+  // A board in the question text alone, or none, leaves the key out (the compiled text of other questions is unchanged).
+  assert.equal(compileIR(question('{@x@}')).boards, undefined);
+  // The binding is checked where the board is: an input that the question does not have.
+  const bad = board("input-ref-ans1='aRef'");
+  bad.generalfeedback = '[[jsxgraph input-ref-nope="aRef"]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(bad), /names an input that this question does not have/);
+});
+
+test('a JSXGraph block is refused in the question note and in an input hint', () => {
+  const model = board("input-ref-ans1='aRef'");
+  model.questionnote = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(model), /not in the question note or an input hint/);
+  const hinted = board("input-ref-ans1='aRef'");
+  hinted.inputs[0].syntaxhint = '[[jsxgraph]]var a = 1;[[/jsxgraph]]';
+  assert.throws(() => compileIR(hinted), /not in the question note or an input hint/);
 });
 
 test('an escape block shows the text of a block without making one', () => {
@@ -279,4 +305,78 @@ test('a quote refuses calls that evaluate or build code, at any depth', () => {
 test('castext() in question variables is refused, not left as an unevaluated call', () => {
   assert.throws(() => compileIR(question('{@a@}', 'a:castext("one {@x@}");')), /castext\(\) in question or feedback variables/);
   assert.throws(() => compileIR(question('{@ta@}', 'ta:[[1,true,castext("one {@x@}")],[2,false]];')), /castext\(\)/);
+});
+
+test('a CASText expression takes evaluation flags and a simp write, and refuses what would write outside the question block', () => {
+  const flagged=compileIR(question('{@x+1, simp@}')).texts.questiontext;
+  assert.ok(flagged.includes('_ct2_simp') && /ev\(/.test(flagged), flagged);
+  const write=compileIR(question('{@(simp:false, x+1)@}')).texts.questiontext;
+  assert.ok(write.includes('_ct2_simp'), 'a write to simp is restored after the expression');
+  for (const hostile of ['{@x, eval_string("1")@}', '{@f(x):=x@}', '{@castext@}', '{@map(castext,[x])@}', '{@x+1, simp, numer, ev(1,"a")@}']) {
+    assert.throws(() => compileIR(question(hostile)), undefined, hostile);
+  }
+});
+
+test('fact sheets, lang, hint and todo blocks compile to static text', () => {
+  const compiled=compileIR(question('[[facts:alg_indices]] [[lang code="en"]]Hi[[/lang]][[lang code="fi"]]Moi[[/lang]] [[hint title="T"]]body[[/hint]] [[todo]]x[[/todo]]'));
+  const text=compiled.texts.questiontext+Object.values(compiled.statics).join('');
+  assert.ok(text.includes('factsheet') && text.includes('Hi') && !text.includes('Moi') && text.includes('stack-hint') && text.includes('stack_todo'), text);
+  assert.throws(() => compileIR(question('[[facts:nonexistent_sheet]]')));
+});
+
+test('a flag that a program also assigns stays a bare flag name', () => {
+  // ev(x,simp) with simp:false still simplifies: the flag is a property of the name, so it is not evaluated (not wrapped in ctm_bindcheck).
+  const compiled = compileIR(question('{@ev(a/b, simp)@}', 'simp:true;a:4;b:6;simp:false;'));
+  const text = compiled.variables.statement + compiled.texts.questiontext;
+  assert.ok(/ev\(%_E\([^)]*\),simp\)/.test(text) && !/ctm_bindcheck\(simp\)/.test(text), text);
+  const other = compileIR(question('{@ev(a/b, f)@}', 'f:[a=1];a:4;b:6;')).texts.questiontext + compileIR(question('{@ev(a/b, f)@}', 'f:[a=1];a:4;b:6;')).variables.statement;
+  assert.ok(/ctm_bindcheck\(f\)/.test(other), 'a variable that holds equations is still checked when it is read');
+});
+
+test('not, and and or evaluate in the teacher variables and are logic nouns only in the operands of an answer test', () => {
+  const model=withTree('a:true;b:sublist([true,false],lambda([e],not(e)));c:a and b;', '');
+  model.prts[0].nodes[0].student='ans and a';
+  const compiled=compileIR(model);
+  assert.ok(!/noun(and|not|or)/.test(compiled.variables.statement), compiled.variables.statement);
+  assert.ok(JSON.stringify(compiled.prts).includes('nounand'), 'at_general_cas.class.php:120-125 nounifies the operands of a test');
+});
+
+test('an evaluation flag keeps its value; a value that would run code is refused', () => {
+  const text = source => compileIR(question(source, 'a:1;x:2;')).texts.questiontext;
+  assert.ok(text('{@x+1, simp=false@}').includes('simp=false') && !text('{@x+1, simp=false@}').includes('simp=true'), 'simp=false must not become true');
+  assert.ok(text('{@x+1, numer=1@}').includes('numer=1'));
+  assert.ok(text('{@x+1, simp=-2@}').includes('simp=-2'));
+  assert.ok(/simp="x"/.test(text('{@x+1, simp="x"@}')));
+  assert.ok(/ctm_bindcheck|%_C\(ctm_v\)/.test(text('{@x+1, simp=a@}')), 'a variable value is checked when it is read');
+  for (const hostile of ['{@x+1, simp=eval_string("1")@}', '{@x+1, simp=3+4@}', '{@x+1, simp=map(castext,[1])@}', '{@x+1, simp=[1]@}', '{@x+1, simp=lambda([u],u)@}'])
+    assert.throws(() => compileIR(question(hostile, 'a:1;x:2;')), /an evaluation flag takes a truth value, a number, a string or a variable/, hostile);
+});
+
+test('TeX that writes into the page, loads code or defines a macro of the page is refused in a question text; the ordinary commands are not', () => {
+  // The page neutralises the same commands in every text that it typesets (ctm-stack.js, UNSAFE_TEX); the build refuses what it can see.
+  const refused = ['href{javascript:alert(1)}{x}', 'url{x}', 'cssId{a}{x}', 'class{a}{x}', 'style{color:red}{x}', 'unicode{x41}', 'data{a=b}{x}', 'mmlToken{mi}{x}', 'csname href\\endcsname', 'bbox[red]{x}', 'htmlClass{a}{x}',
+    'require{html}', 'require{mhchem}', 'require{ams}', 'Require{x}', 'def\\pi{x}', 'gdef\\pi{x}', 'edef\\pi{x}', 'xdef\\pi{x}', 'let\\pi\\alpha', 'futurelet\\a\\b\\c', 'global\\def\\pi{x}', 'newcommand{\\pi}{x}', 'renewcommand{\\pi}{x}', 'providecommand{\\pi}{x}',
+    'DeclareMathOperator{\\pi}{x}', 'newenvironment{a}{b}{c}', 'renewenvironment{a}{b}{c}', 'newcolumntype{a}{b}', 'Newextarrow{\\a}{1,2}{3}', 'setOptions[tex]{tags=all}', 'begingroup', 'endgroup',
+    // mathtools, color and the tag forms: they define a delimiter, a colour, a tag form or an option that MathJax keeps for every later formula of the page
+    'DeclarePairedDelimiter{\\a}{(}{)}', 'DeclarePairedDelimiterX{\\a}[1]{(}{)}{#1}', 'DeclarePairedDelimiterXPP{\\a}[1]{}{(}{)}{}{#1}', 'DeclarePairedDelimiters{\\a}{(}{)}',
+    'newtagform{a}[]{(}{)}', 'renewtagform{a}[]{(}{)}', 'usetagform{a}', 'mathtoolsset{centercolon=true}', 'newgathered{a}{b}{c}{d}', 'renewgathered{a}{b}{c}{d}',
+    'definecolor{red}{RGB}{0,128,0}', 'colorlet{a}{red}'];
+  for (const command of refused) {
+    for (const wrap of [text => '\\(\\' + text + '\\)', text => '$$\\' + text + '$$', text => '\\[\\' + text + '\\]'])
+      assert.throws(() => compileIR(question(wrap(command))), /writes the TeX command/, command);
+  }
+  // Words that start like a refused command, and the commands that are ordinary, are not.
+  for (const fine of ['\\left(x\\right)', '\\deg x', '\\det A', '\\defined', '\\letter', '\\globally', '\\classical', '\\datum', '\\urlx', '\\styles',
+    '\\requirement', '\\newtag', '\\definite', '\\mathrm{d}x', '\\frac{1}{2}', '\\text{def}', '\\newline', '\\begin{matrix}1\\end{matrix}'])
+    assert.doesNotThrow(() => compileIR(question('\\(' + fine + '\\)')), fine);
+  // Every name that scripts/mathjax-defining-macros.mjs found in MathJax 3 and 4 is refused too (the list is generated from the packages, see the script).
+  const generated = JSON.parse(readFileSync(new URL('../../scripts/mathjax-defining-macros.json', import.meta.url), 'utf8'));
+  assert.ok(generated.defining.length >= 20 && generated.mathjax.length === 2, JSON.stringify(generated.mathjax));
+  for (const name of generated.defining)
+    assert.throws(() => compileIR(question('\\(\\' + name + '\\)')), /writes the TeX command/, name);
+  // Also in the text of a feedback.
+  const model = question('ok');
+  model.inputs = [{name: 'ans', type: 'algebraic', teacher: 'a'}];
+  model.generalfeedback = '\\(\\def\\pi{x}\\)';
+  assert.throws(() => compileIR(model), /writes the TeX command/);
 });

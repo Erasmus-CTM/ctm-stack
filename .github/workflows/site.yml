@@ -43,12 +43,12 @@ jobs:
   compliance:
     name: Native STACK (ctm-checkers)
     needs: dependencies
-    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@c34776b046efece287b9119c3a4434f33651032d # the ctm-checkers commit this run builds against (checked above)
+    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@8e47b71536960f63fd19437b8fd56eb10c3d6f77 # the ctm-checkers commit this run builds against (checked above)
     with:
       ctm-checkers-ref: ${{ needs.dependencies.outputs.ctm-checkers }}
 
   site:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -95,10 +95,63 @@ jobs:
           path: _site/
           if-no-files-found: error
 
+  # What the text of a question can do on the page that holds it, in each browser, in a job of its own (and in parallel): the TeX of a card on a page whose
+  # MathJax is the page's own, and the text against the scripts of a page that Quarto builds. A test that is skipped fails the job.
+  browser-safety:
+    name: Text of a question on the page (${{ matrix.browser }})
+    needs: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (pins, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - run: pip install -r requirements-dev.txt
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: The commands of MathJax that define or write (the list in ctm-stack.js and author-compiler.mjs is the one the generator wrote)
+        run: node scripts/mathjax-defining-macros.mjs --check
+      - name: The TeX of a card on a page whose MathJax is the page's own (no ui/safe)
+        run: |
+          CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/tex_safety_browser.py 2>&1 | tee "$RUNNER_TEMP/tex-safety.txt"
+          test "${PIPESTATUS[0]}" = 0 || exit 1
+          if grep -q SKIPPED "$RUNNER_TEMP/tex-safety.txt"; then echo "::error::a TeX safety browser test was skipped"; exit 1; fi
+      - name: Quarto 1.11.9 next to the 1.8.27 above (the pages that Quarto builds differ between the two; the checksum is the one the release publishes)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/quarto-1.11.9.tar.gz" https://github.com/quarto-dev/quarto-cli/releases/download/v1.11.9/quarto-1.11.9-linux-amd64.tar.gz
+          echo "9d037baa3b38ffac7217edca1d2e53760b0fab4d5749220740a32056e03a1530  $RUNNER_TEMP/quarto-1.11.9.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/quarto-1.11.9"
+          tar -xzf "$RUNNER_TEMP/quarto-1.11.9.tar.gz" -C "$RUNNER_TEMP/quarto-1.11.9" --strip-components=1
+          "$RUNNER_TEMP/quarto-1.11.9/bin/quarto" --version
+          echo "CTM_STACK_QUARTO_BINARIES=1.8.27=$(command -v quarto),1.11.9=$RUNNER_TEMP/quarto-1.11.9/bin/quarto" >> "$GITHUB_ENV"
+      - name: The text of a question against the scripts of a page that Quarto builds (the cross-reference and footnote tooltips, Bootstrap's data API)
+        if: ${{ !cancelled() }}
+        run: |
+          CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/quarto_hooks_browser.py 2>&1 | tee "$RUNNER_TEMP/quarto-hooks.txt"
+          test "${PIPESTATUS[0]}" = 0 || exit 1
+          if grep -q SKIPPED "$RUNNER_TEMP/quarto-hooks.txt"; then echo "::error::a Quarto hooks browser test was skipped"; exit 1; fi
+
   publish:
     name: Publish tested site and compliance report together
-    needs: [site, compliance]
-    if: github.event_name == 'push' && needs.site.result == 'success' && needs.compliance.result == 'success'
+    needs: [site, browser-safety, compliance]
+    if: github.event_name == 'push' && needs.site.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

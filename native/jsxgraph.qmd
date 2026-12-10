@@ -7,6 +7,8 @@ stack:
 
 These are STACK's own JSXGraph example questions, unchanged, running natively. Drag a point in the graph. The point's coordinates appear in the answer box. Press **Validate answers**, then **Check answer**. The graph is graded like any other answer.
 
+A board can also sit in the feedback of a response tree node: it appears with the feedback after a check (boards in the general or specific feedback compile, but the card does not show that text).
+
 The question variants shown here are proposals. Nobody has approved them for teaching yet, so each card says so.
 
 ## For teachers

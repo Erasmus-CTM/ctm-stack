@@ -11,6 +11,7 @@ about it is observed from the page and, for the sandbox, from inside the frame.
 import functools
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
@@ -323,7 +324,10 @@ def test_graph_works_on_a_cross_origin_isolated_page(server):
             try:
                 page.wait_for_function('window.crossOriginIsolated === true', timeout=20000)
             except Exception:
-                pytest.skip('this browser did not isolate the page (service worker)')
+                # Only WebKit never isolates the page; in Chromium and Firefox a page that is not isolated is a failure, not a skip.
+                if os.environ.get('CTM_STACK_BROWSER', 'chromium') == 'webkit':
+                    pytest.skip('WebKit does not isolate the page (service worker)')
+                raise AssertionError('the page is not cross-origin isolated in %s' % os.environ.get('CTM_STACK_BROWSER', 'chromium'))
             page.wait_for_load_state('load')
             card = page.locator('.ctm-stack[data-stack-id="jsx-binding"]')
             handle, board = board_frame(page, card)
@@ -371,3 +375,71 @@ def test_native_pages_validate_and_grade_the_teacher_answer(server, page_name, l
             assert bool(pyodide) == python, pyodide
         finally:
             browser.close()
+
+
+HOSTILE_HTML = [
+    '<img src=x onerror="window.__ran=1"><script>window.__ran=2</script><details class="stack-hint"><summary><b onmouseover="window.__ran=3">t</b></summary>x</details>',
+    '<a href="java\tscript:window.__ran=4">x</a><a href=" javascript:window.__ran=5">y</a><img src="data:text/html,<script>window.__ran=6</script>"><a href="https://example.org/" target="_blank" onclick="window.__ran=7">z</a>',
+    '<svg onload="window.__ran=8"><script>window.__ran=9</script><g><path d="M0 0" fill="red" onclick="window.__ran=10"/></g><use href="#a"/><foreignObject><iframe src="javascript:window.__ran=11"></foreignObject></svg>',
+    '<p style="background:url(javascript:window.__ran=12)">a</p><style>@import "x";</style><div style="width:expression(window.__ran=13)">c</div>',
+    '<iframe srcdoc="<script>parent.__ran=14</script>"></iframe><object data="x"></object><embed src="x"><form action="x"><button>b</button></form><input type="image" src="x" onerror="window.__ran=15">',
+    '<math><mi>x</mi><annotation-xml encoding="text/html"><img src=x onerror="window.__ran=16"></annotation-xml></math><base href="//example.org/"><meta http-equiv="refresh" content="0;url=//example.org/"><link rel="stylesheet" href="//example.org/x.css">',
+    '<img id="CTMStackFiles" src="ctm-stack-file:x.png"><a id="location" name="x">l</a><p id="document" class="a">t</p><img id="top" name="y"><b id="addEventListener">z</b><b id="toString">z</b>',
+    '<div class="stack-jsxgraph"><script>window.__ran=17</script></div><script type="application/json" class="stack-jsxgraph-code">window.__ran=18</script>',
+]
+# The text of an ordinary question and what the clean-up makes of it: kept (the style is written the way the browser writes the properties that were kept, the
+# link gets its rel, an id goes). What the card makes itself (its inputs, validations, boards) is not in the author's text: the page makes it from the places that the
+# build names (tests/tex_safety_browser.py).
+KEPT_HTML = [
+    ('<p style="text-align:center">\\(x^2\\) <b>b</b> <a href="https://example.org/">l</a></p><table><tbody><tr><td rowspan="2" style="width:10px">1</td></tr></tbody></table>',
+     '<p style="text-align: center">\\(x^2\\) <b>b</b> <a href="https://example.org/" rel="noopener noreferrer">l</a></p><table><tbody><tr><td rowspan="2" style="width: 10px">1</td></tr></tbody></table>'),
+    ('<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">', '<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">'),
+    ('<img id="pic" src="ctm-stack-file:pic.png"><p id="note-1">n</p><a href="#note-1">to the note</a>', '<img src="ctm-stack-file:pic.png"><p>n</p><a rel="noopener noreferrer">to the note</a>'),
+    ('<svg><g><path d="M0 0" fill="red"></path></g></svg>', '<svg><g><path d="M0 0" fill="red"></path></g></svg>'),
+    ('<div class="HELM_parts noindent math inline" data-x="1" id="a">t</div><ol type="a"><li>x</li></ol>', '<div class="HELM_parts noindent">t</div><ol type="a"><li>x</li></ol>'),
+]
+
+
+def test_author_html_is_cleaned_before_it_reaches_the_page():
+    """The text of a question and its feedback are written by the author: scripts, handlers, script URLs and frames do not run and are not kept."""
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.set_content('<!doctype html><html><body><div id="host"></div></body></html>')
+        # The clean-up is exported for tests only, on a page that asks for it before the script runs (a production page has none, see tex_safety_browser.py).
+        page.evaluate('() => { window.CTMStackTestHooks = true; }')
+        page.add_script_tag(path=str(ROOT / '_extensions/ctm-stack/ctm-stack.js'))
+        assert page.evaluate('typeof window.CTMStackSanitize') == 'function'
+        for html in HOSTILE_HTML:
+            cleaned = page.evaluate('html => window.CTMStackSanitize(html)', html)
+            page.evaluate("""cleaned => { const host = document.getElementById('host'); host.innerHTML = cleaned;
+                host.querySelectorAll('[src]').forEach(item => item.getAttribute('src')); }""", cleaned)
+            assert not any(token in cleaned.lower() for token in ('onerror', 'onload', 'onclick', 'onmouseover', 'javascript', '<iframe', '<object', '<embed', '<form',
+                                                                 '<style', '<base', '<meta', '<link', '<math', 'expression(', 'srcdoc', '<script')), cleaned
+        page.wait_for_timeout(500)
+        assert page.evaluate('window.__ran') is None, page.evaluate('window.__ran')
+        assert not errors, errors
+        # No identifier of the author's survives: nothing of the page can be named by the text (a window or document property, a prefix of the page's own).
+        clobber = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-2])
+        assert 'id=' not in clobber and 'name=' not in clobber, clobber
+        # The card's own board element is not the author's to write: a copy of it has neither its class nor its data nor its script.
+        forged = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-1])
+        assert forged == '<div></div>', forged
+        for html, expected in KEPT_HTML:
+            assert page.evaluate('html => window.CTMStackSanitize(html)', html) == expected, html
+        browser.close()
+
+
+def test_the_page_script_writes_no_author_html_without_the_clean_up():
+    # An assignment to `innerHTML` is the page parsing markup into a live element. The component does it for an inert template only (the clean-up and the places
+    # read its content and never insert it) and for the matrix renderer's own output; a read of `innerHTML` goes through the clean-up again (`authorFragment`).
+    source = (ROOT / '_extensions/ctm-stack/ctm-stack.js').read_text(encoding='utf-8')
+    for line in source.splitlines():
+        if 'innerHTML' not in line:
+            continue
+        if re.search(r'\binnerHTML\s*=(?!=)', line):
+            assert re.search(r'\btemplate\.innerHTML\s*=', line) or 'renderer.renderHTML' in line, line
+        else:
+            assert 'authorFragment(' in line or 'return box.innerHTML' in line, line

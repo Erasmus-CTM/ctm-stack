@@ -49,9 +49,23 @@ function mathMode(source) {
   }
   return mode!==null;
 }
+// TeX commands that write into the page (links, ids, classes, styles, attributes), load code (\require, refused whole), or define something that MathJax keeps
+// for every later formula of the page (a macro, an environment, a delimiter, a colour, a tag form, an option); the page neutralises them in every text that it
+// typesets (ctm-stack.js, neutraliseTeX, the same list, which scripts/mathjax-defining-macros.mjs finds in the packages of MathJax 3 and 4), and a question
+// that writes one in its own text is refused here.
+// BEGIN generated-macros (scripts/mathjax-defining-macros.mjs, MathJax 3.2.2, 4.1.3; do not edit by hand)
+// writing: href url cssId class style unicode data mmlToken csname bbox html[A-Za-z]* require
+// defining: DeclareMathOperator DeclarePairedDelimiter DeclarePairedDelimiterX DeclarePairedDelimiterXPP DeclarePairedDelimiters DeclarePairedDelimitersX DeclarePairedDelimitersXPP Newextarrow Require begingroup begingroupSandbox colorlet def definecolor definecolorset edef endgroup futurelet gdef global let mathtoolsset newcolumntype newcommand newenvironment newgathered newtagform providecommand renewcommand renewenvironment renewgathered renewtagform require setOptions usetagform xdef
+// environments: (none)
+// mathjax: 3.2.2 4.1.3
+const WRITING_TEX = "bbox|class|csname|cssId|data|href|html[A-Za-z]*|mmlToken|require|style|unicode|url";
+const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDelimiterX|DeclarePairedDelimiterXPP|DeclarePairedDelimiters|DeclarePairedDelimitersX|DeclarePairedDelimitersXPP|Newextarrow|Require|begingroup|begingroupSandbox|colorlet|def|definecolor|definecolorset|edef|endgroup|futurelet|gdef|global|let|mathtoolsset|newcolumntype|newcommand|newenvironment|newgathered|newtagform|providecommand|renewcommand|renewenvironment|renewgathered|renewtagform|require|setOptions|usetagform|xdef";
+const DEFINING_ENVIRONMENTS = "";
+// END generated-macros
+const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
 export function compileIR(question){
   const teacher=createTeacherCode();
-  const {keyval,operand,safeName}=teacher;
+  const {keyval,operand,castextOperand,safeName}=teacher;
   const inputs=question.inputs.map(i=>safeName(i.name,'input'));
   inputs.forEach(n=>teacher.state.inputs.add(n));
   // The names the question binds decide whether e and i are the constants %e and %i in this question.
@@ -80,7 +94,18 @@ export function compileIR(question){
     function list(nodes){return '["%root"'+nodes.map(n=>','+visit(n)).join('')+']';}
     function visit(n){
       if(++count>3000)fail(where,'CASText exceeds its node bound');
-      if(n.kind==='CTPRaw')return literal(n.value);
+      if(n.kind==='CTPRaw'){
+        const unsafe=UNSAFE_TEX.exec(n.value);
+        if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
+        return literal(n.value);
+      }
+      if(n.kind==='CTPIOBlock'&&n.channel==='facts'){
+        // [[facts:name]] is a fixed text: stack_fact_sheets::display replaces it in the displayed text by renderer.php fact_sheet(),
+        // a div with the sheet's title and text. A name that STACK has no sheet for is its validation error.
+        const sheet=Object.hasOwn(data.factSheets,n.variable)?data.factSheets[n.variable]:null;
+        if(!sheet)fail(where,'unknown fact sheet '+n.variable);
+        return literal('<div class="factsheet"><h5>'+sheet.name+'</h5>'+sheet.fact+'</div>');
+      }
       if(n.kind==='CTPIOBlock'){
         if(!['input','validation','feedback'].includes(n.channel))fail(where,'unsupported IO channel '+n.channel);
         if(n.channel==='feedback'?!question.prts.some(p=>p.name===n.variable)&&!(n.variable==='checker'&&question.checker):!inputs.includes(n.variable))fail(where,'unknown IO target '+n.variable);
@@ -94,14 +119,44 @@ export function compileIR(question){
         return literal(value?String(value.value):String(n.children[0]?.value??''));
       }
       if(n.name==='jsxgraph')return board(n,where);
+      // castext2/blocks/todo.block.php: a comment that the page does not show.
+      if(n.name==='todo')return literal('<!--- stack_todo --->');
+      // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
+      // %_STACK_LANG = code). This build renders in English, as the language data of the compiled question says.
+      if(n.name==='lang'){
+        const code=n.params?.code;
+        if(!code)fail(where,'The "lang"-block needs a code atribute with a singular code or a comma separated list of alternatives.');
+        const wanted=String(code.value).split(',').map(c=>c.trim().toLowerCase().replace(/-/g,'_'));
+        return wanted.includes('en')?list(n.children):'""';
+      }
+      // castext2/blocks/hint.block.php: a details element that the learner opens.
+      if(n.name==='hint'){
+        const title=n.params?.title;
+        if(!title)fail(where,'Hint block requires a title parameter.');
+        return '["%root",'+[literal('<details class="stack-hint"><summary class="btn btn-secondary" >'+String(title.value)+'</summary><div class="stack-hint-content">'),
+          ...n.children.map(visit),literal('</div></details>')].join(',')+']';
+      }
       if(n.name==='latex'||n.name==='raw'){
-        const text=n.children.map(c=>c.value).join(''),parsed=operand(text,where+'/'+n.name),value=parsed.text;
+        const text=n.children.map(c=>c.value).join(''),parsed=castextOperand(text,where+'/'+n.name),value=parsed.text;
         parsed.read.forEach(key=>readOutput.add(key));
-        mathOutput.push(mathOutput===math?exact(value):preview(value,text));
-        if(n.name==='raw')return scope(['ctm_text'],[ec('ctm_text:'+value,where+'/raw'),'string(ctm_text)']);
+        // Names that the expression writes are local to its block (`simp` starts as the simp of the caller).
+        const locals=parsed.written.map(name=>name+':'+name);
+        const withLocals=expression=>locals.length?'block(['+locals.join(',')+'],'+expression+')':expression;
+        const simp=parsed.simp;
+        mathOutput.push(withLocals(mathOutput===math?exact(value):preview(value,text)));
+        if(n.name==='raw'){
+          // raw.block.php:41-100: the simplification that the expression forces is set while it is evaluated.
+          const forced=simp.last===null?[]:['simp:'+bool(simp.last)];
+          if(!forced.length&&!locals.length)return scope(['ctm_text'],[ec('ctm_text:'+value,where+'/raw'),'string(ctm_text)']);
+          return scope(['ctm_text','_ct2_simp',...locals],['_ct2_simp:simp',...forced,ec('ctm_text:'+value,where+'/raw'),'ctm_text:string(ctm_text)','simp:_ct2_simp','ctm_text']);
+        }
         const inMath=mathMode(source.slice(0,n.position.start.offset));
-        return scope(['_ct2_tmp','_ct2_simp'],['_ct2_simp:simp','_ct2_tmp:'+quote(text),ec('_ct2_tmp:'+value,where+'/latex'),
-          'simp:false','_ct2_tmp:ct2_latex(_ct2_tmp,'+quote(inMath?'':'i')+',_ct2_simp)','simp:_ct2_simp','_ct2_tmp']);
+        // latex.block.php:35-104: a forced simp is set before the evaluation; a write of simp outside ev is read back after it.
+        const forced=simp.last===null?[]:['simp:'+bool(simp.last)];
+        const out=simp.outOfEv?['_ct2_simp:simp']:[];
+        const simpArgument=simp.outOfEv||simp.last===null?'_ct2_simp':bool(simp.last);
+        return scope(['_ct2_tmp','_ct2_simp',...locals],['_ct2_simp:simp','_ct2_tmp:'+quote(text),...forced,ec('_ct2_tmp:'+value,where+'/latex'),...out,
+          'simp:false','_ct2_tmp:ct2_latex(_ct2_tmp,'+quote(inMath?'':'i')+','+simpArgument+')','simp:_ct2_simp','_ct2_tmp']);
       }
       if(n.name==='if'){
         const tests=Array.isArray(n.params.test)?n.params.test:[n.params.test];
@@ -120,7 +175,10 @@ export function compileIR(question){
     // is checked here; the board itself is built in the page's sandboxed frame.
     function board(n,where){
       const fail2=message=>fail(where,'JSXGraph block: '+message);
-      if(where!=='question/questiontext')fail2('boards are supported in the question text only, not in feedback or the worked solution');
+      // The question text, the general feedback, the specific feedback and a node's feedback show text to the learner; a
+      // board needs a page to live in, so a note or an input's syntax hint (text that is used as a string) refuses it.
+      if(!/^question\/(?:questiontext|generalfeedback|specificfeedback|prt\/[^/]+\/n\/[^/]+\/(?:true|false)feedback)$/.test(where))
+        fail2('boards are supported in the question text, the general feedback, the specific feedback and the feedback of a response tree node, not in the question note or an input hint');
       const units='vmin|vmax|rem|em|ex|px|cm|mm|in|pt|pc|ch|vh|vw|%';
       const length=new RegExp('^(?:[0-9]+|[0-9]*\\.[0-9]+)(?:'+units+')$');
       const params={};
@@ -181,8 +239,8 @@ export function compileIR(question){
     for(const node of prt.nodes){
       const where='question/prt/'+prt.name+'/n/'+node.name;
       if(!data.answerTests[node.test]&&node.test!=='PythonChecker')fail(where,'unsupported native answer test '+node.test);
-      const student=operand(node.student,where+'/student');
-      const teacher=node.teacher?operand(node.teacher,where+'/teacher'):{text:'""',read:new Set()};
+      const student=operand(node.student,where+'/student',false,true);
+      const teacher=node.teacher?operand(node.teacher,where+'/teacher',false,true):{text:'""',read:new Set()};
       // prt.class.php:641-648: STACK protects the names of two Maxima variables in the test options before parsing them.
       const optionText=node.options?node.options.split('assume_pos').join('assumepos').split('assume_real').join('assumereal'):'';
       // The options are part of the call only for a test that takes them (prt.class.php:615-624, controller.class.php:84-130):
@@ -228,14 +286,14 @@ export function compileIR(question){
     if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
     // STACK evaluates a computed test input with simp:false and prints it with its own
     // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
-    let text;try{text=operand(value,'question test').text;}catch(error){return [key,quote(value)];}
+    let text;try{text=operand(value,'question test',false,true).text;}catch(error){return [key,quote(value)];}
     return [key,dispvalue(text)];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];
-    const source=operand(value.expression,'authored test').text;
+    const source=operand(value.expression,'authored test',false,true).text;
     return [key,/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(source.trim())?quote(source.trim()):exact(source)];
   })))).join(',')+']';
-  return {schema:1,variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
+  return {schema:1,...(boards?{boards}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
     authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',messages:data.messages,latexReplacements:latexReplacements()}};
 }

@@ -67,7 +67,11 @@ SymPy starts `CTMWorker` with `publish: false`, then loads SymPy and the STACK
 checker part from the page. It never assigns or stops `mainPyodide`. Its
 adapter normalizes ctm-checkers' additive `errorDetail` envelope. MathJax and
 matrix input are shared page assets. Error and message arguments are data;
-only backend-sanitized CASText HTML is inserted as HTML.
+author HTML (the question text, the feedback and the feedback of the trees) is cleaned by the page before it is inserted
+(the sanitizer of `ctm-stack.js`, exported as `CTMStackSanitize` only on a page that sets `window.CTMStackTestHooks = true`): it is parsed into an inert template and only listed elements and attributes are kept, so scripts,
+frames, objects, forms, styles, event handler attributes and script URLs do not reach the card; what the card itself writes (inputs, choices,
+boards, validation and feedback places) is on the list. An `id` is kept unless it names something of the page (a property of the window or
+the document, or a name that starts with `ctm`, `stack`, `qpyodide`, `mathjax` or `jxg`); a `name` attribute is dropped. The clean-up is a browser-side filter, not a backend one.
 
 `stack:` settings include `cas`, `lang`, `feedback`, `stop-after`, `save`,
 `source-panels`, and `validation`. The intended validation default is `instant`;

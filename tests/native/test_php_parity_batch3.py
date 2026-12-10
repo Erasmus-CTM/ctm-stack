@@ -123,6 +123,8 @@ def test_the_call_of_a_node_is_the_call_php_builds(tmp_path):
         native = re.sub(r'\s+', '', call).replace('%_C', '')
         while re.search(r'%_E\([^()]*\)', native):
             native = re.sub(r'%_E\(([^()]*)\)', r'\1', native)
+        # A flag that is neither a known evaluation flag nor a variable of the question is checked when the call runs (ctm_bindcheck).
+        native = re.sub(r'ctm_bindcheck\(([^()]*)\)', r'\1', native)
         assert native == php_call, row
         assert simp == ('true' if DATA[row['test']]['simplify'] else 'false'), row
         checked += 1
