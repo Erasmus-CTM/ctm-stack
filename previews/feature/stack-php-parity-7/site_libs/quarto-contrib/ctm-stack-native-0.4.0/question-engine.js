@@ -37,7 +37,9 @@
     'asin acos atan asec acsc acot asinh acosh atanh asech acsch acoth gcd mod matrix').split(' '));
   const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['i','%i'],['%i','%i']]);
   // Convert native display vocabulary, preserving quoted string contents.
-  const written=text=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')?token:token.replace(/^%/,'').replace(/^noun/,''));
+  // `keep`: the names of the question's variables. A constant that has the name of one of them stays written with its %, as a
+  // learner could not type it: the name itself is the author's (`e: %e` makes the bare e forbidden), the constant is not.
+  const written=(text,keep)=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')||(keep&&token[0]==='%'&&keep.has(token.slice(1)))?token:token.replace(/^%/,'').replace(/^noun/,''));
   // The operators that a composed matrix(...) text contributes by its own structure.
   const STRUCTURAL_OPERATORS = ['(', ')', '[', ']', '{', '}', ','];
   // The cells of a composed matrix([a,b],[c,d]) text (the card writes it, an XML test input is one), or null.
@@ -74,6 +76,11 @@
   // form of the answer, and an author's feedback variables, take apart differently). Every other construct keeps its own
   // parentheses.
   const ARITHMETIC = {'+':10,'-':10,'*':20,'/':20,'^':30,'**':30};
+  const RELATIONS = ['<', '>', '<=', '>=', '#'];
+  // The names of at most two characters that the runtime defines as functions (`apropos("")` filtered by `fboundp` on runtime-v3) and that the security
+  // map of STACK does not let a student call: a student's call of one of them would run it. The others of the runtime (cf, gd, km, op, JF, ln) are
+  // functions that the map lets students call.
+  const UNVETTED_SHORT_CALLS = new Set(['at', 'cv', 'dv', 'ed', 'ev', 'go', 'is', 'mi']);
   function learnerSource(tree) {
     let count = 0;
     // Returns [text, precedence]; an atom has the precedence 100.
@@ -98,7 +105,16 @@
         if (children.length === 2) return ['(' + texts.join(' ' + op + ' ') + ')', 100];
       }
       if (n.kind === 'list' || n.kind === 'set') return [(n.kind === 'list' ? '[' : '{') + texts.join(',') + (n.kind === 'list' ? ']' : '}'), 100];
+      // The relations and the postfix factorial of the extended grammar (STACK's student grammar: x<2, 3<=y, x#1, n!, n!!), and a string literal
+      // (the lexer of the admission reads exactly "([^"\\]|\\.)*", so the text is one Maxima string).
+      if (n.kind === 'compare' && RELATIONS.includes(n.value) && children.length === 2) return ['(' + texts.join(n.value) + ')', 100];
+      if (n.kind === 'postfix' && ['!', '!!'].includes(n.value) && children.length === 1) return [(children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + n.value, 100];
+      if (n.kind === 'string' && /^"(?:[^"\\]|\\.)*"$/.test(n.value)) return [n.value, 100];
       if (n.kind === 'call' && calls.has(aliases[n.value] || n.value)) return [(aliases[n.value] || n.value) + '(' + texts.join(',') + ')', 100];
+      // A call that the extended grammar approved (a function that STACK lets a student call and that the refusal lists of the engine do not hold,
+      // or a name of at most two characters that nothing defines): the function is applied as typed. The names of at most two characters that the
+      // runtime defines and that STACK does not let students use stay refused (tests/native/learner-source.test.mjs checks the runtime's own list).
+      if (n.kind === 'call' && n.policy === true && /^[A-Za-z][A-Za-z0-9_]*$/.test(n.value) && !UNVETTED_SHORT_CALLS.has(n.value)) return [n.value + '(' + texts.join(',') + ')', 100];
       // Syntax admission alone does not authorize helper calls or indexing.
       throw fault('This expression is outside the native learner-call subset', 'learner');
     }
@@ -205,6 +221,26 @@
       list = list.slice(item.length + 1);
     }
     return items;
+  }
+  // The inputs that hold text, not an expression (a Maxima string: stack_string_input, stack_freetext_input), and the inputs
+  // whose answer is written on several lines (stack_textarea_input: a list of expressions, stack_varmatrix_input: a matrix).
+  const TEXT_INPUTS = ['string', 'freetext'], LINE_INPUTS = ['textarea', 'varmatrix'];
+  const isText = input => TEXT_INPUTS.includes(input.type);
+  // The length in bytes, as PHP's strlen counts it (the page's worker has no Buffer).
+  const byteLength = text => new TextEncoder().encode(text).length;
+  const FREETEXT_LIMIT = 4096, LINES_LIMIT = 200, CELLS_LIMIT = 256;
+  // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
+  function inputText(input, source) {
+    const text = String(source).trim();
+    if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
+    if (input.type === 'notes') return 'Notes';
+    if (input.type === 'textarea') return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim())).join('\n');
+    if (input.type === 'varmatrix') {
+      const inner = /^matrix\(([\s\S]*)\)$/.exec(text);
+      if (!inner) return written(text);
+      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim()).replace(/\s+/g, '')).join(' ')).join('\n');
+    }
+    return written(text);
   }
   // stack_utils::all_substring_strings
   function substringStrings(text) {
@@ -459,6 +495,18 @@
       return '<span class="stack-answer stack-matrix" data-name="' + safe + '" data-matrix-spec="' + escape(JSON.stringify(spec)) + '" role="group" aria-label="Answer ' + safe + '"></span>';
     }
     if (CHOICE_TYPES.includes(input.type)) return choiceHTMLInput(input, choices[key], safe);
+    if (input.type === 'singlechar') return '<input class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" size="1" maxlength="1" autocomplete="off" spellcheck="false">';
+    if (['freetext', 'textarea', 'notes', 'varmatrix'].includes(input.type)) {
+      // The model answer of a variable-size matrix is a matrix (stack_varmatrix_input::adapt_to_model_answer also reads column vectors c(...),
+      // row vectors r(...) and augmented matrices; this engine does not).
+      if (input.type === 'varmatrix' && teachers[key].type !== 'matrix')
+        throw fault('The model answer of the variable-size matrix input ' + key + ' is not a matrix: the native engine reads matrix(...) only, not c(...), r(...) or aug_matrix(...)');
+      // The syntax hint fills the box (syntaxattribute 0) or is the placeholder (1); the box is as wide as boxsize says, with the rows of the hint.
+      const hint = hints[key] || '', rows = Math.min(40, Math.max(input.type === 'notes' ? 3 : 5, String(hint).split('\n').length + (input.type === 'freetext' ? 3 : 1)));
+      const cols = Math.min(120, Math.max(20, input.boxsize)), placeholder = input.syntaxattribute === 1 && hint ? ' placeholder="' + escape(hint) + '"' : '';
+      return '<textarea class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" rows="' + rows + '" cols="' + cols + '" autocomplete="off" spellcheck="false"' + placeholder + '>'
+        + (input.syntaxattribute === 1 ? '' : escape(hint)) + '</textarea>';
+    }
     if (input.type === 'boolean') {
       // stack_boolean_input::get_choices: false, true and "not answered", the last one selected when nothing was chosen.
       return '<select class="stack-answer stack-choice" data-choice="boolean" data-name="' + safe + '" aria-label="Answer ' + safe + '">'
@@ -675,7 +723,10 @@
       // A choice input takes the key of an option: a test input, which is the value of an option, becomes that key.
       const answer = (index, key, value, raw) => {
         const input = question.inputs.find(i => i.name === key);
-        return input && CHOICE_TYPES.includes(input.type) ? choiceAnswer(input, choices[key], value) : raw ? value : written(value);
+        if (input && CHOICE_TYPES.includes(input.type)) return choiceAnswer(input, choices[key], value);
+        // A test input of a text or a multi-line input is the value that the test names, written as the learner writes it.
+        if (input && !raw && (isText(input) || input.type === 'notes' || LINE_INPUTS.includes(input.type))) return inputText(input, value);
+        return raw ? value : written(value, new Set(Object.keys(prepared.env)));
       };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
         [key,answer(index,key,value,question.qtests[index].inputs[key]?.startsWith('RAW:'))])));
@@ -705,18 +756,60 @@
       this.check(question, variant);
       const c = question.native.compiled, admitted = {}, inputs = {}, blank = new Set();
       const questionVariables = Object.keys(variant.env), authorNames = [...questionVariables, ...question.native.feedbackNames];
+      // One expression that a learner wrote (a line of a textarea, a cell of a variable-size matrix, an answer): {feedback} or {source, canonical}.
+      const one = (input, raw) => {
+        const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true});
+        if (result.status !== 'admitted') return {feedback:result.feedback};
+        try {
+          const source = learnerSource(result.tree), visit = n => [n, ...n.children.flatMap(visit)];
+          if (input.forbidfloat && visit(result.tree).some(n => n.kind === 'number' && /[.eE]/.test(n.value))) return {feedback:'Floats are not allowed'};
+          return {source, canonical:result.canonical, tree:result.tree};
+        } catch (error) { if (error.kind !== 'learner') throw error; return {feedback:error.message}; }
+      };
+      const unreadable = text => text.length > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text);
       for (const input of question.inputs) {
-        if (input.type === 'string') {
-          // Text is kept as typed.
+        if (isText(input) || input.type === 'notes') {
+          // Text is kept as typed. Notes are never graded: their answer is always `true` (stack_notes_input::contents_to_maxima).
           const text = String(answers[input.name] ?? '');
-          const allowEmpty = !!input.inputoptions?.allowempty || !!options.teacher;
+          const allowEmpty = phpTruthy(input.inputoptions?.allowempty) || (!!options.teacher && input.type !== 'notes');
           if (text.trim() === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
-          else if (text.length > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'};
-          else admitted[input.name] = {source:maximaString(text),raw:text,canonical:text};
+          else if (unreadable(text)) inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'};
+          else if (input.type === 'freetext' && byteLength(text) > FREETEXT_LIMIT)
+            inputs[input.name] = {valid:false,latex:'',feedback:'Your answer should not be more than ' + FREETEXT_LIMIT + ' characters long. It is currently ' + byteLength(text) + ' characters.'};
+          else admitted[input.name] = input.type === 'notes' ? {source:'true',expression:true,raw:text,canonical:'true'} : {source:maximaString(text),raw:text,canonical:text};
+          continue;
+        }
+        if (input.type === 'textarea') {
+          // Every non-empty line is an expression; the answer is the list of them (stack_textarea_input::response_to_contents).
+          const text = String(answers[input.name] ?? ''), lines = text.split('\n').map(line => line.trim()).filter(line => line !== '');
+          if (!lines.length) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+          if (lines.length > LINES_LIMIT || text.length > 32768) { inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'}; continue; }
+          const parts = lines.map(line => one(input, line)), bad = parts.filter(part => part.feedback);
+          if (bad.length) inputs[input.name] = {valid:false,latex:'',feedback:[...new Set(bad.map(part => part.feedback))].join(' ')};
+          else admitted[input.name] = {source:'[' + parts.map(part => part.source).join(',') + ']',raw:lines.join('\n'),canonical:'[' + parts.map(part => part.canonical).join(',') + ']'};
+          continue;
+        }
+        if (input.type === 'varmatrix') {
+          // Every non-empty line is a row, its entries are separated by spaces; a short row is filled with ? (QMCHAR), as stack_varmatrix_input does.
+          const text = String(answers[input.name] ?? ''), rows = text.split('\n').map(line => line.trim()).filter(line => line !== '').map(line => line.split(/\s+/));
+          const width = Math.max(0, ...rows.map(row => row.length));
+          const blankCell = cell => cell === '' || cell === '?' || cell === 'null';
+          if (!rows.length || rows.every(row => row.every(blankCell))) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+          if (rows.length * width > CELLS_LIMIT || text.length > 32768) { inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'}; continue; }
+          const cells = rows.map(row => [...row, ...Array(width - row.length).fill('?')].map(cell => cell === '?' ? {source:'QMCHAR',canonical:'?'} : one(input, cell)));
+          const bad = cells.flat().filter(cell => cell.feedback);
+          if (bad.length) {
+            const messages = [...new Set(bad.map(cell => cell.feedback))];
+            if (messages.some(message => /^A comma in your expression/.test(message))) messages.push('In a matrix of variable size use spaces to separate items, not a comma.');
+            inputs[input.name] = {valid:false,latex:'',feedback:messages.join(' ')};
+          } else admitted[input.name] = {source:'matrix(' + cells.map(row => '[' + row.map(cell => cell.source).join(',') + ']').join(',') + ')',raw:rows.map(row => row.join(' ')).join('\n'),
+            canonical:'matrix(' + cells.map(row => '[' + row.map(cell => cell.canonical).join(',') + ']').join(',') + ')'};
           continue;
         }
         const raw = String(answers[input.name] ?? '').trim();
         let feedback = '';
+        // stack_singlechar_input::extra_validation: one character (PHP counts bytes).
+        if (input.type === 'singlechar' && raw && byteLength(raw) > 1) { inputs[input.name] = {valid:false,latex:'',feedback:'You can only enter a single character here.'}; continue; }
         if (input.type === 'boolean') {
           // stack_boolean_input: true, false or nothing (an empty choice is blank, or the answer EMPTYANSWER with allowempty).
           const allowEmpty = phpTruthy(input.inputoptions?.allowempty);
@@ -751,9 +844,9 @@
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
         const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || []};
-        let result = this.admission.admitExpression(raw, checkOptions);
+        let result = this.admission.admitExpression(raw, {...checkOptions, extended: true});
         if (result.status === 'admitted' && cells) {
-          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords})).filter(r => r.status !== 'admitted');
+          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords, extended: true})).filter(r => r.status !== 'admitted');
           if (rejected.length) result = {...result, status:rejected[0].status, feedback:[...new Set(rejected.map(r => r.feedback))].join(' ')};
         }
         if (result.status !== 'admitted') feedback = result.feedback;
@@ -776,7 +869,9 @@
       const rows = [], warnings = [];
       for (const input of question.inputs) {
         const entry = admitted[input.name]; if (!entry) continue;
-        if (input.type === 'string') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
+        if (isText(input)) { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
+        // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
+        if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
         const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
           + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
         const filename = '"/ctm/tmp/native-validation.txt"';
@@ -787,7 +882,7 @@
         // A numerical input takes no variables (its "novars" option); constants such as pi and expressions such as sqrt(2) are numbers.
         if (input.type === 'numerical') checks.push('if ctm_lines#[] then ctm_lines:endcons("This input expects a number.",ctm_lines) '
           + 'else if stack_validate_listofvars(ctm_s)#[] then ctm_lines:endcons("This input expects a number, and so may not contain variables.",ctm_lines)');
-        if (input.type === 'matrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
+        if (input.type === 'matrix' || input.type === 'varmatrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
         checks.push('if length(%ERR)>1 then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
           map([...(input.type === 'numerical' ? [['float', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(simp_floatnump(ctm_s)) else ""'],
               ['rational', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(rational_numberp(ctm_s)) else ""'],
@@ -997,7 +1092,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);
