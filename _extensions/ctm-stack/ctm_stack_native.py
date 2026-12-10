@@ -256,7 +256,7 @@ class NativeBackend:
                     raise VariantError('Assigned native checker identity changed its frozen candidate')
             variants.append({'n':row['entry']['n'] if approved else None,'id':record['id'],'hash':record['hash'],
                 'proposal':not approved,'reviewKey':digest([record['id'],record['hash']]),
-                'display':{k:v for k,v in plan.items() if k.endswith('_html')},'plan':plan})
+                'display':{k:v for k,v in plan.items() if k.endswith('_html') or k=='question_places'},'plan':plan})
         return {'version':2,'id':identifier,'common':{'inputs':question['inputs'],'qtests':question['qtests'],
                 **({'boards':True} if self.prepared_question['native']['compiled'].get('boards') else {}),
                 'checker':{'source':question['checker'],'value':question.get('checker_value',1)} if question.get('checker') else None},

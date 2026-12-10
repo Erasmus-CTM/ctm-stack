@@ -72,6 +72,8 @@ jobs:
       - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       - run: python -m pytest -q tests
+      - name: The commands of MathJax that define or write (the list in ctm-stack.js and author-compiler.mjs is the one the generator wrote)
+        run: node scripts/mathjax-defining-macros.mjs --check
       - run: python -m playwright install --with-deps chromium firefox webkit
       - name: STACK browser checks in Chromium, Firefox and WebKit
         run: |
@@ -85,6 +87,10 @@ jobs:
             CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/tex_safety_browser.py > "$RUNNER_TEMP/tex-safety-$browser.txt" || { cat "$RUNNER_TEMP/tex-safety-$browser.txt"; exit 1; }
             cat "$RUNNER_TEMP/tex-safety-$browser.txt"
             if grep -q SKIPPED "$RUNNER_TEMP/tex-safety-$browser.txt"; then echo "::error::a TeX safety browser test was skipped"; exit 1; fi
+            # The text of a question against the scripts of the page that Quarto builds (the cross-reference and footnote tooltips, Bootstrap's data API): must run, not skip.
+            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/quarto_hooks_browser.py > "$RUNNER_TEMP/quarto-hooks-$browser.txt" || { cat "$RUNNER_TEMP/quarto-hooks-$browser.txt"; exit 1; }
+            cat "$RUNNER_TEMP/quarto-hooks-$browser.txt"
+            if grep -q SKIPPED "$RUNNER_TEMP/quarto-hooks-$browser.txt"; then echo "::error::a Quarto hooks browser test was skipped"; exit 1; fi
           done
       - uses: actions/upload-artifact@v4
         if: always()

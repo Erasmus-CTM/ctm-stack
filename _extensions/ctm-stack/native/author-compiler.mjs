@@ -49,10 +49,20 @@ function mathMode(source) {
   }
   return mode!==null;
 }
-// TeX commands that write into the page (links, ids, classes, styles, attributes), load code, or define a macro or an environment that MathJax keeps for every
-// later formula of the page; the page neutralises them in every text that it typesets (ctm-stack.js, neutraliseTeX, the same list), and a question that writes one
-// in its own text is refused here. \require stays for the extensions that only take TeX.
-const UNSAFE_TEX=/\\(?:(?:href|url|cssId|class|style|unicode|data|mmlToken|csname|bbox|html[A-Za-z]*|def|gdef|edef|xdef|let|futurelet|global|newcommand|renewcommand|providecommand|DeclareMathOperator|newenvironment|renewenvironment|newcolumntype|Newextarrow|setOptions|begingroup|endgroup)(?![A-Za-z])|require(?![A-Za-z])(?!\s*\{\s*(?:ams|boldsymbol|braket|cancel|color|enclose|mathtools|mhchem|physics)\s*\}))/;
+// TeX commands that write into the page (links, ids, classes, styles, attributes), load code (\require, refused whole), or define something that MathJax keeps
+// for every later formula of the page (a macro, an environment, a delimiter, a colour, a tag form, an option); the page neutralises them in every text that it
+// typesets (ctm-stack.js, neutraliseTeX, the same list, which scripts/mathjax-defining-macros.mjs finds in the packages of MathJax 3 and 4), and a question
+// that writes one in its own text is refused here.
+// BEGIN generated-macros (scripts/mathjax-defining-macros.mjs, MathJax 3.2.2, 4.1.3; do not edit by hand)
+// writing: href url cssId class style unicode data mmlToken csname bbox html[A-Za-z]* require
+// defining: DeclareMathOperator DeclarePairedDelimiter DeclarePairedDelimiterX DeclarePairedDelimiterXPP DeclarePairedDelimiters DeclarePairedDelimitersX DeclarePairedDelimitersXPP Newextarrow Require begingroup begingroupSandbox colorlet def definecolor definecolorset edef endgroup futurelet gdef global let mathtoolsset newcolumntype newcommand newenvironment newgathered newtagform providecommand renewcommand renewenvironment renewgathered renewtagform require setOptions usetagform xdef
+// environments: (none)
+// mathjax: 3.2.2 4.1.3
+const WRITING_TEX = "bbox|class|csname|cssId|data|href|html[A-Za-z]*|mmlToken|require|style|unicode|url";
+const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDelimiterX|DeclarePairedDelimiterXPP|DeclarePairedDelimiters|DeclarePairedDelimitersX|DeclarePairedDelimitersXPP|Newextarrow|Require|begingroup|begingroupSandbox|colorlet|def|definecolor|definecolorset|edef|endgroup|futurelet|gdef|global|let|mathtoolsset|newcolumntype|newcommand|newenvironment|newgathered|newtagform|providecommand|renewcommand|renewenvironment|renewgathered|renewtagform|require|setOptions|usetagform|xdef";
+const DEFINING_ENVIRONMENTS = "";
+// END generated-macros
+const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
 export function compileIR(question){
   const teacher=createTeacherCode();
   const {keyval,operand,castextOperand,safeName}=teacher;

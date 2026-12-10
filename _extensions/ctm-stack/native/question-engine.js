@@ -121,23 +121,42 @@
     return '<div class="stack-jsxgraph" data-board="' + meta.id + '"><script type="application/json" class="stack-jsxgraph-code">' + data
       + '</script><p class="stack-jsxgraph-note">This question has an interactive graph; it needs JavaScript.</p></div>';
   }
-  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null) {
+  // `places`, when given, receives where the engine wrote the places of the question's inputs, validations, feedbacks and boards into the text
+  // that it returns: {start, end, kind, name} (kind input, validation, feedback or board; offsets into the returned text, in UTF-16 units). The page
+  // takes its places from this list and from nothing the text itself says (ctm-stack.js, questionFragment): a text that an author wrote and that
+  // looks like a place is text.
+  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null, places = null) {
     const unmask=s=>s.replace(/QMCHAR/g,'?');
     let nodes = 0;
-    function render(v, depth, masked = false) {
+    // `at` is where the returned text begins in the whole text (null inside a board's code, which has no places).
+    function render(v, depth, masked = false, at = null) {
       if (++nodes > 10000 || depth > 64) throw fault('Native CASText output exceeded its bound');
       if (typeof v === 'string') {
         for (const [key, text] of Object.entries(compiled.statics)) v = v.split(key).join(text);
         return masked?unmask(v):v;
       }
       if (!Array.isArray(v)) throw fault('Malformed native CASText output', 'runtime');
-      if (v[0] === '%root') return v.slice(1).map(c => render(c, depth + 1, true)).join('');
+      if (v[0] === '%root') {
+        let position = at, text = '';
+        for (const child of v.slice(1)) {
+          const part = render(child, depth + 1, true, position);
+          text += part;
+          if (position !== null) position += part.length;
+        }
+        return text;
+      }
       if (v[0] === 'ctm_python_feedback' && v.length === 2 && typeof v[1] === 'string') return escape(v[1]);
       if (v[0] === 'smlt' && v.length === 2) { const text=tidy(v[1], compiled); return masked?unmask(text):text; }
-      if (v[0] === 'ioblock' && v.length === 3) { const text=io(v); return masked?unmask(text):text; }
+      if (v[0] === 'ioblock' && v.length === 3) {
+        const text=io(v), shown = masked?unmask(text):text;
+        if (places && at !== null) places.push({start: at, end: at + shown.length, kind: String(v[1]), name: String(v[2])});
+        return shown;
+      }
       if (v[0] === 'jsxgraph' && v.length === 3 && typeof v[1] === 'string') {
         let meta; try { meta = JSON.parse(v[1]); } catch (error) { throw fault('Malformed native board', 'runtime'); }
-        return boardHTML(meta, render(v[2], depth + 1, true));
+        const board = boardHTML(meta, render(v[2], depth + 1, true));
+        if (places && at !== null) places.push({start: at, end: at + board.length, kind: 'board', name: meta.id});
+        return board;
       }
       if (v[0] === '%strans' && v.length === 2) {
         if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
@@ -149,7 +168,7 @@
       }
       throw fault('Unsupported compiled CASText output block: ' + v[0]);
     }
-    return render(value, 0);
+    return render(value, 0, false, places ? 0 : null);
   }
 
   // ---- STACK's multiple choice inputs: dropdown, checkbox, radio (stack/input/dropdown/dropdown.class.php and its two
@@ -671,7 +690,10 @@
         if (field.startsWith('hint:')) continue;
         const target = {questiontext:'question_html', generalfeedback:'generalfeedback_html',
           specificfeedback:'specificfeedback_html', questionnote:'questionnote_html'}[field];
-        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report);
+        // The places of the question text (where its inputs, validations, feedbacks and boards stand in `question_html`) travel beside it.
+        const places = field === 'questiontext' ? [] : null;
+        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report, places);
+        if (places) variant.question_places = places;
       }
       if (report.length) variant.warnings = [...new Set(report)];
       return variant;

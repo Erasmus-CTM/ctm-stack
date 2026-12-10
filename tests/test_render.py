@@ -429,6 +429,19 @@ def test_lua_shell_uses_api_two_and_stack_settings_without_source_panels():
     assert descriptor['adapter'] == 'backends/sympy.js'
 
 
+def test_a_card_without_its_script_has_nothing_to_press_and_says_so_in_the_page_language():
+    """The build writes the buttons disabled and their rows hidden (ctm-stack.js enables and shows them when the card is set up), and the notice that stands
+    where the question will be is in the language of the page."""
+    notices = {'en': 'This question needs JavaScript.', 'nb': 'Dette spørsmålet krever JavaScript.', 'de': 'Diese Aufgabe benötigt JavaScript.'}
+    for language, notice in notices.items():
+        result, output = _fixture_render('---\nlang: %s\nstack:\n  lang: %s\n---\n' % (language, language) + _card(extra='#| label: pending-%s\n' % language))
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert '<p class="stack-pending" lang="%s">%s</p>' % (language, notice) in output, (language, re.findall(r'<p class="stack-pending"[^>]*>[^<]*</p>', output))
+        assert re.search(r'<div class="stack-toolbar"[^>]*\shidden', output) and re.search(r'<div class="stack-actions"[^>]*\shidden', output), re.findall(r'<div class="stack-(?:toolbar|actions)[^>]*>', output)
+        buttons = re.findall(r'<button type="button" class="stack-(?:new-variant|validate|check|tests)"[^>]*>', output)
+        assert len(buttons) >= 3 and all(' disabled' in button for button in buttons), buttons
+
+
 def test_maxima_selection_stops_at_build_without_a_runtime_fallback():
     env = {key: value for key, value in ctm_parts.render_env().items() if key != 'CTM_STACK_NATIVE_PACKAGE'}
     result, output = _fixture_render(_card(extra='#| cas: maxima\n'), env=env)

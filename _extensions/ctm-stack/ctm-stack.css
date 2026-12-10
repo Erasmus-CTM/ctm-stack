@@ -6,6 +6,7 @@
   border-left: 5px solid var(--ctm-modes-button-border);
   border-radius: var(--ctm-button-radius);
 }
+.ctm-stack [hidden] { display: none !important; }
 .ctm-stack .stack-prompt { line-height: 1.65; }
 .ctm-stack input.stack-answer {
   max-width: 100%; padding: .45rem .6rem; margin: .2rem .25rem;

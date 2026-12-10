@@ -341,8 +341,13 @@ What a question may do:
   library file that opens during a program after the baseline is not in it: the worker is retired with an error instead of being reused.
   What the layer does not see, so that these are the limits of what a program cannot carry to the next one: Lisp variables that are not the value of a
   Maxima symbol (the specials named `*...*`), the tables and caches that the Lisp functions of the library keep, containers that are not reachable from a
-  baseline symbol as a value, a property or a list in them (the search is bounded: 4 levels, 60 nodes for each place), elements of a container past the
-  copy budget (100 000 cells for each), and structures. The build refuses the ways to write such state that it knows (see below), and the
+  baseline symbol as a value, a property or a list in them (the search is bounded, and these are its bounds: from the value of a baseline symbol it follows the
+  first 59 elements of a list and, in each of those elements that is a list, its first 59 elements (a container that is one of those elements is found), so a
+  list nested in a list nested in the value is not walked; a property or a value of the property store is looked at as it is, as a container and not as a list, so a container that only sits in a list
+  in a property is not found; inside a container that it found it looks through the contents to 7 containers deep from a value and 6 from a property;
+  `ctm-g-find`), a list in a container that is deeper than 100 levels or larger than the copy budget (100 000 cells for each element of a container,
+  20 000 for the value of a symbol, 2 000 for its user properties), which `ctm-g-copy` does not copy: it keeps the live list, so a change made to it in place is
+  not undone, and structures. The build refuses the ways to write such state that it knows (see below), and the
   layer is the second line for the ways it does not know.
   `tests/native/author-isolation.test.mjs` (third part) declares each of the seven features on a new symbol and every feature that `declare` accepts,
   changes a library list in place, changes the hashed arrays of the library through a variable, through a second name and by a trusted Maxima write
@@ -401,57 +406,97 @@ head of a call and the value of the function argument. This engine adds, in `tea
    definition is `local` to the program, so it cannot reach the next question either way. A definition inside the right side of a
    definition is refused: it would define a global function when the outer one is called.
 
-The text that reaches the page. A question's TeX is typeset by MathJax in the page of the learner, which is not isolated from the site. MathJax
-lets TeX write links (`\href`, `\url`), ids (`\cssId`), classes, styles and attributes (`\class`, `\style`, `\bbox`, `\data`, `\mmlToken`), set
-a character from a code (`\unicode`), load extensions (`\require`) and build a command from text (`\csname`): a link with the scheme
-`javascript:` runs script when it is clicked, an id names an object of the page, a style loads a URL. Three layers: (1) the build refuses a
-question whose own text (question text, feedback, general feedback, tree feedback) contains one of these commands (the list `UNSAFE_TEX`
-of `author-compiler.mjs`; `\require{mhchem}` and the other extensions that only take TeX stay, the chemistry questions of the library use
-it). The list also holds the commands that define a macro or open a group (`\def`, `\gdef`, `\edef`, `\xdef`, `\let`, `\futurelet`, `\global`,
-`\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareMathOperator`, `\newenvironment`, `\renewenvironment`, `\newcolumntype`, `\Newextarrow`,
-`\setOptions`, `\begingroup`, `\endgroup`): the macros of a card live in the TeX input jax of the page and last until the page is closed, so one
-`\def\pi{...}` in a question would change the math of every other card and of the page itself; (2) the page writes every text that it is about to typeset (what the author computed, and a learner's words that feedback repeats)
-with a zero-width space after the backslash of those commands, which TeX reads as another, undefined, command (`neutraliseTeX` in
-`ctm-stack.js`; it first joins the text that comments and `wbr` split). Every text node is neutralised, in a `<pre>` or `<code>` too: MathJax
-typesets inside those when they carry a class that the page names for processing (`mathjax_process`, or what the page configured), and the
-text of a computed value reaches them through `{@...@}`, where the build cannot read it. The sanitizer of the author's HTML also removes the classes that
-steer MathJax (its processing and ignore classes, the default and the configured ones, in any case, and `mjx-` and `MathJax` classes) and the
-classes and `data-` attributes that name the places of the card, except on an element that has exactly the shape of a place that the build wrote
-for an input that the question declares (a `span` with the classes and the `data-matrix-spec` of a matrix whose name is that of the input, an `input`, a
-choice, a validation or feedback place), so that the text of a question cannot make a node that looks like a place of the card and that the script of
-the card then fills or reads; the `data-` attributes that begin with `ctm`, `stack`, `ai`, `backend`, `validation`, `mathjax`, `lang` or `stop` are dropped
-in all cases; (3) the MathJax of the page is limited in the same way whoever loaded it. When this component
-starts MathJax it loads `ui/safe` with the policy `SAFE_MATHJAX` (links only http and https, no ids, classes or styles). A page that loaded its own
-MathJax without `ui/safe` (Quarto's `html-math-method: mathjax` loads `tex-chtml-full`, which the site's own `_quarto.yml` uses) cannot get it added after
-the start, so `guardMathJax` in `ctm-stack.js` gives its TeX input jax two filters that act on the math items inside a `.ctm-stack` card and on no other: before
-the TeX is read, the commands above are neutralised in the string that MathJax parses, and after it is read, the tree that MathJax built
-loses every id, class, style, source and `data-` attribute and every link that is not an equation reference, whatever command wrote it.
-This holds when MathJax was loaded before or after this component, and when the page typesets the card itself (`MathJax.typesetPromise()` on the
-whole page); a MathJax that is not a MathJax 3 with filter lists on its TeX input is limited by (1) and (2) only.
+The text that reaches the page. A question's text is written by its author (and, where it holds `{@...@}`, by values that the build cannot read), it sits
+in the page of the learner, and that page is not isolated from the site: it has MathJax, which lets TeX write into the page, and the scripts of Quarto
+(cross-reference and footnote tooltips, Bootstrap's data API, code-copy buttons, tab sets, callouts, the margin layout, search), which find their elements by
+class, role, data attribute, id and tag and act on them whoever wrote the element. Everything on a list, nothing on a denylist:
 
-Order, which matters because Quarto loads `tex-chtml-full` synchronously in the `<head>`: (a) the page that Quarto builds holds no text of the question
-at all, neither the question text nor a value computed in it nor the feedback (the card holds a notice that it needs JavaScript, and the data of the
-question in a `<script type="application/json">` in which `<`, `>` and `&` are written as `\u003c`, `\u003e` and `\u0026`, so that neither `</script` nor
-`<!--` can be written there); the text is inserted by `ctm-stack.js` through the sanitizer, so a page whose script does not load, or is blocked,
-shows no text and runs nothing from the question; (b) when `ctm-stack.js` runs (a script at the end of the body) a MathJax that the page loaded in the head without `defer`
+1. *The author's HTML is cleaned by allow lists.* The page never inserts it as written. `ctm-stack.js` parses it into an inert template and keeps an element only if its tag
+   is on the list of `SAFE_HTML` (text, lists, tables, `a`, `img`, `audio`, `video`, `details`, inline SVG with a short list of its own: no `aside`, `main`, `nav`,
+   `header`, `footer`, `section`, `article`, `mark`, no form control; `script`, `style`, `iframe`, `object`, `embed`, `form`, `math`, `svg` elements that are not
+   on the SVG list and every element of another namespace go with their content, any other tag is replaced by its content), and an attribute of a kept element only if
+   it is on the list of that tag and its value (read with each run of white space as one space and none at its ends) has the form that the list names: `class` (the tokens of `SAFE_CLASSES` only), `style` (a short list of
+   properties with a pattern for each value; no `position`, `z-index`, `overflow`, `url()`, `var()`, `!important`, comment or escape; one value out of
+   pattern drops the whole attribute), `title`, `lang`, `dir`, `role` (`presentation`, `none` and `img` only), `aria-label`, `aria-hidden`, and per tag the
+   measures and alignments of tables and images, `href` of a link (`http`, `https`, `mailto` or `ctm-stack-file:`; every link gets `rel="noopener noreferrer"`),
+   `src` of an image (the same, and `data:image/png|jpeg|gif|webp`), the list attributes (`start`, `type`, `value`, `reversed`) and `open` of `details`. No `id`,
+   no `name`, no `form`, `formaction` or `target`, no event handler and no `data-` or `aria-` attribute but `aria-label` and `aria-hidden` is kept (they are the keys by which
+   Quarto's cross-reference tooltips (`a.quarto-xref`, `a[role=doc-noteref]`, `a[role=doc-biblioref]`, `data-footnote-href`, `data-cites`: they fetch the page that the
+   `href` names and put its HTML into a tooltip), Bootstrap's popovers and tab sets (`data-bs-toggle`, `data-bs-target`, `data-bs-content`), the anchors and the code-copy
+   buttons find their elements). The classes that stay are the ones that the 2691 questions of the corpus use and that nothing on a page selects: `HELM_parts`,
+   `HELM_parts_inline`, `HELM_exercise`, `HELM_solution`, `HELM_figure`, `HELM_table`, `HELM_example`, `HELM_keypoint` (the HELM workbooks' layout), `proof`, `proof-block`,
+   `proof-line`, `proof-num`, `proof-step`, `atto_image_button_text-bottom`, `atto_image_button_middle` (the editor's image alignment), `fa`, `fa-check`, `fa-times`,
+   `fa-adjust`, `img-fluid`, `img-responsive`, `btn`, `btn-secondary` (the title of a `[[hint]]`), `correct`, `incorrect`, `partiallycorrect`, `partially`, `noindent`,
+   `header`, `center`, `odd`, `definition`, `nolink`, `multilang`, `free-text-container` and `editor-indent`. The corpus classes `math`, `inline`, `display` and
+   `stack-comment` are dropped: pandoc's and Quarto's own scripts look for `math` (to typeset it with KaTeX) and MathJax needs none of them. The corpus has two `id`s (one inside a `[[quid]]` block, which is not HTML, and one random string), no `name` or `data-`
+   attribute and three links, all `https`: a reference by `#id` in a question text is not kept (`href` of a link is a web address only). The page as built is
+   checked against every selector that the scripts of a built page use (`tests/quarto_hooks_browser.py`, in Quarto 1.8.27 and a newer one), and a hostile text that
+   holds every class, role, attribute and tag of those scripts leaves only what the lists name (`tests/tex_safety_browser.py`).
+2. *The places of the card are made by the page.* The inputs, their validation messages, the feedback places of a tree and the boards are not in the author's text:
+   the engine records where each one stands in the text of a variant (`display.question_places`, a list of `{start, end, kind, name}`; the SymPy backend's are
+   computed by `question-variants.py` from its renderer's output), the page cuts the text at those offsets, puts an element with a random token of the page load
+   in each gap, cleans the whole text as author HTML (nothing in it can carry the token, the class or the data of a place) and replaces each surviving marker by the
+   element that the page itself makes from the engine's markup, read as data (`makePlace`) and checked against the inputs that the question declares: an input of an unknown name,
+   a second one of a name, a markup that is not the one of that input's type is not made. So an exact copy of the markup of a place in an author's text is not a place, and a
+   card has exactly one input for each declared name. A variant without `question_places` and a question with declared inputs, or a list that is not valid, is refused
+   (the card is an error state).
+3. *TeX.* MathJax lets TeX write links (`\href`, `\url`), ids (`\cssId`), classes, styles and attributes (`\class`, `\style`, `\bbox`, `\data`, `\mmlToken`), set a
+   character from a code (`\unicode`), build a command from text (`\csname`), load a file (`\require`: refused whole, the build and the page) and define something that
+   MathJax keeps for every later formula of the page: a macro, an environment, a delimiter (`\DeclarePairedDelimiter`, `X`, `XPP` and the plural forms of mathtools), a colour
+   (`\definecolor`), a tag form (`\newtagform`, `\renewtagform`, `\usetagform`), an option (`\setOptions`, `\mathtoolsset`) or a group (`\begingroup`). A link with the
+   scheme `javascript:` runs script when it is clicked, an id names an object of the page, a style loads a URL, and a macro of a card would change the math of every other
+   card and of the page. Three layers hold: (a) the build refuses a question whose own text (question text, feedback, general feedback, tree feedback) contains one of these
+   commands (`UNSAFE_TEX` of `author-compiler.mjs`); the list of the defining names is made by `scripts/mathjax-defining-macros.mjs`, not by hand: it loads every TeX package
+   of MathJax 3.2.2 and 4.1.3 (34 and 41 packages), converts each of their 1259 and 1500 macros and 65 and 69 environments with 28 argument shapes (5 for an environment), each also after a set of definitions (so that a
+   name that needs something to exist, such as `\usetagform`, can change it), and a name is on the list when the state of the TeX input jax afterwards is not the state before (the table of every map of
+   macros, environments, delimiters and characters, the options, the data of the packages, the tag state, the column types) or when a battery of reference formulas reads differently; the state is
+   put back with the very code that `ctm-stack.js` ships (`snapshotTeX`/`restoreTeX`) and the script fails if the fingerprint or the battery differ after that, so every name
+   that it finds is state that the page restores. The names go into `ctm-stack.js` and `author-compiler.mjs` between `BEGIN generated-macros` and `END generated-macros`, with a few names kept by
+   hand (the ones that earlier lists held and the ones that the review named: `\newgathered`, `\renewgathered`, `\DeclarePairedDelimiterXPP`, `\usetagform`, `\mathtoolsset`,
+   `\definecolor`, `\colorlet`); `node scripts/mathjax-defining-macros.mjs --check` fails when the blocks and `scripts/mathjax-defining-macros.json` do not agree, with `--probe` also
+   when MathJax gives other names. (b) The page writes every text that it is about to typeset with a zero-width space after the backslash of those commands, which TeX reads as another, undefined, command
+   (`neutraliseTeX` in `ctm-stack.js`; it first joins the text that comments and `wbr` split). Every text node is neutralised, in a `<pre>` or `<code>` too: MathJax typesets inside those
+   when they carry a class that the page names for processing, and the text of a computed value reaches them through `{@...@}`, where the build cannot read it. (c) The state of
+   the page's MathJax is kept: before each formula of a card is read, the TeX input jax's tables of macros, environments, delimiters and characters, its list of maps, its
+   options, the data of its packages, its tags (equation counters, labels, tag forms) and its column types (`\newcolumntype`, MathJax 4) are copied, and right after the formula (the two filters run one after the other in one synchronous conversion, so
+   nothing of the page is typeset in between) they are put back, in place. This does not depend on the list: `tests/tex_safety_browser.py` switches the list off with a test hook and still
+   finds every definition gone from the other card, the page and the next formula of the same card, on MathJax 3.2.2 and 4.1.3, in a static text and in a computed value. A jax whose state cannot be kept (no tables to find) does not
+   typeset the card's math at all.
+4. *The MathJax of the page is limited whoever loaded it.* When this component starts MathJax it loads `ui/safe` with the policy `SAFE_MATHJAX` (links only http and https, no
+   ids, classes or styles). A page that loaded its own MathJax without `ui/safe` (Quarto's `html-math-method: mathjax` loads `tex-chtml-full` (Quarto 1.8, MathJax 3) or `tex-chtml` (Quarto 1.11, MathJax 4), which the
+   site's own `_quarto.yml` uses) cannot get it added after the start, so `guardMathJax` gives its TeX input jax two filters that act on the math items inside a `.ctm-stack` card and on no other: before
+   the TeX is read, the commands above are neutralised in the string that MathJax parses and the state is kept, and after it is read the state is put back and the tree that MathJax built
+   loses every id, class, style, source and `data-` attribute and every link that is not an equation reference, whatever command wrote it. This holds when MathJax was loaded before or after
+   this component, and when the page typesets the card itself (`MathJax.typesetPromise()` on the whole page); a MathJax that is not a MathJax 3 or 4 with filter lists and tables on its TeX input (MathJax 2, a
+   configuration whose script failed to load) is not used for a card: the card's TeX stays text.
+
+Order, which matters because Quarto 1.8 loads `tex-chtml-full` synchronously in the `<head>` and Quarto 1.11 loads `tex-chtml` with `defer`, and neither writes a configuration object: (a) the page that Quarto builds holds no text of
+the question at all, neither the question text nor a value computed in it nor the feedback (the card holds a notice that it needs JavaScript, in the language of the page, and the data of the
+question in a `<script type="application/json">` in which `<`, `>` and `&` are written as `<`, `>` and `&`, so that neither `</script` nor
+`<!--` can be written there; its buttons are written `disabled` and the rows that hold them `hidden`, and the script enables and shows them when the card is set up); the text is inserted
+by `ctm-stack.js` through the sanitizer, so a page whose script does not load, or is blocked, shows no text, has nothing to press and runs nothing from the question; (b) when `ctm-stack.js` runs (a script at the end of the body) a MathJax that the page loaded in the head without `defer`
 has its TeX input jax and has typeset nothing yet, and `mathGuard` puts the two filters in then, synchronously, before the first typesetting of the page; a
-MathJax whose script has not run yet (loaded with `defer`, as newer Quarto does) is still the page's configuration object, and the `startup.ready` hook in it
-is wrapped, so that the filters go in as soon as its document and TeX input jax exist and before it queues the typesetting of the page (the component waits for that script rather than loading a second MathJax over it); and again when
+MathJax whose script has not run yet (loaded with `defer`) is still nothing at all, or the page's configuration object: the component takes the place of `window.MathJax` (a configuration object of its
+own when the page made none, which is what Quarto 1.11 needs; the page's own configuration, if it assigns one later or has one, is hooked as it is, and is kept) and wraps `startup.ready`, which
+MathJax calls when its components are loaded and before it queues the typesetting of the page, so that the filters go in as soon as its document and TeX input jax exist (the component waits for that script rather than loading a second MathJax over it); and again when
 MathJax has started, if it was not there yet; (c) until that has happened the cards carry the classes `tex2jax_ignore` and `mathjax_ignore`, which the
 page's typesetting skips, and the script takes them off a card just before it typesets that card itself; a page that configured other ignore classes
 does not skip them, so the filters, which act on every math item inside a card, are the defence and the classes only a second one; (d) each card starts in a `try`: a card that cannot start (its data does
 not parse, its backend is missing, an input of it throws) is emptied, its buttons are disabled and it shows the error of question data, and the next card
-starts as usual. The functions `CTMStackSanitize`, `CTMStackSetAuthorHTML`, `CTMStackTypeset` and `CTMStackMathGuard` that the tests call are exported
+starts as usual; (e) the MathJax that the cards use is decided once for the page (`ensureMathJax`: the first card asks, every card gets the same answer, a failure too, and no card waits for it again): the component
+waits until MathJax has started, every script of the page that names MathJax has loaded or failed, or the page has loaded (a ceiling of 60 seconds, counted once), then uses the MathJax of the page when it has filters,
+starts its own with `ui/safe` when there is only a configuration, and for anything else (MathJax 2, a MathJax that did not load) makes the math of the cards an error: it is never typeset unguarded.
+The functions `CTMStackSanitize`, `CTMStackSetAuthorHTML`, `CTMStackSetQuestion`, `CTMStackTypeset`, `CTMStackMathGuard` and `CTMStackTeXTests` that the tests call are exported
 only on a page that sets `window.CTMStackTestHooks = true` before the script; a production page has none of them.
-A question's `id` is kept by the sanitizer unless it names something of the page: a name of the window or document, or one that begins
-with the prefixes of the page's own globals (`ctm`, `stack`, `qpyodide`, `mathjax`, `jxg`, `mathexercise`, `pyexercise`, `aifeedback`,
-`matrixinput`, `pyodide`, `loadpyodide`, `sre`). Browser tests in `tests/native_card_php_parity.py` (one question whose values hold the
+Browser tests in `tests/native_card_php_parity.py` (one question whose values hold the
 hostile TeX, one where the learner types it; every link is clicked; the page as built holds none of the text and a `<img onerror>` or `<svg onload>`
-in a question runs nothing at load, also with `ctm-stack.js` blocked; a forged place stops no other card) and in `tests/tex_safety_browser.py` (a page
-whose MathJax is `tex-chtml-full` without `ui/safe`, loaded before this component, with the commands in a paragraph, in a `<pre class="mathjax_process">`, in a
+in a question runs nothing at load, also with `ctm-stack.js` blocked, where the buttons are disabled and hidden; a card with exact copies of its own places in its text has one input and one validation) and in `tests/tex_safety_browser.py` (pages
+shaped as Quarto 1.8.27 and Quarto 1.11.9 emit them, with no configuration object, and pages with a configuration and ignore classes of their own; the commands in a paragraph, in a `<pre class="mathjax_process">`, in a
 `<code>`, in a value and in a learner's text; every link is clicked and no script may run, and no id, class or style of MathJax's output may come from the
-text; the first typesetting of a page whose cards hold text at load; a macro defined in one card; a card that cannot start next to one that can) run on
-Chromium, Firefox and WebKit.
+text; the first typesetting of a page whose cards hold text at load; what a card defines, with and without the list; a MathJax 2 page, a script named `mathjax` that is not MathJax and a MathJax that does not load, which cost no card
+any time; the allow lists walked over a hostile text; places and copies of places; a card that cannot start next to one that can) and `tests/quarto_hooks_browser.py` (pages built by Quarto 1.8.27 and
+a newer one, around a question that holds every element that the scripts of the page act on, hostile, and a second origin that answers every request: none is asked, no script runs, no tooltip exists; every
+selector of the page's scripts that matches the text matches a tag only) run on Chromium, Firefox and WebKit.
 
 What stays refused, and why:
 

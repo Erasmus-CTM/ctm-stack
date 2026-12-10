@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {compileIR} from '../../_extensions/ctm-stack/native/author-compiler.mjs';
 
 function question(text, variables='x:1;') {
@@ -354,16 +355,25 @@ test('an evaluation flag keeps its value; a value that would run code is refused
 test('TeX that writes into the page, loads code or defines a macro of the page is refused in a question text; the ordinary commands are not', () => {
   // The page neutralises the same commands in every text that it typesets (ctm-stack.js, UNSAFE_TEX); the build refuses what it can see.
   const refused = ['href{javascript:alert(1)}{x}', 'url{x}', 'cssId{a}{x}', 'class{a}{x}', 'style{color:red}{x}', 'unicode{x41}', 'data{a=b}{x}', 'mmlToken{mi}{x}', 'csname href\\endcsname', 'bbox[red]{x}', 'htmlClass{a}{x}',
-    'require{html}', 'def\\pi{x}', 'gdef\\pi{x}', 'edef\\pi{x}', 'xdef\\pi{x}', 'let\\pi\\alpha', 'futurelet\\a\\b\\c', 'global\\def\\pi{x}', 'newcommand{\\pi}{x}', 'renewcommand{\\pi}{x}', 'providecommand{\\pi}{x}',
-    'DeclareMathOperator{\\pi}{x}', 'newenvironment{a}{b}{c}', 'renewenvironment{a}{b}{c}', 'newcolumntype{a}{b}', 'Newextarrow{\\a}{1,2}{3}', 'setOptions[tex]{tags=all}', 'begingroup', 'endgroup'];
+    'require{html}', 'require{mhchem}', 'require{ams}', 'Require{x}', 'def\\pi{x}', 'gdef\\pi{x}', 'edef\\pi{x}', 'xdef\\pi{x}', 'let\\pi\\alpha', 'futurelet\\a\\b\\c', 'global\\def\\pi{x}', 'newcommand{\\pi}{x}', 'renewcommand{\\pi}{x}', 'providecommand{\\pi}{x}',
+    'DeclareMathOperator{\\pi}{x}', 'newenvironment{a}{b}{c}', 'renewenvironment{a}{b}{c}', 'newcolumntype{a}{b}', 'Newextarrow{\\a}{1,2}{3}', 'setOptions[tex]{tags=all}', 'begingroup', 'endgroup',
+    // mathtools, color and the tag forms: they define a delimiter, a colour, a tag form or an option that MathJax keeps for every later formula of the page
+    'DeclarePairedDelimiter{\\a}{(}{)}', 'DeclarePairedDelimiterX{\\a}[1]{(}{)}{#1}', 'DeclarePairedDelimiterXPP{\\a}[1]{}{(}{)}{}{#1}', 'DeclarePairedDelimiters{\\a}{(}{)}',
+    'newtagform{a}[]{(}{)}', 'renewtagform{a}[]{(}{)}', 'usetagform{a}', 'mathtoolsset{centercolon=true}', 'newgathered{a}{b}{c}{d}', 'renewgathered{a}{b}{c}{d}',
+    'definecolor{red}{RGB}{0,128,0}', 'colorlet{a}{red}'];
   for (const command of refused) {
     for (const wrap of [text => '\\(\\' + text + '\\)', text => '$$\\' + text + '$$', text => '\\[\\' + text + '\\]'])
       assert.throws(() => compileIR(question(wrap(command))), /writes the TeX command/, command);
   }
   // Words that start like a refused command, and the commands that are ordinary, are not.
   for (const fine of ['\\left(x\\right)', '\\deg x', '\\det A', '\\defined', '\\letter', '\\globally', '\\classical', '\\datum', '\\urlx', '\\styles',
-    '\\require{mhchem}', '\\require{ams}', '\\mathrm{d}x', '\\frac{1}{2}', '\\text{def}', '\\newline', '\\begin{matrix}1\\end{matrix}'])
+    '\\requirement', '\\newtag', '\\definite', '\\mathrm{d}x', '\\frac{1}{2}', '\\text{def}', '\\newline', '\\begin{matrix}1\\end{matrix}'])
     assert.doesNotThrow(() => compileIR(question('\\(' + fine + '\\)')), fine);
+  // Every name that scripts/mathjax-defining-macros.mjs found in MathJax 3 and 4 is refused too (the list is generated from the packages, see the script).
+  const generated = JSON.parse(readFileSync(new URL('../../scripts/mathjax-defining-macros.json', import.meta.url), 'utf8'));
+  assert.ok(generated.defining.length >= 20 && generated.mathjax.length === 2, JSON.stringify(generated.mathjax));
+  for (const name of generated.defining)
+    assert.throws(() => compileIR(question('\\(\\' + name + '\\)')), /writes the TeX command/, name);
   // Also in the text of a feedback.
   const model = question('ok');
   model.inputs = [{name: 'ans', type: 'algebraic', teacher: 'a'}];

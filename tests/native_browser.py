@@ -11,6 +11,7 @@ about it is observed from the page and, for the sandbox, from inside the frame.
 import functools
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
@@ -386,17 +387,16 @@ HOSTILE_HTML = [
     '<img id="CTMStackFiles" src="ctm-stack-file:x.png"><a id="location" name="x">l</a><p id="document" class="a">t</p><img id="top" name="y"><b id="addEventListener">z</b><b id="toString">z</b>',
     '<div class="stack-jsxgraph"><script>window.__ran=17</script></div><script type="application/json" class="stack-jsxgraph-code">window.__ran=18</script>',
 ]
-# What the card writes itself, and the text of an ordinary question: kept as it is.
+# The text of an ordinary question and what the clean-up makes of it: kept (the style is written the way the browser writes the properties that were kept, the
+# link gets its rel, an id goes). What the card makes itself (its inputs, validations, boards) is not in the author's text: the page makes it from the places that the
+# build names (tests/tex_safety_browser.py).
 KEPT_HTML = [
-    '<div class="stack-jsxgraph" data-board="b1"><script type="application/json" class="stack-jsxgraph-code">{"a":1}</script><p class="stack-jsxgraph-note">n</p></div>',
-    '<input class="stack-answer" data-name="ans1" aria-label="Answer ans1" size="15" autocomplete="off" placeholder="x">',
-    '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="a" aria-label="Answer a"><option value="">x</option><option value="1">y</option></select>',
-    '<div class="stack-answer stack-choice" data-choice="radio" data-name="r" role="radiogroup"><div class="option"><label><input type="radio" value="1"> <span class="stack-choice-label">x</span></label></div></div>',
-    '<span class="stack-validation" data-name="a" aria-live="polite"></span><span class="stack-feedback" data-name="prt1"></span>',
-    '<p style="text-align:center">\\(x^2\\) <b>b</b> <a href="https://example.org/" rel="noopener noreferrer">l</a></p><table><tbody><tr><td rowspan="2" style="width:10px">1</td></tr></tbody></table>',
-    '<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">',
-    '<img id="pic" src="ctm-stack-file:pic.png"><p id="note-1">n</p><a href="#note-1" rel="noopener noreferrer">to the note</a>',
-    '<svg><g><path d="M0 0" fill="red"></path></g></svg>',
+    ('<p style="text-align:center">\\(x^2\\) <b>b</b> <a href="https://example.org/">l</a></p><table><tbody><tr><td rowspan="2" style="width:10px">1</td></tr></tbody></table>',
+     '<p style="text-align: center">\\(x^2\\) <b>b</b> <a href="https://example.org/" rel="noopener noreferrer">l</a></p><table><tbody><tr><td rowspan="2" style="width: 10px">1</td></tr></tbody></table>'),
+    ('<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">', '<img src="ctm-stack-file:pic.png" alt="p" width="10"><img src="data:image/png;base64,AAAA">'),
+    ('<img id="pic" src="ctm-stack-file:pic.png"><p id="note-1">n</p><a href="#note-1">to the note</a>', '<img src="ctm-stack-file:pic.png"><p>n</p><a rel="noopener noreferrer">to the note</a>'),
+    ('<svg><g><path d="M0 0" fill="red"></path></g></svg>', '<svg><g><path d="M0 0" fill="red"></path></g></svg>'),
+    ('<div class="HELM_parts noindent math inline" data-x="1" id="a">t</div><ol type="a"><li>x</li></ol>', '<div class="HELM_parts noindent">t</div><ol type="a"><li>x</li></ol>'),
 ]
 
 
@@ -417,27 +417,29 @@ def test_author_html_is_cleaned_before_it_reaches_the_page():
             page.evaluate("""cleaned => { const host = document.getElementById('host'); host.innerHTML = cleaned;
                 host.querySelectorAll('[src]').forEach(item => item.getAttribute('src')); }""", cleaned)
             assert not any(token in cleaned.lower() for token in ('onerror', 'onload', 'onclick', 'onmouseover', 'javascript', '<iframe', '<object', '<embed', '<form',
-                                                                 '<style', '<base', '<meta', '<link', '<math', 'expression(', 'srcdoc')), cleaned
-            assert cleaned.lower().count('<script') <= (1 if 'stack-jsxgraph-code' in cleaned else 0), cleaned
+                                                                 '<style', '<base', '<meta', '<link', '<math', 'expression(', 'srcdoc', '<script')), cleaned
         page.wait_for_timeout(500)
         assert page.evaluate('window.__ran') is None, page.evaluate('window.__ran')
         assert not errors, errors
-        # An id that names something of the page (a window or document property, the page's own prefixes) is removed, any other is kept.
+        # No identifier of the author's survives: nothing of the page can be named by the text (a window or document property, a prefix of the page's own).
         clobber = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-2])
-        assert 'id=' not in clobber, clobber
-        # Only the card's own board data is a script, and it is kept once.
+        assert 'id=' not in clobber and 'name=' not in clobber, clobber
+        # The card's own board element is not the author's to write: a copy of it has neither its class nor its data nor its script.
         forged = page.evaluate('html => window.CTMStackSanitize(html)', HOSTILE_HTML[-1])
-        assert forged == '<div class="stack-jsxgraph"></div>', forged
-        # What the browser itself makes of the text, so that the engines' own way of writing a node does not matter.
-        places = {'places': {'inputs': ['ans1', 'a', 'r']}}
-        for html in KEPT_HTML:
-            assert page.evaluate('([html, options]) => window.CTMStackSanitize(html, options)', [html, places]) == page.evaluate(
-                "html => { const t = document.createElement('template'); t.innerHTML = html; return t.innerHTML; }", html), html
+        assert forged == '<div></div>', forged
+        for html, expected in KEPT_HTML:
+            assert page.evaluate('html => window.CTMStackSanitize(html)', html) == expected, html
         browser.close()
 
 
 def test_the_page_script_writes_no_author_html_without_the_clean_up():
+    # An assignment to `innerHTML` is the page parsing markup into a live element. The component does it for an inert template only (the clean-up and the places
+    # read its content and never insert it) and for the matrix renderer's own output; a read of `innerHTML` goes through the clean-up again (`authorFragment`).
     source = (ROOT / '_extensions/ctm-stack/ctm-stack.js').read_text(encoding='utf-8')
     for line in source.splitlines():
-        if 'innerHTML' in line and 'template.innerHTML' not in line and 'box.innerHTML' not in line:
-            assert 'renderer.renderHTML' in line, line
+        if 'innerHTML' not in line:
+            continue
+        if re.search(r'\binnerHTML\s*=(?!=)', line):
+            assert re.search(r'\btemplate\.innerHTML\s*=', line) or 'renderer.renderHTML' in line, line
+        else:
+            assert 'authorFragment(' in line or 'return box.innerHTML' in line, line

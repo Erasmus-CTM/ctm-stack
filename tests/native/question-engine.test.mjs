@@ -42,6 +42,25 @@ test('Python feedback bypasses CASText marker expansion and is escaped once',()=
   assert.equal(result,'author text ? QMCHAR //compiler-marker// &lt;plain&gt; &amp;lt;');
 });
 
+test('the engine says where it wrote the places of the question text, so the page does not have to find them in the text',()=>{
+  // A place is a span of the returned text: {start, end, kind, name}; the text between them is the author's (and may hold anything, also a copy of a place's markup).
+  const copy='<input class="stack-answer" data-name="ans1">';
+  const compiled={statics:{'//a//':'head \u{1d465} '+copy+' ','//b//':' <b>tail</b> QMCHAR'}};
+  const io=token=>'<'+token[1]+':'+token[2]+'>';
+  const places=[];
+  const text=casttext(['%root','//a//',['ioblock','input','ans1'],' mid ',['%root','x ',['ioblock','validation','ans1']],' ',['ioblock','feedback','prt1'],'//b//'],compiled,io,null,places);
+  assert.deepEqual(places.map(p=>[p.kind,p.name]),[['input','ans1'],['validation','ans1'],['feedback','prt1']]);
+  for(const place of places)assert.equal(text.slice(place.start,place.end),io(['ioblock',place.kind,place.name]),JSON.stringify(place));
+  assert.ok(text.startsWith('head \u{1d465} '+copy),'the copy of a place that the text holds is no place');
+  assert.equal(text.split(copy).length-1,1);
+  // Without a list the text is the same, and a board is a place of its own.
+  assert.equal(casttext(['%root','//a//',['ioblock','input','ans1'],' mid ',['%root','x ',['ioblock','validation','ans1']],' ',['ioblock','feedback','prt1'],'//b//'],compiled,io),text);
+  const boards=[];
+  const withBoard=casttext(['%root','a ',['jsxgraph',JSON.stringify({id:'board0',refs:{}}),'b=1;'],' z'],compiled,io,null,boards);
+  assert.deepEqual(boards.map(p=>[p.kind,p.name]),[['board','board0']]);
+  assert.ok(withBoard.slice(boards[0].start,boards[0].end).startsWith('<div class="stack-jsxgraph"')&&withBoard.slice(boards[0].end)===' z');
+});
+
 test('a board is page data: its code cannot close the script element or run on the page',()=>{
   const code='var a="</script><img src=x onerror=alert(1)>"; /* \u2028 */ if(a<1&&a>0){}';
   const html=boardHTML({id:'board0',refs:{ans1:'aRef'},width:'400px',height:null,aspect:null},code);

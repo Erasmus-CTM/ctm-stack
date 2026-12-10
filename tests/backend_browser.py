@@ -23,11 +23,14 @@ def browser_for(pw):
 
 
 def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, changed_hash=False):
-    inputs = '<input class="stack-answer" data-name="a"><span class="stack-validation" data-name="a"></span>'
+    field = '<input class="stack-answer" data-name="a">'
+    validation = '<span class="stack-validation" data-name="a"></span>'
+    inputs = field + validation
+    places = [{'start': 0, 'end': len(field), 'kind': 'input', 'name': 'a'}, {'start': len(field), 'end': len(inputs), 'kind': 'validation', 'name': 'a'}]
     data = {'version': 2, 'id': 'future-card', 'common': {'inputs': [{'name': 'a'}], 'qtests': [], 'checker': None},
             'backend': {'id': 'future-backend', 'question': {'opaque': 'question'}},
             'variants': [{'n': 7, 'id': 'seed=9', 'hash': '0123456789abcdef',
-                          'display': {'question_html': inputs}, 'plan': {'opaque': 'plan'}}], 'review': False}
+                          'display': {'question_html': inputs, 'question_places': places}, 'plan': {'opaque': 'plan'}}], 'review': False}
     if variants>1:
         import copy
         data['variants']=[dict(copy.deepcopy(data['variants'][0]),n=i+1,id='seed='+str(i+1),hash=('changed' if changed_hash else 'stable')+str(i+1)) for i in range(variants)]
@@ -44,7 +47,9 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
     page.evaluate('''({behavior, store}) => {
       window.probe = {requests: [], restarts: 0, stops: 0, results: [], clears: 0};
       window.mainPyodide = {publishedSentinel: true};
-      window.MathJax = {typesetPromise: async () => {}, typesetClear: () => {}};
+      // A MathJax 3 as the card requires it (its TeX input jax has the filter lists that the component puts its limits on) that typesets nothing.
+      const jax = {name: 'TeX', preFilters: {add() {}}, postFilters: {add() {}}, parseOptions: {handlers: {map: new Map()}, options: {}, packageData: new Map(), tags: {}}};
+      window.MathJax = {version: '3.2.2', startup: {promise: Promise.resolve(), document: {inputJax: [jax]}}, typesetPromise: async () => {}, typesetClear: () => {}};
       window.MathExerciseRuntime = {loadScript: async () => {}};
       window.CTMStackAdapters = {'future-backend': () => ({
         isolationRequired: false, start: async () => {if(behavior==='startup-pending')await new Promise(resolve=>{probe.ready=resolve;});},
