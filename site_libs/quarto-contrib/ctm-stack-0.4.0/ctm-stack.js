@@ -119,17 +119,387 @@
     state.active = false;
   }
   var mathQueue = Promise.resolve();
-  async function ensureMathJax() {
-    if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
-    if (!window.MathJax || !window.MathJax.typesetPromise) {
-      var existing = document.querySelector('script[src*="mathjax"]');
-      if (!window.MathJax) window.MathJax = {tex: {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]}};
-      var card = document.querySelector('.ctm-stack');
-      await window.MathExerciseRuntime.loadScript(existing ? existing.src : card.dataset.mathjax);
+  var SAFE_MATHJAX = {allow: {URLs: 'safe', classes: 'none', cssIDs: 'none', styles: 'none'},
+    safeProtocols: {http: true, https: true, file: false, javascript: false, data: false}};
+  // The TeX that reaches MathJax is written by the author of a question or contains words of a learner. MathJax lets TeX write links (\href, \url),
+  // ids, classes and styles into the page (a link with the scheme javascript: runs script when it is clicked, an id names a member of the window,
+  // a style loads a url), set attributes (\data, \mmlToken, \bbox), load extensions (\require, which is refused whole), build a command from text
+  // (\csname) and define or redefine something that MathJax keeps for every later formula of the page, outside the card too: a macro, an environment, a
+  // delimiter, a colour, a tag form, an option (\def, \newcommand, \DeclarePairedDelimiter, \definecolor, \newtagform, \mathtoolsset, \setOptions,
+  // \begingroup ...). The control words that define are listed by scripts/mathjax-defining-macros.mjs, which finds them in the packages of MathJax 3 and 4
+  // (every macro and every environment of every TeX package is converted with a set of arguments and the state of the TeX input jax is compared before and
+  // after), and the block below is what it writes. Whatever MathJax's own configuration is (the page may have loaded it before this component), the text
+  // that is typeset has none of them: the control word is written with a zero-width space after its backslash, which TeX reads as another, undefined,
+  // command. This list is one defence; the other does not depend on it: the state of the TeX input jax is kept before each formula of a card and put back
+  // right after it (snapshotTeX and restoreTeX below). The build refuses such text in a question (author-compiler.mjs, the same list).
+  // BEGIN generated-macros (scripts/mathjax-defining-macros.mjs, MathJax 3.2.2, 4.1.3; do not edit by hand)
+  // writing: href url cssId class style unicode data mmlToken csname bbox html[A-Za-z]* require
+  // defining: DeclareMathOperator DeclarePairedDelimiter DeclarePairedDelimiterX DeclarePairedDelimiterXPP DeclarePairedDelimiters DeclarePairedDelimitersX DeclarePairedDelimitersXPP Newextarrow Require begingroup begingroupSandbox colorlet def definecolor definecolorset edef endgroup futurelet gdef global let mathtoolsset newcolumntype newcommand newenvironment newgathered newtagform providecommand renewcommand renewenvironment renewgathered renewtagform require setOptions usetagform xdef
+  // environments: (none)
+  // mathjax: 3.2.2 4.1.3
+  var WRITING_TEX = "bbox|class|csname|cssId|data|href|html[A-Za-z]*|mmlToken|require|style|unicode|url";
+  var DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDelimiterX|DeclarePairedDelimiterXPP|DeclarePairedDelimiters|DeclarePairedDelimitersX|DeclarePairedDelimitersXPP|Newextarrow|Require|begingroup|begingroupSandbox|colorlet|def|definecolor|definecolorset|edef|endgroup|futurelet|gdef|global|let|mathtoolsset|newcolumntype|newcommand|newenvironment|newgathered|newtagform|providecommand|renewcommand|renewenvironment|renewgathered|renewtagform|require|setOptions|usetagform|xdef";
+  var DEFINING_ENVIRONMENTS = "";
+  // END generated-macros
+  var UNSAFE_TEX = new RegExp('\\\\(?:(?:' + WRITING_TEX + '|' + DEFINING_TEX + ')(?![A-Za-z])'
+    + (DEFINING_ENVIRONMENTS ? '|begin\\s*\\{\\s*(?:' + DEFINING_ENVIRONMENTS + ')\\s*\\}' : '') + ')', 'g');
+  // The text that this component hands to MathJax is neutralised wherever it is: every text node of what is typeset, whatever its tag or class (MathJax
+  // typesets inside a <pre> or <code> that has its processing class, and the page decides which classes those are), except the nodes that hold data for the
+  // card's own scripts (a <script> or <style>, a <textarea>), which MathJax reads only when the page names a class for them and which no text of an author or a
+  // learner can reach (the clean-up below drops them, and the classes that steer MathJax).
+  var NO_TEX = {SCRIPT: 1, STYLE: 1, TEXTAREA: 1};
+  function neutraliseText(text) {
+    if (texTests.noNeutralise) return text;
+    return text.replace(UNSAFE_TEX, function (word) { return '\\' + String.fromCharCode(0x200b) + word.slice(1); });
+  }
+  function neutraliseTeX(element) {
+    // MathJax reads the text of an element without comments and soft breaks: a control word may be split by them.
+    var comments = document.createTreeWalker(element, NodeFilter.SHOW_COMMENT), found = [];
+    while (comments.nextNode()) found.push(comments.currentNode);
+    found.forEach(function (node) { node.remove(); });
+    element.querySelectorAll('wbr').forEach(function (node) { node.remove(); });
+    element.normalize();
+    var walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {acceptNode: function (node) {
+      return node.parentNode && NO_TEX[node.parentNode.nodeName.toUpperCase()] ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    }}), texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    texts.forEach(function (node) {
+      var text = neutraliseText(node.nodeValue);
+      if (text !== node.nodeValue) node.nodeValue = text;
+    });
+  }
+  // The same limits inside the MathJax of the page, whoever loaded it. A page may have loaded MathJax without its ui/safe extension (Quarto's
+  // html-math-method: mathjax loads tex-chtml-full), and ui/safe can only be added to a MathJax before it starts. So the TeX input jax gets two filters
+  // of its own, which act on the math items that belong to a card (their text is inside a .ctm-stack) and on no other: before the TeX is read,
+  // the control words above are neutralised in the very string that MathJax parses (whatever the page did to the text before, and
+  // whoever asked MathJax to typeset it); after it is read, the tree that MathJax built loses every attribute that writes into the page, whichever command
+  // wrote it: ids, classes, styles, sources, data attributes and every link that is not an equation reference.
+  var KEEP_ID = /^mjx-eqn[:%\w.\-]*$/i, KEEP_HREF = /^#mjx-eqn[:%\w.\-]*$/i;
+  // The state of the TeX input jax is kept before each formula of a card is read and put back right after it (the filters run one directly after the
+  // other, inside one synchronous conversion: nothing of the page is typeset in between). A formula whose conversion stopped before its post filter ran
+  // is put back by the next one, and at the end of the card's typesetting (math()). What the formulas of one card may share while it is typeset, its
+  // labels and equation numbers (`\label`, `\eqref`), is kept from the first formula of the card to the end of its typesetting (texCard), and is put back
+  // then: another card, and the page, never see it.
+  var texState = null, texCard = null;
+  var texTests = {noNeutralise: false};
+  function putBack() { var state = texState; texState = null; restoreTeX(state, 'formula'); }
+  function endCard() { var card = texCard; texCard = null; if (card) restoreTeX(card.state, 'card'); }
+  function cardOf(item) {
+    var node = item && item.start && item.start.node;
+    var element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return element && element.closest ? element.closest('.ctm-stack') : null;
+  }
+  function guardTeX(args) {
+    putBack();
+    var card = cardOf(args.math);
+    if (texCard && texCard.element !== card) endCard();
+    if (!card) return;
+    if (typeof args.math.math === 'string') args.math.math = neutraliseText(args.math.math);
+    texState = snapshotTeX(args.data);
+    if (!texState) throw new Error('The TeX state of MathJax cannot be kept, so the formula is not read.');
+    if (!texCard) texCard = {element: card, state: texState};
+  }
+  function guardTree(args) {
+    if (!cardOf(args.math)) return;
+    putBack();
+    var root = (args.data && args.data.root) || args.math.root;
+    if (!root || typeof root.walkTree !== 'function') throw new Error('MathJax gave no tree to limit');
+    root.walkTree(function (node) {
+      var attributes = node.attributes && typeof node.attributes.getAllAttributes === 'function' ? node.attributes.getAllAttributes() : null;
+      if (!attributes) return;
+      Object.keys(attributes).forEach(function (name) {
+        var value = String(attributes[name]);
+        if (name === 'id' ? !KEEP_ID.test(value) : name === 'href' ? !KEEP_HREF.test(value)
+          : /^(?:class|style|src|altimg|background|xlink:.*|on.*|xmlns.*)$/i.test(name) || /^data-(?!latex)/i.test(name)) delete attributes[name];
+      });
+    });
+  }
+  // BEGIN tex-state (scripts/mathjax-defining-macros.mjs runs this section against MathJax 3 and 4, so that it holds nothing but the two functions below)
+  // The state that TeX of a card could leave in the page's MathJax whatever macro does it, and put back after the card is typeset: the tables of macros,
+  // environments, delimiters and characters that the TeX input jax looks in (a `\newcommand` or `\DeclarePairedDelimiter` adds to them), its options
+  // (`\setOptions`, `\mathtoolsset`), the data of its packages (the colours of `\definecolor`) and its tag counters, labels and tag forms (`\newtagform`).
+  // The names of the macros that do this are refused as well (UNSAFE_TEX); this does not depend on that list. `null` when the jax has none of this to
+  // look at (`options` is the jax's parseOptions), and then the cards' math is not typeset.
+  // Not part of it is what says that a package of MathJax is loaded: the list of packages that `\require` and the autoload extension keep (the
+  // packageData entry `require`) and the autoload tables that lose a name when its package is loaded. That only grows, is what any page that uses the
+  // package has, and a formula that is read again after MathJax loaded a package for it (it retries it, which is why a formula that names a package of
+  // the autoload extension is read two or three times) must find the package in place. The state that a package adds to the jax when it is loaded is
+  // kept as well (guardPackages puts the state of the formula back before the package is added and takes it again after).
+  function snapshotTeX(options) {
+    var handlers = options && options.handlers && options.handlers.map;
+    if (!options || !handlers || typeof handlers.forEach !== 'function' || !options.options || typeof options.options !== 'object') return null;
+    var tables = new Map(), budget = {left: 400000}, seen = new Map(), lists = [], subs = new Map(handlers);
+    handlers.forEach(function (sub) {
+      // The maps that a sub handler looks in, and its fallbacks, are lists that a package may add to (MathJax 4's \begingroup puts new maps in them).
+      ['_configuration', '_fallback'].forEach(function (name) {
+        var list = sub && sub[name];
+        if (list && Array.isArray(list.items)) lists.push({list: list, items: list.items.slice()});
+      });
+      var list = sub && sub._configuration;
+      if (!list || typeof list[Symbol.iterator] !== 'function') return;
+      for (var entry of list) {
+        var table = entry && entry.item && entry.item.map;
+        if (table instanceof Map && !tables.has(table) && !/^autoload-/.test(String(entry.item.name))) tables.set(table, new Map(table));
+      }
+    });
+    function plain(value) {
+      var proto = Object.getPrototypeOf(value);
+      return proto === Object.prototype || proto === null;
     }
-    if (window.MathJax.startup) await window.MathJax.startup.promise;
-    if (typeof window.MathJax.typesetPromise !== 'function') throw new Error('MathJax did not expose a typesetting API.');
-    return window.MathJax;
+    // A container is copied with what it holds: maps, sets, arrays and plain objects as deep as they go (to 8 levels), and an instance of a class (a colour
+    // model, the tags object) with its own properties, but not the instances inside it (they are the jax, the document, the tree). A map may leave keys out (`skip`).
+    function capture(value, depth, instances, skip) {
+      if (value === null || typeof value !== 'object' || depth < 0) return {value: value};
+      if (seen.has(value)) return seen.get(value);
+      var kind = value instanceof Map ? 'map' : value instanceof Set ? 'set' : Array.isArray(value) ? 'array' : plain(value) ? 'object' : instances > 0 ? 'instance' : null;
+      if (!kind || (typeof Node !== 'undefined' && value instanceof Node) || value === window) return {value: value};
+      if (--budget.left < 0) throw new Error('The TeX state is too large to keep.');
+      var node = {kind: kind, target: value};
+      seen.set(value, node);
+      var below = kind === 'instance' ? 0 : instances;
+      if (kind === 'map') {
+        node.skip = skip || null;
+        node.order = Array.from(value.keys());
+        node.entries = Array.from(value).filter(function (entry) { return !(skip && skip.has(entry[0])); }).map(function (entry) { return [entry[0], capture(entry[1], depth - 1, below)]; });
+      }
+      else if (kind === 'set') node.entries = Array.from(value);
+      else if (kind === 'array') node.entries = value.map(function (item) { return capture(item, depth - 1, below); });
+      else node.entries = Object.keys(value).map(function (key) { return [key, capture(value[key], depth - 1, below)]; });
+      return node;
+    }
+    var state = {tables: tables, lists: lists, handlers: handlers, subs: subs, options: capture(options.options, 8, 1),
+      packages: options.packageData instanceof Map ? capture(options.packageData, 8, 1, new Set(['require'])) : null,
+      tags: options.tags && typeof options.tags === 'object' ? capture(options.tags, 6, 1) : null,
+      // (the column types that \newcolumntype adds, in MathJax 4)
+      columns: options.columnParser && typeof options.columnParser === 'object' ? capture(options.columnParser, 4, 1) : null};
+    return state;
+  }
+  // Puts the state back. `scope` is 'formula' (what a formula of a card changed, except what the formulas of one card share: the labels, the ids and the
+  // counter of the equations), 'card' (that alone) or nothing (all of it).
+  function restoreTeX(state, scope) {
+    if (!state) return;
+    var done = new Set(), shared = new Set(['allLabels', 'allIds', 'allCounter', 'counter']);
+    function bring(node, skip) {
+      if (!node.kind) return node.value;
+      if (done.has(node)) return node.target;
+      done.add(node);
+      var target = node.target;
+      if (node.kind === 'map') {
+        // (the keys that are left out keep the value that they have now, and their place)
+        var left = new Map();
+        if (node.skip) node.skip.forEach(function (key) { if (target.has(key)) left.set(key, target.get(key)); });
+        target.clear();
+        var kept = new Map(node.entries);
+        node.order.forEach(function (key) { if (left.has(key)) target.set(key, left.get(key)); else if (kept.has(key)) target.set(key, bring(kept.get(key))); });
+        left.forEach(function (value, key) { if (!target.has(key)) target.set(key, value); });
+      }
+      else if (node.kind === 'set') { target.clear(); node.entries.forEach(function (item) { target.add(item); }); }
+      else if (node.kind === 'array') { target.length = 0; node.entries.forEach(function (item) { target.push(bring(item)); }); }
+      else {
+        var keep = new Set(node.entries.map(function (entry) { return entry[0]; }));
+        Object.keys(target).forEach(function (key) { if (!keep.has(key) && !(skip && skip.has(key))) delete target[key]; });
+        node.entries.forEach(function (entry) {
+          if (skip && skip.has(entry[0])) return;
+          var value = bring(entry[1]); if (target[entry[0]] !== value) target[entry[0]] = value;
+        });
+      }
+      return target;
+    }
+    if (scope === 'card') {
+      var tags = state.tags;
+      if (tags && tags.kind === 'instance') tags.entries.forEach(function (entry) {
+        if (!shared.has(entry[0])) return;
+        var value = bring(entry[1]); if (tags.target[entry[0]] !== value) tags.target[entry[0]] = value;
+      });
+      return;
+    }
+    // The handlers first (the lists of maps that a package added to are put back before the tables of the maps are).
+    var same = state.handlers.size === state.subs.size;
+    if (same) state.subs.forEach(function (sub, type) { if (state.handlers.get(type) !== sub) same = false; });
+    if (!same) { state.handlers.clear(); state.subs.forEach(function (sub, type) { state.handlers.set(type, sub); }); }
+    state.lists.forEach(function (entry) {
+      var items = entry.list.items, equal = items.length === entry.items.length;
+      if (equal) for (var i = 0; i < items.length; i++) if (items[i] !== entry.items[i]) { equal = false; break; }
+      if (!equal) { items.length = 0; entry.items.forEach(function (item) { items.push(item); }); }
+    });
+    state.tables.forEach(function (copy, table) {
+      var alike = table.size === copy.size;
+      if (alike) copy.forEach(function (value, key) { if (!table.has(key) || table.get(key) !== value) alike = false; });
+      if (alike) return;
+      table.clear();
+      copy.forEach(function (value, key) { table.set(key, value); });
+    });
+    [state.options, state.packages, state.columns].forEach(function (node) { if (node) bring(node); });
+    if (state.tags) bring(state.tags, scope === 'formula' ? shared : null);
+  }
+  // END tex-state
+  // A package that MathJax adds to its TeX input jax while a formula of a card is read (the autoload extension loads the package of a command that the page
+  // did not name before: \boldsymbol, \cancel, \bra, \enclose, a CD, a prooftree, and MathJax 4 loads the packages of a page that way) is the page's from then
+  // on, whoever's formula it was: the state that the formula changed before the package is added is put back, the package is added to the state that the
+  // page has, and the state that is put back after the formula is the one with the package in it. (Putting back the state from before the package would
+  // take the package from the jax while MathJax's own list says that it is loaded, and MathJax would add it again for every formula that names it, each
+  // time with its filters, or, for a package that asks to read the formula again, never finish.)
+  function guardPackages(jax) {
+    var configuration = jax.configuration;
+    if (!configuration || typeof configuration.add !== 'function' || configuration.add.ctmStackHook) return;
+    var add = configuration.add;
+    var hook = function () {
+      if (!texState) return add.apply(this, arguments);
+      restoreTeX(texState, 'formula');
+      try { return add.apply(this, arguments); }
+      finally {
+        var state = snapshotTeX(jax.parseOptions);
+        if (!state) throw new Error('The TeX state of MathJax cannot be kept, so the formula is not read.');
+        texState = state;
+      }
+    };
+    hook.ctmStackHook = true;
+    configuration.add = hook;
+  }
+  var guarded = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function guardMathJax(mj) {
+    // Returns whether the filters are in place. Where the MathJax of the page is not a MathJax 3 with filter lists on its TeX input jax, they are
+    // not and the neutralised text (neutraliseTeX, which runs before every typesetting of this component) is what holds.
+    try {
+      var document_ = mj && mj.startup && mj.startup.document;
+      if (!document_ || !Array.isArray(document_.inputJax)) return false;
+      if (guarded && guarded.has(document_)) return true;
+      var jax = document_.inputJax.find(function (item) { return item && item.name === 'TeX'; });
+      if (!jax || !jax.preFilters || typeof jax.preFilters.add !== 'function' || !jax.postFilters || typeof jax.postFilters.add !== 'function') return false;
+      if (!snapshotTeX(jax.parseOptions)) return false;
+      jax.preFilters.add(guardTeX, -10); jax.postFilters.add(guardTree, -10);
+      guardPackages(jax);
+      if (guarded) guarded.add(document_);
+      return true;
+    } catch (error) { console.warn('CTM STACK math guard:', error); return false; }
+  }
+  function mathGuard() { return !!(window.MathJax && guardMathJax(window.MathJax)); }
+  // A MathJax that the page has already loaded (Quarto loads it in the head, before this script runs at the end of the body) has made its document and its
+  // TeX input jax by now and has not typeset the page yet (it does so when the page is ready): the filters are put in place now, synchronously, before any
+  // text can be typeset. The cards also hold no text that MathJax would typeset until the filters are in (the class that the build gives them, see
+  // releaseCard), whatever happens to the page's MathJax after this point.
+  mathGuard();
+  // A MathJax whose script has not run yet (the page loads it with `defer`, as newer Quarto does, or with `async`) is still the page's configuration object
+  // or nothing at all: the hook `startup.ready`, which MathJax calls when its components are loaded and before it queues the typesetting of the page, is put
+  // on the configuration object (a new one if the page made none: Quarto 1.11 emits the script and no configuration), so that the filters are in the moment
+  // its document and TeX input jax exist and before anything of the page is typeset. A configuration that the page assigns later, whole, is hooked as it is
+  // assigned, and the object that MathJax makes of it (it assigns `window.MathJax` once more) takes the place of the accessor that does this.
+  function readyHook(config) {
+    if (!config.startup || typeof config.startup !== 'object') config.startup = {};
+    var previous = config.startup.ready;
+    if (typeof previous === 'function' && previous.ctmStackHook) return;
+    var hook = function () {
+      var result = typeof previous === 'function' ? previous.apply(this, arguments) : window.MathJax.startup.defaultReady();
+      guardMathJax(window.MathJax);
+      return result;
+    };
+    hook.ctmStackHook = true;
+    config.startup.ready = hook;
+  }
+  (function hookReady() {
+    try {
+      var present = window.MathJax;
+      if (present && typeof present === 'object') {
+        if (!present.version && !(present.startup && present.startup.document)) readyHook(present);
+        return;
+      }
+      // Nothing yet, and a MathJax script that has not run: take the place of the page's configuration until MathJax replaces it.
+      if (present !== undefined || !document.querySelector('script[src*="mathjax" i]')) return;
+      var held;
+      Object.defineProperty(window, 'MathJax', {configurable: true, enumerable: true,
+        get: function () { return held; },
+        set: function (value) {
+          held = value;
+          if (value && typeof value === 'object' && !value.version && !(value.startup && value.startup.document)) { try { readyHook(value); } catch (error) { console.warn('CTM STACK math guard:', error); } }
+          else Object.defineProperty(window, 'MathJax', {configurable: true, enumerable: true, writable: true, value: value});
+        }});
+      window.MathJax = {};
+    } catch (error) { console.warn('CTM STACK math guard:', error); }
+  })();
+  // A MathJax that the page loads later, or that has not made its document yet, gets the filters as soon as it has started.
+  (function watch() {
+    var mj = window.MathJax;
+    if (mj && mj.startup && mj.startup.promise && typeof mj.startup.promise.then === 'function') mj.startup.promise.then(function () { guardMathJax(window.MathJax); }, function () {});
+    else if (document.readyState !== 'complete') window.addEventListener('load', function () {
+      var late = window.MathJax;
+      if (late && late.startup && late.startup.promise && typeof late.startup.promise.then === 'function') late.startup.promise.then(function () { guardMathJax(window.MathJax); }, function () {});
+    }, {once: true});
+  })();
+  function mathJaxStarted() { return !!(window.MathJax && window.MathJax.startup && window.MathJax.startup.promise && typeof window.MathJax.startup.promise.then === 'function'); }
+  function mathJaxScripts() {
+    return Array.from(document.querySelectorAll('script[src]')).filter(function (script) { return /mathjax/i.test(script.getAttribute('src')); });
+  }
+  // Waits until MathJax has started, or until it is clear that it will not: every script of the page that names MathJax has loaded or failed, or the page has loaded
+  // completely (every script, `defer` and `async` ones too, has run or failed by then), or a ceiling that is long and counted once.
+  function mathJaxSettled() {
+    return new Promise(function (resolve) {
+      var scripts = mathJaxScripts(), open = scripts.length, timer = null, limit = null, finished = false;
+      function finish() {
+        if (finished) return;
+        finished = true; clearInterval(timer); clearTimeout(limit); window.removeEventListener('load', finish);
+        scripts.forEach(function (script) { script.removeEventListener('load', reported); script.removeEventListener('error', reported); });
+        resolve();
+      }
+      function reported() { if (--open <= 0) setTimeout(finish, 0); }
+      if (mathJaxStarted() || !scripts.length) { finish(); return; }
+      scripts.forEach(function (script) { script.addEventListener('load', reported); script.addEventListener('error', reported); });
+      window.addEventListener('load', finish, {once: true});
+      if (document.readyState === 'complete') { finish(); return; }
+      timer = setInterval(function () { if (mathJaxStarted()) finish(); }, 25);
+      limit = setTimeout(finish, 60000);
+    });
+  }
+  // MathJax as this component starts it: its ui/safe extension limits what the TeX of a question may write into the page (a link that is not http or https,
+  // an id, a class, a style). A configuration that the page made (or that readyHook made) is kept and given the extension.
+  function startOwnMathJax() {
+    var config = window.MathJax;
+    if (!config || typeof config !== 'object') config = window.MathJax = {};
+    if (!config.tex) config.tex = {inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']]};
+    if (!config.loader || typeof config.loader !== 'object') config.loader = {};
+    if (!Array.isArray(config.loader.load)) config.loader.load = [];
+    if (config.loader.load.indexOf('ui/safe') < 0) config.loader.load.push('ui/safe');
+    if (!config.options || typeof config.options !== 'object') config.options = {};
+    if (!config.options.safeOptions) config.options.safeOptions = SAFE_MATHJAX;
+    readyHook(config);
+    var card = document.querySelector('.ctm-stack');
+    var runtime = window.MathExerciseRuntime;
+    if (runtime && typeof runtime.loadScript === 'function') return runtime.loadScript(card.dataset.mathjax);
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = card.dataset.mathjax; script.async = true;
+      script.onload = function () { resolve(); };
+      script.onerror = function () { reject(new Error('MathJax did not load.')); };
+      document.head.appendChild(script);
+    });
+  }
+  // The MathJax that the cards use is decided once (the first card asks, every card gets the same answer, a failure too) and a card never waits for it again.
+  // The math of a card is typeset only by a MathJax that is limited: one that this component started with ui/safe, or one whose TeX input jax has the filters of
+  // guardMathJax. Any other MathJax of the page (MathJax 2, one whose script failed and left a configuration only) is not used for a card: its TeX stays text.
+  // A promise that MathJax makes, with a ceiling: a MathJax that never answers (a script that did not load all of itself, a font that never arrives) costs a
+  // card this long and no more, and its math stays text.
+  function within(promise, milliseconds, what) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error(what + ' did not finish in ' + Math.round(milliseconds / 1000) + ' s')); }, milliseconds);
+      Promise.resolve(promise).then(function (value) { clearTimeout(timer); resolve(value); }, function (error) { clearTimeout(timer); reject(error); });
+    });
+  }
+  var mathJaxChoice = null;
+  function ensureMathJax() {
+    if (!mathJaxChoice) mathJaxChoice = (async function () {
+      await mathJaxSettled();
+      var own = false;
+      if (!mathJaxStarted()) {
+        var present = window.MathJax;
+        if (present && typeof present === 'object' && (present.version || present.Hub || (present.startup && present.startup.document))) throw new Error('The MathJax of this page is not one that this card can limit.');
+        await startOwnMathJax();
+        own = true;
+      }
+      await within(window.MathJax.startup.promise, 120000, 'The start of MathJax');
+      if (typeof window.MathJax.typesetPromise !== 'function') throw new Error('MathJax did not expose a typesetting API.');
+      if (!guardMathJax(window.MathJax) && !own) throw new Error('The MathJax of this page has no filters that this card can use.');
+      return window.MathJax;
+    })();
+    return mathJaxChoice;
   }
   function structuredMessage(card, item) {
     if (!item) return '';
@@ -141,36 +511,450 @@
     });
     return window.CTMLocales.format('ctm-stack', item.code, card.dataset.lang, args) || item.text || '';
   }
+  // Author HTML. The text of a question, its feedback and the feedback of its trees are written by the question's author, which the page treats as
+  // untrusted. Everything is an allow list and a name that is not on a list is removed (fail closed): the text is parsed into an inert template,
+  // every element is kept, unwrapped (its content stays) or removed (with its content) by its tag, and every attribute of a kept element is kept only
+  // if it is on that element's list and its value has the form that the list names. Nothing of the text is ever serialized and parsed again.
+  //
+  // What the page's own scripts do with an element is why the lists are short. Quarto's scripts (and Bootstrap's data API) find their elements by
+  // class (a.quarto-xref, .code-copy-button, [class*="column-"], .anchored, ...), by role (a[role=doc-noteref], a[role=doc-biblioref]), by data
+  // attributes (data-bs-toggle, data-bs-target, data-bs-content, data-footnote-href, data-cites, data-scroll-target, data-original-href, ...), by id
+  // (#quarto-header, anchors, TOC targets) and by tag (aside, mark, a), and act on them: a.quarto-xref fetches its href and puts the page that it gets
+  // into a tooltip as HTML. So an element of the author's keeps no id, no data attribute, no name, no form or target attribute and no event handler;
+  // keeps only a role that does nothing (ROLES); keeps only the classes of SAFE_CLASSES, which nothing on a page selects (tests/quarto_hooks_browser.py
+  // checks every selector that the scripts of a built page use against a hostile text, in the Quarto of CI and in a newer one); and keeps a link only
+  // if it goes to a web address, a mail address or a file of the question. The tags that Quarto's layout and search scripts act on (aside, main, nav,
+  // header, footer, section, article, mark) and the form elements are not kept.
+  //
+  // The places of the card (the inputs, the validations, the feedback of a tree, the boards) are not in the author's text: the build says where each one
+  // stands (`question_places`) and the page makes it itself (questionFragment, makePlace).
+  var SAFE_HTML = new Set(('a abbr b bdi bdo big blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure font '
+    + 'h1 h2 h3 h4 h5 h6 hr i img ins kbd li ol p pre q rp rt ruby s samp small source span strike strong sub summary sup table tbody td tfoot th thead time tr tt '
+    + 'u ul var video audio wbr').split(' '));
+  var DROP_HTML = new Set(('script style iframe frame frameset object embed applet link meta base template noscript form textarea button title head xmp '
+    + 'plaintext noembed noframes math dialog portal slot canvas map area track param select option optgroup datalist input keygen').split(' '));
+  var SAFE_SVG = new Set(('svg g path circle ellipse line polyline polygon rect text tspan defs clippath lineargradient radialgradient stop title desc symbol').split(' '));
+  var SAFE_SVG_ATTRIBUTES = new Set(('width height viewbox x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit '
+    + 'stroke-dasharray stroke-dashoffset stroke-opacity fill-opacity fill-rule clip-rule opacity transform font-family font-size font-style font-weight text-anchor '
+    + 'dominant-baseline text-decoration paint-order offset stop-color stop-opacity gradientunits gradienttransform preserveaspectratio dx dy').split(' '));
+  // The classes of the texts of the corpus (the 2691 questions: question text, feedback, hints, [[facts]]) and of STACK's own markup that style something
+  // and that nothing selects: HELM_* (the HELM workbooks' layout), proof*, atto_image_button_* (the editor's image alignment), fa* (icons, where the page has
+  // an icon font), img-fluid and img-responsive, btn and btn-secondary (the title of a [[hint]]), correct, incorrect and partiallycorrect (STACK's feedback
+  // symbols) and the plain words below. The classes `math`, `inline` and `display` of the corpus are not kept: pandoc's and Quarto's own scripts find the
+  // elements that carry `math` (to typeset them with KaTeX), and MathJax needs none of them. No class of the card (stack-*, ctm-*), of MathJax (mjx-*,
+  // MathJax*, the processing and ignore classes) or of Quarto and Bootstrap that does something is on the list.
+  var SAFE_CLASSES = new Set(('HELM_parts HELM_parts_inline HELM_exercise HELM_solution HELM_figure HELM_table HELM_example HELM_keypoint '
+    + 'proof proof-block proof-line proof-num proof-step atto_image_button_text-bottom atto_image_button_middle fa fa-check fa-times fa-adjust '
+    + 'img-fluid img-responsive btn btn-secondary correct incorrect partiallycorrect partially noindent header center odd definition nolink multilang '
+    + 'free-text-container editor-indent').split(' '));
+  // Roles that do nothing (Quarto looks for doc-noteref, doc-biblioref, doc-toc and others; Bootstrap-style widgets for tab, tablist, dialog, ...).
+  var ROLES = new Set(['presentation', 'none', 'img']);
+  var WEB_URL = /^(?:https?:\/\/|mailto:|ctm-stack-file:)/i, IMAGE_URL = /^(?:https?:\/\/|ctm-stack-file:|data:image\/(?:png|jpe?g|gif|webp)[;,])/i;
+  // A value with a control character or a space inside the scheme could be read by the browser as another scheme: it is not kept at all.
+  function urlValue(value, pattern) {
+    var text = String(value).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+    return /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text) || !pattern.test(text) || text.length > 100000 ? null : text;
+  }
+  var COLOR = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[0-9.]+%?\s*(?:,\s*[0-9.]+%?\s*){2,3}\)|hsla?\(\s*[0-9.]+(?:deg)?\s*,\s*[0-9.]+%\s*,\s*[0-9.]+%\s*(?:,\s*[0-9.]+%?\s*)?\)|[a-z]{3,24})$/i;
+  // A length in a style is bounded and is never negative, and is never relative to the window (vw, vh, vmin, vmax and the dynamic, large and small ones,
+  // container units): a style is there to set text and tables, and a length that moves a box (a negative margin, a text indent, a vertical align) or makes it
+  // larger than a page lets an element of one question paint over the controls of another card or over the page. `max` is the largest value in px
+  // (1em, 1rem and the like count 16), `percent` the largest percentage. 0 needs no unit; `words` are the keywords that the property takes besides.
+  var UNIT_PX = {px: 1, pt: 4 / 3, pc: 16, cm: 96 / 2.54, mm: 96 / 25.4, 'in': 96, em: 16, rem: 16, ex: 8, ch: 8};
+  var LENGTH_VALUE = /^([0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})(px|pt|pc|cm|mm|in|em|rem|ex|ch|%)?$/i;
+  function lengthIn(text, options) {
+    var found = LENGTH_VALUE.exec(text);
+    if (!found) return !!(options.words && options.words.test(text));
+    var number = Number(found[1]), unit = found[2] ? found[2].toLowerCase() : '';
+    if (!unit) return number === 0 || !!options.number && number <= options.number;
+    return unit === '%' ? number <= (options.percent === undefined ? 0 : options.percent) : number * UNIT_PX[unit] <= options.max;
+  }
+  function lengthRule(options) {
+    return {test: function (value) {
+      var parts = String(value).split(' ');
+      return parts.length <= (options.many || 1) && parts.every(function (part) { return lengthIn(part, options); });
+    }};
+  }
+  var SIZE = {max: 1600, percent: 100, words: /^auto$/i}, SIZE_NONE = {max: 1600, percent: 100, words: /^(?:auto|none)$/i};
+  var SPACE = {max: 320, percent: 100}, MARGIN = {max: 320, percent: 100, words: /^auto$/i};
+  var FONT_SIZE = {max: 96, percent: 600, words: /^(?:xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i};
+  var VERTICAL = {max: 96, percent: 400, words: /^(?:baseline|top|middle|bottom|sub|super|text-top|text-bottom)$/i};
+  var LINE_HEIGHT = {max: 96, percent: 500, number: 5, words: /^normal$/i};
+  var WORD = function (words) { return new RegExp('^(?:' + words + ')$', 'i'); };
+  var BORDER_WIDTH = {max: 20, words: /^(?:thin|medium|thick)$/i}, BORDER_STYLE = WORD('none|solid|dashed|dotted|double|hidden');
+  var BORDER = {test: function (value) {
+    var seen = {width: 0, style: 0, color: 0}, parts = String(value).replace(/\([^)]*\)/g, function (call) { return call.replace(/ /g, ''); }).split(' ');
+    return parts.length <= 3 && parts.every(function (part) {
+      var kind = BORDER_STYLE.test(part) ? 'style' : COLOR.test(part) && !/^(?:thin|medium|thick)$/i.test(part) && !LENGTH_VALUE.test(part) ? 'color' : lengthIn(part, BORDER_WIDTH) ? 'width' : null;
+      return kind && !seen[kind]++;
+    });
+  }};
+  // The properties that a style attribute may set, each with the values it may take. No position, no z-index, no overflow, no content, no cursor, no
+  // transform (or translate, scale, rotate), no inset, no clip-path, mask, filter, outline or box-shadow, no url(), no var(), no custom property, no
+  // !important, and no length that is negative, that is relative to the window or that is larger than the rule says (above). Together with the boxes that
+  // hold the text of a question (ctm-stack.css: they cut off what is outside them), a style cannot cover or move the page's own controls or load anything.
+  var STYLE_PROPERTIES = {
+    'text-align': WORD('left|right|center|justify|start|end'), 'vertical-align': lengthRule(VERTICAL),
+    'font-size': lengthRule(FONT_SIZE),
+    'font-weight': WORD('normal|bold|bolder|lighter|[1-9]00'), 'font-style': WORD('normal|italic|oblique'),
+    'font-family': /^(?:'[A-Za-z0-9 \-]{1,40}'|"[A-Za-z0-9 \-]{1,40}"|[A-Za-z0-9\-]{1,40})(?:\s*,\s*(?:'[A-Za-z0-9 \-]{1,40}'|"[A-Za-z0-9 \-]{1,40}"|[A-Za-z0-9\-]{1,40})){0,5}$/,
+    'color': COLOR, 'background': COLOR, 'background-color': COLOR,
+    'width': lengthRule(SIZE), 'height': lengthRule(SIZE), 'min-width': lengthRule(SIZE), 'max-width': lengthRule(SIZE_NONE), 'min-height': lengthRule(SIZE), 'max-height': lengthRule(SIZE_NONE),
+    'margin': lengthRule(Object.assign({many: 4}, MARGIN)), 'padding': lengthRule(Object.assign({many: 4}, SPACE)),
+    'margin-left': lengthRule(MARGIN), 'margin-right': lengthRule(MARGIN), 'margin-top': lengthRule(MARGIN), 'margin-bottom': lengthRule(MARGIN),
+    'padding-left': lengthRule(SPACE), 'padding-right': lengthRule(SPACE), 'padding-top': lengthRule(SPACE), 'padding-bottom': lengthRule(SPACE),
+    'display': WORD('block|inline|inline-block|none|table|table-row|table-cell|list-item'), 'float': WORD('left|right|none'), 'clear': WORD('left|right|both|none'),
+    'list-style': /^(?:(?:none|disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman|lower-latin|upper-latin|inside|outside)(?: |$)){1,3}$/i, 'list-style-type': WORD('none|disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman|lower-latin|upper-latin'),
+    'border': BORDER, 'border-top': BORDER, 'border-bottom': BORDER, 'border-left': BORDER, 'border-right': BORDER,
+    'line-height': lengthRule(LINE_HEIGHT), 'white-space': WORD('normal|nowrap|pre|pre-wrap|pre-line'),
+    'text-decoration': WORD('none|underline|overline|line-through|(?:underline|overline|line-through)(?: (?:underline|overline|line-through))*'), 'text-indent': lengthRule({max: 320, percent: 50}),
+    'counter-reset': /^[a-z][a-z0-9_-]{0,30}(?: -?[0-9]{1,3})?$/i,
+  };
+  function cleanStyle(value) {
+    // A comment, an escape, a markup character, a brace, `!important` or a function other than calc and the colours makes the whole attribute go (calc is
+    // read, and no property takes it: its value is dropped alone).
+    var plain = String(value).replace(/(?:calc|rgba?|hsla?)\([^()]*\)/gi, '');
+    if (/[\\<>@{}!()]|\/\*|expression/i.test(plain)) return null;
+    var kept = [];
+    String(value).split(';').forEach(function (declaration) {
+      var at = declaration.indexOf(':');
+      if (at < 0) return;
+      var name = declaration.slice(0, at).trim().toLowerCase(), text = declaration.slice(at + 1).trim().replace(/\s+/g, ' ');
+      if (Object.prototype.hasOwnProperty.call(STYLE_PROPERTIES, name) && STYLE_PROPERTIES[name].test(text) && !/url|var|attr|env|image|expression/i.test(text)) kept.push(name + ': ' + text);
+    });
+    return kept.length ? kept.join('; ') : null;
+  }
+  function cleanClassList(value) {
+    var seen = new Set();
+    value.split(/\s+/).forEach(function (token) { if (SAFE_CLASSES.has(token)) seen.add(token); });
+    return seen.size ? Array.from(seen).join(' ') : null;
+  }
+  var DIMENSION = {test: function (value) { return /^[0-9]{1,4}(?:\.[0-9]{1,6})?%?$/.test(value) && (/%$/.test(value) ? parseFloat(value) <= 100 : parseFloat(value) <= 1600); }}, COUNT = /^[0-9]{1,3}$/, ALIGN = WORD('left|right|center|justify|top|middle|bottom|baseline'), PLAIN = /^[^\u0000-\u001f\u007f-\u009f<>]{0,500}$/;
+  var MEDIA_TYPE = /^(?:audio|video)\/[A-Za-z0-9.+\-]{1,40}$/;
+  // The attributes of each tag. A value is a function that returns the value to keep (or null to drop it). The attributes every element may have
+  // (class, style, title, lang, dir, role, aria-label, aria-hidden) are in GLOBAL_ATTRIBUTES; nothing else is.
+  var yes = function (value) { return value === '' ? '' : null; };
+  var GLOBAL_ATTRIBUTES = {
+    class: cleanClassList, style: cleanStyle, title: function (v) { return PLAIN.test(v) ? v : null; },
+    lang: function (v) { return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/.test(v) ? v : null; },
+    dir: function (v) { return /^(?:ltr|rtl|auto)$/i.test(v) ? v.toLowerCase() : null; },
+    role: function (v) { return ROLES.has(v.toLowerCase()) ? v.toLowerCase() : null; },
+    'aria-label': function (v) { return PLAIN.test(v) ? v : null; }, 'aria-hidden': function (v) { return /^(?:true|false)$/.test(v) ? v : null; },
+  };
+  var CELL = {colspan: COUNT, rowspan: COUNT, span: COUNT, scope: WORD('row|col|rowgroup|colgroup'), align: ALIGN, valign: ALIGN, bgcolor: COLOR, width: DIMENSION, height: DIMENSION};
+  var TAG_ATTRIBUTES = {
+    a: {href: function (v) { return urlValue(v, WEB_URL); }},
+    img: {src: function (v) { return urlValue(v, IMAGE_URL); }, alt: PLAIN, width: DIMENSION, height: DIMENSION},
+    audio: {src: function (v) { return urlValue(v, WEB_URL); }, controls: yes, loop: yes, muted: yes, preload: WORD('none|metadata|auto')},
+    video: {src: function (v) { return urlValue(v, WEB_URL); }, poster: function (v) { return urlValue(v, IMAGE_URL); }, controls: yes, loop: yes, muted: yes, preload: WORD('none|metadata|auto'), width: DIMENSION, height: DIMENSION},
+    source: {src: function (v) { return urlValue(v, WEB_URL); }, type: MEDIA_TYPE},
+    table: {border: COUNT, cellpadding: COUNT, cellspacing: COUNT, frame: WORD('void|above|below|hsides|lhs|rhs|vsides|box|border'), rules: WORD('none|groups|rows|cols|all'), bgcolor: COLOR, width: DIMENSION, align: ALIGN},
+    td: CELL, th: CELL, col: CELL, colgroup: CELL, tr: {align: ALIGN, valign: ALIGN, bgcolor: COLOR}, thead: {align: ALIGN, valign: ALIGN}, tbody: {align: ALIGN, valign: ALIGN}, tfoot: {align: ALIGN, valign: ALIGN},
+    ol: {start: /^-?[0-9]{1,6}$/, reversed: yes, type: /^[1aAiI]$/}, ul: {type: WORD('disc|circle|square')}, li: {value: /^-?[0-9]{1,6}$/, type: /^[1aAiI]$/},
+    details: {open: yes}, time: {datetime: /^[0-9TZ:.+\- ]{1,40}$/}, del: {datetime: /^[0-9TZ:.+\- ]{1,40}$/}, ins: {datetime: /^[0-9TZ:.+\- ]{1,40}$/},
+    font: {color: COLOR, size: /^[+-]?[1-7]$/, face: /^[A-Za-z0-9 ,\-]{1,80}$/},
+    p: {align: ALIGN}, div: {align: ALIGN}, h1: {align: ALIGN}, h2: {align: ALIGN}, h3: {align: ALIGN}, h4: {align: ALIGN}, h5: {align: ALIGN}, h6: {align: ALIGN}, hr: {width: DIMENSION, align: ALIGN},
+  };
+  // A value is read with its runs of white space (a line break inside an alt text, a space after a number) as one space and without the ones at its ends, and
+  // the form that the rule names is what is kept: the rule sees nothing else, so a value that is not that form (a control character, a scheme that is
+  // not on a list) is removed whole.
+  function checkValue(rule, value) {
+    value = value.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+    if (typeof rule === 'function') return rule(value);
+    return rule.test(value) ? value : null;
+  }
+  function cleanAttributes(element, svg) {
+    var tag = element.localName, own = !svg && Object.prototype.hasOwnProperty.call(TAG_ATTRIBUTES, tag) ? TAG_ATTRIBUTES[tag] : {};
+    Array.from(element.attributes).forEach(function (attribute) {
+      var name = attribute.name.toLowerCase(), value = attribute.value, kept = null;
+      // Only a plain name is looked up (the parser lower-cases the names of an HTML element; an SVG element keeps viewBox and the like): a name with a
+      // namespace or any other character is removed.
+      if (!/^[a-z][a-z0-9\-]*$/.test(name)) kept = null;
+      else if (svg) {
+        if (name === 'class') kept = cleanClassList(value);
+        else if (name === 'role') kept = GLOBAL_ATTRIBUTES.role(value);
+        // (the size of the drawing is bounded like any box, and the drawing itself is not moved on the page: whatever is drawn stays inside its svg element)
+        else if (tag === 'svg' && /^(?:transform|gradienttransform|x|y|dx|dy)$/.test(name)) kept = null;
+        else if (tag === 'svg' && (name === 'width' || name === 'height')) kept = DIMENSION.test(value.replace(/px$/i, '')) ? value : null;
+        else kept = SAFE_SVG_ATTRIBUTES.has(name) && /^[A-Za-z0-9\s.,#%()+\-:'_]*$/.test(value) && !/url\(|javascript/i.test(value) ? value : null;
+      } else if (Object.prototype.hasOwnProperty.call(GLOBAL_ATTRIBUTES, name)) kept = checkValue(GLOBAL_ATTRIBUTES[name], value);
+      else if (Object.prototype.hasOwnProperty.call(own, name)) kept = checkValue(own[name], value);
+      if (kept === null) element.removeAttribute(attribute.name);
+      else if (kept !== value) element.setAttribute(attribute.name, kept);
+    });
+    if (tag === 'a') element.setAttribute('rel', 'noopener noreferrer');
+  }
+  function cleanChildren(parent) {
+    Array.from(parent.childNodes).forEach(function (node) {
+      if (node.nodeType === 3) return;
+      if (node.nodeType !== 1) { parent.removeChild(node); return; }
+      var name = node.localName.toLowerCase(), namespace = node.namespaceURI;
+      if (namespace === 'http://www.w3.org/2000/svg') {
+        if (!SAFE_SVG.has(name)) { parent.removeChild(node); return; }
+        cleanAttributes(node, true);
+        node = remake(parent, node, document.createElementNS(namespace, node.localName));
+        cleanChildren(node); return;
+      }
+      if (namespace !== 'http://www.w3.org/1999/xhtml' || DROP_HTML.has(name)) { parent.removeChild(node); return; }
+      if (!SAFE_HTML.has(name)) {
+        cleanChildren(node);
+        while (node.firstChild) parent.insertBefore(node.firstChild, node);
+        parent.removeChild(node);
+        return;
+      }
+      cleanAttributes(node, false);
+      cleanChildren(remake(parent, node, document.createElement(name)));
+    });
+  }
+  // The element is made again, as a plain element of the page's document with the attributes that were kept: an element that the parser made keeps state of its own that
+  // no attribute shows (a value of `is`, which a serializer writes back out), and nothing of the text's choosing is left on it.
+  var remade = null;
+  function remake(parent, node, plain) {
+    if (remade) remade.set(node, plain);
+    Array.from(node.attributes).forEach(function (attribute) { try { plain.setAttribute(attribute.name, attribute.value); } catch (error) { /* a name that cannot be set is not kept */ } });
+    while (node.firstChild) plain.appendChild(node.firstChild);
+    parent.replaceChild(plain, node);
+    return plain;
+  }
+  function cleanFragment(fragment) {
+    cleanChildren(fragment);
+    return fragment;
+  }
+  function authorFragment(html) {
+    var template = document.createElement('template');
+    template.innerHTML = String(html === undefined || html === null ? '' : html);
+    return cleanFragment(template.content);
+  }
+  // Sets the content of `target` to author HTML, cleaned as described above, and its TeX neutralised before the text is part of the page: whatever
+  // typesets the page next (this component, or the page's own MathJax) reads the neutralised text.
+  function setAuthorHTML(target, html) {
+    var fragment = authorFragment(html);
+    neutraliseTeX(fragment);
+    target.replaceChildren(fragment);
+  }
+
+  // The question text and its places. `display` is {question_html, question_places}: the text as the build wrote it (the author's HTML with the engine's
+  // own markup where the places are) and where each place is in it, {start, end, kind, name}. The text between the places is cleaned as author HTML. A place
+  // is not taken from the text: the page makes it from what the engine wrote there, which it reads as data (makePlace), after checking it against the
+  // question's own inputs; an element of the text that looks like a place has no class, no data and no name of one and is not one. The places are
+  // put where they stand by a marker element that carries a random token which the page makes when it sets the text (the text was fixed when the page
+  // was built and cannot contain it). `spec` is {inputs: {name: the declared input}}.
+  var PLACE_KINDS = {input: 1, validation: 1, feedback: 1, board: 1}, PLACE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+  function placeList(display, spec) {
+    var html = String(display && display.question_html != null ? display.question_html : ''), list = display && display.question_places, last = 0, seen = new Set(), out = [];
+    if (list === undefined || list === null) {
+      if (Object.keys(spec.inputs).length) throw new Error('The question data holds no places for its inputs.');
+      return {html: html, places: []};
+    }
+    if (!Array.isArray(list) || list.length > 1000) throw new Error('The places of the question text are not a list.');
+    list.forEach(function (item) {
+      if (!item || typeof item !== 'object' || !Number.isSafeInteger(item.start) || !Number.isSafeInteger(item.end) || item.start < last || item.end < item.start || item.end > html.length
+        || !Object.prototype.hasOwnProperty.call(PLACE_KINDS, item.kind) || typeof item.name !== 'string' || !(item.kind === 'board' ? /^board[0-9]+$/ : PLACE_NAME).test(item.name)) {
+        throw new Error('A place of the question text is malformed.');
+      }
+      last = item.end;
+      var key = item.kind + ':' + item.name;
+      // One place of each kind for each name; one that names no input of the question is not made.
+      if (seen.has(key)) return;
+      seen.add(key);
+      if ((item.kind === 'input' || item.kind === 'validation') && !Object.prototype.hasOwnProperty.call(spec.inputs, item.name)) return;
+      out.push({start: item.start, end: item.end, kind: item.kind, name: item.name});
+    });
+    return {html: html, places: out};
+  }
+  function randomToken() {
+    var bytes = new Uint8Array(12);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return Array.from(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function questionFragment(spec, display) {
+    var parsed = placeList(display, spec), token = randomToken(), pieces = [], at = 0, markups = [];
+    parsed.places.forEach(function (place, index) {
+      pieces.push(parsed.html.slice(at, place.start), '<span data-ctm-slot="' + token + '-' + index + '"></span>');
+      markups.push(parsed.html.slice(place.start, place.end));
+      at = place.end;
+    });
+    pieces.push(parsed.html.slice(at));
+    var template = document.createElement('template'), slots = new Map();
+    template.innerHTML = pieces.join('');
+    template.content.querySelectorAll('span[data-ctm-slot]').forEach(function (element) {
+      var found = /^([0-9a-f]{24})-([0-9]{1,4})$/.exec(element.getAttribute('data-ctm-slot') || '');
+      if (found && found[1] === token && Number(found[2]) < parsed.places.length && !slots.has(Number(found[2]))) slots.set(Number(found[2]), element);
+    });
+    remade = new Map();
+    try { cleanFragment(template.content); } finally { var made_ = remade; remade = null; }
+    slots.forEach(function (element, index) {
+      // A marker that the clean-up removed with its parent has no place; one that is in the text (the clean-up made it again) is replaced by the place that the page makes.
+      element = made_.get(element) || element;
+      if (!template.content.contains(element)) return;
+      var made = null;
+      try { made = makePlace(spec, parsed.places[index], markups[index]); } catch (error) { console.warn('CTM STACK place:', error); }
+      if (made) element.replaceWith(made); else element.remove();
+    });
+    return template.content;
+  }
+  function setQuestionHTML(target, spec, display) {
+    var fragment = questionFragment(spec, display);
+    neutraliseTeX(fragment);
+    target.replaceChildren(fragment);
+  }
+  function element(tag, className, attributes) {
+    var made = document.createElement(tag);
+    if (className) made.className = className;
+    Object.keys(attributes || {}).forEach(function (name) { made.setAttribute(name, attributes[name]); });
+    return made;
+  }
+  // The text that the engine wrote for a place, as data: one element, which is read and never inserted.
+  function placeSource(markup) {
+    var template = document.createElement('template');
+    template.innerHTML = markup;
+    var nodes = Array.from(template.content.childNodes);
+    return nodes.length === 1 && nodes[0].nodeType === 1 ? nodes[0] : null;
+  }
+  function classes(source) { return (source.getAttribute('class') || '').split(/\s+/).filter(Boolean).sort().join(' '); }
+  function integerIn(value, low, high, fallback) {
+    var number = /^[0-9]{1,4}$/.test(String(value)) ? Number(value) : NaN;
+    return number >= low && number <= high ? number : fallback;
+  }
+  function makePlace(spec, place, markup) {
+    var source = placeSource(markup), name = place.name, declared = spec.inputs[name];
+    if (!source) return null;
+    var tag = source.localName, kind = classes(source);
+    if (place.kind === 'validation') {
+      return tag === 'span' && kind === 'stack-validation' && source.getAttribute('data-name') === name ? element('span', 'stack-validation', {'data-name': name, 'aria-live': 'polite'}) : null;
+    }
+    if (place.kind === 'feedback') {
+      return tag === 'span' && kind === 'stack-feedback' && source.getAttribute('data-name') === name ? element('span', 'stack-feedback', {'data-name': name}) : null;
+    }
+    if (place.kind === 'board') {
+      var script = source.querySelector(':scope > script.stack-jsxgraph-code[type="application/json"]'), note = source.querySelector(':scope > p.stack-jsxgraph-note');
+      if (tag !== 'div' || kind !== 'stack-jsxgraph' || source.getAttribute('data-board') !== name || !script) return null;
+      var board = element('div', 'stack-jsxgraph', {'data-board': name}), data = document.createElement('script');
+      data.type = 'application/json'; data.className = 'stack-jsxgraph-code'; data.textContent = script.textContent;
+      board.appendChild(data);
+      board.appendChild(element('p', 'stack-jsxgraph-note')).textContent = note ? note.textContent : '';
+      return board;
+    }
+    // An input. What the engine wrote must be what the question's input of that type is shown as.
+    var type = declared && declared.type, choice = source.getAttribute('data-choice');
+    if (source.getAttribute('data-name') !== name) return null;
+    if (tag === 'span' && kind === 'stack-input-error' && (type === 'dropdown' || type === 'checkbox' || type === 'radio')) {
+      var failure = element('span', 'stack-input-error', {'data-name': name, role: 'alert'});
+      failure.textContent = source.textContent; return failure;
+    }
+    if (tag === 'span' && kind === 'stack-answer stack-matrix' && type === 'matrix') {
+      var matrix;
+      try { matrix = JSON.parse(source.getAttribute('data-matrix-spec')); } catch (error) { return null; }
+      if (!matrix || typeof matrix !== 'object' || matrix.name !== name) return null;
+      return element('span', 'stack-answer stack-matrix', {'data-name': name, 'data-matrix-spec': JSON.stringify(matrix), role: 'group'});
+    }
+    if (tag === 'select' && kind === 'stack-answer stack-choice' && (choice === 'dropdown' && type === 'dropdown' || choice === 'boolean' && type === 'boolean')) {
+      var select = element('select', 'stack-answer stack-choice', {'data-choice': choice, 'data-name': name});
+      Array.from(source.children).forEach(function (item) {
+        if (item.localName !== 'option' || !/^[A-Za-z0-9_]{0,20}$/.test(item.getAttribute('value') || '')) return;
+        var option = element('option', '', {value: item.getAttribute('value') || ''});
+        option.textContent = item.textContent; select.appendChild(option);
+      });
+      return select;
+    }
+    if (tag === 'div' && kind === 'stack-answer stack-choice' && (choice === 'radio' || choice === 'checkbox') && type === choice) {
+      var group = element('div', 'stack-answer stack-choice', {'data-choice': choice, 'data-name': name, role: choice === 'radio' ? 'radiogroup' : 'group'});
+      Array.from(source.children).forEach(function (item) {
+        var input = item.querySelector('label > input'), label = item.querySelector('label > span.stack-choice-label');
+        if (item.localName !== 'div' || classes(item) !== 'option' || !input || !label || input.getAttribute('type') !== choice || !/^[0-9]{0,6}$/.test(input.getAttribute('value') || '')) return;
+        var row = element('div', 'option'), wrap = document.createElement('label'), box = element('input', '', {type: choice, value: input.getAttribute('value') || ''}), text = element('span', 'stack-choice-label');
+        text.appendChild(authorFragment(label.innerHTML));
+        wrap.appendChild(box); wrap.appendChild(document.createTextNode(' ')); wrap.appendChild(text); row.appendChild(wrap); group.appendChild(row);
+      });
+      return group;
+    }
+    if (tag === 'input' && kind === 'stack-answer' && type !== 'matrix' && type !== 'dropdown' && type !== 'checkbox' && type !== 'radio' && type !== 'boolean') {
+      var field = element('input', 'stack-answer', {'data-name': name, size: String(integerIn(source.getAttribute('size'), 1, 60, 15)), autocomplete: 'off'});
+      ['placeholder', 'value'].forEach(function (attribute) {
+        var hint = source.getAttribute(attribute);
+        if (hint !== null && hint.length <= 2000) field.setAttribute(attribute, hint);
+      });
+      return field;
+    }
+    return null;
+  }
+  // The entry points that the browser tests use (the text as a card puts it on the page, the typesetting that a card asks for, the clean-up alone, and the
+  // state of the filters) exist only on a page that asks for them before this script runs (window.CTMStackTestHooks === true, which no author text or learner
+  // text can set): a production page has none of them.
+  if (window.CTMStackTestHooks === true) {
+    window.CTMStackSanitize = function (html) {
+      var fragment = authorFragment(html), box = document.createElement('div');
+      neutraliseTeX(fragment); box.appendChild(fragment); return box.innerHTML;
+    };
+    window.CTMStackTypeset = function (element) { return math(element); };
+    window.CTMStackSetAuthorHTML = setAuthorHTML;
+    // (target, display, inputs): the question text as a card sets it, `inputs` the card's declared inputs.
+    window.CTMStackSetQuestion = function (target, display, inputs) {
+      setQuestionHTML(target, {inputs: Object.fromEntries((inputs || []).map(function (input) { return [input.name, input]; }))}, display);
+    };
+    window.CTMStackMathGuard = mathGuard;
+    // Switches the neutralising of the control words off, so that a test can show that the state of the TeX input jax is kept without it.
+    window.CTMStackTeXTests = texTests;
+  }
+  // The feedback of a tree: author HTML, and the boards that the engine wrote into it (`feedback_places`, the same form as the places of the question text,
+  // of which only the boards are made here: the inputs, validations and feedbacks of the question are places of its text only). A list that is not valid is not
+  // used and the feedback is cleaned as plain author HTML, which has no board.
+  function setFeedbackHTML(target, html, places) {
+    var boards = Array.isArray(places) ? places.filter(function (place) { return place && place.kind === 'board'; }) : [];
+    if (boards.length) {
+      try {
+        var fragment = questionFragment({inputs: {}}, {question_html: html, question_places: boards});
+        neutraliseTeX(fragment);
+        target.replaceChildren(fragment);
+        return;
+      } catch (error) { console.warn('CTM STACK feedback places:', error); }
+    }
+    setAuthorHTML(target, html);
+  }
   function prtFeedback(card, target, detail) {
     target.replaceChildren();
-    if (!Array.isArray(detail.feedbackParts)) { target.innerHTML = detail.feedback || ''; return; }
+    if (!Array.isArray(detail.feedbackParts)) { setFeedbackHTML(target, detail.feedback || '', detail.feedback_places); return; }
     detail.feedbackParts.forEach(function (part, index) {
       if (index) target.appendChild(document.createTextNode(' '));
       if (typeof part.html === 'string') {
-        var span = document.createElement('span'); span.innerHTML = part.html; target.appendChild(span);
+        var span = document.createElement('span'); setAuthorHTML(span, part.html); target.appendChild(span);
       } else if (part.message) target.appendChild(document.createTextNode(structuredMessage(card, part.message)));
     });
   }
   // Files embedded in the question are served beside the page by the build; the question text holds the
   // placeholder ctm-stack-file:<name> (no network, no Moodle URL), which is replaced by that URL.
   function resolveFiles(element) {
-    var files = window.CTMStackFiles || {};
+    var files = window.CTMStackFiles && typeof window.CTMStackFiles === 'object' ? window.CTMStackFiles : {};
     element.querySelectorAll('[src^="ctm-stack-file:"],[href^="ctm-stack-file:"],[poster^="ctm-stack-file:"]').forEach(function (item) {
       ['src', 'href', 'poster'].forEach(function (attribute) {
         var value = item.getAttribute(attribute);
         if (value && value.indexOf('ctm-stack-file:') === 0) {
-          var url = files[value.slice('ctm-stack-file:'.length)];
-          if (url) item.setAttribute(attribute, url);
+          // A name is a file that the build served (an own property of the table, whose value is its address): any other name (`constructor`, `__proto__`,
+          // a name that the build did not serve) is no file, and the attribute goes. The table is written by a script that loads after the body, so
+          // before the page is complete a name that is not there yet stays as it is and is read again on `load`.
+          var name = value.slice('ctm-stack-file:'.length), url = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
+          if (typeof url === 'string' && url) item.setAttribute(attribute, url); else if (document.readyState === 'complete') item.removeAttribute(attribute);
         }
       });
     });
   }
+  // The class that the build gives a card (tex2jax_ignore, mathjax_ignore): MathJax leaves the card alone, whichever script asks it to typeset the page, until
+  // the filters of guardMathJax are in the page's MathJax (ensureMathJax puts them in, then the class is removed and the card is typeset by this component).
+  var HELD = ['tex2jax_ignore', 'mathjax_ignore'];
+  function releaseCard(element) {
+    var card = element && element.closest && element.closest('.ctm-stack');
+    if (card) HELD.forEach(function (name) { card.classList.remove(name); });
+  }
   function math(element) {
     resolveFiles(element);
+    neutraliseTeX(element);
     // MathJax's document state is shared across cards and is not reentrant.
     mathQueue = mathQueue.catch(function () {}).then(async function () {
       var mj = await ensureMathJax();
-      if (element.isConnected) await mj.typesetPromise([element]);
+      releaseCard(element);
+      try { if (element.isConnected) await within(mj.typesetPromise([element]), 120000, 'The typesetting of a card'); }
+      finally { putBack(); endCard(); }
     }).catch(function (error) { console.warn('CTM STACK math display:', error); });
     return mathQueue;
   }
@@ -334,9 +1118,11 @@
 
   // The frozen question HTML is the learner's task. The card itself also
   // contains authored tests and the original XML in source panels.
+  // The places of the question text are the inputs of the question that the build declared (see questionFragment).
+  function specOf(card) { return {inputs: card.stackInputs || {}}; }
   function feedbackTask(card, variant) {
     var template = document.createElement('template');
-    template.innerHTML = variant.question_html;
+    template.content.replaceChildren(questionFragment(specOf(card), variant));
     template.content.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
       input.replaceWith(document.createTextNode('[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']'));
     });
@@ -443,8 +1229,15 @@
           labels: Object.fromEntries(['matrixRows','matrixColumns','matrixAddRow','matrixRemoveRow','matrixAddColumn','matrixRemoveColumn','matrixSizeControls','emptyMatrix'].map(function (key) { return [key, t(card, key)]; })),
           onChange: function () { invalidate(); if (storeHandle && !restoring) storeHandle.changed(); }
         });
-        host.innerHTML = renderer.renderHTML(JSON.parse(host.dataset.matrixSpec)).html;
-        matrixEditors.set(host, renderer.mount(host));
+        // The specification is data of the place; a place that does not hold a readable one (the clean-up drops the places that are not the build's, so this
+        // is a question that the engine itself made wrong) is removed and the rest of the card is mounted.
+        try {
+          host.innerHTML = renderer.renderHTML(JSON.parse(host.dataset.matrixSpec)).html;
+          matrixEditors.set(host, renderer.mount(host));
+        } catch (error) {
+          console.warn('CTM STACK matrix input:', error);
+          host.remove();
+        }
       });
     }
     function destroyMatrices() {
@@ -567,7 +1360,7 @@
       if (prompt && variant) {
         destroyMatrices();
         clearMath(prompt);
-        prompt.innerHTML = variant.display.question_html;
+        setQuestionHTML(prompt, specOf(card), variant.display);
         accessibility(); mountMatrices(); groupChoices(card);
         math(prompt);
       }
@@ -705,7 +1498,10 @@
         item.setAttribute('aria-label', t(card, 'feedbackAnswer', {name: label}));
         var details = Array.from(card.querySelectorAll('.stack-validation, .stack-feedback')).filter(function (detail) { return detail.dataset.name === item.dataset.name || detail.classList.contains('stack-feedback'); });
         if (details.length) item.setAttribute('aria-describedby', details.map(function (detail) { return detail.id; }).join(' '));
-        if (item.dataset.matrixSpec) { var matrix = JSON.parse(item.dataset.matrixSpec); matrix.label = label; item.dataset.matrixSpec = JSON.stringify(matrix); }
+        if (item.dataset.matrixSpec) {
+          try { var matrix = JSON.parse(item.dataset.matrixSpec); matrix.label = label; item.dataset.matrixSpec = JSON.stringify(matrix); }
+          catch (error) { /* mountMatrices removes a place that has no readable specification */ }
+        }
       });
     }
     function storedInputs() {
@@ -770,8 +1566,31 @@
       if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice')) return;
       event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
     });
+    // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.
+    if (validate) validate.disabled = false;
+    if (tests) tests.disabled = false;
+    card.querySelectorAll('.stack-toolbar, .stack-actions').forEach(function (part) { part.hidden = false; });
     math(card);
   }
 
-  document.querySelectorAll('.ctm-stack:not(.stack-diagnostic)').forEach(initialize);
+  // A card that cannot be set up (its data, its places or its inputs are wrong) is an error state of its own, and the other cards of the page start as usual.
+  function failCard(card, error) {
+    console.warn('CTM STACK card:', error);
+    try {
+      card.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
+      var prompt = card.querySelector('.stack-prompt');
+      if (prompt) prompt.replaceChildren();
+      var result = card.querySelector('.stack-result');
+      if (result) {
+        result.replaceChildren();
+        result.dataset.state = 'error';
+        var line = document.createElement('p');
+        line.textContent = window.CTMLocales.format('ctm-stack', 'questionDataError', card.dataset.lang || 'en', {}) || 'The question data could not be read.';
+        result.appendChild(line);
+      }
+    } catch (again) { /* the card stays as it is */ }
+  }
+  document.querySelectorAll('.ctm-stack:not(.stack-diagnostic)').forEach(function (card) {
+    try { initialize(card); } catch (error) { failCard(card, error); }
+  });
 })();
