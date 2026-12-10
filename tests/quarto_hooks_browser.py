@@ -35,7 +35,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'native'))
 import ctm_parts  # noqa: E402
 from test_php_parity_engine import input_xml, make, prt_xml  # noqa: E402
-from tex_safety_browser import serve_mathjax  # noqa: E402
+from tex_safety_browser import OFFLINE, serve_mathjax  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
@@ -198,7 +198,9 @@ OPERATE = """async () => {
 def open_page(pw, site, evil, block=None, record=True):
     browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
     context = browser.new_context(service_workers='block')
-    context.route('**/*', serve_mathjax)
+    # (No route unless the run has no network: in WebKit a route makes every `blob:` request of the page fail, which MathJax 4 needs, see `needs_route` in tex_safety_browser.py.)
+    if OFFLINE:
+        context.route('**/*', serve_mathjax)
     if block:
         context.route(block, lambda route: route.abort())
     page = context.new_page()
