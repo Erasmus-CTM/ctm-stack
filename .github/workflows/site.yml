@@ -48,7 +48,7 @@ jobs:
       ctm-checkers-ref: ${{ needs.dependencies.outputs.ctm-checkers }}
 
   site:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +100,7 @@ jobs:
   browser-safety:
     name: Text of a question on the page (${{ matrix.browser }})
     needs: dependencies
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
