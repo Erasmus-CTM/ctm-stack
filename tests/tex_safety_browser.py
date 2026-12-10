@@ -225,25 +225,21 @@ def shape_of(name):
 _alone = {}
 
 
-def mathjax_4_starts_here(site, browser_name):
-    """Whether MathJax 4, alone on a page without this component, starts in this browser (headless WebKit may not load its fonts)."""
+def mathjax_4_starts_here(site, context, browser_name):
+    """Whether MathJax 4, alone on a page without this component, starts in this browser (headless WebKit may not manage it): (result, log of that page)."""
     if browser_name not in _alone:
-        with sync_playwright() as pw:
-            browser = getattr(pw, browser_name).launch(headless=True)
-            context = browser.new_context(service_workers='block')
-            context.route('**/*', serve_mathjax)
-            page = context.new_page()
-            page.log = []
-            page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
-            page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
-            page.goto('http://127.0.0.1:%d/quarto111-alone.html' % site.server_port, wait_until='load')
-            try:
-                page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise', timeout=60000)
-                result = mathjax_started(page, 60)
-            except Exception as error:
-                result = 'no MathJax object: %s' % error
-            _alone[browser_name] = (result, page.log[-8:])
-            browser.close()
+        page = context.new_page()
+        page.log = []
+        page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
+        page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+        page.goto('http://127.0.0.1:%d/quarto111-alone.html' % site.server_port, wait_until='load')
+        try:
+            page.wait_for_function('() => window.MathJax && MathJax.startup && MathJax.startup.promise', timeout=60000)
+            result = mathjax_started(page, 90)
+        except Exception as error:
+            result = 'no MathJax object: %s' % str(error)[:200]
+        _alone[browser_name] = (result, page.log[-8:])
+        page.close()
     return _alone[browser_name]
 
 
@@ -267,7 +263,7 @@ def opened(site):
                 if result != 'started':
                     if (SHAPES.get(shape_of(name)) or ('', '', 3))[2] == 4:
                         # MathJax 4 that does not start on a page without this component either is not this component's to test in this browser.
-                        alone, log = mathjax_4_starts_here(site, os.environ.get('CTM_STACK_BROWSER', 'chromium'))
+                        alone, log = mathjax_4_starts_here(site, context, os.environ.get('CTM_STACK_BROWSER', 'chromium'))
                         if alone != 'started':
                             pytest.xfail('MathJax 4 alone does not start in this browser (%s): %s' % (alone, log))
                     raise AssertionError('the page\'s MathJax %s: %s' % (result, page.log[-8:]))
