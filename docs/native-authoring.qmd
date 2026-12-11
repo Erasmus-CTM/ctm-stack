@@ -166,10 +166,14 @@ and every call whose head is not a plain name are refused.
 **Text and list inputs, `texput` and the tolerance of feedback variables (STACK PHP parity, batch 7).**
 
 - *Inputs.* `freetext`, `singlechar`, `textarea`, `notes` and `varmatrix` run natively (`input/freetext`, `input/singlechar`,
-  `input/textarea`, `input/notes`, `input/varmatrix`). A free text is a Maxima string, as the string input is, at most 4096
-  characters (`Your answer should not be more than 4096 characters long. It is currently N characters.`). A single character
+  `input/textarea`, `input/notes`, `input/varmatrix`). A free text is a Maxima string, as the string input is. The limit of 4096 applies to the value of the answer, the Maxima string with
+  its quotes and the backslashes before a backslash or a quote (`Your answer should not be more than 4096 characters long. It is
+  currently N characters.`, N counted the same way). The strings of an answer, a text input's value and a string in a typed expression, are
+  rewritten before they are used or shown, as STACK's student string filter rewrites them: a `</`, a `$$`, a `<script` and the like, an
+  attribute such as `onclick=` and the MathJax delimiters are broken with an entity or a zero-width space
+  (`question-engine.js`, `sanitise`; `test_php_parity_inputs.py` compares the result with the PHP function on a list of texts). A single character
   input refuses a second character (`You can only enter a single character here.`) and otherwise reads an expression. A text
-  area takes one expression on each non-empty line and gives the list of them (an invalid line is shown as `EMPTYCHAR`), at most 200 lines. A variable-size matrix takes one row on each line and the
+  area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines. A variable-size matrix takes one row on each line and the
   entries of a row separated by spaces (a comma is refused with STACK's message, a row that is shorter than the longest is padded with `?`, which is shown red), at most 256 cells; its model answer must be
   `matrix(...)` (the model answers `c(...)`, `r(...)` and `aug_matrix(...)` are refused with a message). A notes input is always valid
   and is never graded: its value is `true` and its feedback reads `(This input is not assessed automatically by STACK.)`. The card
@@ -177,27 +181,48 @@ and every call whose head is not a plain name are refused.
   page's sanitizer rebuilds them from the engine's markup like every other input, so nothing of the author's HTML survives.
   The options that these inputs apply are `hideanswer`, `allowempty` (free text and notes), `nounits`
   (text area and single character) and the display options `align` and `monospace`, which are accepted and have no effect on
-  the card. `manualgraded` (a switch of Moodle's attempt behaviour), `validator`, `simp`, `checkvars` and the other options of
+  the card. `validator`, `simp`, `checkvars` and the other options of
   these input types stop the build with their name, and `allowempty` is accepted for string, free text, notes and choice
-  inputs only. The `ascii`, `commonstring` and `extractor` blocks of the question text stay unsupported
+  inputs only. A free text is graded by hand unless the question says otherwise (its `manualgraded` option is true by default at the
+  pinned source, and such a question is not graded by the engine): the build refuses a free text whose `manualgraded` is not
+  given, or is true, with the `manualgraded` refusal that every input type has when the option is true. `manualgraded:false` is
+  accepted on any input type that has the option, and the free text is then graded like any other input. The `ascii`, `commonstring` and `extractor` blocks of the question text stay unsupported
   (several free-text questions of the corpus use them, and stay refused for that).
 - *The learner's grammar.* The shared admission (`admission.js`, ctm-checkers) takes an opt-in `extended` mode that the engine
   uses: the relations `<`, `>`, `<=`, `>=` and `#` (not chained), the postfix `!` and `!!`, strings in double quotes and calls of
   the names that a student may call (names of at most two characters other than `In`, and the names that the allowed words and the
   security map give), under the same word lists as before. `at(...)`, an assignment `a:3` and `x|y` stay refused, and `#pm#` is not read. The default
   boundary of ctm-checkers is unchanged, so its Python oracle and `tests/stack/test_shared_admission.py` still compare byte for
-  byte. A name that a question variable binds to a constant (`e:%e`) is an ordinary name in test inputs written with it.
+  byte. In the text of a test input, a constant keeps its `%` when a question variable has the same name, so that the variable and the constant stay apart.
 - *`texput`.* `texput(name, "TeX")` is a statement of the question variables or the feedback variables, with a name that is an
-  ordinary symbol and a text written out in the statement (at most 500 characters, no control characters). A function of TeX, an
+  ordinary symbol and a text written out in the statement (at most 500 characters; none of the control characters U+0000 to U+001F
+  or U+007F to U+009F, so no tab and no newline). A function of TeX, an
   operator form, a computed text or name, and any use as a call inside an expression are refused. The text goes through the
   same refusal as every other TeX of an author (`UNSAFE_TEX` of `author-compiler.mjs`: links, ids, classes, styles, extensions,
   definitions), and the page's own layers apply to the formulas that result. The property that it puts on the symbol is
   undone with the program, by the general layer of `direct-runtime.js` that undoes `declare`: `author-isolation.test.mjs` writes
   rules for new symbols, library symbols with their own TeX (`theta`, `QMCHAR`, `km`, `sin`) and a function name in one
   question and checks that the next one writes every one of them as before.
-- *Feedback variables that fail.* The statements of a response tree's feedback variables are evaluated one at a time (each in its own `errcatch`);
-  a statement that fails at run time is recorded and the tree goes on, as the tree does when it runs a node, with the names of
-  the failed statement as they were. A fault of the runtime itself still stops the tree.
+- *Feedback variables that fail.* The statements of a response tree's feedback variables are evaluated one at a time and each
+  outcome is classified (`ctm_classified_errcatch`). A Maxima error is recorded and the tree goes on, as the tree does when it runs
+  a node, with the names of the failed statement as they were. A Lisp or internal condition stops the tree with the error
+  `Native response tree failed: feedback variables` (a runtime fault, not a score); it is never passed over, whatever the statement
+  writes. The snapshot that the review page shows is the lenient one, and does not stop.
+- *A learner's text that makes the runtime fail.* A learner's answer can reach a Lisp condition that is not a Maxima error (a library
+  function called with an argument that its Lisp code does not expect). For a learner's answer (not an author's test, the teacher's
+  vector or a probe) the validation then reports the answer as invalid with `Native STACK could not evaluate this expression`, and
+  a response tree that hits it scores 0 with that message and the answer note `ctm-cas-error`; nothing of the learner's text
+  can stop the question for the other learners. The session is not trusted afterwards: when a condition of that kind came back from
+  the program, the runtime restores its whole baseline (the general layer, with a full sweep) and the transport replaces the worker
+  before the next request (`retire` in the reply of the Node worker and of the page's worker). A fault that no learner's text caused
+  keeps its kind (`runtime`, `author`). `learner-source.test.mjs` pins the runtime's own short names, which no learner's text may call unless the
+  engine lists them.
+- *The result channel.* A program's result does not travel in the output of Maxima. The runtime has the program write its result to a
+  file of its own virtual file system, with a name that is random for each session and that only the host and one Lisp variable
+  know; the host empties the file before each program and reads it after the program ended, and it drops everything that the
+  program printed while it ran. Text that an answer, a question variable or a feedback variable prints can therefore not be taken for a
+  result, nor make the session fail (`tests/native/result-channel.test.mjs`: lines that look like a result, CR and LF, several of
+  them, one after the real result, and very large output, on the Node worker and its session).
 - *Build gates.* A teacher's answer that scores below 1 on a response tree no longer stops the build when the question has XML
   tests of its own that pass; the shortfall is a build warning (`the teacher's answer does not score 1 on every response tree`).
   A question without tests of its own is still refused, as is a teacher's answer that is not graded at all. A wrong-answer probe
