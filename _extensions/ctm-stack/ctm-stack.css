@@ -27,6 +27,7 @@
 .ctm-stack input:focus-visible, .ctm-stack button:focus-visible, .ctm-stack select:focus-visible,
 .stack-source summary:focus-visible { outline: 3px solid var(--ctm-reveal-focus); outline-offset: 2px; }
 .ctm-stack input[aria-invalid="true"] { border-color: var(--ctm-reveal-focus); }
+.ctm-stack .stack-parsons { display: block; max-width: 100%; margin: 0.5em 0; }
 .ctm-stack .stack-matrix { display: inline-block; vertical-align: middle; overflow-x: auto; }
 .ctm-stack select { padding: .4rem .5rem; color: inherit; background: var(--ctm-modes-button-background); border: 1px solid var(--ctm-embed-border); }
 .ctm-stack .stack-actions { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 .3rem; }

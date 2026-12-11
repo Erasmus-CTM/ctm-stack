@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<quiz>
+  <question type="stack">
+    <name><text>Even sum proof</text></name>
+    <questiontext format="html"><text><![CDATA[<p>Put the steps in order to show that the sum of two even numbers is even.</p>
+[[parsons input="ans1"]]
+{# parsons_encode(proof_steps) #}
+[[/parsons]]
+<p>[[input:ans1]] [[validation:ans1]]</p>]]></text></questiontext>
+    <generalfeedback format="html"><text></text></generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <penalty>0.1</penalty>
+    <hidden>0</hidden>
+    <stackversion><text>2024092500</text></stackversion>
+    <questionvariables><text><![CDATA[stack_include_contrib("prooflib.mac");
+proof_steps: [
+  ["assume", "Let \\(m\\) and \\(n\\) be even numbers."],
+  ["write", "Then \\(m = 2a\\) and \\(n = 2b\\) for integers \\(a\\) and \\(b\\)."],
+  ["add", "So \\(m + n = 2a + 2b = 2(a + b)\\)."],
+  ["conc", "Hence \\(m + n\\) is even."],
+  ["bad", "Hence \\(m + n\\) is odd."]
+];
+ta: proof("assume", "write", "add", "conc");]]></text></questionvariables>
+    <specificfeedback format="html"><text>[[feedback:prt1]]</text></specificfeedback>
+    <questionnote format="html"><text>{@map(first, proof_steps)@}</text></questionnote>
+    <questionsimplify>1</questionsimplify>
+    <assumepositive>0</assumepositive>
+    <assumereal>0</assumereal>
+    <multiplicationsign>dot</multiplicationsign>
+    <sqrtsign>1</sqrtsign>
+    <complexno>i</complexno>
+    <inversetrig>cos-1</inversetrig>
+    <logicsymbol>lang</logicsymbol>
+    <matrixparens>[</matrixparens>
+    <variantsselectionseed></variantsselectionseed>
+    <input>
+      <name>ans1</name>
+      <type>parsons</type>
+      <tans>[ta, proof_steps]</tans>
+      <boxsize>15</boxsize>
+      <strictsyntax>1</strictsyntax>
+      <insertstars>0</insertstars>
+      <syntaxhint></syntaxhint>
+      <syntaxattribute>0</syntaxattribute>
+      <forbidwords></forbidwords>
+      <allowwords></allowwords>
+      <forbidfloat>1</forbidfloat>
+      <requirelowestterms>0</requirelowestterms>
+      <checkanswertype>0</checkanswertype>
+      <mustverify>0</mustverify>
+      <showvalidation>0</showvalidation>
+      <options></options>
+    </input>
+    <prt>
+      <name>prt1</name>
+      <value>1.0000000</value>
+      <autosimplify>1</autosimplify>
+      <feedbackstyle>1</feedbackstyle>
+      <feedbackvariables><text>sa: parsons_decode(ans1);
+[pd, saa]: proof_assessment(sa, proof_alternatives(ta));</text></feedbackvariables>
+      <node>
+        <name>0</name>
+        <answertest>AlgEquiv</answertest>
+        <sans>pd</sans>
+        <tans>0</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>1</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>-1</truenextnode>
+        <trueanswernote>prt1-1-T</trueanswernote>
+        <truefeedback format="html"><text></text></truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-1-F</falseanswernote>
+        <falsefeedback format="html"><text>{@proof_assessment_display(saa, proof_steps)@}</text></falsefeedback>
+      </node>
+    </prt>
+    <qtest>
+      <testcase>1</testcase>
+      <description>The model proof gets full marks.</description>
+      <testinput><name>ans1</name><value>apply(parsons_answer,[ta, proof_steps])</value></testinput>
+      <expected><name>prt1</name><expectedscore>1.0000000</expectedscore><expectedpenalty>0.0000000</expectedpenalty><expectedanswernote>prt1-1-T</expectedanswernote></expected>
+    </qtest>
+    <qtest>
+      <testcase>2</testcase>
+      <description>The steps as they stand, with the wrong conclusion, do not.</description>
+      <testinput><name>ans1</name><value>apply(parsons_answer,[proof("assume","bad"), proof_steps])</value></testinput>
+      <expected><name>prt1</name><expectedscore>0.0000000</expectedscore><expectedpenalty></expectedpenalty><expectedanswernote>prt1-1-F</expectedanswernote></expected>
+    </qtest>
+  </question>
+</quiz>

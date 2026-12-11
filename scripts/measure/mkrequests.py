@@ -23,7 +23,7 @@ for key in keys:
         files={}
         try: q,h=cp.model(path,name,files_out=files)
         except TypeError: q,h=cp.model(path,name)
-        compiled=cp.compile_model(q)
+        compiled=cp.compile_model(q,os.environ['CTM_STACK_NATIVE_PACKAGE'])
         row['request']=dict(schema=1,question=q,compiled=compiled,sourceSha256=h,runtimeRoot=os.environ['CTM_STACK_NATIVE_PACKAGE'],
             admissionRoot=adm,checkerWheelSha256=sha(stack),
             python={'executable':sys.executable,'paths':[base,stack],'baseWheelSha256':d['sha256'],'version':list(sys.version_info[:3])},cache=None)

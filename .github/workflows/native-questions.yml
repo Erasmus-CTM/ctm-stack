@@ -99,12 +99,15 @@ jobs:
       - name: The vendored JSXGraph files are STACK's own, at the pin
         run: python scripts/vendor-jsxgraph.py .cache/stack --check
       - name: Compiler invariants and adapter lifecycle controls
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
         run: |
           python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_host_sympy.py tests/native/test_deployed_seeds.py
           node tests/native/author-compiler.test.mjs
           node tests/native/pin.test.mjs
           node tests/native/card-adapter.test.mjs
           node tests/native/question-engine.test.mjs
+          node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
         env:

@@ -63,8 +63,8 @@ const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDe
 const DEFINING_ENVIRONMENTS = "";
 // END generated-macros
 const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
-export function compileIR(question){
-  const teacher=createTeacherCode({texCheck:text=>UNSAFE_TEX.exec(text)?.[0]??null});
+export function compileIR(question,{includes={}}={}){
+  const teacher=createTeacherCode({texCheck:text=>UNSAFE_TEX.exec(text)?.[0]??null,includes});
   const {keyval,operand,castextOperand,safeName}=teacher;
   const inputs=question.inputs.map(i=>safeName(i.name,'input'));
   inputs.forEach(n=>teacher.state.inputs.add(n));
@@ -75,6 +75,7 @@ export function compileIR(question){
   const preamble=[...variables.preamble];
     const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
   let staticIndex=0,boards=0;
+  const parsonsBlocks=new Set();
   const sourceText=JSON.stringify(question);
   let prefix;
   for(let nonce=0;nonce<10;nonce++) {
@@ -119,6 +120,7 @@ export function compileIR(question){
         return literal(value?String(value.value):String(n.children[0]?.value??''));
       }
       if(n.name==='jsxgraph')return board(n,where);
+      if(n.name==='parsons')return parsonsBlock(n,where);
       // castext2/blocks/todo.block.php: a comment that the page does not show.
       if(n.name==='todo')return literal('<!--- stack_todo --->');
       // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
@@ -221,10 +223,77 @@ export function compileIR(question){
       const meta={id,refs,width:params.width??null,height:params.height??null,aspect:params['aspect-ratio']??null};
       return '["jsxgraph",'+quote(JSON.stringify(meta))+',["%root"'+code.map(part=>','+part).join('')+']]';
     }
+
+    // A STACK Parsons block (castext2/blocks/parsons.block.php): the drag-and-drop input of an input of the type parsons. The block
+    // header is checked here (the rules of the block's validate()); the content (the steps) is Maxima's value of the author's own
+    // text and is read when the question is seeded (question-engine.js). The shared widget of CTM Assessment makes the input.
+    function parsonsBlock(n,where){
+      const fail2=message=>fail(where,'Parsons block: '+message);
+      if(where!=='question/questiontext')fail2('the block is supported in the question text only, not in feedback, a note or a hint');
+      const units='vmin|vmax|rem|em|ex|px|cm|mm|in|pt|pc|ch|vh|vw|%';
+      const length=new RegExp('^(?:[0-9]+|[0-9]*\\.[0-9]+)(?:'+units+')$');
+      const params={};
+      for(const [key,value] of Object.entries(n.params||{}))params[key]=String(value.value);
+      const allowed=['input','width','height','aspect-ratio','clone','columns','rows','transpose','item-height','item-width','log'];
+      for(const key of Object.keys(params)){
+        if(['version','overridecss','overridejs','style'].includes(key))
+          fail2('the '+key+' parameter is outside the supported subset: the block uses the one drag-and-drop widget of this build');
+        if(!allowed.includes(key))fail2('unknown parameter '+key+' (supported: '+allowed.join(', ')+')');
+      }
+      if(!('input' in params))fail2('the input parameter is required: a block without an input records no answer');
+      const spec=question.inputs.find(i=>i.name===params.input);
+      if(!spec)fail2('input="'+params.input+'" names an input that this question does not have');
+      if(spec.type!=='parsons')fail2('input '+params.input+' is a '+spec.type+' input; the block needs an input of the type parsons');
+      if(parsonsBlocks.has(params.input))fail2('input '+params.input+' has more than one [[parsons]] block');
+      parsonsBlocks.add(params.input);
+      const whole=(key,max)=>{
+        if(!(key in params))return null;
+        if(!/^[0-9]{1,6}$/.test(params[key])||Number(params[key])<1)fail2('the value of '+key+' should be a positive integer');
+        if(Number(params[key])>max)fail2(key+' may be at most '+max+' in this build');
+        return Number(params[key]);
+      };
+      const columns=whole('columns',12),rows=whole('rows',30);
+      if(rows!==null&&columns===null)fail2('when defining rows one must also define columns');
+      if(columns!==null&&rows!==null&&columns*rows>240)fail2('the grid has too many cells (at most 240)');
+      const flag=key=>{
+        if(!(key in params))return false;
+        if(!['true','false'].includes(params[key]))fail2(key+' must be one of "true" or "false"');
+        return params[key]==='true';
+      };
+      const transpose=flag('transpose'),clone=flag('clone'),log=flag('log');
+      const pixels=key=>{
+        const value=whole(key,2000);
+        if(value!==null&&value<20)fail2(key+' must be at least 20');
+        return value;
+      };
+      const itemHeight=pixels('item-height'),itemWidth=pixels('item-width');
+      for(const key of ['width','height'])if(key in params&&!length.test(params[key]))fail2(key+' needs a number and a CSS unit, for example 500px; found '+JSON.stringify(params[key]));
+      if('aspect-ratio' in params){
+        if(!/^[0-9]{1,4}(?:\.[0-9]{1,4})?(?:\s*\/\s*[0-9]{1,4}(?:\.[0-9]{1,4})?)?$/.test(params['aspect-ratio']))fail2('aspect-ratio must be a number or a fraction such as 4/3');
+        if('width' in params&&'height' in params)fail2('when defining aspect-ratio one should only define width or height, not both');
+        if(!('width' in params||'height' in params))fail2('when defining aspect-ratio one must define either the width or the height');
+      }
+      const code=[];
+      for(const child of n.children){
+        if(child.kind==='CTPRaw')code.push(literal(child.value));
+        else if(child.kind==='CTPBlock'&&child.name==='raw')code.push(visit(child));
+        else fail2('only text and {#...#} values are supported inside the block, found '+(child.name?'[['+child.name+']]':child.kind));
+      }
+      const meta={input:params.input,columns,rows,transpose,clone,log,itemHeight,itemWidth,width:params.width??null,height:params.height??null,aspect:params['aspect-ratio']??null};
+      return '["parsons",'+quote(JSON.stringify(meta))+',["%root"'+code.map(part=>','+part).join('')+']]';
+    }
     return 'castext_simplify('+list(tree.children)+')';
   }
   const inputTeachers={};
-  for(const input of question.inputs)inputTeachers[input.name]=operand(input.teacher,'input/'+input.name+'/teacher').text;
+  for(const input of question.inputs){
+    const teacher=operand(input.teacher,'input/'+input.name+'/teacher').text;
+    // The model answer of a Parsons input is a list: [ta, steps] (an ordering), [ta, steps, columns] (a grouping) or [ta, steps, columns, rows]
+    // (a grid). Its answer is what STACK's own parsons_answer, group_answer or match_answer make of it.
+    inputTeachers[input.name]=input.type!=='parsons'?teacher:'block([ctm_ta],ctm_ta:'+teacher+',if not listp(ctm_ta) then error("The model answer of the Parsons input '+input.name+' is not a list")'
+      +' elseif length(ctm_ta)=2 then apply(parsons_answer,ctm_ta) elseif length(ctm_ta)=3 then apply(group_answer,[ctm_ta[1],ctm_ta[2]])'
+      +' elseif length(ctm_ta)=4 then apply(match_answer,[ctm_ta[1],ctm_ta[2],ctm_ta[3]])'
+      +' else error("The model answer of the Parsons input '+input.name+' has the wrong number of elements"))';
+  }
   for(const prt of question.prts){
     safeName(prt.name,'PRT',true);
     const fv=keyval(prt.feedbackvariables,'prt/'+prt.name+'/feedbackvariables',false,'feedback');
@@ -294,6 +363,8 @@ export function compileIR(question){
     const source=operand(value.expression,'authored test',false,true).text;
     return [key,/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(source.trim())?quote(source.trim()):exact(source)];
   })))).join(',')+']';
-  return {schema:1,...(boards?{boards}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
+  for(const input of question.inputs)if(input.type==='parsons'&&!parsonsBlocks.has(input.name))
+    fail('question/questiontext','the input '+input.name+' is of the type parsons and the question text has no [[parsons input="'+input.name+'"]] block');
+  return {schema:1,...(boards?{boards}:{}),...(parsonsBlocks.size?{parsonsInputs:[...parsonsBlocks]}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
     authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',messages:data.messages,latexReplacements:latexReplacements()}};
 }

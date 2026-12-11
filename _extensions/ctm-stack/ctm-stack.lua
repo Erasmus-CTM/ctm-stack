@@ -70,7 +70,7 @@ local function nativeResources(runtime)
     return
   end
   local resources = {}
-  for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','feedback.js'}) do
+  for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','feedback.js','parsons-answer.js'}) do
     resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('native/' .. name)}
   end
   for _, name in ipairs(runtime.files) do
@@ -190,6 +190,10 @@ local function render(block)
   if payload.common and payload.common.boards then boardResources() end
   for _, variant in ipairs(payload.variants) do
     if variant.display.question_html:find('class="stack-jsxgraph"', 1, true) then boardResources(); break end
+  end
+  -- A drag-and-drop input (ctm-libs' shared widget, with Sortable.js and its messages) is loaded for the pages that have one.
+  for _, input in ipairs(payload.common and payload.common.inputs or {}) do
+    if input.type == 'parsons' then ctm.parsons.use(); break end
   end
   -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
   local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas

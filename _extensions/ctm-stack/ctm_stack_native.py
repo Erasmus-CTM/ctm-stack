@@ -115,7 +115,7 @@ class NativeBackend:
                 if not line or len(line)>16*1024*1024:
                     return
         self.reader=threading.Thread(target=read,daemon=True);self.reader.start()
-        compiled=compiler.compile_model(question)
+        compiled=compiler.compile_model(question,self.runtime_root)
         descriptor=json.loads((self.checker_folder/'checkers.json').read_text())
         base=(self.checker_folder/descriptor['wheel']).resolve()
         if not base.is_relative_to(self.checker_folder) or compiler.sha(base.read_bytes())!=descriptor['sha256']:

@@ -222,7 +222,7 @@ function definitionName(lhs){
 // ---------------------------------------------------------------------------------------------------------------------
 // The teacher-code compiler of one question
 // ---------------------------------------------------------------------------------------------------------------------
-export function createTeacherCode({texCheck=()=>null}={}){
+export function createTeacherCode({texCheck=()=>null,includes={}}={}){
   // State of the question being compiled.
   const state={inputs:new Set(),variableNames:new Set(),functionNames:new Set(),noMap:new Set()};
 
@@ -271,7 +271,8 @@ export function createTeacherCode({texCheck=()=>null}={}){
     // The compiler's own namespace, and the answer test that applies a function the teacher names (apply(SO,[SA]), stackmaxima.mac:1810).
     if(name.startsWith('ctm_'))return 'is an internal name of the native compiler';
     if(name==='ATValidator')return 'applies a function named by its argument';
-    if(name==='stack_include'||name==='stack_include_contrib')return 'loads a file into the Maxima session, which this runtime has no way to do';
+    if(name==='stack_include')return 'loads a file from an address, which this runtime has no way to do';
+    if(name==='stack_include_contrib')return 'is a statement of its own: it stands alone as a statement of the question or feedback variables, with the name of the file as a text';
     if(FORBIDDEN_SYMBOLS.has(name))return 'forbidden at run time by the STACK library (FORBIDDEN_SYMBOLS_SET) or by this compiler';
     if(HEAD_BUILDERS.has(name))return 'builds or replaces a function head from a value';
     if(name==='assume')return '';
@@ -285,6 +286,12 @@ export function createTeacherCode({texCheck=()=>null}={}){
   // The names an author binds anywhere in the question text. `e` and `i` are the constants %e and %i unless the question
   // binds them (assignment, function or lambda parameter, block local, iteration or loop variable, symbol of ordergreat):
   // then the name is an ordinary symbol everywhere in this question.
+  // A name that begins with an underscore (a block's local) is a name of the file's own: it becomes one with a prefix (the name is
+  // written outside strings and comments only), as the compiler's rules for names ask. The same for `li`, the name of a function of Maxima
+  // that the file uses as a local.
+  function libraryText(text){
+    return text.replace(/"(?:[^"\\]|\\[\s\S])*"|\/\*[\s\S]*?\*\/|(?<![A-Za-z0-9_%])_([A-Za-z0-9]+)|(?<![A-Za-z0-9_%])(li)(?![A-Za-z0-9_(])/g,(all,id,symbol)=>id?'lib_'+id:symbol?'lib_'+symbol:all);
+  }
   function prescan(texts){
     const bound=new Set(['e','i','Pi','PI']);
     const found=new Set();
@@ -310,7 +317,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
       children(n).forEach(walk);
     };
-    for(const text of texts){
+    for(const text of [...texts,...Object.values(includes).map(libraryText)]){
       if(typeof text!=='string'||!text.trim())continue;
       let root;try{root=parseWithInsertedSemicolons(text,'prescan').root;}catch(error){continue;}
       root.items.forEach(walk);
@@ -471,7 +478,8 @@ export function createTeacherCode({texCheck=()=>null}={}){
         &&!['sum','product'].includes(n.rhs.name?.value))fail(where,'unsupported quoted executable syntax');
       if(n.kind==='MPIdentifier'){
         // A symbol that STACK's library forbids is never a value: passed to every, map, a lambda or ev it would be called.
-        if(unsafeSymbol(n.value))fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
+        // `newline` (the text of one line break) is read by the files of STACK's contributed code that is included.
+        if(unsafeSymbol(n.value)&&!(options.trusted&&n.value==='newline'))fail(where,'a forbidden or function-valued symbol is used as a value: '+n.value);
         // castext is refused as a call head (above); the bare name is refused too, so map(castext,...) and apply(castext,...) cannot reach it.
         if(norm(n.value)==='castext')fail(where,'castext is not supported by the native engine (its text is not evaluated here), not even as a value');
         // A variable that the pinned security map marks 'f' (key, title, `_`, `__`, ...) is refused when read, as when written;
@@ -673,7 +681,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
           // refused: it could build the function from data (and the value of a symbol that it builds is not read before the call).
           const named=callee.kind==='MPIdentifier'?norm(callee.value):callee.kind==='MPString'?norm(String(callee.value))
             :callee.kind==='MPPrefixOp'&&callee.op.trim()==="'"&&callee.rhs?.kind==='MPIdentifier'?norm(callee.rhs.value):null;
-          if(named===null&&!EXPRESSION_OR_FUNCTION.has(target))fail(where,'unsupported function-valued argument of '+target+': it must be a lambda, the name of a function, a quoted name, a string or a variable');
+          if(named===null&&!options.trusted&&!EXPRESSION_OR_FUNCTION.has(target))fail(where,'unsupported function-valued argument of '+target+': it must be a lambda, the name of a function, a quoted name, a string or a variable');
           // A name that the question binds is a variable, and what it holds is checked below at run time; any other name is read as the
           // function that it names: the call that it would make must be one that a program may write.
           const variable=named===null||callee.kind==='MPIdentifier'&&(state.variableNames.has(named)||written.has(named)||state.inputs.has(named));
@@ -778,16 +786,37 @@ export function createTeacherCode({texCheck=()=>null}={}){
   // Question or feedback variables. `kind` is 'question' or 'feedback'. Returns the compiled statement and its references.
   function keyval(original,where,random=false,kind='question'){
     if(typeof original!=='string'||original.length>20000) fail(where,'author expression exceeds its text bound');
-    const {root,source}=parseWithInsertedSemicolons(original,where);
+    const parsed=parseWithInsertedSemicolons(original,where);
     const write=[],steps=[],pieces=[],preamble=[],called=new Set(),read=new Set(),defined=[],contexts=new Set();
     const addWrite=name=>{if(!write.includes(name))write.push(name);};
     // Each statement is kept as its text and its label as well (`tolerantSteps`), for the response tree, which classifies a failure statement by statement.
     const push=(text,label)=>{steps.push(ec(text,label));pieces.push([text,label]);};
+    let source=parsed.source;
     const flagOf=flag=>evaluationFlag(flag,where,source);
-    for(const [at,statement] of root.items.entries()){
+    // stack_include_contrib("file.mac") is a statement of its own. STACK puts the statements of the file in its place (the text of the file
+    // is the build's, from the STACK source of the runtime: the Python build reads it, checks it against the hashes of the runtime package and
+    // passes it as `includes`); here they are compiled as the statements of the author are. A statement that only tests the library
+    // (s_test_case) does nothing in a question and is left out. A file does not include another one.
+    const queue=parsed.root.items.map((statement,at)=>({statement,at,source:parsed.source,where,included:null}));
+    let included=0;
+    for(let position=0;position<queue.length;position++){
+      const {statement,at,source:entrySource,included:file}=queue[position],here=file?where+'/include('+file+')':where;
+      source=entrySource;
       if(statement.kind==='MPComment')continue;
-      if(statement.kind!=='MPStatement')fail(where,'unsupported statement');
-      const node=statement.expression,label=where+'/'+at;
+      if(statement.kind!=='MPStatement')fail(here,'unsupported statement');
+      const node=statement.expression,label=here+'/'+at;
+      if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&norm(node.name.value)==='s_test_case'&&file)continue;
+      if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&norm(node.name.value)==='stack_include_contrib'){
+        if(file)fail(here,'stack_include_contrib: a file that is included does not include another one');
+        if(statement.flags.length||node.args.length!==1||node.args[0].kind!=='MPString')fail(here,'stack_include_contrib takes the name of the file as a text, and no evaluation flag');
+        const name=String(node.args[0].value);
+        if(!Object.hasOwn(includes,name))fail(here,'stack_include_contrib("'+name+'"): this build has no such file of STACK\'s contributed code');
+        if(++included>8)fail(here,'stack_include_contrib: at most 8 files');
+        const renamed=libraryText(includes[name]);
+        const text=parseWithInsertedSemicolons(renamed,here+'/'+name);
+        queue.splice(position+1,0,...text.root.items.map((inner,index)=>({statement:inner,at:index,source:text.source,where,included:name})));
+        continue;
+      }
       // Statements that change the Maxima context or the ordering of symbols: ordergreat, orderless, assume, declare
       // and stack_reset_vars. They are statements of the question or feedback variables only, and the session ends every
       // program with ctm_isolation_end (direct-runtime.js), which undoes them.
@@ -849,7 +878,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
           contexts.add('facts');push('assume('+parts.join(',')+')',label);continue;
         }
       }
-      const found=analyse(node,source,where+'/'+(node.kind==='MPOperation'&&node.lhs?.kind==='MPIdentifier'?node.lhs.value:at),random,{allowInputWrites:kind==='feedback'});
+      const found=analyse(node,source,where+'/'+(node.kind==='MPOperation'&&node.lhs?.kind==='MPIdentifier'?node.lhs.value:at),random,{allowInputWrites:kind==='feedback',trusted:!!file});
       found.calls.forEach(c=>called.add(c));found.read.forEach(n=>read.add(n));
       for(const name of found.written){addWrite(name);state.variableNames.add(name);}
       for(const name of found.defined){if(!defined.includes(name))defined.push(name);state.functionNames.add(name);}
