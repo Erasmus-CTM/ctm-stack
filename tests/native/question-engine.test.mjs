@@ -160,3 +160,16 @@ test('a board in the feedback of a tree is a place of the feedback, with the off
     if(symbol)assert.ok(place.start>20&&!result.feedback.startsWith('<p>'),'the symbol of the compact style stands before the text and the offsets are after it');
   }
 });
+
+test('the strings of a learner are rewritten so that the page cannot take them for markup or for a MathJax delimiter',()=>{
+  const {sanitise,studentString}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+  for(const [text,expected] of [
+    ['a</b','a&lt;/b'],['x $$ y','x $&#8203;$ y'],['<script>alert(1)</script>','&lt;&#8203;script>alert(1)&lt;&#8203;/script&gt;'],
+    ['<ScRiPt src=x>','&lt;&#8203;script src&#0;&#61;x>'],['a onclick=b','a on&#0;click&#0;&#61;b'],['\\(x\\)','\\&#8203;(x\\&#8203;)'],['plain','plain']])
+    assert.equal(sanitise(text),expected,text);
+  for(const text of ['</','$$','<script','<IFRAME','<style','<div','<!--','-->','href =','src=','onload='])
+    assert.ok(!/<\/|\$\$|<script|<iframe|<style|<div|<!--|-->|href\s*=|src\s*=|on[a-z]+\s*=/i.test(sanitise('a '+text+' b')),text);
+  // the replacement text of the rewrite is never read as a pattern ($& and $1 in the text stay as typed)
+  assert.equal(sanitise('$& $1 $$'),'$& $1 $&#8203;$');
+  assert.equal(studentString('a"b\\c</'),'"a\\"b\\\\c&lt;/"');
+});

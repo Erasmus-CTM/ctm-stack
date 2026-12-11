@@ -109,9 +109,8 @@ def test_texput_gives_a_symbol_its_tex_in_the_question_and_not_in_the_next_one(t
     assert 'deltax' in run(tmp_path,plain,[])['plan']['question_html']
 
 
-def test_a_question_variable_named_like_a_constant_is_an_ordinary_name_in_the_test_inputs(tmp_path):
-    # e:%e makes e the constant of the question; a test input that is written with it is the question's own value, not the forbidden
-    # name of a constant that the learner cannot use. The tests grade it as the teacher's answer.
+def test_a_test_input_that_uses_the_name_of_a_question_variable_that_holds_a_constant_grades_as_the_teachers_answer(tmp_path):
+    # With e:%e a test input written with e is the value of the question's variable, and the test grades it like the teacher's answer.
     test=('<qtest><testcase>1</testcase><testinput><name>ans</name><value>2*e</value></testinput><expected><name>p</name>'
         '<expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty><expectedanswernote>p-T</expectedanswernote></expected></qtest>')
     xml=make([input_xml('ans','ta')],[prt_xml('p','ans','ta')],variables='e:%e;ta:2*e;',qtests=test)

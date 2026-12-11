@@ -779,8 +779,10 @@ export function createTeacherCode({texCheck=()=>null}={}){
   function keyval(original,where,random=false,kind='question'){
     if(typeof original!=='string'||original.length>20000) fail(where,'author expression exceeds its text bound');
     const {root,source}=parseWithInsertedSemicolons(original,where);
-    const write=[],steps=[],preamble=[],called=new Set(),read=new Set(),defined=[],contexts=new Set();
+    const write=[],steps=[],pieces=[],preamble=[],called=new Set(),read=new Set(),defined=[],contexts=new Set();
     const addWrite=name=>{if(!write.includes(name))write.push(name);};
+    // Each statement is kept as its text and its label as well (`tolerantSteps`), for the response tree, which classifies a failure statement by statement.
+    const push=(text,label)=>{steps.push(ec(text,label));pieces.push([text,label]);};
     const flagOf=flag=>evaluationFlag(flag,where,source);
     for(const [at,statement] of root.items.entries()){
       if(statement.kind==='MPComment')continue;
@@ -804,10 +806,10 @@ export function createTeacherCode({texCheck=()=>null}={}){
             const name=norm(target.value);
             if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)||name.startsWith('ctm_')||unsafeSymbol(name))fail(where,'texput names an ordinary symbol');
             const tex=String(text.value);
-            if(tex.length>500||/[\u0000-\u0008\u000b-\u001f]/.test(tex))fail(where,'texput: the TeX text is longer than 500 characters or holds control characters');
+            if(tex.length>500||/[\u0000-\u001f\u007f-\u009f]/.test(tex))fail(where,'texput: the TeX text is longer than 500 characters or holds control characters');
             const unsafe=texCheck(tex);
             if(unsafe)fail(where,'texput writes the TeX command '+unsafe+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
-            contexts.add('tex');steps.push(ec('texput('+name+','+quote(tex)+')',label));continue;
+            contexts.add('tex');push('texput('+name+','+quote(tex)+')',label);continue;
           }
           if(CONTEXT_ORDER.has(head)){
             for(const arg of node.args){
@@ -835,7 +837,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
               if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)||name.startsWith('ctm_')||unsafeSymbol(name))fail(where,'declare names ordinary symbols');
               return name;
             });
-            contexts.add('facts');steps.push(ec('declare('+(list?'['+names.join(',')+']':names[0])+','+feature.value+')',label));continue;
+            contexts.add('facts');push('declare('+(list?'['+names.join(',')+']':names[0])+','+feature.value+')',label);continue;
           }
           // assume(...): comparisons, analysed like any other expression.
           const parts=node.args.map((arg,index)=>{
@@ -844,7 +846,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
             found.calls.forEach(c=>called.add(c));found.read.forEach(n=>read.add(n));
             return found.text;
           });
-          contexts.add('facts');steps.push(ec('assume('+parts.join(',')+')',label));continue;
+          contexts.add('facts');push('assume('+parts.join(',')+')',label);continue;
         }
       }
       const found=analyse(node,source,where+'/'+(node.kind==='MPOperation'&&node.lhs?.kind==='MPIdentifier'?node.lhs.value:at),random,{allowInputWrites:kind==='feedback'});
@@ -860,7 +862,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
           text=norm(node.lhs.value)+':ev(%_E('+rhs.text+'),'+flags.join(',')+')';
         }else text='ev(%_E('+text+'),'+flags.join(',')+')';
       }
-      steps.push(ec(text,label));
+      push(text,label);
     }
     // A function defined by the author is local to the program: its definition ends with the block, as a variable's value does.
     // `functions` lists them. The statement does not declare them: Maxima accepts one local(...) call per block, and only as a
@@ -871,6 +873,7 @@ export function createTeacherCode({texCheck=()=>null}={}){
       // The same statements without the final check: a statement that fails leaves its names unassigned. Used where the program
       // only previews what the author's arguments evaluate to while the inputs are still unassigned.
       tolerant:steps.length?'('+steps.join(',')+',true)':null,
+      tolerantSteps:pieces,
       references:{write:Object.fromEntries(write.map(n=>[n,true])),read:Object.fromEntries([...read].map(n=>[n,true]))}};
   }
   function ec(expression,where){return '_EC(errcatch('+expression+'),'+quote(where)+')';}

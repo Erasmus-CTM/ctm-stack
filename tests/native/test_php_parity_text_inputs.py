@@ -31,11 +31,17 @@ def test_a_single_character_input_refuses_a_second_character(tmp_path):
 
 
 def test_a_free_text_input_is_a_string_of_at_most_4096_characters(tmp_path):
-    ok, long = one(tmp_path, 'freetext', '"hello"', 'String', ['hello', 'a' * 4097], tans='"hello"')
-    assert ok['inputs']['ans']['valid'] is True
-    assert long['inputs']['ans']['valid'] is False
-    assert 'Your answer should not be more than 4096 characters long. It is currently 4097 characters.' in long['inputs']['ans']['feedback']
-    right, wrong = one(tmp_path, 'freetext', '"hello"', 'String', ['hello', 'Hello'], tans='"hello"', ops=('grade',))
+    # STACK measures the value of the answer, the Maxima string with its quotes and the escapes of a backslash and of a quote
+    # (freetext extra_validation: strlen of the converted text): 4094 characters are 4096, 4095 are 4097.
+    ok, edge, over, escaped = one(tmp_path, 'freetext', '"hello"', 'String', ['hello', 'a' * 4094, 'a' * 4095, 'a' * 2047 + '"' * 2047],
+                                  tans='"hello"', options='manualgraded:false')
+    assert ok['inputs']['ans']['valid'] is True and edge['inputs']['ans']['valid'] is True
+    assert over['inputs']['ans']['valid'] is False
+    assert 'Your answer should not be more than 4096 characters long. It is currently 4097 characters.' in over['inputs']['ans']['feedback']
+    assert 'It is currently 6143 characters.' in escaped['inputs']['ans']['feedback']
+    long, = one(tmp_path, 'freetext', '"hello"', 'String', ['a' * 4097], tans='"hello"', options='manualgraded:false')
+    assert 'It is currently 4099 characters.' in long['inputs']['ans']['feedback']
+    right, wrong = one(tmp_path, 'freetext', '"hello"', 'String', ['hello', 'Hello'], tans='"hello"', ops=('grade',), options='manualgraded:false')
     assert right['score'] == 1 and wrong['score'] == 0
 
 
@@ -52,7 +58,10 @@ def test_a_variable_size_matrix_is_read_by_rows_and_spaces(tmp_path):
     assert right['score'] == 1 and wrong['score'] == 0
     comma, = one(tmp_path, 'varmatrix', 'matrix([1,2],[3,4])', 'AlgEquiv', ['1,2\n3 4'])
     assert comma['inputs']['ans']['valid'] is False
-    assert 'In a matrix of variable size use spaces to separate items, not a comma.' in comma['inputs']['ans']['feedback']
+    # stackCas_unencpsulated_varmatrix and stackCas_varmatrix_eg (the English strings of the pinned STACK)
+    assert comma['inputs']['ans']['feedback'].strip() == (
+        'In a matrix of variable size <b>use spaces to separate items</b>, not a comma. '
+        'E.g. <span class="stacksyntaxexample">1 2</span> rather than <span class="stacksyntaxexample">1,2</span>.')
 
 
 def test_a_notes_input_is_always_valid_and_never_assessed(tmp_path):

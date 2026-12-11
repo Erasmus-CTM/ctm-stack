@@ -85,6 +85,8 @@ class ResponseTree:
     feedback_inherited: tuple = ()
     # Functions that the feedback variables define: local to the response tree function.
     feedback_functions: tuple = ()
+    # The statements of the feedback variables, each as [text, label]; the tree evaluates them one at a time.
+    feedback_steps: tuple = ()
 
 
 def tree_from_model(model,parsed,traits):
@@ -112,7 +114,8 @@ def tree_from_model(model,parsed,traits):
     return ResponseTree(model['name'],tuple(nodes),tuple(parsed['required']),tuple(parsed['feedbackNames']),
         parsed['feedbackStatement'],model['autosimplify'],parsed['defaultPenalty'],start=roots[0],
         feedback_inherited=tuple(parsed.get('feedbackInherited',())),
-        feedback_functions=tuple(parsed.get('feedbackFunctions',())))
+        feedback_functions=tuple(parsed.get('feedbackFunctions',())),
+        feedback_steps=tuple((text,label) for text,label in parsed.get('feedbackSteps',())))
 
 
 def topological(tree):
@@ -184,12 +187,20 @@ def compile_tree(tree):
     body.append('simp:'+('true' if tree.simplify else 'false'))
 
     def tolerated(expression):
-        # The feedback variables: a statement that fails is recorded (%ERR) and the response tree goes on, as in the PHP
-        # (`_EC(errcatch(...))` per statement, the errors are reported with the debug information, not a reason to stop).
-        # A fault of the runtime itself still stops the tree. The failed statement leaves its names as they were.
-        return ['ctm_caught:ctm_classified_errcatch('+expression+')',
-            'if ctm_caught[1]#"ok" then return(["CTM_PRT_ERROR",ctm_caught[1],"feedback variables"])',
-            '%ERR:["stack_map"]']
+        # The feedback variables are evaluated one statement at a time, as the PHP does (`_EC(errcatch(...))` for each statement). A statement that
+        # ends in a Maxima error is passed over: its error is recorded (_EC, as STACK does) and cleared, the names of the statement stay as they were and
+        # the tree goes on. A condition that is not a Maxima error (a Lisp error, "internal") stops the tree: `errcatch` of a statement would catch it too,
+        # so each statement is classified by its own ctm_classified_errcatch.
+        if not tree.feedback_steps:
+            return ['ctm_caught:ctm_classified_errcatch('+expression+')',
+                'if ctm_caught[1]#"ok" then return(["CTM_PRT_ERROR",ctm_caught[1],"feedback variables"])',
+                '%ERR:["stack_map"]']
+        steps=[]
+        for text,where in tree.feedback_steps:
+            steps.extend(['ctm_caught:ctm_classified_errcatch('+text+')',
+                'if ctm_caught[1]="internal" then return(["CTM_PRT_ERROR","internal","feedback variables"])',
+                'if ctm_caught[1]="learner" then _EC([],'+quote(where)+')'])
+        return [*steps,'%ERR:["stack_map"]']
 
     def checked(expression,where):
         # Preserve internal-fault classification across an authored compiled

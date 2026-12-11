@@ -127,7 +127,8 @@ def site(tmp_path_factory):
     for label, kind, teacher, test, tans in (
             ('freetext', 'freetext', '"hello"', 'String', '"hello"'), ('textarea', 'textarea', '[1,2]', 'AlgEquiv', '[1,2]'),
             ('singlechar', 'singlechar', 'x', 'AlgEquiv', 'x'), ('varmatrix', 'varmatrix', 'matrix([1,2],[3,4])', 'AlgEquiv', 'matrix([1,2],[3,4])')):
-        texts['text-' + label] = make([input_xml('ans1', teacher, type=kind, mustverify='0', showvalidation='0')],
+        texts['text-' + label] = make([input_xml('ans1', teacher, type=kind, mustverify='0', showvalidation='0',
+                                                 options='manualgraded:false' if kind == 'freetext' else '')],
             [both('prt1', test, 'ans1', tans, '', 'Right text.', 'Wrong text.')])
     # A board in the feedback of a tree node (item 1 of batch 6): it arrives with the feedback after the check and must mount then.
     board = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')],

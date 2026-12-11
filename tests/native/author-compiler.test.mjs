@@ -127,6 +127,13 @@ test('texput is a statement of the variables with a name and a TeX text written 
     assert.throws(()=>compileIR(question('{@a@}',bad)),/texput|unsupported|reserved|forbid|refus|security|simp/i,bad);
 });
 
+test('texput refuses every control character: C0 (tab and newline included), DEL and C1',()=>{
+  for(const code of [0,8,9,10,11,13,27,31,127,128,133,159])
+    assert.throws(()=>compileIR(question('{@a@}','texput(zz,"a'+String.fromCharCode(code)+'b");a:zz;')),/control characters/,'U+'+code.toString(16));
+  for(const code of [32,160,0x2028,0x00e9]) assert.doesNotThrow(()=>compileIR(question('{@a@}','texput(zz,"a'+String.fromCharCode(code)+'b");a:zz;')),'U+'+code.toString(16));
+  assert.throws(()=>compileIR(question('{@a@}','texput(zz,"'+'a'.repeat(501)+'");a:zz;')),/500 characters/);
+});
+
 test('definers whose effect no program end resets are refused in teacher code', () => {
   for(const bad of ['infix("+++");','prefix("pp");','postfix("qq");','nary("rr");','matchfix("<<",">>");','nofix("tt");',
     'let(aa*bb,cc);','a:letsimp(aa*bb);','remlet(aa*bb);','defstruct(pt(xx,yy));','array(bb,5);','use_fast_arrays:true;',

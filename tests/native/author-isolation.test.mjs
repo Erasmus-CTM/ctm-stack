@@ -132,6 +132,9 @@ if (isMainThread) {
   const texProbe = 'string([tex1(zta),tex1(theta),tex1(QMCHAR),tex1(km),tex1(sin(x)),tex1(zta+theta),tex1(x*km),tex1(zfn(x)),tex1(%pi),tex1(alpha)])';
   cases.push({name: 'texput on a new symbol, on symbols with rules of the library and on a function', author: 'texput(zta,"HACKED");texput(theta,"HACKED");texput(QMCHAR,"HACKED");texput(km,"HACKED");texput(sin,"HACKED");texput(zfn,"HACKED");texput(alpha,"HACKED");a:zta;',
     probe: texProbe, forbidden: 'HACKED'});
+  // The same statements as the feedback variables of a response tree: the tree runs the statement that the compiler makes of them.
+  cases.push({name: 'texput as a feedback variable', feedback: 'texput(zta,"HACKED");texput(theta,"HACKED");texput(QMCHAR,"HACKED");texput(km,"HACKED");texput(sin,"HACKED");texput(zfn,"HACKED");sc:1;',
+    probe: texProbe, forbidden: 'HACKED'});
   cases.push({name: 'texput twice on one symbol', author: 'texput(theta,"A");texput(theta,"B");texput(zta,"C");texput(zta,"D");a:1;', probe: texProbe, forbidden: 'D'});
   // The trusted programs below bind, define and put on a symbol that is new to the worker, which a compiled program cannot do: the next program
   // must find no value, function, array element or property of the symbol.
@@ -166,6 +169,11 @@ if (isMainThread) {
     probe: fixtureProbe});
   cases.push({name: 'hash table of a baseline symbol emptied', setup: lisp(fixture), trusted: lisp('(clrhash (get (quote maxima::$zhash) (quote zprop)))'), probe: fixtureProbe});
   const general = await new Promise((resolve, reject) => {
+    for (const c of cases) if (c.feedback !== undefined) {
+      const model = question('a:1;');
+      model.prts = [{name: 'prt1', autosimplify: true, feedbackvariables: c.feedback, nodes: [{name: '0', test: 'AlgEquiv', student: 'ans', teacher: 'a', options: '', true: {}, false: {}}]}];
+      c.trusted = compileIR(model).prts.prt1.feedbackStatement;
+    }
     const compiled = cases.map(c => [c, c.author === undefined ? null : compileIR(question(c.author))]);
     const w = new Worker(new URL(import.meta.url), {workerData: {root, mode: 'general', cases: compiled.map(([c, ir]) => ({...c, ir})), observer: compileIR(question('a:1;'))}});
     w.on('message', resolve); w.on('error', reject);

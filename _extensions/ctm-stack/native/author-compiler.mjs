@@ -264,7 +264,7 @@ export function compileIR(question){
       snapshots[node.name]=map({student:preview(student.text,node.student,simplified),teacher:preview(teacher.text,node.teacher||'',simplified),
         options:node.test==='PythonChecker'?quote(node.options):options.text?preview(options.text,optionText,simplified):'""'});
     }
-    prts[prt.name]={feedbackStatement:fv.tolerant,feedbackNames:fv.names,feedbackFunctions:fv.functions,feedbackInherited:inherited,feedbackStyle:feedbackStyle(prt),required:inputs.filter(n=>required.has(n)),nodes:parsedNodes,defaultPenalty:question.penalty};
+    prts[prt.name]={feedbackStatement:fv.tolerant,feedbackSteps:fv.tolerantSteps,feedbackNames:fv.names,feedbackFunctions:fv.functions,feedbackInherited:inherited,feedbackStyle:feedbackStyle(prt),required:inputs.filter(n=>required.has(n)),nodes:parsedNodes,defaultPenalty:question.penalty};
     // The review snapshot runs with the inputs unassigned; a feedback variable that needs an input's value fails there and stays unassigned.
     // The functions that the feedback variables define are local to these blocks (one local(...) per block), as they are in the response tree.
     const feedbackFunctions=fv.functions.length?['local('+fv.functions.join(',')+')']:[];

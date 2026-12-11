@@ -14,6 +14,32 @@ if (request.kind === 'admission') {
     const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || [], extended: c.extended === true});
     return {status: r.status, canonical: r.canonical, feedback: r.feedback};
   })));
+} else if (request.kind === 'callable') {
+  // Which of the names can a learner call, as a call with one argument, in the native engine: the admission of the extended grammar and the
+  // text that the engine writes for the answer (learnerSource) both take it.
+  const engine = require('../../../_extensions/ctm-stack/native/question-engine.js');
+  const context = {};
+  const descriptor = JSON.parse(fs.readFileSync(request.folder + '/checkers.json', 'utf8'));
+  vm.runInNewContext(fs.readFileSync(request.folder + '/' + descriptor.parts.stack.script, 'utf8'), context, {timeout: 20000});
+  const admission = context.CTMCheckersStack.admission;
+  process.stdout.write(JSON.stringify(request.cases.map(c => {
+    const r = admission.admitExpression(c.name + '(1)', {insertstars: 0, extended: true});
+    if (r.status !== 'admitted') return false;
+    // a call of the function (an operator or the imaginary unit before a bracket is not one)
+    if (r.tree.kind !== 'call' || (r.tree.value !== c.name && r.tree.value.toLowerCase() !== c.name.toLowerCase())) return false;
+    try { engine.learnerSource(r.tree); return true; } catch (error) { return false; }
+  })));
+} else if (request.kind === 'strings') {
+  // A student's text as the string of a text input (studentString) and as a string literal of an expression (learnerSource).
+  const engine = require('../../../_extensions/ctm-stack/native/question-engine.js');
+  const context = {};
+  const descriptor = JSON.parse(fs.readFileSync(request.folder + '/checkers.json', 'utf8'));
+  vm.runInNewContext(fs.readFileSync(request.folder + '/' + descriptor.parts.stack.script, 'utf8'), context, {timeout: 20000});
+  const admission = context.CTMCheckersStack.admission;
+  process.stdout.write(JSON.stringify(request.cases.map(c => {
+    const r = admission.admitExpression(c.literal, {insertstars: 0, extended: true});
+    return {text: engine.studentString(c.text), expression: r.status === 'admitted' ? engine.learnerSource(r.tree) : null, feedback: r.feedback};
+  })));
 } else {
   const engine = require('../../../_extensions/ctm-stack/native/question-engine.js');
   const context = {};

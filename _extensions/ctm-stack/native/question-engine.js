@@ -18,6 +18,7 @@
     return parts.length > 1 ? 'sconcat(' + parts.join(',') + ')' : parts[0] || '""';
   }
   const bool = x => x ? 'true' : 'false';
+  const CAS_ERROR = 'Native STACK could not evaluate this expression';
   // The symbol of the compact (2) and symbolic (3) feedback styles: the class of the score is correct, incorrect or
   // partiallycorrect (Moodle's graded states, with the thresholds 0.000001 and 0.999999).
   const scoreSymbol = fraction => {
@@ -37,8 +38,8 @@
     'asin acos atan asec acsc acot asinh acosh atanh asech acsch acoth gcd mod matrix').split(' '));
   const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['i','%i'],['%i','%i']]);
   // Convert native display vocabulary, preserving quoted string contents.
-  // `keep`: the names of the question's variables. A constant that has the name of one of them stays written with its %, as a
-  // learner could not type it: the name itself is the author's (`e: %e` makes the bare e forbidden), the constant is not.
+  // `keep`: the names of the question's variables. A constant whose name is the name of one of them stays written with its %, so that the
+  // text keeps the author's variable and the constant apart.
   const written=(text,keep)=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')||(keep&&token[0]==='%'&&keep.has(token.slice(1)))?token:token.replace(/^%/,'').replace(/^noun/,''));
   // The operators that a composed matrix(...) text contributes by its own structure.
   const STRUCTURAL_OPERATORS = ['(', ')', '[', ']', '{', '}', ','];
@@ -77,10 +78,15 @@
   // parentheses.
   const ARITHMETIC = {'+':10,'-':10,'*':20,'/':20,'^':30,'**':30};
   const RELATIONS = ['<', '>', '<=', '>=', '#'];
-  // The names of at most two characters that the runtime defines as functions (`apropos("")` filtered by `fboundp` on runtime-v3) and that the security
-  // map of STACK does not let a student call: a student's call of one of them would run it. The others of the runtime (cf, gd, km, op, JF, ln) are
-  // functions that the map lets students call.
+  // The names of at most two characters that the runtime itself defines (a function, a macro, an alias or a function of the Maxima language: `apropos("")` on
+  // runtime-v3). STACK lets a student call any name of at most two characters (`In` apart), so a call of one of them would run the runtime's function. The engine
+  // refuses the ones of UNVETTED_SHORT_CALLS (`at` and `ev` apply bindings or evaluate, `is` and `go` are language forms, `ed`, `cv`, `dv` and `mi` are not
+  // functions that a question uses) and applies the others as typed. tests/native/learner-source.test.mjs lists the runtime's names again and fails when this list is not that list.
+  const RUNTIME_SHORT_NAMES = ['JF', 'at', 'cf', 'cv', 'dv', 'ed', 'ev', 'gd', 'go', 'is', 'km', 'lg', 'ln', 'mi', 'op', 'pi'];
   const UNVETTED_SHORT_CALLS = new Set(['at', 'cv', 'dv', 'ed', 'ev', 'go', 'is', 'mi']);
+  // Names of at most two characters that Maxima reads as an operator or as the imaginary unit and not as the name of a function: before a
+  // bracket they are not a call, and the student policy refuses them (`i(1)`, `in(1)`, `or(1)`).
+  const NOT_FUNCTION_NAMES = new Set(['i', 'in', 'or']);
   function learnerSource(tree) {
     let count = 0;
     // Returns [text, precedence]; an atom has the precedence 100.
@@ -109,12 +115,12 @@
       // (the lexer of the admission reads exactly "([^"\\]|\\.)*", so the text is one Maxima string).
       if (n.kind === 'compare' && RELATIONS.includes(n.value) && children.length === 2) return ['(' + texts.join(n.value) + ')', 100];
       if (n.kind === 'postfix' && ['!', '!!'].includes(n.value) && children.length === 1) return [(children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + n.value, 100];
-      if (n.kind === 'string' && /^"(?:[^"\\]|\\.)*"$/.test(n.value)) return [n.value, 100];
+      if (n.kind === 'string' && /^"(?:[^"\\]|\\.)*"$/.test(n.value)) return [studentString(n.value.slice(1, -1).replace(/\\(.)/g, '$1')), 100];
       if (n.kind === 'call' && calls.has(aliases[n.value] || n.value)) return [(aliases[n.value] || n.value) + '(' + texts.join(',') + ')', 100];
       // A call that the extended grammar approved (a function that STACK lets a student call and that the refusal lists of the engine do not hold,
       // or a name of at most two characters that nothing defines): the function is applied as typed. The names of at most two characters that the
       // runtime defines and that STACK does not let students use stay refused (tests/native/learner-source.test.mjs checks the runtime's own list).
-      if (n.kind === 'call' && n.policy === true && /^[A-Za-z][A-Za-z0-9_]*$/.test(n.value) && !UNVETTED_SHORT_CALLS.has(n.value)) return [n.value + '(' + texts.join(',') + ')', 100];
+      if (n.kind === 'call' && n.policy === true && /^[A-Za-z][A-Za-z0-9_]*$/.test(n.value) && !UNVETTED_SHORT_CALLS.has(n.value) && !NOT_FUNCTION_NAMES.has(n.value)) return [n.value + '(' + texts.join(',') + ')', 100];
       // Syntax admission alone does not authorize helper calls or indexing.
       throw fault('This expression is outside the native learner-call subset', 'learner');
     }
@@ -126,6 +132,24 @@
   }
   // A STACK string input is text, not an expression: one Maxima string literal.
   const maximaString = text => '"' + String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  // What a student's text becomes before it is a string of the engine's programs (the rewriting that the shared string filter of STACK
+  // applies to the strings of a student's answer): the character sequences that open a script, a tag, a comment, a handler attribute or
+  // a MathJax delimiter in the page that shows the answer are broken with a zero-width space or an entity. The replacements run in this
+  // order and a case-insensitive match is replaced by the lower-case text.
+  const SANITISE = [['\\[', '\\&#8203;['], ['\\]', '\\&#8203;]'], ['\\(', '\\&#8203;('], ['\\)', '\\&#8203;)'], ['$$', '$&#8203;$']].map(([from, to]) => [from, to, false])
+    .concat([['<script', '&lt;&#8203;script'], ['</script>', '&lt;&#8203;/script&gt;'], ['<iframe', '&lt;&#8203;iframe'], ['</iframe>', '&lt;&#8203;/iframe&gt;'],
+      ['<style', '&lt;&#8203;style'], ['</style>', '&lt;&#8203;/style&gt;'], ['<div', '&lt;&#8203;div'], ['</div>', '&lt;&#8203;/div&gt;'],
+      ['/>', '/&gt;'], ['</', '&lt;/'], ['<!--', '&lt;!--'], ['-->', '--&gt;']].map(([from, to]) => [from, to, true]));
+  const SANITISE_ATTRIBUTES = [[/(on)([a-z]+[ \t\n\r\f\v]*)(=)/gi, (m, a, b) => 'on&#0;' + b + '&#0;&#61;'],
+    [/(href)([ \t\n\r\f\v]*)(=)/gi, (m, a, b) => 'href&#0;' + b + '&#61;'], [/(src)([ \t\n\r\f\v]*)(=)/gi, (m, a, b) => 'src&#0;' + b + '&#61;']];
+  const sanitise = text => {
+    let value = String(text);
+    for (const [from, to, insensitive] of SANITISE)
+      value = insensitive ? value.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&'), 'gi'), () => to) : value.split(from).join(to);
+    for (const [pattern, replace] of SANITISE_ATTRIBUTES) value = value.replace(pattern, replace);
+    return value;
+  };
+  const studentString = text => maximaString(sanitise(text));
   const textLatex = text => '\\texttt{' + String(text).slice(0, 80).replace(/[\\{}$&#^_%~]/g, c =>
     ({'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'}[c] || '\\' + c)).replace(/\s/g, ' ') + (String(text).length > 80 ? '\\ldots' : '') + '}';
   // A board's code travels as data in a script element that is never run;
@@ -774,9 +798,10 @@
           const allowEmpty = phpTruthy(input.inputoptions?.allowempty) || (!!options.teacher && input.type !== 'notes');
           if (text.trim() === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
           else if (unreadable(text)) inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'};
-          else if (input.type === 'freetext' && byteLength(text) > FREETEXT_LIMIT)
-            inputs[input.name] = {valid:false,latex:'',feedback:'Your answer should not be more than ' + FREETEXT_LIMIT + ' characters long. It is currently ' + byteLength(text) + ' characters.'};
-          else admitted[input.name] = input.type === 'notes' ? {source:'true',expression:true,raw:text,canonical:'true'} : {source:maximaString(text),raw:text,canonical:text};
+          else if (input.type === 'freetext' && byteLength(maximaString(text)) > FREETEXT_LIMIT)
+            // The length of STACK's value of the answer: the Maxima string, with its quotes and escapes.
+            inputs[input.name] = {valid:false,latex:'',feedback:'Your answer should not be more than ' + FREETEXT_LIMIT + ' characters long. It is currently ' + byteLength(maximaString(text)) + ' characters.'};
+          else admitted[input.name] = input.type === 'notes' ? {source:'true',expression:true,raw:text,canonical:'true'} : {source:studentString(text),raw:text,canonical:text};
           continue;
         }
         if (input.type === 'textarea') {
@@ -796,11 +821,15 @@
           const blankCell = cell => cell === '' || cell === '?' || cell === 'null';
           if (!rows.length || rows.every(row => row.every(blankCell))) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
           if (rows.length * width > CELLS_LIMIT || text.length > 32768) { inputs[input.name] = {valid:false,latex:'',feedback:'This text is too long or has control characters'}; continue; }
-          const cells = rows.map(row => [...row, ...Array(width - row.length).fill('?')].map(cell => cell === '?' ? {source:'QMCHAR',canonical:'?'} : one(input, cell)));
+          const cells = rows.map(row => [...row, ...Array(width - row.length).fill('?')].map(cell => cell === '?' ? {source:'QMCHAR',canonical:'?'} : Object.assign(one(input, cell), {text:cell})));
           const bad = cells.flat().filter(cell => cell.feedback);
           if (bad.length) {
-            const messages = [...new Set(bad.map(cell => cell.feedback))];
-            if (messages.some(message => /^A comma in your expression/.test(message))) messages.push('In a matrix of variable size use spaces to separate items, not a comma.');
+            // A cell that holds a comma is answered as STACK answers it (stackCas_unencpsulated_varmatrix, stackCas_varmatrix_eg): the text of the
+            // cell and the same text with spaces for its commas, each as a highlighted example. The engine escapes the angle brackets that remain.
+            const example = text => '<span class="stacksyntaxexample">' + sanitise(text).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
+            const messages = [...new Set(bad.flatMap(cell => /^A comma in your expression/.test(cell.feedback)
+              ? ['In a matrix of variable size <b>use spaces to separate items</b>, not a comma.', 'E.g. ' + example(String(cell.text).replace(/,/g, ' ')) + ' rather than ' + example(cell.text) + '.']
+              : [cell.feedback]))];
             inputs[input.name] = {valid:false,latex:'',feedback:messages.join(' ')};
           } else admitted[input.name] = {source:'matrix(' + cells.map(row => '[' + row.map(cell => cell.source).join(',') + ']').join(',') + ')',raw:rows.map(row => row.join(' ')).join('\n'),
             canonical:'matrix(' + cells.map(row => '[' + row.map(cell => cell.canonical).join(',') + ']').join(',') + ')'};
@@ -864,7 +893,11 @@
       }
       return {admitted,inputs,blank};
     }
+    // A learner's answer (no `acceptValid`, no `teacher`: those are the author's inputs, the question tests and the teacher's vector) may make the runtime
+    // raise a condition that is not a Maxima error (a function that a student may call, given an argument it does not read). STACK shows the same as
+    // any other error of the CAS: an invalid answer, or a response tree with an error and no mark. The author's inputs keep the fault, which stops the build.
     async validate(question, variant, answers, options = {}) {
+      const learner = !options.acceptValid && !options.teacher;
       const {admitted, inputs} = this.admit(question, variant, answers, options);
       const rows = [], warnings = [];
       for (const input of question.inputs) {
@@ -900,13 +933,13 @@
             : block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher])), 'simp:false',
           'ctm_r:ctm_classified_errcatch(' + block([],checks) + ')',
           'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid','false'],['latex','""'],
-            ['feedback','if ctm_r[1]="internal" then "Internal native validation fault" else "Native STACK could not evaluate this expression"'],
+            ['feedback',(learner ? '' : 'if ctm_r[1]="internal" then "Internal native validation fault" else ') + '"Native STACK could not evaluate this expression"'],
             ['internal','is(ctm_r[1]="internal")']])])]);
       }
       if (rows.length) {
         const evaluated = await this.evaluateProgram(this.program(question, variant, [map(rows)]));
         for (const [key, value] of Object.entries(evaluated)) {
-          if (value.internal) throw fault('Internal native validation fault', 'runtime');
+          if (value.internal && !learner) throw fault('Internal native validation fault', 'runtime');
           value.latex = tidy(value.latex, question.native.compiled);
           // STACK's validators send their messages as stack_trans protocol text; show the English message
           // (a key without a text is shown as it is and reported).
@@ -936,6 +969,7 @@
     // options.verified is the names of the inputs whose current text was validated (or true for all),
     // options.acceptValid accepts valid inputs as scored (question tests, acceptvalid in STACK).
     async grade(question, variant, answers, options = {}) {
+      const learner = !options.acceptValid && !options.teacher;
       const validation = await this.validate(question, variant, answers, options);
       const {admitted} = this.admit(question, variant, answers, options);
       const c = question.native.compiled;
@@ -994,7 +1028,12 @@
       const total = weighted.reduce((sum,p) => sum + p.value, 0);
       for (const prt of evaluating) {
         const raw = results[prt.name];
-        if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR')throw fault('Native response tree failed: '+raw[2]+' of tree '+prt.name,raw[1]==='internal'?'runtime':'author');
+        if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR'){
+          if(!learner)throw fault('Native response tree failed: '+raw[2]+' of tree '+prt.name,raw[1]==='internal'?'runtime':'author');
+          // A learner's answer that the tree cannot evaluate (the tree passed the author's own answers when the question was built): no mark, and the error is shown.
+          prts[prt.name]={score:0,penalty:0,feedback:escape(CAS_ERROR),feedback_places:[],notes:[],answerNotes:['ctm-cas-error'],note:'',path:[]};
+          continue;
+        }
         if (!Array.isArray(raw) || raw.length !== 5 || typeof raw[1] !== 'number') throw fault('Native PRT did not return its result: ' + prt.name);
         // prt.evaluatable.class.php:158-164: a penalty that is not a number is an error of the tree (prtruntimepenalty).
         if (typeof raw[2] !== 'number') throw fault('The penalty of the response tree is not a number: ' + prt.name, 'author');
@@ -1092,7 +1131,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

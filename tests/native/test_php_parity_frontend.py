@@ -73,9 +73,20 @@ def test_allowempty_is_for_string_inputs_only(tmp_path):
     refuses(tmp_path,'allowempty is supported on string, free text, notes and choice inputs only',input={'options':'allowempty'})
     question,_=build(tmp_path,input={'type':'string','options':'allowempty,hideanswer'})
     assert question['inputs'][0]['inputoptions']=={'allowempty':True,'hideanswer':True}
-    for kind in ('freetext','notes'):
-        question,_=build(tmp_path,input={'type':kind,'options':'allowempty'})
+    for kind, options in (('freetext', 'allowempty,manualgraded:false'), ('notes', 'allowempty')):
+        question,_=build(tmp_path,input={'type':kind,'options':options})
         assert question['inputs'][0]['inputoptions']=={'allowempty':True}
+
+
+def test_a_free_text_input_is_graded_by_hand_unless_the_question_says_manualgraded_false(tmp_path):
+    # freetext.class.php: `manualgraded` is true by default for this input (question.php: such a question is not graded by the engine)
+    refuses(tmp_path,"input option 'manualgraded' is unsupported",input={'type':'freetext','options':''})
+    refuses(tmp_path,"input option 'manualgraded' is unsupported",input={'type':'freetext','options':'manualgraded:true'})
+    refuses(tmp_path,"input option 'manualgraded' is unsupported",input={'type':'freetext','options':'hideanswer,manualgraded'})
+    refuses(tmp_path,"input option 'manualgraded' is unsupported",input={'type':'algebraic','options':'manualgraded:true'})
+    for kind in ('freetext','string'):
+        question,_=build(tmp_path,input={'type':kind,'options':'manualgraded:false'})
+        assert question['inputs'][0].get('inputoptions',{})=={}
 
 
 def test_foreach_is_refused_early(tmp_path):
