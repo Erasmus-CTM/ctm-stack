@@ -6,7 +6,11 @@ and with the pointer (Sortable's own drag), checks the card (the grading is STAC
   * the item text is typeset (MathJax) and is the author's text cleaned, never a script (a hostile step has none of its markup on the page);
   * a wrong arrangement is not full marks, the right one is, and Reset puts the items back;
   * the arrangement is blank until something is placed (Check stays disabled), is announced in the ARIA live region and the focus ring is visible;
-  * the answer that the card sends to the engine is STACK's JSON of the arrangement.
+  * the answer that the card sends to the engine is STACK's JSON of the arrangement;
+  * a proof is STACK's one ordered list: its header is "Construct your solution here:", the list is named by it, the announcements use it, and the screen-reader
+    text of a step is the author's text, not the glyphs that the typesetting made of it;
+  * an input with allowempty grades the emptied arrangement (the JSON state with nothing placed) and does not treat it as blank;
+  * a page that lacks the widget shows a visible, translated notice in place of the input, and the card stays usable otherwise.
 
 Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, CTM_STACK_QUARTO_BINARIES or QUARTO, CTM_STACK_EXTENSION, and the offline MathJax
 stand-ins of tex_safety_browser.py.
@@ -40,16 +44,15 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope='module')
-def site(tmp_path_factory):
+def build(tmp_path_factory, name, source):
     quarto = os.environ.get('QUARTO', 'quarto')
-    folder = tmp_path_factory.mktemp('parsons') / 'project'
+    folder = tmp_path_factory.mktemp(name) / 'project'
     (folder / '_extensions').mkdir(parents=True)
     shutil.copytree(EXTENSION, folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
     ctm_parts.install(folder, '')
     (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nwebsite:\n  title: parsons\nfilters:\n  - ctm-stack\n'
                                         'format:\n  html:\n    html-math-method: mathjax\n')
-    shutil.copy(ROOT / 'tests/fixtures/parsons-order.xml', folder / 'parsons.xml')
+    (folder / 'parsons.xml').write_text(source)
     (folder / 'index.qmd').write_text('---\ntitle: Parsons\nstack:\n  cas: maxima\n---\n\n'
                                       '```{.stack-question}\n#| label: parsons\n#| file: parsons.xml\n#| question: Even sum proof\n#| variants: 1\n```\n')
     env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
@@ -57,12 +60,29 @@ def site(tmp_path_factory):
     assert result.returncode == 0, result.stdout + result.stderr
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder / '_site')))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+FIXTURE = (ROOT / 'tests/fixtures/parsons-order.xml').read_text()
+
+
+@pytest.fixture(scope='module')
+def site(tmp_path_factory):
+    httpd = build(tmp_path_factory, 'parsons', FIXTURE)
     yield httpd
     httpd.shutdown()
 
 
-@pytest.fixture
-def page(site):
+@pytest.fixture(scope='module')
+def empty_site(tmp_path_factory):
+    assert '<options></options>' in FIXTURE
+    httpd = build(tmp_path_factory, 'parsons-empty', FIXTURE.replace('<options></options>', '<options>allowempty</options>'))
+    yield httpd
+    httpd.shutdown()
+
+
+def open_page(site, ready='.ctm-stack .ctm-parsons .ctm-parsons-item', abort=None):
+    """A page of the built site in the browser selected by CTM_STACK_BROWSER; `abort` is a pattern of requests that fail (the widget script)."""
     with sync_playwright() as pw:
         # CHROMIUM_PATH selects a local Chromium (the other browsers are the ones Playwright installed).
         options = {'executable_path': os.environ['CHROMIUM_PATH']} if os.environ.get('CHROMIUM_PATH') and os.environ['CTM_STACK_BROWSER'] == 'chromium' else {}
@@ -70,15 +90,22 @@ def page(site):
         context = browser.new_context(service_workers='block', viewport={'width': 1000, 'height': 1400})
         if OFFLINE:
             context.route('**/*', serve_mathjax)
+        if abort:
+            context.route(abort, lambda route: route.abort())
         page = context.new_page()
         page.log = []
         page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
         page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
         page.on('dialog', lambda dialog: (page.log.append('dialog: %s' % dialog.message), dialog.dismiss()))
         page.goto('http://127.0.0.1:%d/index.html' % site.server_port, wait_until='load')
-        page.wait_for_selector('.ctm-stack .ctm-parsons .ctm-parsons-item', timeout=240000)
+        page.wait_for_selector(ready, timeout=240000)
         yield page
         browser.close()
+
+
+@pytest.fixture
+def page(site):
+    yield from open_page(site)
 
 
 def item(page, key):
@@ -173,3 +200,68 @@ def test_the_answer_sent_to_the_engine_is_stacks_json(page):
         place_with_keyboard(page, encoded(key))
     answer = page.evaluate('() => window.ParsonsInput && document.querySelector(".ctm-stack .stack-parsons").parsonsInput.read().json')
     assert answer.startswith('[[{"used":[[[') and '"available":[' in answer and answer.endswith(']]'), answer
+
+
+def test_a_proof_is_one_ordered_list_with_stacks_header_name_and_announcements(page):
+    # The engine's spec for a proof has no column count, so the widget is in its proof mode (one ordered list), not a group of one column.
+    spec = page.evaluate('() => JSON.parse(document.querySelector(".ctm-stack .stack-parsons").dataset.parsonsSpec)')
+    assert spec.get('mode') == 'proof' and not spec.get('columns'), spec
+    root = page.locator('.ctm-stack .ctm-parsons').first
+    assert root.get_attribute('data-mode') == 'proof'
+    header = page.locator('.ctm-stack .ctm-parsons-head').first.text_content().strip()
+    assert header == 'Construct your solution here:', header
+    assert page.locator('.ctm-stack .ctm-parsons-used').first.get_attribute('aria-label') == header
+    # a move is announced with the list's name, not "column 1"
+    page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
+    place_with_keyboard(page, encoded('assume'))
+    page.wait_for_function('() => document.querySelector(".ctm-stack .ctm-parsons-live").textContent.length > 0')
+    announcement = page.locator('.ctm-stack .ctm-parsons-live').text_content()
+    assert 'Construct your solution here' in announcement and 'column 1' not in announcement.lower(), announcement
+    assert not [line for line in page.log if line.startswith(('pageerror', 'dialog'))], page.log
+
+
+def test_the_header_of_a_proof_is_translated_by_the_catalogue_the_card_loads(page):
+    # The widget takes the text of the card's language from the catalogue of the page (the card passes its table, `data-lang`).
+    assert page.evaluate('() => window.CTMLocales.table("parsons", "nb").usedHeader') == 'Bygg løsningen din her:'
+    assert page.evaluate('() => window.CTMLocales.table("parsons", "en").usedHeader') == 'Construct your solution here:'
+    assert page.evaluate('() => window.CTMLocales.table("ctm-stack", "nb").parsonsMissing').startswith('Dra-og-slipp')
+
+
+def test_the_text_that_a_screen_reader_gets_is_the_authors_text_not_the_typeset_glyphs(page):
+    page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
+    rows = page.evaluate('() => [...document.querySelectorAll(".ctm-stack .ctm-parsons-item")].map(e => [e.getAttribute("data-text"), e.textContent.replace(/\\s+/g, " ").trim()])')
+    assert all(text for text, _ in rows), rows
+    # data-text is the text of the step as it was before MathJax replaced the formulas (the source of the author, a plain string), while the live text now holds the glyphs
+    by_start = {text.split()[0]: (text, live) for text, live in rows}
+    assert by_start['Let'][0] == 'Let \\(m\\) and \\(n\\) be even numbers.', rows
+    assert all('mjx' not in text.lower() for text, _ in rows), rows
+    assert any(text != live for text, live in rows), rows
+    page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
+    place_with_keyboard(page, encoded('assume'))
+    assert 'Let \\(m\\) and \\(n\\) be even numbers.' in page.locator('.ctm-stack .ctm-parsons-live').text_content()
+
+
+def test_an_emptied_arrangement_is_an_answer_when_the_input_allows_it(empty_site):
+    for page in open_page(empty_site):
+        page.wait_for_function('() => !document.querySelector(".ctm-stack .stack-check").disabled', timeout=30000)   # nothing placed, and Check is there
+        sent = page.evaluate('() => document.querySelector(".ctm-stack .stack-parsons").parsonsInput.read().json')
+        assert sent.startswith('[[{"used":') and '"available":[' in sent, sent
+        assert check(page) == 'retry'                                                    # graded (nothing placed earns nothing), not "answer first"
+        text = page.locator('.ctm-stack .stack-result').text_content()
+        assert 'Invalid' not in text and 'could not' not in text.lower(), text
+        assert not [line for line in page.log if line.startswith(('pageerror', 'dialog'))], page.log
+
+
+def test_without_allowempty_nothing_placed_is_still_blank(page):
+    assert page.locator('.ctm-stack .stack-check').is_disabled()
+
+
+def test_a_page_without_the_widget_says_so_in_place_of_the_input(site):
+    # The widget script fails to load (an older CTM Assessment, a blocked file): the learner sees a notice, the page does not fail.
+    for page in open_page(site, ready='.ctm-stack .stack-parsons-missing', abort='**/ctm-parsons-input*.js'):
+        notice = page.locator('.ctm-stack .stack-parsons-missing')
+        assert notice.count() == 1 and notice.get_attribute('role') == 'alert'
+        assert 'Update CTM Assessment' in notice.text_content(), notice.text_content()
+        assert page.locator('.ctm-stack .stack-parsons').count() == 0
+        assert not [line for line in page.log if line.startswith(('pageerror', 'dialog'))], page.log
+        assert page.locator('.ctm-stack .stack-check').is_disabled()                      # there is no answer to send

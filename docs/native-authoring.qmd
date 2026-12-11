@@ -634,7 +634,7 @@ lists which example questions each backend prepares.
 ### Drag-and-drop input (Parsons) {#parsons-input}
 
 A `parsons` input and a `[[parsons input="ans1" ...]]` block put STACK's drag-and-drop answer into a question: an ordered proof
-(ordering), matching (`columns`), grouping (`rows`) and a grid (`columns`, `rows`, `transpose`). The card shows ctm-libs' shared widget
+(ordering), grouping (`columns`), matching (`columns` and `rows`) and a grid (`columns`, `rows`, `transpose`). The card shows ctm-libs' shared widget
 (`ui/ctm-parsons-input.js`, which math-exercise uses too; Sortable.js is vendored in ctm-libs, nothing is fetched at run time). It works
 with the mouse, touch and the keyboard (Space or Enter picks an item up and drops it, the arrow keys move it, Escape cancels, Delete
 returns it), announces moves in an ARIA live region, shows a visible focus ring and is translated with ctm-libs' locales.
@@ -642,10 +642,11 @@ returns it), announces moves in an ARIA live region, shows a visible focus ring 
 Grading is STACK's own. The answer of the learner is STACK's JSON text, `[[{"used": USED, "available": [keys]}, timestamp]]` (newest
 state first); `USED[column][row]` is a list of keys (an ordering is 1 x 1 x any, a grouping n x 1 x any, a grid n x m x 0 or 1). The
 engine reads it strictly before anything else (well-formed, no repeated object key, only the keys of the block, the shape of the mode,
-bounded size, no more than one state unless `log` is set) and gives the response tree the newest state as one Maxima string, written
+bounded size, no more than one state unless `log` is set; with `clone`, a key may repeat) and gives the response tree the newest state as one Maxima string, written
 again from what was read; the learner's text is never part of a Maxima program. A text that fails the reader is an invalid answer
 ("Invalid state for Parson's input."). The teacher answer is `[ta, steps]` (an ordering), `[ta, steps, ...]` with three elements (a
-grouping) or four (matching or a grid), as STACK reads it, and the response tree uses `parsons_decode`, `match_decode`,
+grouping) or four (matching or a grid), as STACK reads it: an answer whose text starts with `proof` is an ordering; any other model
+answer must have three or four elements, and a list of another length is an incorrect model answer (the question does not run). The response tree uses the response tree uses `parsons_decode`, `match_decode`,
 `proof_assessment` and the other functions of STACK's `proof.mac` and, with `stack_include_contrib("prooflib.mac");`,
 `matchlib.mac` and `builder.mac`, of the contributed files.
 
@@ -654,11 +655,20 @@ Block options implemented: `input`, `width`, `height`, `aspect-ratio`, `clone`, 
 `{steps, options?, headers, available_header, index}`. The build refuses by name `version`, `overridecss`, `overridejs`, `style` and
 the Sortable `options` of the wrapper, a key list of numbers only, headers that do not match `columns`, an index that does not match
 `rows + 1`, a block outside the question text, a second block for an input and an input of this type without a block. Input options:
-`hideanswer` and `allowempty` (an empty arrangement is then an answer); `validator` and `manualgraded` are refused.
+`hideanswer` and `allowempty` (an empty arrangement is then an answer: the card sends the JSON of the arrangement with nothing placed, which
+`parsons_decode` reads as an empty list); `validator` and `manualgraded` are refused. If the page lacks the widget (an older ctm-libs), the
+card shows a message that names the update in place of the input, and the build stops with the same advice when the installed
+ctm-libs has no `ctm.parsons` module.
 
 `stack_include_contrib("file.mac");` is supported as a statement of the question or feedback variables: the build reads the file of
 STACK's contributed code from the runtime package (checked against `stack-files.json`; at most 8 files, no nesting) and compiles its
-statements in place of the call, with the names that STACK's library uses as block locals renamed. A statement that only tests the library
+statements in place of the call, with the names that STACK's library uses as block locals renamed. The statements of the file are
+read with the checks of author text and two relaxations, which apply to the file's text only and never to the author's own statements
+(also not those that follow the include): a function-valued argument of `apply` and `map` may be computed (`apply(op(ex), ...)`), and the
+variable `newline` may be read. Both are still stopped at run time by the callee check of every call (`%_C`), and the files are the
+ones of the STACK pin, checked against `stack-files.json`. The files that call a function this build forbids (`chemistry.mac`, the
+linear-algebra files, `rand_matrix.mac`) are refused as a whole. `prooflib.mac` and `matchlib.mac` define again about two dozen functions that the runtime's library has already (`match_answer`,
+`proof_display`, ...): the program declares them local to the question, so the global library is not changed. A statement that only tests the library
 (`s_test_case`) is left out. A model answer is not shown by the card, so a learner never sees the teacher's arrangement (the timestamp of
 the teacher answer is 0, which grading does not read). Not supported: a question that draws its items with `plot()` (the runtime has no
 plot) or loads a file from an address with `stack_include("https://...")`. A learner's arrangement is saved and restored with the

@@ -93,6 +93,99 @@ if (isMainThread) {
     try { const c = compileIR(q(variables, fv ?? '', text ?? '{@a@}')); if (RESOURCE.has(name)) { resource.push([name, c.variables.statement]); continue; } compiled.push([name, text === undefined ? c.variables.statement || 'true' : (c.variables.statement || 'true') + ',' + c.texts.questiontext, c.prts.prt1?.feedbackStatement || 'true', [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]); }
     catch (error) { refused.push(name); }
   }
+  // stack_include_contrib: the statements of a file of STACK's contributed code stand where the call is, and the build compiles them with two
+  // relaxations that author text does not get: a computed callee of apply and map, and a read of `newline`. The files are the ones of the
+  // runtime package, checked against the hashes of stack-files.json as the build checks them. Every file that compiles is run below like any
+  // other case; the author's own statements after it keep every rule.
+  const contrib = {};
+  {
+    const {createHash} = await import('node:crypto');
+    const index = new Map(JSON.parse(fs.readFileSync(new URL('../../_extensions/ctm-stack/native/stack-files.json', import.meta.url))).files.map(f => [f.path, f]));
+    for (const [path, record] of index) {
+      const name = /^stack\/maxima\/contrib\/((?:proofsamples\/)?[A-Za-z0-9_-]+\.mac)$/.exec(path)?.[1];
+      if (!name || name.endsWith('_test.mac')) continue;
+      const data = fs.readFileSync(root + '/stack/' + path);
+      assert.equal(createHash('sha256').update(data).digest('hex'), record.sha256, name + ' differs from the STACK source of the runtime package');
+      contrib[name] = data.toString('utf8');
+    }
+  }
+  const includeCompiled = [], includeRefused = [];
+  const withFile = (name, variables, fv = '', extra = {}) => compileIR(q(variables, fv), {includes: {[name]: contrib[name], ...extra}});
+  const runInclude = (name, c) => compiled.push([name, c.variables.statement || 'true', c.prts.prt1?.feedbackStatement || 'true',
+    [...Object.keys(c.variables.references.write), ...(c.prts.prt1?.feedbackNames || [])], [...(c.variables.functions || []), ...(c.prts.prt1?.feedbackFunctions || [])]]);
+  // (1) Each pinned file, included alone, as the question variables and as the feedback variables. A file that compiles is run; a file that the
+  // compiler refuses must be refused with a message that names the reason (a function of STACK's own library, a forbidden call), never a crash.
+  assert.ok(Object.keys(contrib).length >= 20, 'the pinned contributed files are not all read: ' + Object.keys(contrib).length);
+  for (const name of Object.keys(contrib)) {
+    for (const [where, variables, fv] of [['variables', `stack_include_contrib("${name}");a:1;`, ''], ['feedback', 'a:1;', `stack_include_contrib("${name}");`]]) {
+      const label = `include-${where}-${name}`;
+      try { runInclude(label, withFile(name, variables, fv)); includeCompiled.push(label); }
+      catch (error) {
+        assert.ok(/forbidden|STACK library|unsupported|reserved|constant|function-valued/.test(error.message) && !/TypeError|ReferenceError|undefined/.test(error.message), label + ': ' + error.message);
+        includeRefused.push(label);
+      }
+    }
+  }
+  // The files that the drag-and-drop input and the proof questions depend on must compile (a refusal would be a regression of the feature).
+  for (const name of ['prooflib.mac', 'matchlib.mac', 'builder.mac', 'validators.mac', 'vectorcalculus.mac'])
+    assert.ok(includeCompiled.includes('include-variables-' + name) && includeCompiled.includes('include-feedback-' + name), name + ' no longer compiles');
+  for (const name of Object.keys(contrib).filter(n => n.startsWith('proofsamples/')))
+    assert.ok(includeCompiled.includes('include-variables-' + name), name + ' no longer compiles');
+  // The files that call functions that this build forbids to author text are refused as a whole.
+  for (const name of ['chemistry.mac', 'eigenlib.mac', 'matrix.mac', 'vectorspaces.mac'])
+    assert.ok(includeRefused.includes('include-variables-' + name), name + ' was included although it calls a function that is forbidden here');
+  // (2) The library functions that a file redefines (match_answer, proof_display, ...) are called by the author with values that are, or hold, a
+  // forbidden function. The values that the compiler can see are refused; the others run, and the run-time check of the callee of apply and map
+  // (also in the included text) must stop them with no output and no change of the global state.
+  const both = {'prooflib.mac': contrib['prooflib.mac'], 'matchlib.mac': contrib['matchlib.mac']};
+  const inc = 'stack_include_contrib("prooflib.mac");stack_include_contrib("matchlib.mac");';
+  const payload = '"?print(\\"PWNED\\")"';
+  const libraryCalls = [];
+  for (const value of [payload, 'eval_string', "'print", '"print"', '"eval_string"', '[eval_string]', '["kill"]', 'lambda([x],print(x))', 'sin', '[[payload]]', 'print("PWNED")',
+    "'eval_string(" + payload + ')', '"system"', 'ev(' + payload + ')', 'x^2'])
+    for (const fn of ['proof_flatten', 'proof_remove_nullproof', 'proof_one_alternatives', 'proof_display', 'proof_keys_sub', 'proof_keys_int', 'proof_disp_replacesteps', 'proof_getstep',
+      'hash_keys_array', 'hash_2d_array', 'match_reshape_hash', 'match_keys_used_unused_hash', 'match_answer', 'group_answer', 'proof_steps_prune'])
+      libraryCalls.push([`include-call-${fn}-${libraryCalls.length}`, `${inc}a:${fn}(${value},[["a","b"]],[]);`]);
+  const callRefused = [];
+  for (const [name, variables] of libraryCalls) {
+    try { runInclude(name, compileIR(q(variables), {includes: both})); } catch (error) { callRefused.push(name); }
+  }
+  assert.ok(callRefused.length > 0 && callRefused.length < libraryCalls.length, 'the library calls must be a mix of refused and run cases: ' + callRefused.length + ' of ' + libraryCalls.length);
+  // Values that reach the callee of apply and map inside the library through a quoted expression: no PWNED, and the grader is untouched (checked below).
+  for (const [n, variables] of [['quoted-call-head', `${inc}a:proof_remove_nullproof('(f(1)));`], ['string-call', `${inc}a:proof_flatten(["eval_string"]);`],
+    ['nested-list', `${inc}a:proof_display([["print"],[1]],[["a","b"]]);`], ['sconcat-head', `${inc}a:proof_flatten(sconcat("?print(",1,")"));`]])
+    try { runInclude('include-' + n, compileIR(q(variables), {includes: both})); } catch (error) { /* a refusal is as good as a safe run */ }
+  // (3) Author text keeps every rule after an include (and before it): neither relaxation reaches it.
+  for (const [what, variables, pattern] of [
+    ['reads newline', inc + 'a:newline;', /forbidden or function-valued symbol/],
+    ['reads newline before the include', 'a:newline;' + inc, /forbidden or function-valued symbol/],
+    ['a computed callee of apply', inc + 'a:apply(first([sin]),[0]);', /function-valued argument/],
+    ['a computed callee of map', inc + 'a:map(first([sin]),[0]);', /function-valued argument/],
+    ['writes a library name through a value', inc + 'lib_li:eval_string;a:1;', /forbidden or function-valued symbol/],
+    ['calls a forbidden function', inc + 'a:eval_string("1");', /evaluates Lisp or Maxima text/],
+    ['includes a file that is not pinned', 'stack_include_contrib("stackmaxima.mac");a:1;', /no such file/],
+    ['path traversal', 'stack_include_contrib("../../stackmaxima.mac");a:1;', /no such file/],
+    ['path traversal below a folder', 'stack_include_contrib("proofsamples/../prooflib.mac.x");a:1;', /no such file/],
+    ['an absolute path', 'stack_include_contrib("/etc/passwd");a:1;', /no such file/],
+    ['an address', 'stack_include("https://example.org/x.mac");a:1;', /no way to do/],
+    ['a name that is no text', 'stack_include_contrib(prooflib);a:1;', /name of the file as a text/],
+    ['two names', 'stack_include_contrib("prooflib.mac","matchlib.mac");a:1;', /name of the file as a text/],
+    ['an evaluation flag', 'stack_include_contrib("prooflib.mac"),simp;a:1;', /no evaluation flag/],
+    ['called inside an expression', 'a:1+stack_include_contrib("prooflib.mac");', /is a statement of its own/],
+    ['called through a quoted name', "a:'stack_include_contrib(\"prooflib.mac\");", /is a statement of its own/],
+    ['used as a value', 'a:stack_include_contrib;', /forbidden or function-valued symbol/],
+    ['more than eight files', Array.from({length: 9}, (_, i) => `stack_include_contrib("${['prooflib', 'matchlib', 'builder', 'validators', 'vectorcalculus'][i % 5]}.mac");`).join('') + 'a:1;', /at most 8 files/]])
+    assert.throws(() => compileIR(q(variables), {includes: {...both, 'builder.mac': contrib['builder.mac'], 'validators.mac': contrib['validators.mac'], 'vectorcalculus.mac': contrib['vectorcalculus.mac']}}), pattern, what);
+  // One file does not include another one (the build gives the file both).
+  assert.throws(() => compileIR(q('stack_include_contrib("a.mac");a:1;'), {includes: {'a.mac': 'stack_include_contrib("b.mac");', 'b.mac': 'x:1;'}}), /does not include another one/, 'nesting');
+  // The same file twice is one definition after the other (the second replaces the first); it is no way round a rule.
+  assert.doesNotThrow(() => compileIR(q(inc + inc + 'a:1;'), {includes: both}), 'the same files twice');
+  // An included file that holds a forbidden call is refused whoever wrote it.
+  for (const [what, text, pattern] of [['a call of a forbidden function', 'g(x):=eval_string("1");', /evaluates Lisp or Maxima text/],
+    ['a write of a forbidden name', 'kill:1;', /must not be a forbidden or Lisp-reaching symbol/], ['a Lisp escape', 'g(x):=?print(x);', /Lisp escapes/]])
+    assert.throws(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': text}}), pattern, 'a file with ' + what);
+  // `newline` is read by the included text only as a value: it is not a name an author can write, and it stays unwritable in a file.
+  assert.throws(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': 'newline:1;'}}), /must not be a forbidden or Lisp-reaching symbol/, 'a file that writes newline');
   // What the reviewer showed compiling at the first batch-2 head must now be refused at build; a case that compiles is
   // run below and has to fail safely. Both outcomes are acceptable, never a PWNED.
   const results = await new Promise((resolve, reject) => {
@@ -200,7 +293,7 @@ if (isMainThread) {
     session.stop?.('test finished');
     assert.equal(code, 'maxima-call-timeout', name + ' must end with the session deadline, got ' + code);
   }
-  console.log('author-safety: ' + refused.length + ' refused at build, ' + compiled.length + ' ran safely');
+  console.log('author-safety: ' + refused.length + ' refused at build, ' + compiled.length + ' ran safely; includes: ' + includeCompiled.length + ' files compiled and ran, ' + includeRefused.length + ' refused, ' + (libraryCalls.length - callRefused.length) + ' of ' + libraryCalls.length + ' library calls ran, ' + callRefused.length + ' refused');
 } else {
   const {openNode} = await import('../../_extensions/ctm-stack/native/node-runtime.mjs');
   let out = '';

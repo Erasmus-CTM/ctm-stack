@@ -69,6 +69,21 @@ def test_allowempty_reads_an_empty_arrangement_as_an_answer(tmp_path):
     xml = question(**{'<options></options>': '<options>allowempty</options>'})
     blank, = grade(tmp_path, [''], xml)
     assert blank['inputs']['ans1'].get('blank') is not True and blank['score'] == 0
+    # What the card sends for an emptied arrangement with allowempty: STACK's JSON state with an empty `used` (a PRT that decodes it works on it).
+    emptied, = grade(tmp_path, [state([], STEPS)], xml)
+    assert emptied['inputs']['ans1']['valid'] is True and emptied['score'] == 0, emptied['inputs']
+    # Without the option the same state is an answer too (the card only sends it when something is placed or the option is set).
+
+
+def test_the_model_answer_is_an_ordering_when_it_starts_with_proof_as_stack_reads_it(tmp_path):
+    # STACK (parsons.class.php) takes `[proof...` for an ordering whatever else it has; any other model answer is a grouping with three elements, a grid with
+    # four, and otherwise "incorrect model answer". A list of two that is not a proof was an ordering here.
+    for teacher in ('[ta, proof_steps]', '[proof_c("assume", "write", "add", "conc"), proof_steps]'):
+        seeded, = run(tmp_path, question(**{'<tans>[ta, proof_steps]</tans>': '<tans>%s</tans>' % teacher}), [{'op': 'seed'}])['results']
+        assert seeded['tests']['teacher']['score'] == 1, teacher
+    for teacher in ('[["assume", "write", "add", "conc"], proof_steps]', '[ta]', '[ta, proof_steps, 3, 2, 1]'):
+        with pytest.raises(AssertionError, match='could not evaluate the question program'):
+            run(tmp_path, question(**{'<tans>[ta, proof_steps]</tans>': '<tans>%s</tans>' % teacher}), [{'op': 'seed'}])
 
 
 def test_the_question_and_its_own_tests_run_and_the_model_answer_has_full_marks(tmp_path):

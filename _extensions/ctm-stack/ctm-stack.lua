@@ -193,7 +193,13 @@ local function render(block)
   end
   -- A drag-and-drop input (ctm-libs' shared widget, with Sortable.js and its messages) is loaded for the pages that have one.
   for _, input in ipairs(payload.common and payload.common.inputs or {}) do
-    if input.type == 'parsons' then ctm.parsons.use(); break end
+    if input.type == 'parsons' then
+      -- ctm-libs from before the shared widget has no ctm.parsons: say so, and what to do, instead of a Lua error.
+      if not ctm.parsons or type(ctm.parsons.use) ~= 'function' then
+        fail('a drag-and-drop (parsons) input needs the shared drag-and-drop input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz')
+      end
+      ctm.parsons.use(); break
+    end
   end
   -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
   local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas

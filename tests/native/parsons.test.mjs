@@ -50,7 +50,8 @@ test('hostile answers are refused before anything is made of them', () => {
 
 test('the block: the widget specification of each mode, and what it refuses', () => {
   const proof = NativeParsons.blockSpec({input: 'ans1'}, '{"a":"First","b":"Second <i>step</i>","c":"Third"}');
-  assert.equal(proof.mode, 'proof'); assert.deepEqual(proof.items.map(i => i.key), ['a', 'b', 'c']); assert.equal(proof.items[1].text, 'Second <i>step</i>');
+  assert.equal(proof.mode, 'proof'); assert.equal(proof.columns, null, 'a proof has no columns: the widget shows STACK\'s header and names the list by it');
+  assert.deepEqual(proof.items.map(i => i.key), ['a', 'b', 'c']); assert.equal(proof.items[1].text, 'Second <i>step</i>');
   const group = NativeParsons.blockSpec({input: 'ans1', columns: 2}, '{"a":"x","b":"y"}');
   assert.equal(group.mode, 'group'); assert.equal(group.columns, 2);
   const grid = NativeParsons.blockSpec({input: 'ans1', columns: 2, rows: 2, transpose: true, clone: true}, '{"a":"x","b":"y"}');
@@ -79,6 +80,13 @@ test('a [[parsons]] block compiles, and the teacher answer is wrapped by the sha
   assert.match(JSON.stringify(compiled), /parsons_answer/);
   assert.match(JSON.stringify(compiled), /group_answer/);
   assert.match(JSON.stringify(compiled), /match_answer/);
+  // The ordering is chosen as STACK chooses it, by the text of the model answer starting with `[proof`; a list of two that is not a proof is no ordering.
+  const teacher = compiled.inputTeachers.ans1;
+  assert.match(teacher, /substring\(ctm_s,2,7\)="proof" then apply\(parsons_answer,ctm_ta\)/);
+  assert.doesNotMatch(teacher, /length\(ctm_ta\)=2/);
+  assert.match(teacher, /length\(ctm_ta\)=3 then apply\(group_answer/);
+  assert.match(teacher, /length\(ctm_ta\)=4 then apply\(match_answer/);
+  assert.match(teacher, /The model answer of the Parsons input is malformed/);
 });
 
 test('the build refuses by name what it does not implement', () => {

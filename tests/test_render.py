@@ -229,7 +229,7 @@ def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, o
                     filters: tuple[str, ...] = ("ctm-stack",),
                     files: dict[str, str | None] | None = None,
                     env: dict[str, str] | None = None,
-                    cas: str | None = "sympy") -> tuple[subprocess.CompletedProcess, str]:
+                    cas: str | None = "sympy", timeout: int = 90) -> tuple[subprocess.CompletedProcess, str]:
     """Renders test.qmd in a project with ctm-stack and (`parts`) ctm-libs and
     (`checkers`) ctm-checkers, flat or under an `owner` folder as `quarto add` installs them;
     `files` are written last, so they can replace installed files. The project
@@ -255,7 +255,7 @@ def _fixture_render(source: str, *, parts: bool = True, checkers: bool = True, o
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(content)
         result = subprocess.run([os.environ.get("QUARTO", "quarto"), "render"], cwd=project,
-                                env=env or ctm_parts.render_env(), text=True, capture_output=True, timeout=90)
+                                env=env or ctm_parts.render_env(), text=True, capture_output=True, timeout=timeout)
         output = (project / "test.html").read_text() if (project / "test.html").exists() else ""
         return result, output
 
@@ -334,6 +334,23 @@ def test_an_older_ctm_assessment_stops_the_render_with_the_update_command():
         "_extensions/ctm-checkers/checkers.json": json.dumps(manifest)})
     assert result.returncode != 0
     assert "has no stack part (it comes with ctm-checkers 0.2)" in result.stdout + result.stderr
+
+
+def test_default_maxima_drag_and_drop_input_with_an_older_ctm_libs_stops_the_render_with_the_update_command():
+    # A ctm-libs from before the shared widget has no ctm.parsons.use: the build names the update, it does not stop with a Lua error.
+    xml = (ROOT / "tests/fixtures/parsons-order.xml").read_text()
+    source = ("```{.stack-question}\n#| file: parsons.xml\n#| question: Even sum proof\n#| label: parsons-old-libs\n```\n")
+    env = ctm_parts.render_env()
+    assert env.get("CTM_STACK_NATIVE_PACKAGE"), "the render needs the staged runtime (CTM_STACK_NATIVE_PACKAGE)"
+    control, _ = _fixture_render(source, cas="maxima", files={"parsons.xml": xml}, env=env, timeout=600)
+    assert control.returncode == 0, control.stdout + control.stderr
+    result, _ = _fixture_render(source, cas="maxima", env=env, timeout=600, files={
+        "parsons.xml": xml, "_extensions/ctm-libs/lua/parsons.lua": "return function(ctm) return {} end"})
+    log = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "Update CTM Assessment: " + INSTALL in log, log
+    # The message of the build, not a Lua error about a missing function or a nil module.
+    assert not re.search(r"attempt to (call|index)", log), log
 
 
 def test_shared_feedback_context_and_policy_are_emitted_once_per_page():

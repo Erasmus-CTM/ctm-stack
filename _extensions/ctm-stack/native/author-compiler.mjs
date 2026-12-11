@@ -284,15 +284,21 @@ export function compileIR(question,{includes={}}={}){
     }
     return 'castext_simplify('+list(tree.children)+')';
   }
+  // The message for a model answer of a Parsons input that is none of the three forms.
+  const PARSONS_MODEL_ANSWER='The model answer of the Parsons input is malformed. It must be a list: [ta, steps] for a proof (ta is the correct ordering and steps are all the available steps), '
+    +'[ta, steps, n] for a grouping (n columns), or [ta, steps, n, m] for matching and for a grid (n columns and m rows).';
   const inputTeachers={};
   for(const input of question.inputs){
     const teacher=operand(input.teacher,'input/'+input.name+'/teacher').text;
     // The model answer of a Parsons input is a list: [ta, steps] (an ordering), [ta, steps, columns] (a grouping) or [ta, steps, columns, rows]
-    // (a grid). Its answer is what STACK's own parsons_answer, group_answer or match_answer make of it.
-    inputTeachers[input.name]=input.type!=='parsons'?teacher:'block([ctm_ta],ctm_ta:'+teacher+',if not listp(ctm_ta) then error("The model answer of the Parsons input '+input.name+' is not a list")'
-      +' elseif length(ctm_ta)=2 then apply(parsons_answer,ctm_ta) elseif length(ctm_ta)=3 then apply(group_answer,[ctm_ta[1],ctm_ta[2]])'
+    // (a grid). Its answer is what STACK's own parsons_answer, group_answer or match_answer make of it, chosen as STACK chooses: an answer whose
+    // text starts with `[proof` is an ordering; any other one is a grouping with three elements and a grid with four, and anything else is
+    // an incorrect model answer.
+    inputTeachers[input.name]=input.type!=='parsons'?teacher:'block([ctm_ta,ctm_s],ctm_ta:'+teacher+',if not listp(ctm_ta) then error("'+PARSONS_MODEL_ANSWER+'")'
+      +' else (ctm_s:string(ctm_ta), if slength(ctm_s)>=7 and substring(ctm_s,2,7)="proof" then apply(parsons_answer,ctm_ta)'
+      +' elseif length(ctm_ta)=3 then apply(group_answer,[ctm_ta[1],ctm_ta[2]])'
       +' elseif length(ctm_ta)=4 then apply(match_answer,[ctm_ta[1],ctm_ta[2],ctm_ta[3]])'
-      +' else error("The model answer of the Parsons input '+input.name+' has the wrong number of elements"))';
+      +' else error("'+PARSONS_MODEL_ANSWER+'")))';
   }
   for(const prt of question.prts){
     safeName(prt.name,'PRT',true);
