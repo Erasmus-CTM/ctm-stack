@@ -50,3 +50,27 @@ def test_an_allowed_word_that_names_something_the_engine_never_runs_stops_the_bu
     target=tmp_path/'question.xml';tree.write(target,encoding='unicode')
     with pytest.raises(Exception,match='is not supported: it names a function or a variable that the native engine never runs'):
         compiler.model(target,question.findtext('name/text'))
+
+
+def _package():
+    root=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+    if not root or not (Path(root)/'stack/stack/maxima/contrib/prooflib.mac').is_file():
+        pytest.skip('set CTM_STACK_NATIVE_PACKAGE to the staged native runtime package')
+    return Path(root)
+
+
+def test_included_contrib_files_are_the_ones_of_the_runtime_package(tmp_path):
+    root=_package()
+    assert compiler.contrib_files({'variables':'x:1;'},root)=={}
+    found=compiler.contrib_files({'variables':'stack_include_contrib("prooflib.mac");','prts':[]},root)
+    assert list(found)==['prooflib.mac'] and 'proof_assessment' in found['prooflib.mac']
+    # a name that is not a file of the package, a test file and a path out of the folder are left out (the compiler then refuses the call by name)
+    for name in ['nothere.mac','prooflib_test.mac','../proof.mac','a/b/c.mac','proof lib.mac']:
+        assert compiler.contrib_files({'variables':'stack_include_contrib("%s");'%name,'prts':[]},root)=={},name
+    # a file that is not the one of the pinned STACK source is refused
+    copy=tmp_path/'package'
+    target=copy/'stack/stack/maxima/contrib'
+    target.mkdir(parents=True)
+    (target/'prooflib.mac').write_bytes((root/'stack/stack/maxima/contrib/prooflib.mac').read_bytes()+b'\n')
+    with pytest.raises(ValueError,match='differs from the STACK source'):
+        compiler.contrib_files({'variables':'stack_include_contrib("prooflib.mac");','prts':[]},copy)

@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import readline from 'node:readline';
 import './feedback.js';
+import './parsons-answer.js';
 import questionEngine from './question-engine.js';
 import {loadPackage,sha256} from './node-runtime.mjs';
 import {NodeMaximaSession} from './node-session.mjs';
@@ -28,7 +29,7 @@ export class QuestionCompiler {
     const require=createRequire(import.meta.url);
     const admission=require(path.join(request.admissionRoot,'admission.js'))(
       JSON.parse(await fs.readFile(path.join(request.admissionRoot,'admission-data.json'))));
-    const sources=await Promise.all(['question-engine.js','feedback.js','author-compiler.mjs','teacher-code.mjs','maxima-parser.cjs','castext-parser.cjs',
+    const sources=await Promise.all(['question-engine.js','feedback.js','parsons-answer.js','author-compiler.mjs','teacher-code.mjs','maxima-parser.cjs','castext-parser.cjs',
       'compiler-data.json','maxima-globals.json','compiler-provenance.json','stack-pin.json','stack-pin.js','prt_compiler.py','python-checker.py','python-checker.mjs'].map(async name=>[name,sha256(await fs.readFile(new URL(name,import.meta.url)))]));
     const identity={schema:1,packageHash:installed.packageHash,transportHash:await adapterHash(),
       compilerHash:sha256(JSON.stringify(sources)),checkerWheelSha256:request.checkerWheelSha256,node:process.versions.node};
@@ -165,7 +166,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     else {
       let raw='';for await(const chunk of process.stdin){raw+=chunk;if(raw.length>16*1024*1024)throw new Error('Native preparation request exceeds 16 MiB');}
       const request=JSON.parse(raw);
-      process.stdout.write(JSON.stringify(process.argv.includes('--compile-ir')?compileIR(request.question):await prepare(request))+'\n');
+      process.stdout.write(JSON.stringify(process.argv.includes('--compile-ir')?compileIR(request.question,{includes:request.includes||{}}):await prepare(request))+'\n');
     }
   } catch(error){process.stderr.write('Native compiler: '+error.message+'\n');process.exitCode=1;}
 }

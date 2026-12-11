@@ -231,7 +231,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
             if unsafe:raise UnsupportedQuestion(question_name,'input['+item['name']+']/allowwords',
                 'the allowed word '+repr(unsafe[0])+' is not supported: it names a function or a variable that the native engine never runs')
             item['allowedWords']=[word for word in expand_forbidden_words(item['allowwords']) if not is_unsafe_word(word)]
-        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean'):
+        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean','parsons'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
                 'the input option allowempty is supported on string, free text, notes and choice inputs only: the native engine does not yet read an empty '
                 +item['type']+' answer as a value (STACK reads it as EMPTYANSWER)')
@@ -264,7 +264,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     texts += [n[b]['feedback'] for p in question['prts'] for n in p['nodes'] for b in ['true','false']]
     for text in texts:
         blocks = re.findall(r'\[\[\s*/?\s*([A-Za-z][\w-]*)(?=[:\s/\]])',text)
-        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','facts','lang','todo','hint'}
+        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','parsons','facts','lang','todo','hint'}
         if unsupported:
             raise UnsupportedQuestion(question_name,'CASText','Unsupported native block(s): '+', '.join(sorted(unsupported)))
     return question, sha(raw)
@@ -320,10 +320,40 @@ def check_host_sympy(python, executable, libs=None):
         f"\"{executable}\" -m pip install 'sympy=={record['sympy']}'")
 
 
-def compile_model(question):
+INCLUDE_CALL=re.compile(r'stack_include_contrib\(\s*"([^"\\]{1,80})"\s*\)')
+
+
+def contrib_files(question, runtime_root=None):
+    """The files of STACK's contributed code that the question includes (stack_include_contrib("file.mac")): {name: text}.
+
+    STACK puts the statements of the file where the call stands. The files are the ones of the STACK source that the runtime package
+    holds, checked against the hashes of stack-files.json; a name that is not one of them is left out and the compiler refuses the
+    call by name. Test files and files of other folders than contrib/ and contrib/proofsamples/ are not included."""
+    names=set()
+    for text in [question.get('variables') or '']+[p.get('feedbackvariables') or '' for p in question.get('prts',[])]:
+        names.update(INCLUDE_CALL.findall(text))
+    if not names:return {}
+    root=Path(runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE') or '')
+    index={f['path']:f for f in json.loads((HERE/'stack-files.json').read_text())['files']}
+    found={}
+    for name in sorted(names):
+        path='stack/maxima/contrib/'+name
+        if not re.fullmatch(r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_-]+)?\.mac',name) or name.endswith('_test.mac') or path not in index:continue
+        record=index[path]
+        file=root/'stack'/path
+        if not file.is_file():
+            raise ValueError('stack_include_contrib("'+name+'"): the runtime package at '+str(root)+' does not hold the file of STACK')
+        data=file.read_bytes()
+        if len(data)>65536 or len(data)!=record['bytes'] or sha(data)!=record['sha256']:
+            raise ValueError('stack_include_contrib("'+name+'"): the file differs from the STACK source of the runtime package')
+        found[name]=data.decode('utf-8')
+    return found
+
+
+def compile_model(question, runtime_root=None):
     """Parse with upstream JS grammar actions; emit the PRTs in Python."""
     result=subprocess.run([os.environ.get('CTM_STACK_NODE','node'),'--max-old-space-size=256',
-        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question}),
+        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root)}),
         capture_output=True,text=True,timeout=30)
     if result.returncode:
         raise ValueError(result.stderr[-8000:] or 'Native author parsing failed')
