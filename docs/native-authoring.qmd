@@ -206,8 +206,8 @@ and every call whose head is not a plain name are refused.
 - *Feedback variables that fail.* The statements of a response tree's feedback variables are evaluated one at a time and each
   outcome is classified (`ctm_classified_errcatch`). A Maxima error is recorded and the tree goes on, as the tree does when it runs
   a node, with the names of the failed statement as they were. A Lisp or internal condition stops the tree with the error
-  `Native response tree failed: feedback variables` (a runtime fault, not a score); it is never passed over, whatever the statement
-  writes. The snapshot that the review page shows is the lenient one, and does not stop.
+  `Native response tree failed: feedback variables` (a runtime fault, not a score). A statement that catches the condition itself
+  (its own `errcatch` around the call) gets the value of that `errcatch`, and the tree goes on. The snapshot that the review page shows is the lenient one, and does not stop.
 - *A learner's text that makes the runtime fail.* A learner's answer can reach a Lisp condition that is not a Maxima error (a library
   function called with an argument that its Lisp code does not expect). For a learner's answer (not an author's test, the teacher's
   vector or a probe) the validation then reports the answer as invalid with `Native STACK could not evaluate this expression`, and

@@ -6,8 +6,8 @@
    error and no mark; the engine does the same and replaces the worker, so that nothing a condition left behind reaches the next answer. The author's own
    inputs (the question tests, the teacher's vector: `acceptValid`) keep the fault, which stops the build.
 3. A statement of the feedback variables that ends in such a condition stops the tree (it is not passed over as a Maxima error is).
-4. A learner who types `SB` or `TA`, the names of the formals of STACK's answer tests, is graded as STACK's Maxima grades them (a stock Maxima with the unchanged
-   library is the reference).
+4. A learner who types `SB`, `TA` or `SA` gets the same marks as a stock Maxima that loads the unchanged STACK library gives the same answers (the
+   reference).
 Needs the staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests; the comparison with
 STACK's library also needs `maxima` and the STACK source (CTM_STACK_SOURCE)."""
 import os
@@ -102,8 +102,7 @@ def stock(tmp_path, calls):
 
 
 def test_the_names_of_the_formals_of_the_answer_tests_are_graded_as_stacks_maxima_grades_them(tmp_path):
-    # In STACK's library the formals of ATAlgEquiv are SA and SB; a learner's `SB` is the symbol, which the test evaluates to its own SB (the teacher's answer).
-    # Both engines run that library, so both give the learner the mark; `TA` and `SA` are no local of the test, and `SB(1)` is a Maxima error.
+    # The reference is a stock Maxima with the unchanged library; the engine must give the same marks for each answer.
     calls = [(t, a) for t in ('AlgEquiv', 'CasEqual') for a in ('SB', 'TA', 'SA', 'y', 'SB(1)')]
     reference = stock(tmp_path, calls)
     answers = ['SB', 'TA', 'SA', 'y', 'SB(1)']
