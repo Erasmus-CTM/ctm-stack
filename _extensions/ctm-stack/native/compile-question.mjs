@@ -13,11 +13,28 @@ import {NodeMaximaSession} from './node-session.mjs';
 import {adapterHash} from './build-runner.mjs';
 import {compileIR} from './author-compiler.mjs';
 import {pythonChecker} from './python-checker.mjs';
+import {UNITS} from './startup.mjs';
 
 function canonical(value) {
   if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
   if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
   return JSON.stringify(value);
+}
+// The symbols of the units that the answers of a units question read (startup.mjs: the lists of the units file): the SI units with and without a prefix, and the others.
+function unitSymbols() {
+  const list = name => (UNITS.find(line => line.startsWith(name + ':')) || '').replace(/^[^\[]*\[|\]\$$/g, '').split(',').map(item => item.trim()).filter(Boolean);
+  const symbols = new Set(list('stack_unit_other_unit_code'));
+  for (const unit of list('stack_unit_si_unit_code')) { symbols.add(unit); for (const prefix of list('stack_unit_si_prefix_code')) symbols.add(prefix + unit); }
+  return symbols;
+}
+// A variable of the question that has the name of a unit (m, s, A, T ...) in a question that reads units: an answer that writes the name is read as the unit.
+// Reported to the author as a warning of the build (nothing is refused).
+export function unitNameWarnings(question) {
+  if (!questionEngine.questionUnits(question)) return [];
+  const names = [...new Set([...(question.native?.compiled?.variables?.names || []), ...(question.native?.feedbackNames || [])])];
+  const symbols = unitSymbols();
+  return names.filter(name => symbols.has(name)).sort().map(name => 'the variable "' + name + '" of the question has the name of a unit, and an answer that is read with units and writes "' + name
+    + '" is read as that unit; rename the variable if that is not wanted');
 }
 function validSeed(seed) { if(!Number.isInteger(seed)||seed<1||seed>2147483647) throw new Error('Native seeds must be integers from 1 to 2147483647'); }
 
@@ -111,7 +128,7 @@ export class QuestionCompiler {
       probes.push({input:input.name,answer,result,warning:result.score===1});
     }
     // Messages of STACK that this build has no English text for: shown visibly on the card, reported to the build.
-    const warnings=[...new Set([...teacherWarning,...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
+    const warnings=[...new Set([...teacherWarning,...unitNameWarnings(question),...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
     const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
     if(filename) {
       await fs.mkdir(this.cache,{recursive:true});

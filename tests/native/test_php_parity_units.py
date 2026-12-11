@@ -94,42 +94,112 @@ def spaces_not_accepted(case):
     return case['mode'] in (1, 2)
 
 
-def test_the_admission_of_a_units_answer_agrees_with_php(tmp_path):
-    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': 'units'} for text in answers(1200, 20261211) for mode in (0, 1, 5)]
+def select(tmp_path, cases):
+    """Compare the admission of the native input with the unmodified PHP classes and sort the rows: `agree` (the verdict and the message, or the
+    message of a valid answer, are the same), `skipped` (STACK accepts, the native admission refuses: a lexer difference that known_difference
+    lists, and the rows of the modes that do not accept spaces where the native message says more) and `problems` (everything else; the native
+    admission must never accept what STACK refuses)."""
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
-    ours = native('admission', cases)
-    verdict, message, compared, skipped = [], [], 0, 0
+    return sort_rows(cases, reference, native('admission', cases))
+
+
+def sort_rows(cases, reference, ours):
+    agree, skipped, problems = [], [], []
     for case, expected, got in zip(cases, reference, ours):
         admitted = got['status'] == 'admitted'
         shown = got['canonical'] or got['feedback']
+        row = [case['text'], case['mode'], expected['valid'], normal(expected['errors'])]
         if expected['valid'] != admitted:
-            if known_difference(case, shown):
-                skipped += 1
-                continue
-            verdict.append((case['text'], case['mode'], expected['valid'], expected.get('string') or expected['errors'], shown))
+            # Only a row that STACK accepts and the native admission refuses may be skipped (a lexer difference); the native admission never accepts
+            # what STACK refuses.
+            if expected['valid'] and not admitted and known_difference(case, shown):
+                skipped.append(row + [normal(got['feedback'])])
+            else:
+                problems.append((case['text'], case['mode'], expected['valid'], expected.get('string') or expected['errors'], shown))
+        elif admitted and normal(expected['errors']) != normal(got['notice']):
+            problems.append((case['text'], case['mode'], normal(expected['errors']), normal(got['notice'])))
         elif not admitted and normal(expected['errors']) != normal(got['feedback']):
             if known_difference(case, got['feedback']) or spaces_not_accepted(case) and normal(got['feedback']).startswith(normal(expected['errors'])):
-                skipped += 1
-                continue
-            message.append((case['text'], case['mode'], normal(expected['errors']), normal(got['feedback'])))
-        compared += 1
-    assert not verdict, verdict[:5]
-    assert not message, message[:5]
-    assert compared > 3000 and skipped < compared / 10, (compared, skipped)
+                skipped.append(row + [normal(got['feedback'])])
+            else:
+                problems.append((case['text'], case['mode'], normal(expected['errors']), normal(got['feedback'])))
+        else:
+            agree.append(row)
+    return agree, skipped, problems
+
+
+def test_the_admission_of_a_units_answer_agrees_with_php(tmp_path):
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': 'units'} for text in answers(1200, 20261211) for mode in (0, 1, 5)]
+    agree, skipped, problems = select(tmp_path, cases)
+    assert not problems, problems[:5]
+    assert len(agree) > 3000 and len(skipped) < len(agree) / 10, (len(agree), len(skipped))
+    # a row that is skipped is one that STACK accepts and the native admission refuses, or one that both refuse with another text: the native admission
+    # gives a message for every one of them
+    assert all(row[4] for row in skipped), [row for row in skipped if not row[4]][:3]
+
+
+def test_the_skip_filter_never_hides_an_answer_that_the_native_admission_accepts_and_stack_refuses():
+    # The rows of a lexer difference ("Unexpected trailing text", a name that ends in digits before a float) may be skipped when STACK accepts them.
+    # The same rows with the verdicts the other way round (STACK refuses, the native admission accepts) are problems, whatever the answer looks like.
+    case = {'text': 'x10.5*m', 'mode': 0}
+    refused = {'status': 'invalid', 'canonical': None, 'feedback': 'Unexpected trailing text', 'notice': ''}
+    accepted = {'status': 'admitted', 'canonical': 'x10.5*m', 'feedback': '', 'notice': ''}
+    valid, invalid = {'valid': True, 'errors': ''}, {'valid': False, 'errors': 'some message'}
+    agree, skipped, problems = sort_rows([case], [valid], [refused])
+    assert (len(agree), len(skipped), len(problems)) == (0, 1, 0)
+    agree, skipped, problems = sort_rows([case], [invalid], [accepted])
+    assert (len(agree), len(skipped), len(problems)) == (0, 0, 1)
+    # a message that a valid answer carries is compared too
+    agree, skipped, problems = sort_rows([case], [{'valid': True, 'errors': 'a notice'}], [accepted])
+    assert len(problems) == 1
+
+
+def test_a_name_that_ends_in_digits_before_a_decimal_point_is_not_read_as_a_number(tmp_path):
+    # STACK reads ms0.5 as the name ms0 and the number .5 (m*s*0*.5 once the name is split), so a decimal point after the digits of a name makes no
+    # number of its last digit. The native admission refuses the answer in every mode (the grammar's trailing text); it once accepted it in the modes that
+    # split the name (insertstars 2 and 5) and read m*s*0.5. With a space elsewhere in the answer, STACK refuses it in the mode 2.
+    texts = ['ms0.5', 'ab2.5', 'x1.5', '9.81 * ms0.5', '1 + ms0.5', 'a * ms0.5', 'hr/10 * moles9.81']
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': kind} for text in texts for mode in range(6) for kind in ('units', 'algebraic')]
+    agree, skipped, problems = select(tmp_path, cases)
+    assert not problems, problems[:5]
+    ours = native('admission', cases)
+    assert all(got['status'] != 'admitted' for case, got in zip(cases, ours) if re.search(r'[A-Za-z]\d+\.\d', case['text']))
+
+
+def test_the_forbidden_and_allowed_words_and_the_names_of_the_question_with_a_unit_in_the_answer_agree_with_php(tmp_path):
+    # The words that a units input forbids and allows, the names of the question and the option nounits, with a unit written in the answer: the verdict and
+    # the message are compared with the reference classes.
+    cases = []
+    for text in ['m', '3*m', 'km', '3*km', 'kg', 's', 'mol', 'Hz', 'm/s', '3*kg*m/s^2']:
+        for options in [{'forbid': 'm, kg, Hz'}, {'allow': 'm'}, {'keys': ['m', 'km', 's']}, {'forbid': 'km'}, {}]:
+            cases.append({'kind': 'x', 'text': text, 'mode': 0, 'type': 'units', **options})
+        cases.append({'kind': 'x', 'text': text, 'mode': 0, 'type': 'algebraic', 'units': True, 'nounits': True})
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    # the native side takes the forbidden words as a list and the keys as the names of the question
+    given = [{**case, 'forbidden': [w.strip() for w in case.get('forbid', '').split(',') if w.strip()],
+              'allowed': [w.strip() for w in case.get('allow', '').split(',') if w.strip()], 'authors': case.get('keys', [])} for case in cases]
+    ours = native('admission', given)
+    for case, expected, got in zip(cases, reference, ours):
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got)
+        assert normal(expected['errors']) == normal(got['feedback'] or got['notice']), (case, expected['errors'], got)
+    # the cases do change the verdict (the forbidden words are refused, the others are read), so the comparison above checks something
+    refused = {(c['text'], tuple(c.get('forbid', '').split(','))) for c, e in zip(cases, reference) if not e['valid'] and c.get('forbid')}
+    assert ('m', ('m', ' kg', ' Hz')) in refused and ('km', ('m', ' kg', ' Hz')) not in refused
+    assert [e['valid'] for c, e in zip(cases, reference) if c['text'] == 'm' and c.get('keys')] == [True]
 
 
 def test_the_letter_x_as_a_multiplication_sign_follows_the_filter_210(tmp_path):
     # The filter marks x*10^k*? and x*10^k/? and x*10^k, and every name x10; the division chain nests to the left (a/b/c is (a/b)/c),
     # a product to the right, so x*10^2/m/s has no power of ten as the second factor of its first product and is let through.
     texts = ['523.2 x 10^2 m', '523.2x10^2m', '523.2 x 10^2 m/s', '523.2 x 10^2/m', '523.2*x*10^2/m/s', '523.2*x*10^2/m/s/h', '523.2*x*10^2/m*s', '523.2*x*10^2*m/s',
-             '3*x10', '3 x10 m', 'x10', '3*x*10^n*m', '3*x*10^2', '3*x*(10^2)*m', '3*x*100*m', '2*x*10^2+m', '2*x*10^2*m+x10', '2 x10 x*10^2']
-    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': 'units'} for text in texts for mode in (0, 5)]
+             '3*x10', '3 x10 m', 'x10', 'x10*m', 'x10^2*m', '5*x10*m', '3 x10^2 m', '3*x*10^n*m', '3*x*10^2', '3*x*(10^2)*m', '3*x*100*m', '2*x*10^2+m', '2*x*10^2*m+x10', '2 x10 x*10^2']
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': 'units'} for text in texts for mode in (0, 2, 5)]
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
     ours = native('admission', cases)
     for case, expected, got in zip(cases, reference, ours):
         assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got)
-        if not expected['valid']:
-            assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
+        # The message is compared on a valid answer too: the filter 410 splits the name x10 and the answer stays valid, with the message.
+        assert normal(expected['errors']) == normal(got['feedback'] or got['notice']), (case, expected['errors'], got)
     # the first answer is refused with STACK's message, and the filter does refuse a good part of the list (the verdicts above equal STACK's)
     assert 'multiplication sign' in ours[0]['feedback']
     assert sum('multiplication sign' in got['feedback'] for got in ours) >= 15, [got['feedback'] for got in ours]
@@ -141,8 +211,7 @@ def test_a_number_input_applies_the_filter_210_as_well(tmp_path):
     ours = native('admission', cases)
     for case, expected, got in zip(cases, reference, ours):
         assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got)
-        if not expected['valid']:
-            assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
+        assert normal(expected['errors']) == normal(got['feedback'] or got['notice']), (case, expected['errors'], got)
 
 
 # ---- the engine on the units input -------------------------------------------------------------------------------------------------
@@ -244,3 +313,96 @@ def test_the_tests_of_stack_for_the_units_input_on_the_native_engine(tmp_path):
     compared, problems = compare_rows(tmp_path)
     assert compared >= 80, compared
     assert not problems, problems[:8]
+
+
+@needs_runtime
+def test_the_message_of_the_filter_210_goes_with_a_valid_answer(tmp_path):
+    # STACK shows the message of the filter 210 with an answer that the filter 410 has split (x10 is x*10) and that is still valid.
+    inputs = [input_xml('u', '3*m', type='units', insertstars='5', mustverify='0', showvalidation='1'),
+              input_xml('n', '3', type='numerical', insertstars='5', mustverify='0', showvalidation='1')]
+    prts = [prt_xml('p', 'u', '3*m'), prt_xml('q', 'n', '3')]
+    scenarios = [{'op': 'validate', 'answers': {'u': text, 'n': '3'}, 'options': {'acceptValid': True}} for text in ('3*x10*m', '3*x*10*m', '3 x10 m', '3*m')]
+    scenarios.append({'op': 'validate', 'answers': {'u': '3*m', 'n': '3*x10'}, 'options': {'acceptValid': True}})
+    results = run(tmp_path, make(inputs, prts), scenarios)['results']
+    # a number input applies the filter as well: the answer has a variable, so it is invalid, and says both
+    assert 'multiplication sign' in results[4]['inputs']['n']['feedback'] and 'variables' in results[4]['inputs']['n']['feedback'], results[4]['inputs']['n']
+    said = [result['inputs']['u'] for result in results[:4]]
+    message = 'Your answer appears to use the character "x" as a multiplication sign.'
+    assert [normal(item['feedback']).startswith(message) for item in said] == [True, False, True, False], said
+    # the answer is valid with the message (a variable x in a units answer is allowed), and the plain answer has none
+    assert [item['valid'] for item in said] == [True, True, True, True], said
+    assert not normal(said[3]['feedback']), said[3]
+    assert message in normal(said[0]['feedback']) and 'Please use * for multiplication.' in normal(said[0]['feedback'])
+
+
+
+if __name__ == '__main__':
+    # python tests/native/test_php_parity_units.py GOLDEN.json.gz: the golden file of ctm-checkers (tests/stack/data/php-units-admission.json.gz):
+    # the rows on which the native admission agrees with the unmodified PHP classes and the rows that are skipped, with what each side said.
+    import sys
+    texts = sorted(set(answers(1200, 20261211)) | set(answers(600, 7)) | {'523.2 x 10^2 m', 'x10', '3*x10', '3 x10 m', 'x10*m', 'x10^2*m', '5*x10*m', '3 x10^2 m', '3*x10^2*m'})
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': 'units'} for text in texts for mode in (0, 1, 2, 5)]
+    with tempfile.TemporaryDirectory(dir=os.environ.get('CTM_TEST_TMP')) as folder:
+        agree, skipped, problems = select(Path(folder), cases)
+    assert not problems, problems[:5]
+    with gzip.open(sys.argv[1], 'wt', encoding='utf-8') as stream:
+        json.dump({'stack_commit': '33383047af39c204bf4442802a058f8b918b2b1b',
+                   'note': 'rows of [answer, insertstars mode, valid, normalised messages] from the unmodified PHP input classes (stack_units_input, units security, '
+                           'filters 210/402/403/410/998, no CAS), a valid answer carrying the message of the filter 210 where it has one; produced by '
+                           'python tests/native/test_php_parity_units.py of ctm-stack. `skipped` rows add what the native admission said: STACK accepts and the '
+                           'native admission refuses, or both refuse and the native message says more',
+                   'rows': agree, 'skipped': skipped}, stream, separators=(',', ':'))
+
+
+@needs_runtime
+def test_a_units_input_allows_floats_whatever_forbidfloat_says_and_the_other_inputs_do_not(tmp_path):
+    # stack_units_input::get_parameter: forbidFloats is false for the units input. The same option on an algebraic input of the question forbids them.
+    inputs = [input_xml('u', '3*m', type='units', forbidfloat='1', mustverify='0'), input_xml('a', '3', forbidfloat='1', mustverify='0')]
+    prts = [prt_xml('p', 'u', '3*m'), prt_xml('q', 'a', '3')]
+    results = run(tmp_path, make(inputs, prts), [{'op': 'validate', 'answers': {'u': '9.81*m', 'a': '9.81'}, 'options': {'acceptValid': True}}])['results']
+    seen = results[0]['inputs']
+    assert seen['u']['valid'] is True and 'Floats' not in seen['u']['feedback'], seen['u']
+    assert seen['a']['valid'] is False and seen['a']['feedback'] == 'Floats are not allowed', seen['a']
+
+
+@needs_runtime
+def test_the_statements_of_the_context_run_before_the_other_question_variables(tmp_path):
+    # keyval.class.php (the context variables) and question.php: stack_unit_si_declare and texput are run before the other statements of the question
+    # variables, whatever their place: the TeX of an earlier statement is written the way they ask.
+    def shown(variables):
+        xml = make([input_xml('b', '1')], [prt_xml('pb', 'b', '1')], variables=variables, text='[{#a#}]')
+        return run(Path(tempfile.mkdtemp(dir=tmp_path)), xml, [])['plan']['question_html'].split('[')[-1].replace('\\\\', '\\')
+    after, before = shown('a:tex1(3*km);stack_unit_si_declare(true);'), shown('stack_unit_si_declare(true);a:tex1(3*km);')
+    assert after == before and '\\mathrm{k}\\mathrm{m}' in after, (after, before)
+    assert '{\\it km}' in shown('a:tex1(3*km);')
+    assert shown('a:tex1(3*km);texput(km,"KM");') == shown('texput(km,"KM");a:tex1(3*km);') and 'KM' in shown('a:tex1(3*km);texput(km,"KM");')
+    # the other statements keep their place: a name that a statement defines is read by the ones after it
+    assert 'KM' in shown('b1:3;texput(km,"KM");a:tex1(b1*km);')
+
+
+@needs_runtime
+def test_a_variable_that_has_the_name_of_a_unit_is_reported_by_the_build_of_a_units_question(tmp_path):
+    def seed_warnings(variables, kind='units'):
+        xml = make([input_xml('b', '3*m', type=kind)], [prt_xml('pb', 'b', '3*m')], variables=variables)
+        record = run(Path(tempfile.mkdtemp(dir=tmp_path)), xml, [{'op': 'seed'}])['results'][0]
+        return record.get('warnings', [])
+    said = seed_warnings('s:5;kg:2;ta:1;')
+    assert any('the variable "s" of the question has the name of a unit' in w for w in said) and any('"kg"' in w for w in said) and not any('"ta"' in w for w in said), said
+    assert seed_warnings('ta:5;') == []
+    assert not any('the name of a unit' in w for w in seed_warnings('s:5;', kind='algebraic'))
+
+
+@needs_runtime
+def test_a_response_tree_runs_units_absolute_with_the_option_simplified_which_the_table_of_the_controller_does_not(tmp_path):
+    # The two UnitsAbsolute rows of the answer-test table that differ (KNOWN_DIFFERENCES of test_php_parity_batch3.py): the response tree of a question
+    # writes ATUnitsAbsolute(sans, tans, ev(<option>,simp)) and runs it with simp:false; the option simplified that way orders its units unlike the
+    # teacher's answer, and the test answers wrong_units (the table, which gives the option as written, answers compatible_units).
+    inputs = [input_xml('a', '1.2*kN*ns/(mm*Hz)', type='units', mustverify='0')]
+    prts = [prt_xml('p', 'a', '1.2*kN*ns/(mm*Hz)', test='UnitsAbsolute', testoptions='0.1*kN*ns/(mm*Hz)')]
+    results = run(tmp_path, make(inputs, prts), [{'op': 'grade', 'answers': {'a': '1.1*Mg/10^6'}, 'options': {'acceptValid': True}}])['results']
+    node = results[0]['prts']['p']
+    assert 'ATUnits_SO_wrong_units' in json.dumps(node), node
+    # and with a plain option the same question is graded by the units of the answer
+    prts = [prt_xml('p', 'a', '1.2*kN*ns/(mm*Hz)', test='UnitsAbsolute', testoptions='0.1')]
+    ok = run(tmp_path, make(inputs, prts), [{'op': 'grade', 'answers': {'a': '1.1*kN*ns/(mm*Hz)'}, 'options': {'acceptValid': True}}])['results'][0]['prts']['p']
+    assert 'wrong_units' not in json.dumps(ok), ok

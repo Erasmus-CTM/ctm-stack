@@ -161,7 +161,10 @@ def site(tmp_path_factory):
         '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="ans1"><option value="1">x</option></select> <span class="stack-feedback" data-name="prt1"></span></p>')
     after = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
         variables=pwn_variables, text='<p class="HELM_keypoint">Card B \\({@t@}\\) and \\(x^2\\)</p>')
-    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
+    # A units input (batch 8): its validation names the units that were found, and the message of the filter 210 goes with a valid answer.
+    units = make([input_xml('ans1', '3*m', type='units', mustverify='0', showvalidation='1', insertstars='5')],
+                 [both('prt1', 'AlgEquiv', 'ans1', '3*m', '', 'Right units.', 'Wrong units.')])
+    return serve(project(tmp, {'units': units, 'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
                                **modes, **choices, **texts}, pages={'two': ['zforged', 'zafter']}))
 
 
@@ -294,6 +297,25 @@ def test_showvalidation_modes(opened, mode):
         else:
             assert 'variables found' not in text
             assert ('interpreted' in text.lower()) == (mode == '2')
+
+
+def test_the_validation_of_a_units_input_names_the_units_found_and_shows_the_message_of_a_valid_answer(opened):
+    page = opened('units')
+    item = card(page)
+    validation = item.locator('.stack-validation[data-name="ans1"]')
+    item.locator('.stack-answer').fill('3*m')
+    item.locator('.stack-check').click(timeout=240000)
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text='Right units.').wait_for(timeout=120000)
+    validation.filter(has_text='units found').wait_for(timeout=60000)
+    text = validation.inner_text()
+    assert 'The units found in your answer were' in text and 'variables found' not in text, text
+    # x10 is x*10 (insertstars 5) and the answer is valid; the message of the filter 210 is shown with its interpretation, as STACK does
+    item.locator('.stack-answer').fill('3*x10*m')
+    item.locator('.stack-check').click()
+    validation.filter(has_text='multiplication sign').wait_for(timeout=60000)
+    text = validation.inner_text()
+    assert 'Please use * for multiplication' in text and 'nterpreted' in text, text
+    assert validation.get_attribute('data-state') == 'valid'
 
 
 def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(opened):

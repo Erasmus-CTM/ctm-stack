@@ -45,6 +45,14 @@ def test_an_address_of_the_stack_repository_names_the_file_of_the_pinned_release
     ('https://example.org/maths/moodle-qtype_stack/master/' + PROOF, 'host "example.org"'),
     ('https://raw.githubusercontent.com.evil.org/maths/moodle-qtype_stack/master/' + PROOF, 'host'),
     ('https://gist.githubusercontent.com/maths/moodle-qtype_stack/master/' + PROOF, 'host'),
+    # a host that only ENDS in an allowed host is another host
+    ('https://evilgithub.com/maths/moodle-qtype_stack/blob/master/' + PROOF, 'host "evilgithub.com"'),
+    ('https://notraw.githubusercontent.com/maths/moodle-qtype_stack/master/' + PROOF, 'host "notraw.githubusercontent.com"'),
+    ('https://xgithub.com/maths/moodle-qtype_stack/raw/master/' + PROOF, 'host'),
+    # the ref is a segment that every address has: the path may not start right after the repository
+    (RAW + PROOF, 'names no file'),
+    ('https://github.com/maths/moodle-qtype_stack/blob/' + PROOF, 'names no file'),
+    ('https://github.com/maths/moodle-qtype_stack/raw/' + PROOF, 'names no file'),
     ('https://raw.githubusercontent.com/mkraska/meclib/master/meclib.mac', 'repository "mkraska/meclib"'),
     ('https://raw.githubusercontent.com/maths/moodle-qtype_stack-fork/master/' + PROOF, 'repository'),
     ('https://raw.githubusercontent.com/Maths/moodle-qtype_stack/master/' + PROOF, 'repository'),
@@ -81,6 +89,20 @@ def test_the_branch_of_an_address_does_not_select_the_version():
     # The content is the pinned release's, whatever the ref of the address says: the text is read once, from the hash list's file.
     paths = {compiler.include_path(RAW + ref + '/' + PROOF) for ref in ['master', 'dev', 'v1.0', '0' * 40, 'feature/x/y']}
     assert paths == {PROOF}
+
+
+def test_an_address_in_the_feedback_variables_of_a_tree_is_read_like_one_in_the_question_variables(tmp_path):
+    root, index = fragment_package(tmp_path, {PROOF: 'prooflib_marker:1;'})
+    other = 'https://example.org/prooflib.mac'
+    question_data = {'variables': '', 'prts': [{'name': 'a', 'feedbackvariables': 'stack_include("%s");' % (RAW + 'dev/' + PROOF)},
+                                                {'name': 'b', 'feedbackvariables': 'stack_include("%s");stack_include_contrib("prooflib.mac");' % other}]}
+    found = compiler.contrib_files(question_data, root, index)
+    assert found[RAW + 'dev/' + PROOF] == 'prooflib_marker:1;'
+    assert found[other]['refused'].startswith('the host "example.org" is not read')
+    assert found['prooflib.mac'] == 'prooflib_marker:1;'
+    # the same address in the question variables only is found too, and a question without any include gives nothing
+    assert compiler.contrib_files({'variables': 'stack_include("%s");' % (RAW + 'dev/' + PROOF), 'prts': [{'name': 'a', 'feedbackvariables': ''}]}, root, index) == {RAW + 'dev/' + PROOF: 'prooflib_marker:1;'}
+    assert compiler.contrib_files({'variables': '', 'prts': [{'name': 'a', 'feedbackvariables': ''}]}, root, index) == {}
 
 
 def _package():
@@ -268,6 +290,16 @@ def test_an_included_fragment_meets_the_guards_of_the_texts_of_the_question(tmp_
     included = compile_ir(model_of(tmp_path, 'A [[include src="%s" /]] B' % address, root, index))
     assert included.returncode != 0 and message.lower() in included.stderr.lower(), (fragment, included.stderr[-400:])
     assert message.lower() in direct.stderr.lower(), direct.stderr[-400:]
+
+
+@pytest.mark.parametrize('wrap', ['[[comment]]%s[[/comment]]', '[[escape]]%s[[/escape]]'])
+def test_an_include_inside_a_comment_or_an_escape_is_the_text_of_that_block_and_cannot_close_it(tmp_path, wrap):
+    # The block is expanded as the text that stands there: the fragment of the file holds no [[ block, so it cannot end the comment or the escape.
+    root, index = fragment_package(tmp_path, {FRAGMENT: 'plain <b>x</b>', 'stack/castext/closing.txt': '[[/comment]][[/escape]] <script>1</script>'})
+    included = model_of(tmp_path, 'A ' + wrap % ('[[include src="%s" /]]' % (RAW + 'dev/' + FRAGMENT)) + ' B', root, index)
+    assert wrap % 'plain <b>x</b>' in included['questiontext'] and compile_ir(included).returncode == 0
+    with pytest.raises(UnsupportedQuestion, match='no \\[\\[ block of its own'):
+        model_of(tmp_path, 'A ' + wrap % '[[include src="%s" /]]' % (RAW + 'dev/stack/castext/closing.txt'), root, index)
 
 
 def test_an_include_block_that_no_build_expanded_is_refused_by_the_compiler(tmp_path):

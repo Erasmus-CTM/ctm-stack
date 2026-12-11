@@ -19,6 +19,7 @@ import http.client
 import io
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -43,6 +44,17 @@ ARCHIVE_LIMIT = 1024 * 1024 * 1024
 ARCHIVE_MEMBERS = 100_000
 FILTERS = ('needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+ (tarfile extraction filters); this is Python '
            + '.'.join(map(str, sys.version_info[:3])))
+
+
+UNIT_LINE = re.compile(r'stack_unit_(?:si_prefix_(?:code|multiplier|tex)|si_unit_(?:code|conversions|tex)|other_unit_(?:code|conversions|tex)):\[[^$;\n]*\]\$')
+
+
+def unit_statements(text):
+    """The nine list assignments of native/units-maximalocal.mac, one per line and nothing else (the same rule as unitStatements of startup.mjs)."""
+    lines = [line for line in re.sub(r'\A/\*.*?\*/\n', '', text, count=1, flags=re.S).split('\n') if line != '']
+    if len(lines) != 9 or len({line.split(':')[0] for line in lines}) != 9 or not all(UNIT_LINE.fullmatch(line) for line in lines):
+        raise SystemExit('units-maximalocal.mac: expected the nine list assignments of the units, one per line, and nothing else')
+    return lines
 
 
 def digest(data):
@@ -227,7 +239,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
             'ctm_emit(s):=printf(true,"~%~a~%",s)$', 'display2d:false$',
             'maxima_userdir:"/ctm"$',
             'load("/ctm/moodle-qtype_stack-master/stack/maxima/stacklocallinux.mac")$',
-            *[line for line in (NATIVE / 'units-maximalocal.mac').read_text().split('\n') if line.startswith('stack_unit_')],
+            *unit_statements((NATIVE / 'units-maximalocal.mac').read_text()),
             'display2d:false$', 'linel:1000000$', ':lisp ' + classified,
             'ctm_emit(sconcat("CTMSTACK-READY|",stackmaximaversion,"|",MAXIMA_VERSION_STR))$', '',
         ])

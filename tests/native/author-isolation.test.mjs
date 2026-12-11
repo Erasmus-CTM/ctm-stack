@@ -140,6 +140,10 @@ if (isMainThread) {
   // since batch 8): the units are declared for the question's own program and the next program sees the TeX of the units as the library writes it at the start.
   cases.push({name: 'stack_unit_si_declare(true) as a statement of the question variables', author: 'stack_unit_si_declare(true);a:tex1(3*km);', probe: unitProbe});
   cases.push({name: 'stack_unit_si_declare(false) after (true)', author: 'stack_unit_si_declare(true);b:tex1(3*km);stack_unit_si_declare(false);a:tex1(3*km);', probe: unitProbe});
+  // The context statements run first, whatever their place in the text (the program's `context`): written after the other statements they act on them, and
+  // the program ends with them undone as well.
+  cases.push({name: 'stack_unit_si_declare(true) written after the statements that it acts on', author: 'a:tex1(3*km);b:tex1(3*km);stack_unit_si_declare(true);', probe: unitProbe});
+  cases.push({name: 'texput written after the statements that it acts on', author: 'a:tex1(3*zta);texput(zta,"HACKED");texput(km,"HACKED");', probe: texProbe, forbidden: 'HACKED'});
   cases.push({name: 'stack_unit_si_declare(true) as a feedback variable', feedback: 'stack_unit_si_declare(true);sc:tex1(3*km);', probe: unitProbe});
   cases.push({name: 'stack_unit_si_declare(true) with a function and an ordering', author: 'stack_unit_si_declare(true);ordergreat(zu1,zu2);zf(x):=tex1(x*km);a:zf(2);', probe: 'string([stack_unit_si_unit_tex[1],tex1(3*km),tex1(m*s^-2),tex1(zu1+zu2)])'});
   // The trusted programs below bind, define and put on a symbol that is new to the worker, which a compiled program cannot do: the next program
