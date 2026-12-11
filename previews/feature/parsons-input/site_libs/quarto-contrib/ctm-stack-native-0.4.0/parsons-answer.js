@@ -183,7 +183,8 @@
       texts(index, 'index');
       if (index.length !== rows + 1) fail('index: one text for the corner and each of the ' + rows + ' rows');
     }
-    return {mode, columns, rows, transpose: !!meta.transpose, clone: !!meta.clone, log: !!meta.log, items,
+    // A proof has no columns: the widget shows its header "Construct your solution here:" and names its list by it, whatever else it is told.
+    return {mode, columns: mode === 'proof' ? null : columns, rows, transpose: !!meta.transpose, clone: !!meta.clone, log: !!meta.log, items,
       ...(headers !== undefined ? {headers: headers.slice()} : {}), ...(availableHeader !== undefined ? {availableHeader} : {}),
       ...(index !== undefined ? {index: index.slice()} : {}),
       itemHeight: meta.itemHeight ?? null, itemWidth: meta.itemWidth ?? null, width: meta.width ?? null, height: meta.height ?? null, aspectRatio: meta.aspect ?? null};

@@ -1221,8 +1221,9 @@
       var answers = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input);
-        // STACK's JSON of the arrangement, as the editor writes it; nothing placed is a blank answer.
-        if (arranged) { var state = arranged.read(); answers[input.dataset.name] = parsonsFilled(state) ? state.json : ''; return; }
+        // STACK's JSON of the arrangement, as the editor writes it. Nothing placed is a blank answer, unless the input has the option allowempty:
+        // then the arrangement is still an answer, the JSON state with an empty `used`, as STACK's widget submits it.
+        if (arranged) { var state = arranged.read(); answers[input.dataset.name] = parsonsFilled(state) || parsonsAllowsEmpty(input.dataset.name) ? state.json : ''; return; }
         if (!editor) { answers[input.dataset.name] = answerOf(input); return; }
         var value = editor.read();
         // A matrix with every cell empty is a blank answer (STACK does not grade it).
@@ -1244,20 +1245,43 @@
         return editor?editor.read().raw.some(function(value){return value.trim();}):answerOf(input).trim();
       });
     }
+    // What can be sent to be graded: an answer, or, with an input that has allowempty, an arrangement with nothing placed (STACK accepts an empty answer then).
+    function canSubmit() {
+      return hasAnswers() || Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function (input) {
+        return parsonsEditors.has(input) && parsonsAllowsEmpty(input.dataset.name);
+      });
+    }
+    function parsonsAllowsEmpty(name) {
+      var declared = card.stackInputs && card.stackInputs[name], value = declared && declared.inputoptions && declared.inputoptions.allowempty;
+      return value !== undefined && value !== null && value !== false && value !== '' && value !== '0';
+    }
     function parsonsFilled(state) {
       return state.used.some(function (column) { return column.some(function (cell) { return cell.length > 0; }); });
     }
     // The item text is the author's HTML as the build wrote it: cleaned as every author text of the card is, its TeX neutralised, then typeset.
+    // What a screen reader is told for the text is what it was before it is typeset (the glyphs of MathJax make poor words): kept in data-text, which the widget reads.
     function parsonsContent(element, text) {
       element.replaceChildren(authorFragment(text));
       neutraliseTeX(element);
+      element.setAttribute('data-text', (element.textContent || '').replace(/\s+/g, ' ').trim());
       math(element);
+    }
+    // A place that cannot be an input is a notice that the learner sees (the card has nothing to type into otherwise), in the language of the card.
+    function parsonsNotice(host, key, fallback) {
+      var note = document.createElement('p');
+      note.className = 'stack-parsons-missing'; note.setAttribute('role', 'alert');
+      note.textContent = tx(card, key, {}, fallback);
+      host.replaceWith(note);
     }
     function mountParsons() {
       card.querySelectorAll('.stack-parsons[data-name]').forEach(function (host, index) {
         if (parsonsEditors.has(host)) return;
+        if (!window.ParsonsInput || !window.Sortable) {
+          console.warn('CTM STACK drag-and-drop input: the shared widget of ctm-libs is not loaded. Update CTM Assessment.');
+          parsonsNotice(host, 'parsonsMissing', 'The drag-and-drop input could not load. Update CTM Assessment.');
+          return;
+        }
         try {
-          if (!window.ParsonsInput || !window.Sortable) throw new Error(tx(card, 'parsonsMissing', {}, 'The shared drag-and-drop input could not load.'));
           var table = {};
           try { table = window.CTMLocales.table('parsons', card.dataset.lang || 'en'); } catch (error) { /* the widget's own English text */ }
           var factory = window.ParsonsInput.create({
@@ -1267,7 +1291,7 @@
           parsonsEditors.set(host, factory.mount(host, JSON.parse(host.dataset.parsonsSpec)));
         } catch (error) {
           console.warn('CTM STACK drag-and-drop input:', error);
-          host.remove();
+          parsonsNotice(host, 'questionDataError', 'The question data could not be read.');
         }
       });
     }
@@ -1324,7 +1348,7 @@
       validatedSnapshot = null;
       checkedEvidence = null;
       if (feedbackHandle) feedbackHandle.cancel({ clearOutput: true });
-      if (check) check.disabled = native(card) ? !hasAnswers() : true;
+      if (check) check.disabled = native(card) ? !canSubmit() : true;
       clearPresentation();
     }
     var variantAt = function () {
@@ -1366,7 +1390,7 @@
         getRequest: function () {
           var answers = readAnswers();
           var names = Object.keys(answers);
-          if (!hasAnswers()) {
+          if (!canSubmit()) {
             throw new Error(t(card, 'needAnswerFirst'));
           }
           var identity = responseIdentity();
@@ -1485,7 +1509,7 @@
         else if (type === 'validate') {
           showValidation(card, result);
           validatedSnapshot = result.status === 'valid' ? snapshot : null;
-          if (check) check.disabled = native(card) ? !hasAnswers() : validatedSnapshot === null;
+          if (check) check.disabled = native(card) ? !canSubmit() : validatedSnapshot === null;
         } else showTests(card, result);
         if (type === 'grade' || type === 'validate') {
           matrixEditors.forEach(function (editor, host) {
@@ -1520,7 +1544,7 @@
           }
         }
       } finally {
-        if (type === 'grade') button.disabled = native(card) ? !hasAnswers() : validatedSnapshot !== JSON.stringify(readAnswers());
+        if (type === 'grade') button.disabled = native(card) ? !canSubmit() : validatedSnapshot !== JSON.stringify(readAnswers());
         else button.disabled = false;
       }
     }
@@ -1665,14 +1689,16 @@
       }
     } catch (again) { /* the card stays as it is */ }
   }
-  // The drag-and-drop input is added to a page after this script (only a page with such an input has it), so a card that holds one is set up when the page has loaded.
+  // The drag-and-drop input is added to a page after this script (only a page with such an input has it), so a card that holds one is set up when the page has been parsed.
   function wantsParsons(card) {
     var data = card.querySelector('script.ctm-stack-data');
     return !!data && /"type"\s*:\s*"parsons"/.test(data.textContent || '');
   }
   document.querySelectorAll('.ctm-stack:not(.stack-diagnostic)').forEach(function (card) {
     var start = function () { try { initialize(card); } catch (error) { failCard(card, error); } };
-    if (!window.ParsonsInput && document.readyState !== 'complete' && wantsParsons(card)) window.addEventListener('load', start, {once: true});
+    // The widget's scripts come after this one in the page and run before the document is parsed to its end, so DOMContentLoaded is the time (not the
+    // load of every image and font).
+    if (!window.ParsonsInput && document.readyState === 'loading' && wantsParsons(card)) document.addEventListener('DOMContentLoaded', start, {once: true});
     else start();
   });
 })();
