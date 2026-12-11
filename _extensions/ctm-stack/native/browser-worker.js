@@ -61,9 +61,9 @@ async function handle(message) {
     if (message.type === 'init') result = await init(message);
     else if (message.type === 'evaluate' && session) result = session.evaluate(message.expression);
     else throw new Error('Unknown trusted native operation');
-    send({id: message.id, ok: true, result});
+    send({id: message.id, ok: true, result, retire: session?.retired === true});
   } catch (error) {
-    send({id: message.id, ok: false, error: {kind: error.kind || 'runtime', code: error.code || 'maxima-runtime', message: String(error.message || error)}, poisoned: session?.poisoned ?? true});
+    send({id: message.id, ok: false, error: {kind: error.kind || 'runtime', code: error.code || 'maxima-runtime', message: String(error.message || error)}, poisoned: session?.poisoned ?? true, retire: session?.retired === true});
   }
 }
 function receive({data}) { queue = queue.then(() => handle(data)); }
