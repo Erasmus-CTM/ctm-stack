@@ -5,6 +5,8 @@
   'use strict';
   const STACK = typeof module==='object'&&module.exports?require('./stack-pin.js'):root.CTMStackRevision;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // The reader of a Parsons answer and of the content of a [[parsons]] block (parsons-answer.js, loaded before this file).
+  const parsonsLib = () => root.NativeParsons || (typeof require === 'function' ? require('./parsons-answer.js') : null);
   const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   function fault(message, kind = 'author') { return Object.assign(new Error(message), {kind, code: 'maxima-question'}); }
   function name(value) {
@@ -161,11 +163,16 @@
     return '<div class="stack-jsxgraph" data-board="' + meta.id + '"><script type="application/json" class="stack-jsxgraph-code">' + data
       + '</script><p class="stack-jsxgraph-note">This question has an interactive graph; it needs JavaScript.</p></div>';
   }
+  // The place of a Parsons input: the specification of the widget is data of the place (the page reads it, checks it again and makes the widget).
+  function parsonsHTML(inputName, spec) {
+    const data = {name: inputName, ...spec};
+    return '<span class="stack-answer stack-parsons" data-name="' + escape(inputName) + '" data-parsons-spec="' + escape(JSON.stringify(data)) + '" role="group" aria-label="Answer ' + escape(inputName) + '"></span>';
+  }
   // `places`, when given, receives where the engine wrote the places of the question's inputs, validations, feedbacks and boards into the text
   // that it returns: {start, end, kind, name} (kind input, validation, feedback or board; offsets into the returned text, in UTF-16 units). The page
   // takes its places from this list and from nothing the text itself says (ctm-stack.js, questionFragment): a text that an author wrote and that
   // looks like a place is text.
-  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null, places = null) {
+  function casttext(value, compiled, io = token => '[[' + token[1] + ':' + token[2] + ']]', report = null, places = null, collected = null) {
     const unmask=s=>s.replace(/QMCHAR/g,'?');
     let nodes = 0;
     // `at` is where the returned text begins in the whole text (null inside a board's code, which has no places).
@@ -188,6 +195,8 @@
       if (v[0] === 'ctm_python_feedback' && v.length === 2 && typeof v[1] === 'string') return escape(v[1]);
       if (v[0] === 'smlt' && v.length === 2) { const text=tidy(v[1], compiled); return masked?unmask(text):text; }
       if (v[0] === 'ioblock' && v.length === 3) {
+        // The input of the type parsons is made by its [[parsons]] block, where the block stands; this place holds nothing.
+        if (v[1] === 'input' && compiled.parsonsInputs?.includes(v[2])) return '';
         const text=io(v), shown = masked?unmask(text):text;
         if (places && at !== null) places.push({start: at, end: at + shown.length, kind: String(v[1]), name: String(v[2])});
         return shown;
@@ -197,6 +206,18 @@
         const board = boardHTML(meta, render(v[2], depth + 1, true));
         if (places && at !== null) places.push({start: at, end: at + board.length, kind: 'board', name: meta.id});
         return board;
+      }
+      if (v[0] === 'parsons' && v.length === 3 && typeof v[1] === 'string') {
+        let meta; try { meta = JSON.parse(v[1]); } catch (error) { throw fault('Malformed native Parsons block', 'runtime'); }
+        if (!collected || at === null) throw fault('A Parsons block is supported in the question text only');
+        let spec; const lib = parsonsLib();
+        try { spec = lib.blockSpec(meta, render(v[2], depth + 1, true)); }
+        catch (error) { throw fault('Parsons block (input ' + meta.input + '): ' + error.message); }
+        if (own(collected, meta.input)) throw fault('The input ' + meta.input + ' has more than one Parsons block');
+        collected[meta.input] = spec;
+        const html = parsonsHTML(meta.input, spec);
+        if (places) places.push({start: at, end: at + html.length, kind: 'input', name: meta.input});
+        return html;
       }
       if (v[0] === '%strans' && v.length === 2) {
         if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
@@ -248,7 +269,7 @@
   }
   // The inputs that hold text, not an expression (a Maxima string: stack_string_input, stack_freetext_input), and the inputs
   // whose answer is written on several lines (stack_textarea_input: a list of expressions, stack_varmatrix_input: a matrix).
-  const TEXT_INPUTS = ['string', 'freetext'], LINE_INPUTS = ['textarea', 'varmatrix'];
+  const TEXT_INPUTS = ['string', 'freetext', 'parsons'], LINE_INPUTS = ['textarea', 'varmatrix'];
   const isText = input => TEXT_INPUTS.includes(input.type);
   // The length in bytes, as PHP's strlen counts it (the page's worker has no Buffer).
   const byteLength = text => new TextEncoder().encode(text).length;
@@ -766,9 +787,10 @@
         const target = {questiontext:'question_html', generalfeedback:'generalfeedback_html',
           specificfeedback:'specificfeedback_html', questionnote:'questionnote_html'}[field];
         // The places of the question text (where its inputs, validations, feedbacks and boards stand in `question_html`) travel beside it.
-        const places = field === 'questiontext' ? [] : null;
-        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report, places);
+        const places = field === 'questiontext' ? [] : null, collected = field === 'questiontext' ? {} : null;
+        variant[target] = casttext(value, c, t => inputHTML(t, question, prepared.teachers, hints, choices), report, places, collected);
         if (places) variant.question_places = places;
+        if (collected && Object.keys(collected).length) variant.parsons = collected;
       }
       if (report.length) variant.warnings = [...new Set(report)];
       return variant;
@@ -792,6 +814,21 @@
       };
       const unreadable = text => text.length > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text);
       for (const input of question.inputs) {
+        if (input.type === 'parsons') {
+          // STACK's Parsons input is a JSON text (stack_parsons_input extends stack_json_input). The text is read strictly (well-formed, only the keys
+          // of the block, the shape of its mode, bounded) and the response tree is given the newest state, written again from what was read, as one
+          // Maxima string: the learner's text itself is never part of a program.
+          const text = String(answers[input.name] ?? ''), spec = variant.parsons?.[input.name];
+          if (!spec) throw fault('The question has no Parsons block for the input ' + input.name);
+          const allowEmpty = phpTruthy(input.inputoptions?.allowempty);
+          if (text.trim() === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+          if (text.trim() === '') { admitted[input.name] = {source:'""',raw:'',canonical:''}; continue; }
+          try {
+            const read = parsonsLib().readAnswer(text, {keys: spec.items.map(item => item.key), columns: spec.columns, rows: spec.mode === 'grid' ? spec.rows : null, clone: spec.clone, log: spec.log});
+            admitted[input.name] = {source:maximaString(read.first),raw:read.first,canonical:read.first};
+          } catch (error) { inputs[input.name] = {valid:false,latex:'',feedback:"Invalid state for Parson's input."}; }
+          continue;
+        }
         if (isText(input) || input.type === 'notes') {
           // Text is kept as typed. Notes are never graded: their answer is always `true` (stack_notes_input::contents_to_maxima).
           const text = String(answers[input.name] ?? '');
@@ -902,6 +939,7 @@
       const rows = [], warnings = [];
       for (const input of question.inputs) {
         const entry = admitted[input.name]; if (!entry) continue;
+        if (input.type === 'parsons') { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
         if (isText(input)) { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
         // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
         if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
