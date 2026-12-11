@@ -37,10 +37,10 @@ def input_xml(name,tans,type='algebraic',**extra):
 def prt_xml(name,sans,tans,test='AlgEquiv',penalty=None,testoptions=''):
     return ('<prt><name>%s</name><value>1.0</value><autosimplify>1</autosimplify><feedbackstyle>1</feedbackstyle>'
         '<feedbackvariables><text/></feedbackvariables><node><name>0</name><answertest>%s</answertest><sans>%s</sans><tans>%s</tans>'
-        '<testoptions>%s</testoptions><quiet>0</quiet><truescoremode>=</truescoremode><truescore>1</truescore><truepenalty/><truenextnode>-1</truenextnode>'
+        '%s<quiet>0</quiet><truescoremode>=</truescoremode><truescore>1</truescore><truepenalty/><truenextnode>-1</truenextnode>'
         '<trueanswernote>%s-T</trueanswernote><truefeedback format="html"><text/></truefeedback><falsescoremode>=</falsescoremode>'
         '<falsescore>0</falsescore><falsepenalty/><falsenextnode>-1</falsenextnode><falseanswernote>%s-F</falseanswernote>'
-        '<falsefeedback format="html"><text/></falsefeedback></node></prt>')%(name,test,sans,escape(tans),escape(testoptions),name,name)
+        '<falsefeedback format="html"><text/></falsefeedback></node></prt>')%(name,test,sans,escape(tans),'<testoptions>%s</testoptions>'%escape(testoptions) if testoptions else '<testoptions/>',name,name)
 
 
 def question_xml(inputs,prts,*,text='',variables='',options='',qtests='',penalty='0.1',simplify='1'):
@@ -234,3 +234,9 @@ def test_a_computed_test_input_is_written_as_stack_writes_it(tmp_path):
     xml=make([input_xml('a','x^2+2*x',forbidwords='(, )')],[prt_xml('pa','a','x^2+2*x')],variables='m:6; n:4;',qtests=qtest('x^2 + m*x - n*x'))
     result=run(tmp_path,xml,[{'op':'tests'}])['results'][0]
     assert result['passed'], result
+
+
+def test_prt_xml_keeps_the_empty_options_element_that_other_tests_fill_in():
+    # tests/native_card_php_parity.py fills the options of a node by replacing this exact element
+    assert '<testoptions/>' in prt_xml('a', 'b', 'c')
+    assert '<testoptions>x&lt;1</testoptions>' in prt_xml('a', 'b', 'c', testoptions='x<1')
