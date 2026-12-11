@@ -501,8 +501,16 @@ def test_tex_that_a_learner_types_cannot_write_links_into_the_page(opened):
         item.locator('.HELM_table').wait_for(timeout=120000)
     except Exception as error:
         raise AssertionError('no feedback: %s\n%s\n%s' % (item.inner_html()[:2500], '\n'.join(page.log[-20:]), error)) from None
-    state = hostile_state(page, item, '.HELM_table')
+    # The engine rewrites the strings of a learner's answer (STACK's student string filter): the delimiters \\( and \\) are broken with a
+    # zero-width space, so no text of the learner is typeset at all. The text is shown as typed, and nothing of it is a link, an id or a script.
+    page.wait_for_timeout(1500)
+    for index in range(item.locator('.HELM_table a').count()):
+        item.locator('.HELM_table a').nth(index).click(timeout=2000, no_wait_after=True)
+    state = page.evaluate(HOSTILE_TEX_PAGE)
     assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [], state
+    assert item.locator('.HELM_table mjx-container').count() == 0
+    shown = item.locator('.HELM_table').inner_text()
+    assert 'href{javascript:window.__pwned=7}' in shown and 'x^2' in shown, shown
 
 
 HOOKS = '() => [typeof CTMStackSanitize, typeof CTMStackSetAuthorHTML, typeof CTMStackSetQuestion, typeof CTMStackTypeset, typeof CTMStackMathGuard, typeof CTMStackTeXTests]'
