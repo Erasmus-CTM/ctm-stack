@@ -31,16 +31,16 @@ if _folder:  # the installed checker parts, as the other native tests find them
 import test_php_parity_engine as engine  # noqa: E402
 
 FIXTURES = HERE / 'answertest-php-fixtures.json.gz'
-# What the native engine does not run (see docs/native-authoring.qmd): the Units tests need the units declaration and
-# the units input; `Validator` applies a function that the teacher names (`apply(SO,[SA])`, stackmaxima.mac:1810) and is not supported natively.
-SKIPPED = {'Units', 'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'Validator'}
+# What the native engine does not run (see docs/native-authoring.qmd): `Validator` applies a function that the teacher names
+# (`apply(SO,[SA])`, stackmaxima.mac:1810) and is not supported natively. The Units tests run: a question with a Units node declares the units.
+SKIPPED = {'Validator'}
 
 
 def load():
     return json.loads(gzip.open(FIXTURES).read())
 
 
-RAW_TESTS = {'SigFigsStrict', 'NumSigFigs', 'NumDecPlaces'}
+RAW_TESTS = {'SigFigsStrict', 'NumSigFigs', 'NumDecPlaces', 'Units', 'UnitsStrict'}
 # The controller's preprepare turns the texts of these tests into strings (controller.class.php:222-227).
 STRING_TESTS = {'String', 'StringSloppy', 'RegExp'}
 SESSION_WRITERS = {'Equiv', 'EquivFirst'}
@@ -138,7 +138,20 @@ def grade(tmp, rows):
     result = reply['results'][0]
     if 'error' in result:
         raise RuntimeError(result['error'])
-    return [result["prts"][n]["path"][0] for n in names]
+    # A tree is reached when the inputs that it reads are valid. A row whose student answer the input refuses (a unit that the units reader does
+    # not know, a variable that is forbidden: `520*mamu`, `36*Kj/mol`) has no counterpart in a tree: the controller's table hands the text to the test
+    # without reading it as an input. Such a row is reported with the message of the input.
+    out = []
+    for n in names:
+        if n in result['prts']:
+            out.append(result['prts'][n]['path'][0])
+            continue
+        refusal = (result.get('inputs', {}).get('zqraw' + n) or {})
+        if refusal.get('valid') is False and refusal.get('feedback'):
+            out.append({'refused': refusal['feedback']})
+        else:
+            raise KeyError(n)
+    return out
 
 
 def run_rows(rows, work=None, size=16):
@@ -208,6 +221,8 @@ def _verdict(row, outcome):
     note is one that the controller's wrapper writes before the test runs ("TEST_FAILED-Empty TA.", "STACKERROR_OPTION."):
     a response tree does not go through that wrapper (prt.class.php:603-637 builds the call itself)."""
     expected = row['score']
+    if 'path' in outcome and isinstance(outcome['path'], dict) and 'refused' in outcome['path']:
+        return ('na', 'the input refuses the answer: ' + outcome['path']['refused'])
     if 'error' in outcome:
         if expected == -1:
             return ('ok', 'the test fails as expected')

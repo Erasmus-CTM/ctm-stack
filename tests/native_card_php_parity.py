@@ -513,6 +513,27 @@ def test_tex_that_a_learner_types_cannot_write_links_into_the_page(opened):
     assert 'href{javascript:window.__pwned=7}' in shown and 'x^2' in shown, shown
 
 
+def test_tex_of_an_align_environment_that_a_learner_types_cannot_write_links_into_the_page(opened):
+    # MathJax typesets a bare \\begin{align} ... \\end{align} without delimiters (processEnvironments), so the delimiter that the engine breaks in a
+    # learner's text is not what keeps the environment out: the control words that write into the page are neutralised in every text node of the card.
+    page = opened('echo')
+    item = card(page)
+    item.locator('.stack-answer[data-name="ans1"]').fill(
+        '\\begin{align} \\href{javascript:window.__pwned=8}{click} &= 1 \\\\ \\cssId{AIFeedback}{id} &= \\style{background:url(http://127.0.0.1:9/x.png)}{2} \\end{align} '
+        '\\begin{align*} \\class{stack-answer}{c} \\csname href\\endcsname{javascript:window.__pwned=9}{d} \\end{align*}')
+    item.locator('.stack-check').click(timeout=240000)
+    try:
+        item.locator('.HELM_table').wait_for(timeout=120000)
+    except Exception as error:
+        raise AssertionError('no feedback: %s\n%s\n%s' % (item.inner_html()[:2500], '\n'.join(page.log[-20:]), error)) from None
+    page.wait_for_timeout(1500)
+    assert item.locator('.HELM_table a').count() == 0, item.locator('.HELM_table').inner_html()[:1500]
+    state = page.evaluate(HOSTILE_TEX_PAGE)
+    assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [], state
+    # nothing of the text became an element that the learner chose: no link, no id of the page, no class of the card, no style
+    assert item.locator('.HELM_table [id="AIFeedback"], .HELM_table .stack-answer, .HELM_table [style*="url("]').count() == 0, item.locator('.HELM_table').inner_html()[:1500]
+
+
 HOOKS = '() => [typeof CTMStackSanitize, typeof CTMStackSetAuthorHTML, typeof CTMStackSetQuestion, typeof CTMStackTypeset, typeof CTMStackMathGuard, typeof CTMStackTeXTests]'
 DATA = re.compile(r'<script type="application/json" class="ctm-stack-data">(.*?)</script>', re.S)
 

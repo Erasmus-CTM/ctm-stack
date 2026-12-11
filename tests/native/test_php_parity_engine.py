@@ -34,13 +34,13 @@ def input_xml(name,tans,type='algebraic',**extra):
         ''.join('<%s>%s</%s>'%(k,escape(v),k) for k,v in fields.items()))
 
 
-def prt_xml(name,sans,tans,test='AlgEquiv',penalty=None):
+def prt_xml(name,sans,tans,test='AlgEquiv',penalty=None,testoptions=''):
     return ('<prt><name>%s</name><value>1.0</value><autosimplify>1</autosimplify><feedbackstyle>1</feedbackstyle>'
         '<feedbackvariables><text/></feedbackvariables><node><name>0</name><answertest>%s</answertest><sans>%s</sans><tans>%s</tans>'
-        '<testoptions/><quiet>0</quiet><truescoremode>=</truescoremode><truescore>1</truescore><truepenalty/><truenextnode>-1</truenextnode>'
+        '<testoptions>%s</testoptions><quiet>0</quiet><truescoremode>=</truescoremode><truescore>1</truescore><truepenalty/><truenextnode>-1</truenextnode>'
         '<trueanswernote>%s-T</trueanswernote><truefeedback format="html"><text/></truefeedback><falsescoremode>=</falsescoremode>'
         '<falsescore>0</falsescore><falsepenalty/><falsenextnode>-1</falsenextnode><falseanswernote>%s-F</falseanswernote>'
-        '<falsefeedback format="html"><text/></falsefeedback></node></prt>')%(name,test,sans,escape(tans),name,name)
+        '<falsefeedback format="html"><text/></falsefeedback></node></prt>')%(name,test,sans,escape(tans),escape(testoptions),name,name)
 
 
 def question_xml(inputs,prts,*,text='',variables='',options='',qtests='',penalty='0.1',simplify='1'):

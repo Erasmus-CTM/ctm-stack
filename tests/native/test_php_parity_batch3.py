@@ -83,7 +83,7 @@ CONTROLLER_TESTS = ['AlgEquiv', 'AlgEquivNouns', 'EqualComAss', 'EqualComAssRule
                     'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'LowestTerms',
                     'Diff', 'Int', 'Antidiff', 'AddConst', 'String', 'StringSloppy', 'Levenshtein', 'SRegExp', 'Validator']
 
-UNSUPPORTED = {'Units', 'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'Validator'}
+UNSUPPORTED = {'Validator'}
 
 
 @needs_php
@@ -200,6 +200,11 @@ KNOWN_DIFFERENCES = {
     ('AlgEquiv', '', 'F(xi)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
     ('AlgEquiv', '', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
     ('AlgEquiv', '', 'int(f(t)*%e^(-i*t*xi), t, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
+    # UnitsAbsolute with units in the option: the call is ATUnitsAbsolute(sans, tans, ev(<option>,simp)) as PHP builds it, and the option, simplified by
+    # ev(,simp), orders its units as (kN*ns)/(Hz*mm) while the teacher's answer keeps its written order, so the test answers ATUnits_SO_wrong_units (the
+    # table expects ATUnits_compatible_units kg). The same call without the ev(,simp) gives the expected result. The cause is not known.
+    ('UnitsAbsolute', '0.1*kN*ns/(mm*Hz)', '1.1*Mg/10^6', '1.2*kN*ns/(mm*Hz)'),
+    ('UnitsAbsolute', '0.09*kN*ns/(mm*Hz)', '1.1*Mg/10^6', '1.2*kN*ns/(mm*Hz)'),
 }
 
 

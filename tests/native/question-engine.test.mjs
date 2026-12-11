@@ -173,3 +173,15 @@ test('the strings of a learner are rewritten so that the page cannot take them f
   assert.equal(sanitise('$& $1 $$'),'$& $1 $&#8203;$');
   assert.equal(studentString('a"b\\c</'),'"a\\"b\\\\c&lt;/"');
 });
+
+test('an internal fault of a validation is not a field of the response that a learner gets, and stops a teacher-side run',async()=>{
+  const question={simplify:1,inputs:[{name:'ans',type:'algebraic',teacher:'1',inputoptions:{}}],prts:[],native:{compiled:{prts:{},statics:{},inputTeachers:{},language:{latexReplacements:{}}}}};
+  const engine=new Engine(async()=>({ans:{valid:false,latex:'',feedback:'Native STACK could not evaluate this expression',internal:true}}));
+  engine.admit=()=>({admitted:{ans:{source:'1',raw:'1',canonical:'1'}},inputs:{}});engine.program=()=>'';
+  const learner=await engine.validate(question,{},{ans:'1'},{});
+  assert.equal(learner.inputs.ans.valid,false);
+  assert.equal(learner.inputs.ans.feedback,'Native STACK could not evaluate this expression');
+  assert.ok(!('internal' in learner.inputs.ans),JSON.stringify(learner.inputs.ans));
+  assert.ok(!JSON.stringify(learner).includes('internal'));
+  await assert.rejects(engine.validate(question,{},{ans:'1'},{teacher:true}),/Internal native validation fault/);
+});

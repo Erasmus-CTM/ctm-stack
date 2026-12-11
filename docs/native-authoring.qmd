@@ -155,7 +155,7 @@ kept for the comparison with PHP in `tests/native/test_php_parity_inputs.py` and
 verdict and the same starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree
 shapes). Not ported: the trig-power filter 025, the keywords of STACK's lexer (`if`, `do`, ...) read as words in a product,
 a list or a set applied like a function (`{1}(x)`) and a list with several indices (`x[1,2]`); calls of user-defined functions
-(`f(x)`) are refused in modes 0 to 5. The units input is not implemented.
+(`f(x)`) are refused in modes 0 to 5. The units input is described under "Units inputs and the Units answer tests" below.
 `ordergreat` and `orderless` may name only symbols that the runtime does not define (a symbol with a value, a function or a
 property of Maxima or of STACK's library stops the program), except the constants `e`, `i`, `pi`, `Pi` and `PI`, which are bound
 again when the program ends; a value of the library that an ordering removed is restored from the runtime's baseline.
@@ -280,9 +280,7 @@ and every call whose head is not a plain name are refused.
   `tellsimpafter` supplies a symbol that a question's program can apply.
 
 **Answer tests (STACK PHP parity, batch 3).** Every answer test of STACK's controller
-(`answertest/controller.class.php:38-80`) runs natively except the six units tests (`Units`, `UnitsStrict`,
-`UnitsAbsolute`, `UnitsStrictAbsolute`, `UnitsRelative`, `UnitsStrictRelative`: they need STACK's units
-declaration, `stack_unit_si_declare(true)`, and the units input, `question.php:410-420`) and `Validator`
+(`answertest/controller.class.php:38-80`) runs natively except `Validator`
 (it applies a function that the teacher names, `apply(SO,[SA])`, which the native engine does not accept). A node is the call that `prt.class.php:603-637` builds:
 `AT<name>(sans, tans[, ev(options,simp)][, raw])`, run under the `simp` value of the controller's table
 (`controller.class.php:84-130`, compared with PHP in `tests/native/test_php_parity_batch3.py`). The options are part of
@@ -572,14 +570,16 @@ selector of the page's scripts that matches the text matches a tag only) run on 
 
 What stays refused, and why:
 
-- `tellsimp`, `tellsimpafter`, `matchdeclare`, `stack_unit_si_declare`, `stack_linear_algebra_declare`,
+- `tellsimp`, `tellsimpafter`, `matchdeclare`, `stack_linear_algebra_declare`,
   `stack_chemistry_declare` and `declare` with a property feature (`scalar`, `nonscalar`, `linear`, `additive`, `multiplicative`,
   `outative`, `nary`, `evflag`, `evfun`, `mainvar`, `alias`, ...): they leave a property or a rule on a symbol that
   `remove`, `forget` and `unorder` do not undo, so the next question in
   the worker would see it. The program is not run in a worker of its own. `texput` is accepted in one form only (see "Text and list
   inputs and texput, batch 7" below); every other use of it is refused.
-- `stack_include` and `stack_include_contrib`: they load a file into the Maxima session; this runtime has no file or network access, and the
-  loaded text would be Maxima that the checks above never read.
+- `stack_include`, `stack_include_contrib` and `[[include]]` in any other form than the one described under "Includes from an address": the
+  runtime has no file or network access, and loaded text would be Maxima that the checks above never read. `stack_unit_si_declare` is accepted
+  as a statement of the question or feedback variables with one literal argument, `true` or `false`, and is undone with the program (see the
+  units section); computed, passed as a value or applied to a computed name it stays refused.
 - `declare` with a non-literal feature, `ordergreat` and `orderless` more than once or with arguments that are not symbols, and any
   of them inside a function body or lambda: the isolation above undoes what a question ordered or declared as a statement of
   its variables; an ordering inside a function would act on text that was already read.
@@ -672,8 +672,81 @@ linear-algebra files, `rand_matrix.mac`) are refused as a whole. `prooflib.mac` 
 `proof_display`, ...): the program declares them local to the question, so the global library is not changed. A statement that only tests the library
 (`s_test_case`) is left out. A model answer is not shown by the card, so a learner never sees the teacher's arrangement (the timestamp of
 the teacher answer is 0, which grading does not read). Not supported: a question that draws its items with `plot()` (the runtime has no
-plot) or loads a file from an address with `stack_include("https://...")`. A learner's arrangement is saved and restored with the
+plot) or loads a file that is not one of the pinned STACK release (see "Includes from an address"). A learner's arrangement is saved and restored with the
 card's stored answers (`inputs.parsons`).
+
+### Units inputs and the Units answer tests (batch 8) {#units-input}
+
+The `units` input (`input/units/units.class.php`) and the six answer tests `Units`, `UnitsStrict`, `UnitsAbsolute`, `UnitsStrictAbsolute`,
+`UnitsRelative` and `UnitsStrictRelative` run on the native engine. The Maxima side is STACK's own, unchanged (`stackunits.mac`:
+`stack_validate_units`, `ATUnits*`); what is ported is what the PHP does around it:
+
+- **Validation.** The answer is read with the admission of the other expression inputs (`insertstars` modes 0 to 5, the same messages) with the
+  units of STACK readable as names (`stack_cas_casstring_units`: the prefixes and units, the synonyms such as `hz` for `Hz`, `moles` for `mol`, and
+  the messages of the filters 402, 403 and 410 for a unit that is written wrongly). The check is `stack_validate_units` called as
+  `ast.container.class.php` writes it (`(make_multsgn("space"),stack_validate_units([ans],lowestterms,tans,"inline"))`, `"negpow"` when the
+  input option `negpow` is set; the input never forbids floats). Its feedback is the message of the input; its value, `stackunits(number,units)`,
+  gives the display and the list of the units found.
+- **Display.** A float of a units answer is shown as the learner typed it: `9.8100 m/s^2` keeps its trailing zeros (STACK writes it as
+  `dispdp(9.81,4)` or `displaysci(...)` for the display, `filter 910`). This is done for the `units` input; the other inputs still show the number
+  that Maxima prints (a known gap, see below).
+- **Options.** `negpow`, `mindp`, `maxdp`, `minsf`, `maxsf` (the messages come before the message of Maxima, `inputbase::validation_display`),
+  `align` and `monospace` (the card styles the box with a fixed set of classes, never with the author's CSS), `hideanswer` and `allowempty`. The
+  options `simp`, `checkvars`, `validator`, `feedback`, `manualgraded` and `consolidatesubscripts` of this input are refused with their name,
+  `nounits` is read by the other inputs of a question that has units (below).
+- **The filter 210.** The letter `x` used as a multiplication sign (`9.81 x 10^3 m`, `x10`) is refused with STACK's message for the
+  number and the units inputs, which also applies to a `numerical` input from this batch (`210_x_used_as_multiplication`, with the shapes of the
+  AST that STACK's parser makes of `*` and `/`).
+- **A question with units.** A question that has a `units` input or a response tree node whose test is one of the six `Units*` tests begins its
+  program with `stack_unit_si_declare(true)` (`question.php:410-420`), before the question variables, and every input of that question reads
+  units unless it sets `nounits` (`cassecurity->set_units(false)`).
+- **`stack_unit_si_declare(true)` and `stack_unit_si_declare(false)`** are accepted as statements of the question or feedback variables when the
+  one argument is written as `true` or `false`; a computed argument, a value that holds the name, a second argument, a flag or any other place is
+  refused at build, and `apply(fn,[true])` with a text that holds the name is stopped by `%_C` at run time (the name is allowed by being written,
+  never by being computed). The declaration is undone with the program (`ISOLATION_PREWARM` and the isolation of the worker), so a later
+  question or variant sees no unit that this one declared: `tests/native/author-isolation.test.mjs` holds the cases (declared, declared and
+  withdrawn, as a feedback variable, with orderings and functions).
+- **The units of STACK are the ones that its PHP generates.** STACK writes `maximalocal.mac` from the PHP table of the units
+  (`stack_cas_casstring_units::maximalocal_units()`); the `stacklocallinux.mac` that the repository holds is an older copy of it (without `Wh`,
+  `Omega`, `Ci` and `dpt`, and with `hp` and `lb` as plain names where STACK's table gives `746*W` and `4.4482*N`). The runtime's startup now sets the
+  lists of units from `native/units-maximalocal.mac` after it loads that file (generated by `tests/native/oracle/maximalocal-units.php`, which runs the
+  PHP of the pin; `test_php_parity_units.py` compares them). The staged package records the startup, so an older staged package is refused:
+  stage it again.
+
+What is not the same as STACK: the question option `decimals` (a decimal comma) stops the build, as for the other inputs; an answer with `+-`
+is refused by the admission of the native engine before Maxima reads it; for an answer that the filters 210 and 410 mark and split (`9.34x10^3.4`)
+STACK shows the message of the filter followed by the message of Maxima, the native engine shows one of them (the verdict is the same); the display of floats as typed is for the units
+input only; in the modes 1 and 2 an answer with an illegal space may show more "illegal space" messages than STACK (the verdict is the same,
+`CHANGELOG.md`). The tests are in `tests/native/test_php_parity_units.py` (the admission of 3600 answers against the unmodified PHP classes, the 94
+checks of `tests/input_units_test.php` read out of that file and run on the native engine, `tests/native/answertest_oracle.py` for the units rows of
+the answer-test fixtures), `tests/native/author-compiler.test.mjs` and `tests/native/author-isolation.test.mjs`.
+
+### Includes from an address (batch 8) {#includes}
+
+`stack_include_contrib("file.mac");` (above) and `stack_include("<address>");` are one mechanism. STACK fetches the address; this build never does
+(not at build time, not in the browser: pages are used offline). An address is read as the name of a path in the STACK repository, and the file is
+the one of the pinned release at that path, which must have a hash in `stack-files.json` (at most 8 files, no nesting, text of at most 64 KiB, the
+same checks and the same two relaxations as `stack_include_contrib`).
+
+- Accepted: `https://raw.githubusercontent.com/maths/moodle-qtype_stack/<ref>/<path>`, `https://github.com/maths/moodle-qtype_stack/blob/<ref>/<path>`
+  (or `raw`) and the `contrib://<file>` and `contribl://<file>` addresses of STACK. `<ref>` is any branch or commit. **The content comes from the
+  pin, not from the branch that the address names**: `.../dev/stack/maxima/contrib/prooflib.mac` is the file `prooflib.mac` of the pinned release.
+- `stack_include` includes Maxima code, so only the files of `stack/maxima/contrib/` (not the tests) can be named; a `stack_include` of
+  `stack/maxima/stackmaxima.mac` is refused.
+- Refused at build with the reason: an address with another scheme (`http`, `file`, `ftp`), host or repository (`mkraska/meclib` is refused: it is not
+  STACK), a query, a fragment, a user name or port, an escape, a backslash or a space, an empty segment or one that starts with a dot (`..`), a path with no
+  hash in the list, a file that differs from its hash, an include inside an include, a ninth file, an address that is not one literal text, and a
+  `stack_include` that is not a statement of its own.
+- `[[include src="<address>" /]]` puts the text of a fragment in the CASText of the question, the general feedback and the node feedback, at build
+  time. The address is read in the same way; the file must be a text file (`.txt` or `.html`) with a hash in the list, hold no `[[` block of its own and
+  no further include, and at most 8 blocks are expanded. The text then goes through everything that the question's own text goes through (the list
+  of blocks, the sanitising of the page text, the guards of the TeX that the page applies and the build checks, the checks of `{@ ... @}`). **The
+  pinned release holds no such fragment**, so every `[[include]]` is refused with "names no file that has a hash"; the mechanism is in place for
+  the day that the list holds one, and `tests/native/test_include_resolver.py` covers it with a list of its own. The corpus's includes (`meclib.js` and
+  the like) are files of another repository and stay refused.
+- `tests/native/test_include_resolver.py` (the addresses, the refusals, the pinned file, the fragments, the guards) and the `stack_include` cases of
+  `tests/native/author-safety.test.mjs` (a refused address is reported at the call, nesting, the number of files, forbidden functions in an included file)
+  hold the guards; each was broken on a copy and a test failed (`CHANGELOG.md` lists the mutations).
 
 ### JSXGraph boards
 
@@ -769,8 +842,9 @@ counterpart in a tree and are reported as `na`: a test run with default options 
 builds for `String`, `StringSloppy`, `SRegExp` and `Levenshtein` from texts that are not strings. The note of a -1 row
 that the controller's wrapper writes before the test runs (`TEST_FAILED-Empty TA.`, `STACKERROR_OPTION.`) is not compared.
 
-Of the 2285 rows of the tests that run (the six units tests and `Validator` are left out), 2220 agree, none differs,
-27 are `na`, 34 are refused at build time (the text uses `assume`, `declare`, `f(x):=...`, `ev` flags such as
+Of the 2471 rows of the tests that run (`Validator` is left out; the 186 rows of the six units tests are in since batch 8), 2395 agree, 2 differ
+(`UnitsAbsolute` with units in the option, `KNOWN_DIFFERENCES` in `tests/native/test_php_parity_batch3.py`),
+36 are `na` (27 as below, and 9 whose student answer the units input refuses, `520*mamu` and `36*Kj/mol`: a tree is not reached), 34 are refused at build time (the text uses `assume`, `declare`, `f(x):=...`, `ev` flags such as
 `radexpand:all`, a dynamic call such as `"+"(a,b,c)` or a name such as `i`: the author-side subset of
 this guide) and 4 stop in runtime-v3 with "incomplete result" (`int(f(x)*%e^(-i*x*xi), x, -inf, inf)` as a noun in
 `AlgEquiv`; a stock Maxima with the same library answers at once: `KNOWN_DIFFERENCES` in

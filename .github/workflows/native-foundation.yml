@@ -66,6 +66,7 @@ jobs:
             '_extensions/ctm-stack/native/node-*.mjs' \
             _extensions/ctm-stack/native/build-runner.mjs \
             _extensions/ctm-stack/native/startup.mjs \
+            _extensions/ctm-stack/native/units-maximalocal.mac \
             _extensions/ctm-stack/native/classified-errcatch.lisp \
             _extensions/ctm-stack/native/release.json \
             _extensions/ctm-stack/stage-native.py scripts/stage-native.py tests/native/gc-stress.mjs; then

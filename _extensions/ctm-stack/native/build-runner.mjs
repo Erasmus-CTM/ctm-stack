@@ -17,7 +17,7 @@ export function programs(request) {
   });
 }
 export async function adapterHash() {
-  const names = ['direct-runtime.js', 'startup.mjs', 'node-runtime.mjs', 'node-worker.mjs', 'node-session.mjs', 'build-runner.mjs'];
+  const names = ['direct-runtime.js', 'startup.mjs', 'units-maximalocal.mac', 'node-runtime.mjs', 'node-worker.mjs', 'node-session.mjs', 'build-runner.mjs'];
   const records = [];
   for (const name of names) records.push([name, sha256(await fs.readFile(new URL(name, import.meta.url)))]);
   return sha256(JSON.stringify(records));

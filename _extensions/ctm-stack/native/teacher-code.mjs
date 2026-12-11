@@ -274,8 +274,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
     // The compiler's own namespace, and the answer test that applies a function the teacher names (apply(SO,[SA]), stackmaxima.mac:1810).
     if(name.startsWith('ctm_'))return 'is an internal name of the native compiler';
     if(name==='ATValidator')return 'applies a function named by its argument';
-    if(name==='stack_include')return 'loads a file from an address, which this runtime has no way to do';
-    if(name==='stack_include_contrib')return 'is a statement of its own: it stands alone as a statement of the question or feedback variables, with the name of the file as a text';
+    if(name==='stack_include'||name==='stack_include_contrib')return 'is a statement of its own: it stands alone as a statement of the question or feedback variables, with the address (or the name) of a file of the pinned STACK release as a text';
     if(FORBIDDEN_SYMBOLS.has(name))return 'forbidden at run time by the STACK library (FORBIDDEN_SYMBOLS_SET) or by this compiler';
     if(HEAD_BUILDERS.has(name))return 'builds or replaces a function head from a value';
     if(name==='assume')return '';
@@ -320,7 +319,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       if(n.kind==='MPLoop')for(const bit of n.configuration||[])if(bit.mode==='for')binder(bit.parameter);
       children(n).forEach(walk);
     };
-    for(const text of [...texts,...Object.values(includes).map(libraryText)]){
+    for(const text of [...texts,...Object.values(includes).map(file=>typeof file==='string'?libraryText(file):null)]){
       if(typeof text!=='string'||!text.trim())continue;
       let root;try{root=parseWithInsertedSemicolons(text,'prescan').root;}catch(error){continue;}
       root.items.forEach(walk);
@@ -809,15 +808,20 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       if(statement.kind!=='MPStatement')fail(here,'unsupported statement');
       const node=statement.expression,label=here+'/'+at;
       if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&norm(node.name.value)==='s_test_case'&&file)continue;
-      if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&norm(node.name.value)==='stack_include_contrib'){
-        if(file)fail(here,'stack_include_contrib: a file that is included does not include another one');
-        if(statement.flags.length||node.args.length!==1||node.args[0].kind!=='MPString')fail(here,'stack_include_contrib takes the name of the file as a text, and no evaluation flag');
+      if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&['stack_include','stack_include_contrib'].includes(norm(node.name.value))){
+        // stack_include("<address>") and stack_include_contrib("file.mac") are one mechanism. The Python build resolves an address to the file of the pinned
+        // STACK release (compiler.include_path) and passes the text under the address as it is written, or {refused: reason}; no address is fetched.
+        const call=norm(node.name.value);
+        if(file)fail(here,call+': a file that is included does not include another one');
+        if(statement.flags.length||node.args.length!==1||node.args[0].kind!=='MPString')fail(here,call+' takes the '+(call==='stack_include'?'address of the file':'name of the file')+' as a text, and no evaluation flag');
         const name=String(node.args[0].value);
-        if(!Object.hasOwn(includes,name))fail(here,'stack_include_contrib("'+name+'"): this build has no such file of STACK\'s contributed code');
-        if(++included>8)fail(here,'stack_include_contrib: at most 8 files');
-        const renamed=libraryText(includes[name]);
+        const entry=Object.hasOwn(includes,name)?includes[name]:undefined;
+        if(entry&&typeof entry==='object'&&typeof entry.refused==='string')fail(here,call+'("'+name.slice(0,120)+'"): '+entry.refused);
+        if(typeof entry!=='string')fail(here,call+'("'+name.slice(0,120)+'"): this build has no such file of STACK\'s contributed code');
+        if(++included>8)fail(here,call+': at most 8 files');
+        const renamed=libraryText(entry);
         const text=parseWithInsertedSemicolons(renamed,here+'/'+name);
-        queue.splice(position+1,0,...text.root.items.map((inner,index)=>({statement:inner,at:index,source:text.source,where,included:name})));
+        queue.splice(position+1,0,...text.root.items.map((inner,index)=>({statement:inner,at:index,source:text.source,where,included:name.replace(/[^A-Za-z0-9._\/:-]/g,'_')})));
         continue;
       }
       // Statements that change the Maxima context or the ordering of symbols: ordergreat, orderless, assume, declare
@@ -825,8 +829,15 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       // program with ctm_isolation_end (direct-runtime.js), which undoes them.
       if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'){
         const head=norm(node.name.value);
-        if(['assume','declare','stack_reset_vars','texput',...CONTEXT_ORDER].includes(head)){
+        if(['assume','declare','stack_reset_vars','texput','stack_unit_si_declare',...CONTEXT_ORDER].includes(head)){
           if(statement.flags.length)fail(where,head+' takes no evaluation flags');
+          if(head==='stack_unit_si_declare'){
+            // stack_unit_si_declare(true) or (false): the units of the SI system, and how they are written. Only as a statement of the question or
+            // feedback variables, with the name written out and one value written out (no variable, no computed value): the name of this function is
+            // refused as a value everywhere else (it changes the TeX of every symbol, which the session undoes at the end of the program: direct-runtime.js).
+            if(node.args.length!==1||node.args[0].kind!=='MPBoolean')fail(where,'stack_unit_si_declare is supported as stack_unit_si_declare(true) or stack_unit_si_declare(false) (a computed value is not supported)');
+            contexts.add('units');push('stack_unit_si_declare('+(node.args[0].value?'true':'false')+')',label);continue;
+          }
           if(head==='texput'){
             // texput(name,"TeX"): the TeX that a symbol is written with. A statement of the question or feedback variables with the name of an
             // ordinary symbol and a TeX text written out, and nothing else (no function of TeX, no operator form, no name from a variable). The

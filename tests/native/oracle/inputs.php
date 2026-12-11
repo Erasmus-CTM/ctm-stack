@@ -19,6 +19,7 @@ require_once($stack . '/stack/cas/ast.container.class.php');
 require_once($stack . '/stack/cas/ast.container.silent.class.php');
 require_once($stack . '/stack/input/algebraic/algebraic.class.php');
 require_once($stack . '/stack/input/numerical/numerical.class.php');
+require_once($stack . '/stack/input/units/units.class.php');
 $request = json_decode(file_get_contents('php://stdin'), true, 512, JSON_THROW_ON_ERROR);
 $report = ['schema' => 1, 'php' => PHP_VERSION, 'cases' => []];
 
@@ -93,7 +94,7 @@ foreach ($request['cases'] as $case) {
         $row = ['valid' => $result[0], 'errors' => array_map('plain_errors', $result[1])];
     } else {
         // The filters depend on the input's parameters only; the constructor reads site settings that the oracle does not have.
-        $class = ['numerical' => 'stack_numerical_input', 'algebraic' => 'stack_algebraic_input'][$case['type'] ?? 'algebraic'];
+        $class = ['numerical' => 'stack_numerical_input', 'algebraic' => 'stack_algebraic_input', 'units' => 'stack_units_input'][$case['type'] ?? 'algebraic'];
         $input = (new ReflectionClass($class))->newInstanceWithoutConstructor();
         $parameters = new ReflectionProperty('stack_input', 'parameters');
         $parameters->setAccessible(true);
@@ -101,7 +102,12 @@ foreach ($request['cases'] as $case) {
             'forbidWords' => $case['forbid'] ?? '', 'allowWords' => $case['allow'] ?? '', 'forbidFloats' => !empty($case['forbidfloat'])]);
         $method = new ReflectionMethod('stack_input', 'validate_contents_filters');
         $method->setAccessible(true);
-        $security = new stack_cas_security();
+        // A units input is validated in a security context with units, and so is every input of a question that has one (question.php: the
+        // question has a units input or a Units* node), unless the input says `nounits` (inputbase::validate_student_response).
+        $security = new stack_cas_security(($case['type'] ?? '') === 'units' || !empty($case['units']));
+        if (!empty($case['nounits'])) {
+            $security->set_units(false);
+        }
         $security->set_forbiddenkeys($case['keys'] ?? []);
         [$secrules, $filters] = $method->invoke($input, $security);
         $answer = stack_ast_container::make_from_student_source($case['text'], '', $secrules, $filters, [], 'Root', '.');

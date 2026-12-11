@@ -813,6 +813,10 @@
     return nodes.length === 1 && nodes[0].nodeType === 1 ? nodes[0] : null;
   }
   function classes(source) { return (source.getAttribute('class') || '').split(/\s+/).filter(Boolean).sort().join(' '); }
+  // The classes of a text input that its options give (align:right, monospace): only these two may come with stack-answer, and are copied as they are.
+  var ANSWER_STYLES = {'stack-answer': 'stack-answer', 'stack-align-right stack-answer': 'stack-align-right stack-answer', 'stack-answer stack-monospace': 'stack-answer stack-monospace',
+    'stack-align-right stack-answer stack-monospace': 'stack-align-right stack-answer stack-monospace'};
+  function answerStyle(kind) { return Object.prototype.hasOwnProperty.call(ANSWER_STYLES, kind) ? ANSWER_STYLES[kind] : null; }
   function integerIn(value, low, high, fallback) {
     var number = /^[0-9]{1,4}$/.test(String(value)) ? Number(value) : NaN;
     return number >= low && number <= high ? number : fallback;
@@ -878,17 +882,17 @@
       return group;
     }
     // The multi-line inputs (free text, text area, notes, variable-size matrix): a text area of bounded size, its hint as the text or the placeholder.
-    if (tag === 'textarea' && kind === 'stack-answer' && (type === 'freetext' || type === 'textarea' || type === 'notes' || type === 'varmatrix')) {
-      var area = element('textarea', 'stack-answer', {'data-name': name, rows: String(integerIn(source.getAttribute('rows'), 2, 40, 5)), cols: String(integerIn(source.getAttribute('cols'), 10, 120, 40)),
+    if (tag === 'textarea' && answerStyle(kind) && (type === 'freetext' || type === 'textarea' || type === 'notes' || type === 'varmatrix')) {
+      var area = element('textarea', answerStyle(kind), {'data-name': name, rows: String(integerIn(source.getAttribute('rows'), 2, 40, 5)), cols: String(integerIn(source.getAttribute('cols'), 10, 120, 40)),
         autocomplete: 'off', spellcheck: 'false'});
       var areaHint = source.getAttribute('placeholder');
       if (areaHint !== null && areaHint.length <= 2000) area.setAttribute('placeholder', areaHint);
       if (source.textContent.length <= 2000) area.textContent = source.textContent;
       return area;
     }
-    if (tag === 'input' && kind === 'stack-answer' && type !== 'matrix' && type !== 'dropdown' && type !== 'checkbox' && type !== 'radio' && type !== 'boolean'
+    if (tag === 'input' && answerStyle(kind) && type !== 'matrix' && type !== 'dropdown' && type !== 'checkbox' && type !== 'radio' && type !== 'boolean'
         && type !== 'freetext' && type !== 'textarea' && type !== 'notes' && type !== 'varmatrix') {
-      var field = element('input', 'stack-answer', {'data-name': name, size: String(integerIn(source.getAttribute('size'), 1, 60, 15)), autocomplete: 'off'});
+      var field = element('input', answerStyle(kind), {'data-name': name, size: String(integerIn(source.getAttribute('size'), 1, 60, 15)), autocomplete: 'off'});
       if (type === 'singlechar') field.setAttribute('maxlength', '1');
       ['placeholder', 'value'].forEach(function (attribute) {
         var hint = source.getAttribute(attribute);
@@ -1018,8 +1022,10 @@
       else if (mode === 3) text = detail.latex ? '\\(' + detail.latex + '\\)' : '';
       else {
         text = t(card, 'interpretedAs', {latex: detail.latex});
-        if (mode === 1 && detail.lvars) text += ' ' + tx(card, 'variablesFound', {variables: '\\( ' + detail.lvars + ' \\)'},
-          'The variables found in your answer were: \\( ' + detail.lvars + ' \\)');
+        // The units input names the units that were found (studentValidation_listofunits), the others the variables (studentValidation_listofvariables).
+        if (mode === 1 && detail.lvars) text += ' ' + (spec && spec.type === 'units'
+          ? tx(card, 'unitsFound', {units: '\\( ' + detail.lvars + ' \\)'}, 'The units found in your answer were: \\( ' + detail.lvars + ' \\)')
+          : tx(card, 'variablesFound', {variables: '\\( ' + detail.lvars + ' \\)'}, 'The variables found in your answer were: \\( ' + detail.lvars + ' \\)'));
       }
     } else {
       var reason = structuredMessage(card, detail.message) || detail.feedback || '';

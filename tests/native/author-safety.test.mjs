@@ -197,7 +197,7 @@ if (isMainThread) {
     ['path traversal', 'stack_include_contrib("../../stackmaxima.mac");a:1;', /no such file/],
     ['path traversal below a folder', 'stack_include_contrib("proofsamples/../prooflib.mac.x");a:1;', /no such file/],
     ['an absolute path', 'stack_include_contrib("/etc/passwd");a:1;', /no such file/],
-    ['an address', 'stack_include("https://example.org/x.mac");a:1;', /no way to do/],
+    ['an address that the build did not resolve', 'stack_include("https://example.org/x.mac");a:1;', /no such file/],
     ['a name that is no text', 'stack_include_contrib(prooflib);a:1;', /name of the file as a text/],
     ['two names', 'stack_include_contrib("prooflib.mac","matchlib.mac");a:1;', /name of the file as a text/],
     ['an evaluation flag', 'stack_include_contrib("prooflib.mac"),simp;a:1;', /no evaluation flag/],
@@ -206,6 +206,44 @@ if (isMainThread) {
     ['used as a value', 'a:stack_include_contrib;', /forbidden or function-valued symbol/],
     ['more than eight files', Array.from({length: 9}, (_, i) => `stack_include_contrib("${['prooflib', 'matchlib', 'builder', 'validators', 'vectorcalculus'][i % 5]}.mac");`).join('') + 'a:1;', /at most 8 files/]])
     assert.throws(() => compileIR(q(variables), {includes: {...both, 'builder.mac': contrib['builder.mac'], 'validators.mac': contrib['validators.mac'], 'vectorcalculus.mac': contrib['vectorcalculus.mac']}}), pattern, what);
+  // stack_include("<address>") is the same mechanism: the Python build resolves an address to the file of the pinned release (compiler.include_path,
+  // tested in test_include_resolver.py) and passes the text under the address as it is written, or {refused: reason}. Nothing is fetched here.
+  {
+    const address = 'https://raw.githubusercontent.com/maths/moodle-qtype_stack/dev/stack/maxima/contrib/prooflib.mac';
+    const byAddress = {[address]: contrib['prooflib.mac']};
+    assert.doesNotThrow(() => compileIR(q(`stack_include("${address}");a:1;`), {includes: byAddress}), 'an address that the build resolved');
+    assert.doesNotThrow(() => compileIR(q('a:1;', `stack_include("${address}");`), {includes: byAddress}), 'an address in the feedback variables');
+    const labelled = c => c.variables.statement.replace(/include\([^)]*\)/g, 'include(FILE)');   // the label of a statement names the file as the call wrote it
+    assert.equal(labelled(compileIR(q(`stack_include("${address}");a:1;`), {includes: byAddress})),
+      labelled(compileIR(q(inc.split('stack_include_contrib("matchlib.mac");')[0] + 'a:1;'), {includes: both})), 'the same statements as the name of the file gives');
+    for (const [what, variables, includes, pattern] of [
+      ['a refusal of the build is reported at the call', `stack_include("${address}");a:1;`, {[address]: {refused: 'the host "example.org" is not read'}}, /stack_include\("https:[^"]*"\): the host "example\.org" is not read/],
+      ['an address that was not resolved', `stack_include("${address}");a:1;`, {}, /no such file/],
+      ['an address that is no text', 'stack_include(address);a:1;', byAddress, /address of the file as a text/],
+      ['two arguments', `stack_include("${address}","x");a:1;`, byAddress, /address of the file as a text/],
+      ['an evaluation flag', `stack_include("${address}"),simp;a:1;`, byAddress, /no evaluation flag/],
+      ['called inside an expression', `a:1+stack_include("${address}");`, byAddress, /is a statement of its own/],
+      ['called through a quoted name', `a:'stack_include("${address}");`, byAddress, /is a statement of its own/],
+      ['used as a value', 'a:stack_include;', byAddress, /forbidden or function-valued symbol/],
+      ['an address made by a computation', 'a:stack_include(sconcat("https://","x"));', byAddress, /is a statement of its own/],
+      ['nested in a file', `stack_include("${address}");a:1;`, {[address]: `stack_include("${address}");`}, /does not include another one/],
+      ['nested through the name of a file', `stack_include("${address}");a:1;`, {[address]: 'stack_include_contrib("prooflib.mac");', 'prooflib.mac': 'x:1;'}, /does not include another one/],
+      ['a file that calls a forbidden function', `stack_include("${address}");a:1;`, {[address]: 'g(x):=eval_string("1");'}, /evaluates Lisp or Maxima text/],
+      ['a file that writes a forbidden name', `stack_include("${address}");a:1;`, {[address]: 'kill:1;'}, /must not be a forbidden or Lisp-reaching symbol/],
+      ['a file with a Lisp escape', `stack_include("${address}");a:1;`, {[address]: 'g(x):=?print(x);'}, /Lisp escapes/],
+      ['a file that computes a callee of its own accord', `stack_include("${address}");a:1;`, {[address]: 'g(l):=funmake(first(l),[1]);'}, /function-valued argument|forbidden|builds or replaces/],
+      ['more than eight', Array.from({length: 9}, (_, i) => `stack_include("${address}");`).join('') + 'a:1;', byAddress, /at most 8 files/]])
+      assert.throws(() => compileIR(q(variables), {includes}), pattern, what);
+    // Author text after an address keeps every rule (neither relaxation reaches it).
+    for (const [what, variables, pattern] of [['reads newline', `stack_include("${address}");a:newline;`, /forbidden or function-valued symbol/],
+      ['a computed callee of apply', `stack_include("${address}");a:apply(first([sin]),[0]);`, /function-valued argument/]])
+      assert.throws(() => compileIR(q(variables), {includes: byAddress}), pattern, what);
+    // An address that is not in the includes cannot name the text of another entry: the key is the exact text of the call.
+    assert.throws(() => compileIR(q(`stack_include("${address}x");a:1;`), {includes: byAddress}), /no such file/, 'a near address');
+    // The statements of an included file stand in their place and the CASText block of the question text is not an include: [[include]] is refused
+    // when no build expanded it.
+    assert.throws(() => compileIR({...q('a:1;', '', 'Text [[include src="contrib://prooflib.mac" /]]')}), /include|block|unsupported/i, 'an unexpanded [[include]] block');
+  }
   // One file does not include another one (the build gives the file both).
   assert.throws(() => compileIR(q('stack_include_contrib("a.mac");a:1;'), {includes: {'a.mac': 'stack_include_contrib("b.mac");', 'b.mac': 'x:1;'}}), /does not include another one/, 'nesting');
   // The same file twice is one definition after the other (the second replaces the first); it is no way round a rule.

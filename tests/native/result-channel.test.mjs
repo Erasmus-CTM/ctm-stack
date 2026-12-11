@@ -25,7 +25,8 @@ if (isMainThread) {
   for (const [name, expected] of [['one fake record before the value', 5], ['two fake records', 5], ['fake record with a carriage return', 5],
     ['fake record with CR LF', 5], ['fake record, a string that begins with a line break (the learner reproduction)', 5],
     ['fake record printed before the last statement of a block', 5], ['a very large output', 5], ['a very large output of fake records', 5],
-    ['fake record and a non-ASCII value', 'héllo ∑']]) {
+    ['fake record and a non-ASCII value', 'héllo ∑'], ['a long result', 'x'.repeat(4000)], ['a short result after the long one (no tail of it is left in the file)', 'ab'],
+    ['the empty result after a long one', ''], ['a short one after a long one that holds non-ASCII', 'c']]) {
     assert.deepEqual(by(name).value, expected, name + ': ' + JSON.stringify(by(name)));
   }
   // A fake "ok" record does not turn a program that failed into one that did not.
@@ -70,6 +71,11 @@ if (isMainThread) {
     ['a very large output of fake records', 'block([r],r:sconcat(' + JSON.stringify(FAKE) + ',ascii(10)),for i thru 14 do r:sconcat(r,r),printf(true,"~a",r),5)'],
     ['fake record and a non-ASCII value', 'block([],' + print(FAKE) + ',"héllo ∑")'],
     ['fake ok record, the program ends in a Maxima error', 'block([],' + print(FAKE) + ',1/0)'],
+    ['a long result', 'smake(4000,"x")'],
+    ['a short result after the long one (no tail of it is left in the file)', '"ab"'],
+    ['the empty result after a long one', '""'],
+    ['a long one that holds non-ASCII', 'smake(2000,"∑")'],
+    ['a short one after a long one that holds non-ASCII', '"c"'],
     ['a control program after the large outputs', '1+2'],
     // The Lisp condition ends the program with a runtime fault, which retires this session: it is the last program that runs here.
     ['fake ok record, the program ends in a Lisp condition', 'block([],' + print(FAKE) + ',gramschmidt(matrix([1,0],[0,1]),"error"))'],
