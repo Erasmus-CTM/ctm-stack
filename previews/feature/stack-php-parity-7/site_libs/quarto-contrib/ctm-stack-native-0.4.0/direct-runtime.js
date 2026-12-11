@@ -95,8 +95,13 @@
     "adapth_depth", "eval", "lambda", "ratvars",
   ];
   // END GENERATED UNSAFE NAMES
-    let output = '', cursor = 0, eof = 0, poisoned = false, started = false, isolationReady = false, watching = false;
+    let output = '', cursor = 0, eof = 0, poisoned = false, retired = false, started = false, isolationReady = false, watching = false, evaluating = false;
     const opened = [];
+    // The channel of the results. A program's result never travels on the output of Maxima, which a program (the learner's text included) can
+    // print to: the host writes it to a file that only Lisp code of this module opens, and reads the file after the program. The name of the file is
+    // drawn when the session opens and is held by a Lisp variable (*ctm-result-path*, no Maxima name reaches it) and by this variable. What a program prints
+    // is output and is dropped while it runs.
+    const resultPath = '/ctm/tmp/' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
     // Two Maxima definitions in one text: the baseline of the context facts and of the arrays, and the function that ends the
     // effects of a program that the next program must not see. unorder() ends ordergreat and orderless and returns the symbols
     // they renamed; kill removes what is left of the renaming. remarray removes the hashed arrays that the program created (b[i]:x) and
@@ -461,6 +466,37 @@ t)`;
     (unless (= (maxima::ctm-g-count) maxima::*ctm-g-n*) (maxima::ctm-g-sweep)))
   t)
 t)`;
+    // The channel of the results and the classification of the conditions of the runtime. maxima::ctm-run evaluates a program and writes its result, a
+    // string, to the file whose name only Lisp code and the host hold (*ctm-result-path*): the first character says whether a condition of the runtime
+    // was caught on the way, the rest is the JSON of the result. No Maxima name maps to these Lisp symbols (a Maxima identifier is the symbol with the
+    // prefix $, and the text of a program cannot name a Lisp symbol: `?`, `:lisp` and the names that reach Lisp are refused at build time and by %_C), the
+    // file is written after the program has ended, and the output of Maxima is not a result: nothing that a program prints is read.
+    // $ctm_classified_errcatch of the startup is defined again here, with the same classification, and records that it returned "internal" (*ctm-dirty*): a
+    // condition other than a Maxima error or an arithmetic error unwound the program, possibly half way through a change of the runtime's own state
+    // (a condition that a library function catches itself, as STACK's answer tests do with their own errcatch, is the library's and is not recorded).
+    const ISOLATION_RESULT = String.raw`(progn
+(defvar maxima::*ctm-result-path* nil)
+(defvar maxima::*ctm-dirty* nil)
+(maxima::defmspec maxima::$ctm_classified_errcatch (form)
+  (let ((kind "learner"))
+    (let ((result (maxima::errcatch
+                    (handler-bind ((error (lambda (condition)
+                                            (setq kind (if (typep condition '(or maxima::maxima-$error arithmetic-error)) "learner" "internal")))))
+                      (maxima::mevaln (cdr form))))))
+      (cond (result (list '(maxima::mlist) "ok" (car result)))
+            (t (when (equal kind "internal") (setq maxima::*ctm-dirty* t))
+               (list '(maxima::mlist) kind))))))
+(defun maxima::ctm-write (text)
+  (with-open-file (out maxima::*ctm-result-path* :direction :output :if-exists :overwrite :if-does-not-exist :create :external-format :utf-8)
+    (write-string text out))
+  t)
+(defun maxima::ctm-run (command)
+  (setq maxima::*ctm-dirty* nil)
+  (let ((result (maxima::$eval_string command)))
+    (when (stringp result)
+      (maxima::ctm-write (concatenate 'string (if maxima::*ctm-dirty* "1" "0") result)))
+    t))
+t)`;
     // The library functions that change that state, run once with every value that a question option can give them. The library
     // runs the unit and linear algebra declarations when a program first needs them.
     const ISOLATION_PREWARM = ['stack_unit_si_declare(true)', 'stack_linear_algebra_declare(true)', 'stack_reset_vars(true)', 'stack_disp_fractions("i")', 'stack_disp_fractions("d")',
@@ -475,11 +511,18 @@ t)`;
     }
     const input = Array.from(startup, c => c.codePointAt(0));
     const consume = text => {
-      output += text;
       onOutput(text);
+      // While a program runs its output is not read: it is neither kept nor bounded, and a large output does not stop the session.
+      if (evaluating) return;
+      output += text;
       if (output.length > 2 * 1024 * 1024) throw new RuntimeFault('Maxima output exceeded its bound');
     };
-    const session = {manifest, get poisoned() { return poisoned; }};
+    // `poisoned`: the session failed and cannot be used. `retired`: it answered, and a condition of the runtime that a learner's text caused was caught
+    // on the way (see ISOLATION_RESULT). What such a condition left behind in Lisp structures that the isolation layers do not compare is not known:
+    // the layers are run at their full strength after that program (the baseline of every symbol is put back and the package is scanned for symbols the
+    // program interned), and the transports replace the worker (the Node session before its next program, the page before its next request).
+    // The flag stays set; it is never cleared.
+    const session = {manifest, get poisoned() { return poisoned; }, get retired() { return retired; }};
     return new Promise((resolve, reject) => {
       function fail(error) { poisoned = true; reject(error instanceof Error ? error : new RuntimeFault(String(error))); }
       try {
@@ -581,6 +624,7 @@ t)`;
       function prepareIsolation() {
         const maxima = text => lisp('(maxima::$eval_string "' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
         for (const text of ISOLATION) maxima(text);
+        lisp(ISOLATION_RESULT); lisp('(setq maxima::*ctm-result-path* "' + resultPath + '")');
         lisp(ISOLATION_LISP); lisp('(maxima::ctm-begin)');
         // Forward and in reverse: the state after the last option of a function is compared with the baseline, and the baseline may be that option.
         for (const order of [ISOLATION_PREWARM, [...ISOLATION_PREWARM].reverse()]) {
@@ -596,11 +640,11 @@ t)`;
       }
       session.isolationStats = () => {
         // The counters of the general layer: programs checked, programs that needed a restore, the symbols that were removed, scans of the
-        // package, and the names of the first baseline symbols that the last restore put back.
+        // package, and the names of the first baseline symbols that the last restore put back. They are written to the channel of the results.
         if (!isolationReady) return null;
-        output = '';
-        lisp('(progn (format t "~%CTMSTACK-STATS|~{~D~^,~}|~{~A~^,~}~%" (coerce maxima::*ctm-g-stats* (quote list)) maxima::*ctm-g-seen*) (finish-output))');
-        const record = /CTMSTACK-STATS\|([^|]*)\|([^\r\n]*)/.exec(output);
+        scope.FS.writeFile(resultPath, new Uint8Array(0));
+        lisp('(maxima::ctm-write (format nil "~{~D~^,~}|~{~A~^,~}" (coerce maxima::*ctm-g-stats* (quote list)) maxima::*ctm-g-seen*))');
+        const record = /^([^|]*)\|([^\r\n]*)$/.exec(scope.FS.readFile(resultPath, {encoding: 'utf8'}));
         return record ? {counters: record[1].split(',').map(Number), restored: record[2] ? record[2].split(',') : []} : null;
       };
       session.evaluate = expression => {
@@ -612,18 +656,21 @@ t)`;
         // The question program may order symbols or add facts to the Maxima context (ordergreat, orderless, assume,
         // declare); both outlive the program. ctm_isolation_end ends them after every program, whatever the program did.
         // The facts that the library itself holds at start are the baseline and stay. The baseline of everything else is taken when the
-        // session starts (prepareIsolation).
+        // session starts (prepareIsolation). The value of the block is the JSON of the result; ctm-run (ISOLATION_RESULT) writes it to the channel.
         const command = 'block([%ERR:["stack_map"],%NOTES:["stack_map"],%FEEDBACK:["stack_map"],%stmt:"ctm-native",_ctm_result],'
           + '_ctm_result:ctm_classified_errcatch(' + expression + '),'
           + 'ctm_isolation_end(),'
           + 'if length(%ERR)>1 then _ctm_result:["learner"],'
-          + 'ctm_emit(sconcat("CTMSTACK-RESULT|",stackjson_stringify(_ctm_result))))';
+          + 'stackjson_stringify(_ctm_result))';
         opened.length = 0; watching = true;
         try {
-          lisp('(maxima::$eval_string "' + command.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")');
-          const records = output.split(/\r?\n/).filter(line => line.startsWith('CTMSTACK-RESULT|'));
-          if (records.length !== 1) throw new RuntimeFault('Maxima returned an incomplete result');
-          const value = JSON.parse(records[0].slice('CTMSTACK-RESULT|'.length));
+          scope.FS.writeFile(resultPath, new Uint8Array(0));
+          evaluating = true;
+          try { lisp('(maxima::ctm-run "' + command.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")'); } finally { evaluating = false; }
+          const record = scope.FS.readFile(resultPath, {encoding: 'utf8'});
+          if (record.length < 2) throw new RuntimeFault('Maxima returned an incomplete result');
+          if (record[0] === '1') retired = true;
+          const value = JSON.parse(record.slice(1));
           if (!Array.isArray(value) || !['ok', 'learner', 'internal'].includes(value[0])) throw new RuntimeFault('Invalid Maxima result');
           if (value[0] === 'learner') throw new CASError('Maxima could not evaluate the question program');
           if (value[0] !== 'ok' || value.length !== 2) throw new RuntimeFault('Internal Maxima condition');
@@ -638,10 +685,12 @@ t)`;
             try {
               // A library file that opened in the program is a load that the baseline does not hold: the worker is not reused.
               if (opened.length) throw new RuntimeFault('a library file loaded during the program: ' + opened.join(', '));
-              lisp('(maxima::ctm-restore)');
+              // A caught condition of the runtime: the full restore (the baseline is put back whether or not the comparison sees a difference).
+              lisp(retired ? '(maxima::ctm-restore t)' : '(maxima::ctm-restore)');
               // The names of the program's text: the symbols that it interned are looked up by them (see ISOLATION_GENERAL).
               const names = [...new Set(command.match(/[\p{L}_%][\p{L}\p{N}_%]*/gu) || [])].filter(name => name.length < 200);
               lisp('(maxima::ctm-g-end (quote (' + names.map(name => '"' + name + '"').join(' ') + ')))');
+              if (retired) lisp('(maxima::ctm-g-sweep)');
             } catch (error) { poisoned = true; throw new RuntimeFault('Maxima state could not be restored: ' + error); }
           }
         }

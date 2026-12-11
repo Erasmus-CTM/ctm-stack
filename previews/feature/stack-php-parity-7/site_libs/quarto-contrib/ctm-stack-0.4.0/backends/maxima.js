@@ -68,14 +68,18 @@
         const item=pending.get(data.id);
         if(!item){retire(fault('Unexpected native worker response'));return;}
         clearTimeout(item.timer);pending.delete(data.id);
-        if(data.ok===true)item.resolve(data.result);
+        if(data.ok===true){
+          item.resolve(data.result);
+          // A condition of the runtime was caught while a learner's text ran (direct-runtime.js, session.retired): the answer stands, and the next request starts a fresh heap.
+          if(data.retire===true)retire('Native heap replaced');
+        }
         else{
           if(!data.error||!['author','runtime'].includes(data.error.kind)||typeof data.error.message!=='string'){
             item.reject(fault('Malformed native worker error'));retire(fault('Malformed native worker error'));return;
           }
           const error=Object.assign(new Error(data.error?.message||'Native worker failed'),data.error||{});
           item.reject(error);
-          if(data.poisoned)retire(error);
+          if(data.poisoned||data.retire===true)retire(error);
         }
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
