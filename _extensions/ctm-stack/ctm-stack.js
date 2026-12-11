@@ -1574,7 +1574,8 @@
       });
     }
     function storedInputs() {
-      var result = {answers: {}, matrices: {}, parsons: {}};
+      var result = {answers: {}, matrices: {}};
+      if (parsonsEditors.size) result.parsons = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input);
         if (arranged) result.parsons[input.dataset.name] = arranged.read().json;
