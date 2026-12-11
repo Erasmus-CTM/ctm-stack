@@ -341,7 +341,9 @@ def test_default_maxima_drag_and_drop_input_with_an_older_ctm_libs_stops_the_ren
     xml = (ROOT / "tests/fixtures/parsons-order.xml").read_text()
     source = ("```{.stack-question}\n#| file: parsons.xml\n#| question: Even sum proof\n#| label: parsons-old-libs\n```\n")
     env = ctm_parts.render_env()
-    assert env.get("CTM_STACK_NATIVE_PACKAGE"), "the render needs the staged runtime (CTM_STACK_NATIVE_PACKAGE)"
+    # (The Maxima default step of native-questions.yml selects this test and fails on a skip.)
+    if not (env.get("CTM_STACK_NATIVE_PACKAGE") and (Path(env["CTM_STACK_NATIVE_PACKAGE"]) / "package.json").is_file()):
+        pytest.skip("the default (Maxima) build needs a staged runtime-v3 and Node")
     control, _ = _fixture_render(source, cas="maxima", files={"parsons.xml": xml}, env=env, timeout=600)
     assert control.returncode == 0, control.stdout + control.stderr
     result, _ = _fixture_render(source, cas="maxima", env=env, timeout=600, files={
