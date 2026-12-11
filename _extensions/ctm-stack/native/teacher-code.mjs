@@ -146,6 +146,9 @@ export const CALLEE_ARGUMENT=new Map([['map',0],['maplist',0],['apply',0],['full
   ['all_listp',0],['any_listp',0],['addmatrices',0],['find_root',0],['bf_find_root',0],['select_apply',0],['compose_functions',0],
   ['select',0],['extract_matching_parts',0],['poismap',2],['genmatrix',0],['romberg',0],['quad_qag',0],['quad_qags',0],['quad_qagi',0],['quad_qawc',0],
   ['quad_qawf',0],['quad_qawo',0],['quad_qaws',0]]);
+// The functions whose function argument may be computed (a call or an index, `apply(op(ex),...)`) in the text of a file of STACK's contributed
+// code that stack_include_contrib expands, and nowhere else: author text never gets this. The value is still checked at run time (%_C).
+export const TRUSTED_COMPUTED_CALLEE=new Set(['apply','map']);
 // Functions that evaluate or rewrite their arguments, apply a rule or run a form: fine as the head of a call that the compiler reads,
 // never as a value that reaches a call (a function argument, a binding of ev or at, the head of f(x)(y)).
 const SYNTAX_ONLY=['ev','at','subst','substinpart','ratsubst','lratsubst','fullratsubst','local','block','lambda','errcatch','catch','throw','funcall','sum','product',
@@ -681,7 +684,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
           // refused: it could build the function from data (and the value of a symbol that it builds is not read before the call).
           const named=callee.kind==='MPIdentifier'?norm(callee.value):callee.kind==='MPString'?norm(String(callee.value))
             :callee.kind==='MPPrefixOp'&&callee.op.trim()==="'"&&callee.rhs?.kind==='MPIdentifier'?norm(callee.rhs.value):null;
-          if(named===null&&!options.trusted&&!EXPRESSION_OR_FUNCTION.has(target))fail(where,'unsupported function-valued argument of '+target+': it must be a lambda, the name of a function, a quoted name, a string or a variable');
+          if(named===null&&!(options.trusted&&TRUSTED_COMPUTED_CALLEE.has(target))&&!EXPRESSION_OR_FUNCTION.has(target))fail(where,'unsupported function-valued argument of '+target+': it must be a lambda, the name of a function, a quoted name, a string or a variable');
           // A name that the question binds is a variable, and what it holds is checked below at run time; any other name is read as the
           // function that it names: the call that it would make must be one that a program may write.
           const variable=named===null||callee.kind==='MPIdentifier'&&(state.variableNames.has(named)||written.has(named)||state.inputs.has(named));

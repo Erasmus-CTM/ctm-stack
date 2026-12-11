@@ -1259,11 +1259,11 @@
       return state.used.some(function (column) { return column.some(function (cell) { return cell.length > 0; }); });
     }
     // The item text is the author's HTML as the build wrote it: cleaned as every author text of the card is, its TeX neutralised, then typeset.
-    // What a screen reader is told for the text is what it was before it is typeset (the glyphs of MathJax make poor words): kept in data-text, which the widget reads.
+    // What a screen reader is told for the text is what it was before it is typeset (the glyphs of MathJax make poor words): kept in data-text (without the delimiters of the formulas), which the widget reads.
     function parsonsContent(element, text) {
       element.replaceChildren(authorFragment(text));
       neutraliseTeX(element);
-      element.setAttribute('data-text', (element.textContent || '').replace(/\s+/g, ' ').trim());
+      element.setAttribute('data-text', (element.textContent || '').replace(/\\[()[\]]|\$/g, '').replace(/\s+/g, ' ').trim());
       math(element);
     }
     // A place that cannot be an input is a notice that the learner sees (the card has nothing to type into otherwise), in the language of the card.

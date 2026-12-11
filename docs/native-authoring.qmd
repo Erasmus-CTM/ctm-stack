@@ -646,7 +646,7 @@ bounded size, no more than one state unless `log` is set; with `clone`, a key ma
 again from what was read; the learner's text is never part of a Maxima program. A text that fails the reader is an invalid answer
 ("Invalid state for Parson's input."). The teacher answer is `[ta, steps]` (an ordering), `[ta, steps, ...]` with three elements (a
 grouping) or four (matching or a grid), as STACK reads it: an answer whose text starts with `proof` is an ordering; any other model
-answer must have three or four elements, and a list of another length is an incorrect model answer (the question does not run). The response tree uses the response tree uses `parsons_decode`, `match_decode`,
+answer must have three or four elements, and a list of another length is an incorrect model answer (the question does not run). The response tree uses `parsons_decode`, `match_decode`,
 `proof_assessment` and the other functions of STACK's `proof.mac` and, with `stack_include_contrib("prooflib.mac");`,
 `matchlib.mac` and `builder.mac`, of the contributed files.
 
@@ -664,8 +664,9 @@ ctm-libs has no `ctm.parsons` module.
 STACK's contributed code from the runtime package (checked against `stack-files.json`; at most 8 files, no nesting) and compiles its
 statements in place of the call, with the names that STACK's library uses as block locals renamed. The statements of the file are
 read with the checks of author text and two relaxations, which apply to the file's text only and never to the author's own statements
-(also not those that follow the include): a function-valued argument of `apply` and `map` may be computed (`apply(op(ex), ...)`), and the
-variable `newline` may be read. Both are still stopped at run time by the callee check of every call (`%_C`), and the files are the
+(also not those that follow the include): the function argument of `apply` and `map`, and of no other function that takes one (`sort`, `sublist`, `every`, `lreduce`, ...), may be
+computed (`apply(op(ex), ...)`), and the variable `newline` may be read, which is the only forbidden symbol that a file may read as a value.
+The computed function is checked at run time by `%_C`, which the compiler puts round it, before it is applied. The files are the
 ones of the STACK pin, checked against `stack-files.json`. The files that call a function this build forbids (`chemistry.mac`, the
 linear-algebra files, `rand_matrix.mac`) are refused as a whole. `prooflib.mac` and `matchlib.mac` define again about two dozen functions that the runtime's library has already (`match_answer`,
 `proof_display`, ...): the program declares them local to the question, so the global library is not changed. A statement that only tests the library

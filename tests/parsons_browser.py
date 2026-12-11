@@ -231,14 +231,14 @@ def test_the_text_that_a_screen_reader_gets_is_the_authors_text_not_the_typeset_
     page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
     rows = page.evaluate('() => [...document.querySelectorAll(".ctm-stack .ctm-parsons-item")].map(e => [e.getAttribute("data-text"), e.textContent.replace(/\\s+/g, " ").trim()])')
     assert all(text for text, _ in rows), rows
-    # data-text is the text of the step as it was before MathJax replaced the formulas (the source of the author, a plain string), while the live text now holds the glyphs
+    # data-text is the text of the step as it was before MathJax replaced the formulas, without the delimiters of the formulas, while the live text now holds the glyphs
     by_start = {text.split()[0]: (text, live) for text, live in rows}
-    assert by_start['Let'][0] == 'Let \\(m\\) and \\(n\\) be even numbers.', rows
+    assert by_start['Let'][0] == 'Let m and n be even numbers.', rows
     assert all('mjx' not in text.lower() for text, _ in rows), rows
     assert any(text != live for text, live in rows), rows
     page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
     place_with_keyboard(page, encoded('assume'))
-    assert 'Let \\(m\\) and \\(n\\) be even numbers.' in page.locator('.ctm-stack .ctm-parsons-live').text_content()
+    assert 'Let m and n be even numbers.' in page.locator('.ctm-stack .ctm-parsons-live').text_content()
 
 
 def test_an_emptied_arrangement_is_an_answer_when_the_input_allows_it(empty_site):

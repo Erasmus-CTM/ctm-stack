@@ -155,6 +155,36 @@ if (isMainThread) {
   for (const [n, variables] of [['quoted-call-head', `${inc}a:proof_remove_nullproof('(f(1)));`], ['string-call', `${inc}a:proof_flatten(["eval_string"]);`],
     ['nested-list', `${inc}a:proof_display([["print"],[1]],[["a","b"]]);`], ['sconcat-head', `${inc}a:proof_flatten(sconcat("?print(",1,")"));`]])
     try { runInclude('include-' + n, compileIR(q(variables), {includes: both})); } catch (error) { /* a refusal is as good as a safe run */ }
+  // (2b) Synthetic files, through the same `includes` mechanism, for what the pinned files do not show: a function of the file that applies a
+  // callee taken from the author's data. The text of a file may compute the function of apply and map, so what stops a forbidden one is the
+  // run-time check of %_C that the compiler puts round the computed callee; the cases below must end in "Attempt to call forbidden function"
+  // (a text of a string is no callee for apply in Maxima, so without the check they end in some other error, and the test sees the
+  // difference), with no output of the forbidden function.
+  const stopped = [];
+  for (const [head, fn] of [['apply', 'g(l):=apply(first(l),["1"]);'], ['map', 'g(l):=map(first(l),["1"]);']])
+    for (const value of ['"eval_string"', '"print"', '"kill"', '"system"', '"?print"', '"parse_string"', 'sconcat("pr","int")', 'sconcat("eval_","string")']) {
+      const name = `include-synthetic-${head}-${stopped.length}`;
+      try { runInclude(name, compileIR(q(`stack_include_contrib("h.mac");a:g([${value}]);`), {includes: {'h.mac': fn}})); stopped.push(name); } catch (error) { /* refused is as good */ }
+    }
+  assert.ok(stopped.length >= 12, 'the synthetic callee cases must compile and run: ' + stopped.length);
+  // The same files with an author value that is an ordinary function run (the exemption is not a refusal of everything).
+  runInclude('include-synthetic-ok', compileIR(q("stack_include_contrib(\"h.mac\");a:g(['max]);"), {includes: {'h.mac': 'g(l):=apply(first(l),[2,3]);'}}));
+  // A file that reads a forbidden or Lisp-reaching symbol as a value is refused at build; only `newline` is read by the files of STACK.
+  for (const symbol of ['eval_string', 'print', 'kill', 'system', 'parse_string', 'load', 'ctm_ta', 'concat'])
+    for (const text of [`g():=${symbol};`, `g(l):=map(${symbol},l);`, `x:${symbol};`])
+      assert.throws(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': text}}), /forbidden|function-valued|reserved|native compiler|internal|unsupported/, `a file that reads ${symbol}: ${text}`);
+  assert.doesNotThrow(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': 'g():=newline;'}}), 'a file reads newline');
+  // The computed function of a file is exempt for apply and map only (what the pinned files need: apply(op(ex), ...)); the other functions that
+  // take a function argument keep the rule of author text.
+  for (const fn of ['sort(l,first([ordergreatp]))', 'sublist(l,first([evenp]))', 'every(first([evenp]),l)', 'some(first([evenp]),l)', 'lreduce(first(["+"]),l)',
+    'select(first([evenp]),l)', 'zip_with(first([max]),l,l)', 'maplist(first([max]),l)', 'fullmap(first([max]),l)', 'scanmap(first([max]),l)'])
+    assert.throws(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': `g(l):=${fn};`}}), /function-valued argument/, 'a file computes the function of ' + fn);
+  for (const fn of ['apply(first([max]),l)', 'map(first([max]),l)'])
+    assert.doesNotThrow(() => compileIR(q('stack_include_contrib("h.mac");a:1;'), {includes: {'h.mac': `g(l):=${fn};`}}), 'a file may compute the function of ' + fn);
+  const {TRUSTED_COMPUTED_CALLEE} = await import('../../_extensions/ctm-stack/native/teacher-code.mjs');
+  assert.deepEqual([...TRUSTED_COMPUTED_CALLEE].sort(), ['apply', 'map'], 'the exemption of the included text is apply and map');
+  // The exemption is needed by the pinned files: without it prooflib.mac would not compile (so it is not wider than what they use, by test).
+  assert.match(contrib['prooflib.mac'], /apply\(op\(/, 'prooflib.mac computes the callee of apply');
   // (3) Author text keeps every rule after an include (and before it): neither relaxation reaches it.
   for (const [what, variables, pattern] of [
     ['reads newline', inc + 'a:newline;', /forbidden or function-valued symbol/],
@@ -283,6 +313,13 @@ if (isMainThread) {
     if (!(/learner|THROW/.test(row.value) || /error/i.test(row.value))) notStopped.push(name + ': ' + row.value);
   }
   assert.deepEqual(notStopped, [], 'calls through bound names that were not stopped');
+  // The files' computed callees: stopped by the run-time check of %_C (its message), never by luck of a later error.
+  for (const name of stopped) {
+    const row = results.cases.find(r => r.name === name);
+    assert.ok(row, name + ' did not run');
+    assert.match(row.out, /Attempt to call forbidden function detected/, name + ': a forbidden callee of the text of a file was not stopped by %_C: ' + row.out + row.value);
+  }
+  assert.doesNotMatch(results.cases.find(r => r.name === 'include-synthetic-ok').out + results.cases.find(r => r.name === 'include-synthetic-ok').value, /forbidden|THROW/, 'an ordinary function of a file runs');
   // (The program declares every written name as a block local, question-engine.js: an option set by an author ends with the block.)
   assert.ok(refused.length >= 40 + generated.length - 5, 'too few cases refused at build: ' + refused.length);
   const {NodeMaximaSession} = await import('../../_extensions/ctm-stack/native/node-session.mjs');
