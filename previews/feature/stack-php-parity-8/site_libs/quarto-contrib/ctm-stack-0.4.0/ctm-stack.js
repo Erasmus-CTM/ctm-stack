@@ -1027,6 +1027,9 @@
           ? tx(card, 'unitsFound', {units: '\\( ' + detail.lvars + ' \\)'}, 'The units found in your answer were: \\( ' + detail.lvars + ' \\)')
           : tx(card, 'variablesFound', {variables: '\\( ' + detail.lvars + ' \\)'}, 'The variables found in your answer were: \\( ' + detail.lvars + ' \\)'));
       }
+      // STACK shows the errors of an answer with its interpretation whatever the status (inputbase::render_validation), when the validation is shown at all
+      // (a message that goes with a valid answer: the letter x used as a multiplication sign, the notice of a notes input).
+      if (mode !== 0 && detail.feedback) text = (text ? text + ' ' : '') + detail.feedback;
     } else {
       var reason = structuredMessage(card, detail.message) || detail.feedback || '';
       text = native(card) ? tx(card, 'invalidAnswer', {}, 'This answer is invalid.') + (reason ? ' ' + reason : '') : reason;

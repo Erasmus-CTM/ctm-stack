@@ -721,8 +721,8 @@
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),...unitsDeclaration,c.variables.statement,...bound);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), ...unitsDeclaration, c.variables.statement, ...bound);
+        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
@@ -948,6 +948,8 @@
             // A units input always allows floats (stack_units_input::get_parameter: forbidFloats is false).
             if (input.forbidfloat && input.type !== 'units' && nodes.some(n => n.kind === 'number' && /[.eE]/.test(n.value))) feedback = 'Floats are not allowed';
             else admitted[input.name] = {source,raw,canonical:result.canonical,
+              // the message of the filter 210 that goes with a valid answer (the answer is valid and carries it)
+              ...(result.notice ? {notice: result.notice} : {}),
               ...(input.type === 'numerical' || input.type === 'units' ? {digits: decimalDigits(result.tree), isInt: integerAnswer(result.normalized)} : {}),
               // The display of a units answer keeps the digits that were typed (9.8100).
               ...(input.type === 'units' ? {display: learnerSource(result.tree, true)} : {})};
@@ -1034,12 +1036,16 @@
           if (spec?.type === 'units' && admitted[key]) {
             // inputbase::validation_display: the accuracy options come first, and the messages of the library (stack_validate_units) after them.
             const extra = numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
-            if (extra.length) Object.assign(value, {valid:false, feedback:[...extra, value.feedback].filter(Boolean).join(' ')});
+            const notice = admitted[key].notice ? [admitted[key].notice] : [];
+            if (extra.length) Object.assign(value, {valid:false, feedback:[...extra, ...notice, value.feedback].filter(Boolean).join(' ')});
+            else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');
           }
           if (spec?.type === 'numerical' && admitted[key] && value.feedback !== 'This input expects a number.') {
             // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it.
             const extra = numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
-            if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[value.feedback, ...extra].filter(Boolean).join(' ')});
+            const notice = admitted[key].notice ? [admitted[key].notice] : [];
+            if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[...notice, value.feedback, ...extra].filter(Boolean).join(' ')});
+            else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');
           }
           inputs[key] = value;
         }
