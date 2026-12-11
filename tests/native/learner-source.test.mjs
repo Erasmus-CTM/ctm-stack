@@ -55,21 +55,41 @@ if (isMainThread) {
   const corpus = ['a*b*c', 'a+b+c', 'a*(b*c)', '(a*b)*c', 'a-(b-c)', 'a-b-c', 'a/b/c', 'a/(b/c)', '2^3^4', '(2^3)^4', '-a*b', '-(a*b)', '-(a+b)', '-a^2', '(-a)^2',
     'a*b*c*d*e', '1+2+3+4', 'a+(b+c)+d', 'x^2-2*x+1', '-x-y-z', 'a*b/c*d', 'a*(b+c)*d', '(a+b)*(c+d)*(e+f)', 'sin(a+b+c)*cos(a*b*c)', '[a+b+c,a*b*c]', '{a,b,a*b*c}',
     'a+b+c=a*b*c', 'matrix([a,b,c],[1,2,3])', '3-2-1', '2*3*4', '-2-3', 'a^-b', 'a*-b', '1/2*3', '1/(2*3)', 'sqrt(a*b*c)', 'abs(-a-b-c)'];
-  const answers = [...corpus];
-  while (answers.length < 400) answers.push(gen(1 + rnd(3)));
+  // The grammar the engine admits beyond the shared one (option `extended`, as STACK's own filters read it): relations,
+  // factorial, strings and the calls of names that STACK lets a student call (names of one or two letters, and every name
+  // of its map that is not forbidden). The default grammar still refuses them, so the shared golden vectors do not move.
+  const extra = ['a<b', 'a<=b', 'a>=b', 'x>3', 'a#b', 'a+1<b*2', '(a<b)', '5!', 'n!', '(n+1)!', 'n!!', '2*n!', '"abc"', '"a b"', 'u(t)', 'f(x+1)', 'G(x,y)', 'lg(x)', 'u(t)*2',
+    'f(g(x))', 'x(t)', 'a<b+c', '-a<b'];
+  for (const raw of extra)
+    assert.notEqual(admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: []}).status, 'admitted', 'not extended: ' + raw);
+  const answers = [...corpus, ...extra];
+  while (answers.length < 420) answers.push(gen(1 + rnd(3)));
   const pairs = [];
   for (const raw of answers) {
-    const r = admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: []});
-    if (r.status !== 'admitted') continue;
+    const r = admission.admitExpression(raw, {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: [], extended: true});
+    if (r.status !== 'admitted') { assert.ok(!extra.includes(raw), 'the extended grammar refused ' + raw + ': ' + JSON.stringify(r)); continue; }
     let text;
     try { text = learnerSource(r.tree); } catch (e) { continue; }
     pairs.push([raw, text]);
   }
   assert.ok(pairs.length >= 200, 'too few admitted answers: ' + pairs.length);
-  const results = await new Promise((resolve, reject) => {
+  const {results, shortNames} = await new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), {workerData: {root, pairs}});
     w.on('message', resolve); w.on('error', reject);
   });
+  // The names of at most two characters that the runtime defines itself: the engine's list must be that list (a name that a library update added
+  // would be a function that a learner can call and that nobody vetted), and the refused ones are refused, the others applied as typed.
+  {
+    const {RUNTIME_SHORT_NAMES, UNVETTED_SHORT_CALLS} = require('../../_extensions/ctm-stack/native/question-engine.js');
+    assert.deepEqual([...shortNames].sort(), [...RUNTIME_SHORT_NAMES].sort(), 'the runtime defines other names of at most two characters than question-engine.js lists (RUNTIME_SHORT_NAMES)');
+    for (const name of UNVETTED_SHORT_CALLS) assert.ok(RUNTIME_SHORT_NAMES.includes(name), name);
+    for (const name of RUNTIME_SHORT_NAMES) {
+      const r = admission.admitExpression(name + '(x)', {insertstars: 0, questionVariables: [], authorNames: [], forbiddenWords: [], extended: true});
+      if (r.status !== 'admitted') continue;   // the shared admission does not read it as a call
+      if (UNVETTED_SHORT_CALLS.has(name)) assert.throws(() => learnerSource(r.tree), /outside the native learner-call subset/, name);
+      else assert.equal(learnerSource(r.tree), (name === 'ln' ? 'log' : name) + '(x)', name);   // ln is STACK's name of log
+    }
+  }
   // The admitted tree has no node for a parenthesis: an operand that the learner grouped on the left of the same operator, as in
   // (a*b)*c, is written as the n-ary a*b*c. That is the only difference allowed, and only where the two texts differ in their
   // parentheses alone.
@@ -92,5 +112,8 @@ if (isMainThread) {
     try { a = String(s.evaluate(one(raw))); b = String(s.evaluate(one(text))); } catch (e) { out.push({raw, text, same: null}); continue; }
     out.push(a === '"ERR"' || a === 'ERR' ? {raw, text, a, same: null} : {raw, text, a, b, same: a === b});
   }
-  parentPort.postMessage(out);
+  // The names of at most two characters that the runtime defines as a function, a macro, an alias or an expression function (operators and verbs apart).
+  const listing = String(s.evaluate('block([r:[]],for s in apropos("") do if symbolp(s) and slength(string(s))<=2 then (if ?fboundp(s)#false or ?mget(s,?mexpr)#false or ?mget(s,?mmacro)#false or ?get(s,?mfexpr\\*)#false or ?get(s,?alias)#false then r:endcons(string(s),r)),simplode(r," "))'));
+  const shortNames = listing.split(' ').filter(name => /^[A-Za-z][A-Za-z0-9]?$/.test(name));
+  parentPort.postMessage({results: out, shortNames});
 }

@@ -39,10 +39,10 @@ async function handle(message){
       if(verified!==undefined&&(!Array.isArray(verified)||verified.length>64||verified.some(v=>typeof v!=='string')))throw new Error('Expected a list of verified input names');
       result=message.type==='tests'?await engine.tests(question,variant):await engine[message.type](question,variant,answers,message.type==='grade'?{verified:verified||[]}:{});
     }
-    send({id:message.id,ok:true,result});
+    send({id:message.id,ok:true,result,retire:session?.retired===true});
   }catch(error){
     const kind=error.kind==='author'||error.kind==='cas'?'author':'runtime';
-    send({id:message.id,ok:false,error:{kind,code:error.code||'maxima-card',message:String(error.message||error)},poisoned:kind==='runtime'});
+    send({id:message.id,ok:false,error:{kind,code:error.code||'maxima-card',message:String(error.message||error)},poisoned:kind==='runtime',retire:session?.retired===true});
   }
 }
 function receive({data}){

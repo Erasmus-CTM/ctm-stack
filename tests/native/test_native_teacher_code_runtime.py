@@ -39,6 +39,16 @@ def test_a_feedback_variable_that_needs_the_value_of_an_input_does_not_stop_the_
     assert right['score']==1 and wrong['score']==0
 
 
+def test_a_feedback_variable_that_fails_at_run_time_leaves_the_rest_of_the_tree_running(tmp_path):
+    # Each statement of the feedback variables is evaluated on its own: the one that fails is recorded (first(1) has no first
+    # element) and the tree grades with the others. The check of the answer does not depend on the failed statement.
+    prt=with_feedback_variables(prt_xml('p','good','ta'),'bad:first(1);\ngood:ans+1;')
+    xml=make([input_xml('ans','ta-1')],[prt],variables='ta:5;')
+    right,wrong=run(tmp_path,xml,[{'op':'grade','answers':{'ans':'4'},'options':{'acceptValid':True}},
+                                  {'op':'grade','answers':{'ans':'3'},'options':{'acceptValid':True}}])['results']
+    assert right['score']==1 and wrong['score']==0
+
+
 def test_a_product_and_a_sum_of_three_terms_are_read_as_typed(tmp_path):
     # n counts the factors of the learner's product: a*b*c is one product of three, not a product of a product and a factor.
     # The trees do not simplify, so the form that the learner typed is the form that the feedback variables see.
@@ -75,3 +85,43 @@ def test_a_teacher_answer_written_as_a_computation_is_evaluated_with_the_simplif
     xml=make([input_xml('ans','int(x*cos(3*x),x)+c')],[prt_xml('p','ans','int(x*cos(3*x),x)+c')])
     out=run(tmp_path,xml,[{'op':'validate','answers':{'ans':'x*sin(3*x)/3+cos(3*x)/9+c'}}])['results'][0]
     assert out['inputs']['ans']['valid'] is True
+
+
+def test_a_teacher_answer_worth_part_of_the_marks_builds_when_the_questions_own_tests_pass(tmp_path):
+    # A question whose first node awards 0.5 for the teacher's answer: the build keeps it, with a warning, when its XML tests pass.
+    # Without a test of its own to say what the question awards, the full-mark gate still refuses it.
+    prt=prt_xml('p','ans','ta').replace('<truescore>1</truescore>','<truescore>0.5</truescore>')
+    test=('<qtest><testcase>1</testcase><testinput><name>ans</name><value>3</value></testinput><expected><name>p</name>'
+        '<expectedscore>0.5</expectedscore><expectedpenalty>0.1</expectedpenalty><expectedanswernote>p-T</expectedanswernote></expected></qtest>')
+    kept=run(tmp_path,make([input_xml('ans','ta')],[prt],variables='ta:3;',qtests=test),[{'op':'seed'}])['results'][0]
+    assert 'error' not in kept and any('does not score 1' in w and 'p 0.5' in w for w in kept['warnings'])
+    refused=run(tmp_path,make([input_xml('ans','ta')],[prt],variables='ta:3;'),[{'op':'seed'}])['results'][0]
+    assert 'native teacher vector must score 1' in refused['error']
+
+
+def test_texput_gives_a_symbol_its_tex_in_the_question_and_not_in_the_next_one(tmp_path):
+    # The rule is a statement of the question variables; the question shows the symbol with it.
+    first=make([input_xml('ans','ta')],[prt_xml('p','ans','ta')],variables='texput(deltax,"\\\\delta x");ta:deltax;',text='Show {@deltax@} and {@2*deltax@}.')
+    plan=run(tmp_path,first,[])['plan']
+    assert '\\delta x' in plan['question_html'] and 'deltax' not in plan['question_html'].replace('\\delta x',''),plan['question_html']
+    # The same question without the rule writes the name.
+    plain=make([input_xml('ans','ta')],[prt_xml('p','ans','ta')],variables='ta:deltax;',text='Show {@deltax@}.')
+    assert 'deltax' in run(tmp_path,plain,[])['plan']['question_html']
+
+
+def test_a_test_input_that_uses_the_name_of_a_question_variable_that_holds_a_constant_grades_as_the_teachers_answer(tmp_path):
+    # With e:%e a test input written with e is the value of the question's variable, and the test grades it like the teacher's answer.
+    test=('<qtest><testcase>1</testcase><testinput><name>ans</name><value>2*e</value></testinput><expected><name>p</name>'
+        '<expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty><expectedanswernote>p-T</expectedanswernote></expected></qtest>')
+    xml=make([input_xml('ans','ta')],[prt_xml('p','ans','ta')],variables='e:%e;ta:2*e;',qtests=test)
+    out=run(tmp_path,xml,[{'op':'seed'}])['results'][0]
+    assert 'error' not in out,out
+
+
+def test_a_wrong_answer_probe_that_the_response_tree_cannot_evaluate_is_a_warning_not_a_refusal(tmp_path):
+    # The probes 0 and 1 are evidence for the author. first(ans) has no first element of 0: the tree cannot grade it, the build goes on.
+    xml=make([input_xml('ans','[1,2]')],[prt_xml('p','first(ans)','1')])
+    out=run(tmp_path,xml,[{'op':'seed'}])['results'][0]
+    assert 'error' not in out,out
+    assert any('cannot grade the answer 0 to ans' in w for w in out['warnings']),out.get('warnings')
+    assert all(p['warning'] for p in out['tests']['wrongProbes'] if 'error' in p)

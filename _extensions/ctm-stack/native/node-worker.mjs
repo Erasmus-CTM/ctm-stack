@@ -20,8 +20,9 @@ if (session) parentPort.on('message', message => {
     if (message.type === 'isolation-stats') { parentPort.postMessage({id: message.id, ok: true, result: session.isolationStats()}); return; }
     if (message.type !== 'evaluate') throw new Error('Unknown trusted build operation');
     const result = session.evaluate(message.expression);
-    parentPort.postMessage({id: message.id, ok: true, result, heapBytes: session.heapBytes()});
+    // `retire`: a condition of the runtime was caught while a learner's text ran; the answer is good, the worker is replaced before the next program.
+    parentPort.postMessage({id: message.id, ok: true, result, heapBytes: session.heapBytes(), retire: session.retired});
   } catch (error) {
-    parentPort.postMessage({id: message.id, ok: false, error: failure(error), poisoned: session.poisoned});
+    parentPort.postMessage({id: message.id, ok: false, error: failure(error), poisoned: session.poisoned, retire: session.retired});
   }
 });

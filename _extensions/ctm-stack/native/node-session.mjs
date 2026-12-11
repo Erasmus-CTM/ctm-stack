@@ -34,10 +34,15 @@ export class NodeMaximaSession {
         const pending = this.pending.get(message.id);
         if (!pending) { this.stop('Unexpected Maxima response'); return; }
         clearTimeout(pending.timer); this.pending.delete(message.id);
-        if (message.ok) pending.resolve(message.result);
+        if (message.ok) {
+          pending.resolve(message.result);
+          // The next program starts in a new worker (direct-runtime.js, session.retired); the caller sees nothing of it.
+          if (message.retire === true) this.stop('Maxima session replaced', 'maxima-retired');
+        }
         else {
           pending.reject(Object.assign(new Error(message.error.message), message.error));
           if (message.poisoned) this.stop('Maxima session failed');
+          else if (message.retire === true) this.stop('Maxima session replaced', 'maxima-retired');
         }
       });
       child.on('error', error => { if (epoch === this.epoch) this.stop(error.message); });

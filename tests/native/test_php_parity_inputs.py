@@ -126,6 +126,45 @@ def test_brackets_and_percent_names_in_every_mode(tmp_path, text):
             assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
 
 
+EXTENDED = ['x>=2 and x<=5', 'x<2', '1<x<3', 'x#2', 'x<=y', 'n!', '(n+1)!', '4!', '2*n!', 'n!!', '"abc"', '["H","T"]', 'u(t-1)', 'lg(x)',
+            'f(x)+g(x)', 'oo', 'e^x', "x' ", "'a", 'x<2 or x>5', 'not (x<2)', 'x=1 and y=2', 'delta(x)', 'x|y', 'x>2 and x<5 and y>1',
+            'a<b<c', 'x<', '<x', 'x!y', '"a" + "b"', 'x==2', 'x=<2']
+# What the engine reads of STACK's student grammar since batch 7 (the `extended` option of the shared admission) and what it still refuses:
+# `at(x,x=1)` is valid text to STACK's student policy (its security map lists `at` for teachers; a name of at most two characters is open
+# to a student) and an assignment `a:3` is valid text to STACK; both are refused here (the engine's own rule: no evaluation, no
+# assignment, and a list of short calls it never runs). A call such as `ev(x)` is admitted by the grammar and then refused by that list.
+# The answers that STACK refuses are compared message by message. These are the ones whose message differs, and why: the messages of the
+# shared admission's parser for text that is not an expression at all name the character or the missing part, where STACK's parser lists
+# what it expected; the shared admission serves other checkers, whose answers it reads in the same way.
+KNOWN_MESSAGE_DIFFERENCES = {
+    'x|y': ('Unknown operator: |.', "Unexpected character '|' (U+007C) at position 1"),
+    'x<': ("'", 'Expected an expression'),
+    '<x': ('Expected "(", "[", "{", "|", "ATOM", "PREFIX_OP", received "', 'Expected an expression'),
+    'x!y': ('You seem to be missing * characters. Perhaps you meant to type x!*y.', 'Unexpected trailing text'),
+    'x==2': ('Unknown operator: ==.', 'Expected an expression'),
+    'x=<2': ('Non-strict inequalities e.g. \\( \\leq \\) or \\( \\geq \\) must be entered as =. You have =', 'Expected an expression'),
+}
+
+
+def test_the_extended_grammar_reads_what_php_reads_of_it(tmp_path):
+    cases = [{'kind': 'x', 'text': text, 'mode': 0} for text in EXTENDED]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', [dict(case, extended=True) for case in cases])
+    plain = native('admission', cases)
+    for case, expected, got, default in zip(cases, reference, ours, plain):
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got['status'], got['feedback'])
+        if not expected['valid']:
+            known = KNOWN_MESSAGE_DIFFERENCES.get(case['text'])
+            if known:
+                # a named difference stays exactly what is recorded: if it closes or moves, the record has to follow
+                assert (normal(expected['errors']), normal(got['feedback'])) == known, (case, expected['errors'], got['feedback'])
+            else:
+                assert normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
+        # without the option the boundary is the bounded one: relations, factorial and strings are not admitted
+        if expected['valid'] and case['text'] in ('x<2', 'n!', '"abc"', 'x#2'):
+            assert default['status'] != 'admitted', (case, default['status'])
+
+
 def numeric_texts():
     texts = ['3', '-3', '+5', '3.', '3.14', '-3.140', '0.0050', '.5', '0.', '00.1', '100', '1200', '1.20e3', '1e3', '2.5e-3', '3.0e2', '12.50',
              '0', '0.0', '0.000', '1/3', '1.5/2', '2.50*10^3', '3*10^2', '1.10*x', '1000.', '1000.0', '0.1+0.2', '7e0', '5.00', '0.10', '10.10',
@@ -171,3 +210,54 @@ def test_the_messages_of_the_accuracy_options_agree_with_php(tmp_path):
             different.append((case, expected['errors'], got['errors']))
     print(len(cases), 'cases;', len(different), 'differ')
     assert len(cases) > 2000 and not different, different[:5]
+
+
+STRINGS = ['a</b', 'x $$ y', '<script>alert(1)</script>', '<ScRiPt src=x>', 'say \\[ a \\] \\( b \\)', 'a onclick=b', 'onerror = 1', 'href=x', 'SRC =y',
+           '<!-- c -->', 'a/>b', '<div>', '</DIV>', '<style>', '</Style>', '<IFRAME>', '</iframe>', 'a"b', 'a\\b', 'a\\[b', 'plain', 'caf\u00e9 \u00e9',
+           'on click =', 'onload=1 src =2 href = 3', '$$ x $$', '\\\\[', 'a\\"<script', 'one</two></three>']
+
+
+def test_the_strings_of_a_students_answer_are_rewritten_as_php_rewrites_them(tmp_path):
+    """STACK's filter 997_string_security (stack_string_sanitise) on the strings of a student's answer: a text input's value and a string
+    literal in an expression (a `</`, a `$$`, a `<script`, an attribute such as onclick=) are broken before the answer is shown."""
+    def literal(text):
+        return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    cases = [{'kind': 'x', 'text': literal(text), 'mode': 0} for text in STRINGS]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('strings', [{'text': text, 'literal': literal(text)} for text in STRINGS])
+    for text, expected, got in zip(STRINGS, reference, ours):
+        assert expected['valid'], (text, expected)
+        assert got['text'] == expected['string'], (text, expected['string'], got['text'])
+        if text.isascii():
+            assert got['expression'] == expected['string'], (text, expected['string'], got['expression'])
+        else:
+            # known difference: the shared admission refuses a character outside ASCII, in a string literal as anywhere in an expression
+            assert got['expression'] is None and 'CAS commands may not contain the following characters' in got['feedback'], got
+    # the answers that the page would otherwise take as markup or as a MathJax delimiter
+    shown = ' '.join(got['text'] for got in ours)
+    for danger in ('</', '$$', '<script', '<div', '<style', '<iframe', '<!--', 'onclick=', 'href='):
+        assert danger not in shown.lower(), danger
+
+
+def test_every_name_that_a_learner_may_call_is_one_that_stacks_student_policy_allows(tmp_path):
+    """M4 of the batch 7 review: the names of the calls that the engine runs for a learner (the extended grammar of the admission and
+    `learnerSource`) against the call policy of the pinned STACK (cassecurity::is_allowed_to_call for a student: the security map, the
+    names of at most two characters, `In`). No name may be callable here and refused there; the other direction is the engine's
+    own smaller list (the names that it never runs, the unsafe words, the eight short calls without a vetted meaning)."""
+    import string
+    security = json.loads((STACK / 'stack/cas/security-map.json').read_text())
+    short = [a + b for a in string.ascii_letters for b in ['', *string.ascii_letters + string.digits + '_']]
+    names = sorted({*security, *short, 'In', 'lg', 'ln', 'JF', 'ev', 'at', 'is', 'go'})
+    names = [name for name in names if re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', name)]
+    cases = [{'name': name} for name in names]
+    ours = native('callable', cases)
+    # STACK's security check reads the second argument of the functions that take a function (map, ...): a call with two arguments is asked
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': [{'kind': 'x', 'text': name + '(1,1)', 'mode': 0} for name in names]})['cases']
+    engine = {name for name, ok in zip(names, ours) if ok}
+    stack = {name for name, row in zip(names, reference) if row['valid']}
+    print(len(names), 'names; the engine runs', len(engine), '; the student policy of STACK allows', len(stack))
+    assert engine and len(engine) > 100
+    assert not engine - stack, sorted(engine - stack)
+    # the names of the security map's function:'s' that the engine does not run are the unsafe words and the unvetted short calls
+    assert engine >= {'sin', 'cos', 'log', 'sqrt', 'abs', 'gcd', 'matrix'}
+    assert not engine & {'In', 'gramschmidt_unsafe', 'at', 'ev', 'go', 'cv', 'dv', 'ed', 'mi', 'is'}

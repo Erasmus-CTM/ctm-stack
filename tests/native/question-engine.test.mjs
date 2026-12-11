@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-const {Engine,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+const {Engine,inputText,isText,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
 
 test('question test notes use ordered subsequences with explicit anchoring',()=>{
   for(const [expected,actual,passed] of [
@@ -79,6 +79,26 @@ test('a string input keeps its text as a Maxima string',()=>{
   assert.equal(maximaString(''),'""');
 });
 
+test('what a learner types for the value of a text, a notes, a textarea or a varmatrix input', () => {
+  const input = type => ({name: 'a', type});
+  assert.equal(isText(input('freetext')), true);
+  assert.equal(isText(input('string')), true);
+  assert.equal(isText(input('textarea')), false);
+  assert.equal(inputText(input('freetext'), '"two words \\"quoted\\""'), 'two words "quoted"');
+  assert.equal(inputText(input('freetext'), 'unquoted'), 'unquoted');
+  assert.equal(inputText(input('notes'), 'true'), 'Notes');
+  assert.equal(inputText(input('textarea'), '[x^2+1,3*x]'), 'x^2+1\n3*x');
+  assert.equal(inputText(input('textarea'), 'EMPTYANSWER'), '');
+  assert.equal(inputText(input('varmatrix'), 'matrix([1,2*x],[3,4])'), '1 2*x\n3 4');
+  assert.equal(inputText(input('algebraic'), 'x+1'), 'x+1');
+});
+
+test('the engine runs in the page\'s worker: it uses no Node-only global', async () => {
+  const {readFileSync} = await import('node:fs');
+  const text = readFileSync(new URL('../../_extensions/ctm-stack/native/question-engine.js', import.meta.url), 'utf8');
+  for (const name of ['Buffer', 'process', 'require(']) assert.ok(!new RegExp('(^|[^.\\w])' + name.replace('(', '\\(')).test(text.replace(/\/\/.*$/gm, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''")) || name === 'require(', name + ' appears in question-engine.js');
+});
+
 test('a matrix input is checked cell by cell, so a forbidden structural word does not reject every matrix',()=>{
   assert.deepEqual(matrixCells('matrix([1,2*(x+1)],[f(a,b),[3]])'),['1','2*(x+1)','f(a,b)','[3]']);
   assert.deepEqual(matrixCells('matrix([a,"b,c"])'),['a','"b,c"']);
@@ -139,4 +159,17 @@ test('a board in the feedback of a tree is a place of the feedback, with the off
     assert.ok(result.feedback.slice(place.start,place.end).endsWith('</div>'));
     if(symbol)assert.ok(place.start>20&&!result.feedback.startsWith('<p>'),'the symbol of the compact style stands before the text and the offsets are after it');
   }
+});
+
+test('the strings of a learner are rewritten so that the page cannot take them for markup or for a MathJax delimiter',()=>{
+  const {sanitise,studentString}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+  for(const [text,expected] of [
+    ['a</b','a&lt;/b'],['x $$ y','x $&#8203;$ y'],['<script>alert(1)</script>','&lt;&#8203;script>alert(1)&lt;&#8203;/script&gt;'],
+    ['<ScRiPt src=x>','&lt;&#8203;script src&#0;&#61;x>'],['a onclick=b','a on&#0;click&#0;&#61;b'],['\\(x\\)','\\&#8203;(x\\&#8203;)'],['plain','plain']])
+    assert.equal(sanitise(text),expected,text);
+  for(const text of ['</','$$','<script','<IFRAME','<style','<div','<!--','-->','href =','src=','onload='])
+    assert.ok(!/<\/|\$\$|<script|<iframe|<style|<div|<!--|-->|href\s*=|src\s*=|on[a-z]+\s*=/i.test(sanitise('a '+text+' b')),text);
+  // the replacement text of the rewrite is never read as a pattern ($& and $1 in the text stay as typed)
+  assert.equal(sanitise('$& $1 $$'),'$& $1 $&#8203;$');
+  assert.equal(studentString('a"b\\c</'),'"a\\"b\\\\c&lt;/"');
 });

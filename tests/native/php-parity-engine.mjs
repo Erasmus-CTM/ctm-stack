@@ -11,7 +11,7 @@ try{
   const results=[];
   for(const scenario of scenarios){
     try{
-      results.push(scenario.op==='tests'?await compiler.engine.tests(question,plan)
+      results.push(scenario.op==='seed'?await compiler.seed(seed||1):scenario.op==='tests'?await compiler.engine.tests(question,plan)
         :await compiler.engine[scenario.op](question,plan,scenario.answers,scenario.options||{}));
     }catch(error){results.push({error:String(error.message||error)});}
   }

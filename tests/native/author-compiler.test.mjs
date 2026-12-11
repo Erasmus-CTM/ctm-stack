@@ -112,6 +112,28 @@ test('author calls follow the teacher security rule of the pinned security map',
     assert.throws(()=>compileIR(question('{@a@}',bad)),/unsupported native author call|reserved/,bad);
 });
 
+test('texput is a statement of the variables with a name and a TeX text written out', () => {
+  for(const ok of ['texput(deltax,"\\\\delta x");a:deltax;','texput(vx,"\\\\underline{\\\\mathbf{x}}");a:vx;'])
+    assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
+  const compiled=compileIR(question('{@a@}','texput(deltax,"\\\\delta x");a:deltax;'));
+  assert.ok(compiled.variables.statement.includes('texput(deltax,"\\\\delta x")'),compiled.variables.statement);
+  // in the feedback variables of a tree too
+  assert.doesNotThrow(()=>compileIR(withTree('a:1;','texput(zz,"\\\\zeta");sa:zz;')));
+  // anywhere else, with an operator form, a computed name or text, a function of TeX, or TeX that MathJax would act on, it is refused
+  for(const bad of ['a:texput(deltax,"\\\\delta x");','texput(deltax,"\\\\delta x",infix);','texput(deltax,lambda([ex],"x"));','texput(deltax,sconcat("a","b"));',
+    'texput("deltax","d");','texput(f(x),"d");','texput(1,"d");','texput(deltax);','texput(ctm_x,"d");',
+    'texput(zz,"\\\\href{javascript:alert(1)}{x}");','texput(zz,"\\\\require{html}");','texput(zz,"\\\\def\\\\a{b}");','texput(zz,"\\\\style{color:red}{x}");',
+    'f(x):=texput(x,"d");','a:map(texput,[a]);','texput(eval_string,"d");','texput(zz,"d"),simp;'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/texput|unsupported|reserved|forbid|refus|security|simp/i,bad);
+});
+
+test('texput refuses every control character: C0 (tab and newline included), DEL and C1',()=>{
+  for(const code of [0,8,9,10,11,13,27,31,127,128,133,159])
+    assert.throws(()=>compileIR(question('{@a@}','texput(zz,"a'+String.fromCharCode(code)+'b");a:zz;')),/control characters/,'U+'+code.toString(16));
+  for(const code of [32,160,0x2028,0x00e9]) assert.doesNotThrow(()=>compileIR(question('{@a@}','texput(zz,"a'+String.fromCharCode(code)+'b");a:zz;')),'U+'+code.toString(16));
+  assert.throws(()=>compileIR(question('{@a@}','texput(zz,"'+'a'.repeat(501)+'");a:zz;')),/500 characters/);
+});
+
 test('definers whose effect no program end resets are refused in teacher code', () => {
   for(const bad of ['infix("+++");','prefix("pp");','postfix("qq");','nary("rr");','matchfix("<<",">>");','nofix("tt");',
     'let(aa*bb,cc);','a:letsimp(aa*bb);','remlet(aa*bb);','defstruct(pt(xx,yy));','array(bb,5);','use_fast_arrays:true;',
@@ -191,7 +213,9 @@ test('defined functions are listed for the one local(...) of their block, not de
 
 test('the review snapshot tolerates feedback variables that need the value of an input', () => {
   const compiled=compileIR(withTree('a:1;','sa:first(ans);'));
-  assert.ok(compiled.prts.prt1.feedbackStatement.includes('error("native author definitions failed")'));
+  // A statement of the feedback variables that fails is recorded and the tree goes on: no final check of the errors.
+  assert.ok(compiled.prts.prt1.feedbackStatement.includes('_EC(errcatch('));
+  assert.ok(!compiled.prts.prt1.feedbackStatement.includes('native author definitions failed'));
   assert.ok(!compiled.grading.includes('native author definitions failed'),compiled.grading);
 });
 
