@@ -4,6 +4,7 @@
 // Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER (the built _extensions/ctm-checkers folder).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
@@ -40,11 +41,12 @@ test('a model answer that STACK does not take as input, or that is not full mark
     cell('string', ['x^2=9', 'x=ascii(65)']),
     cell('lisp', ['x=1', ':lisp (quit)']),
     cell('wrongstep', ['x^2=4', 'x=2']),
+    cell('blank', ['', '  ']),
   ]);
   assert.equal(result.status, 0, result.stderr);
   const by = {};
   for (const problem of result.body.problems) (by[problem.name] ||= []).push(problem.message);
-  assert.deepEqual(Object.keys(by).sort(), ['lisp', 'mixed', 'norealsolution', 'repeats', 'string', 'system', 'wrongstep']);
+  assert.deepEqual(Object.keys(by).sort(), ['blank', 'lisp', 'mixed', 'norealsolution', 'repeats', 'string', 'system', 'wrongstep']);
   assert.match(by.system[0], /does not take the model answer as input.*Lists are not allowed/);
   assert.match(by.norealsolution[0], /graded against itself does not have full marks: a step does not follow/);
   assert.match(by.repeats[0], /fewer than minlines 2 lines count/);
@@ -53,6 +55,7 @@ test('a model answer that STACK does not take as input, or that is not full mark
   assert.match(by.string[0], /The function ascii makes a text/);
   assert.match(by.lisp[0], /does not take the model answer as input.*\(line 2:/);
   assert.match(by.wrongstep[0], /a step does not follow/);
+  assert.match(by.blank[0], /is empty/);
 });
 
 test('the cell\'s own options apply to the model answer, as they do to a learner\'s answer', () => {
@@ -69,4 +72,15 @@ test('a request that is not valid, an admission of another STACK and a missing a
   }
   const out = spawnSync(process.env.CTM_STACK_NODE || 'node', [script], {input: 'not json', encoding: 'utf8', timeout: 60000});
   assert.notEqual(out.status, 0);
+  // an admission that is for another STACK than this ctm-stack's (the revision in the bundle changed) is refused
+  const pin = fs.readFileSync(bundle, 'utf8').match(/[0-9a-f]{40}/g).find(revision => revision === fs.readFileSync(new URL('../../_extensions/ctm-stack/native/stack-pin.js', import.meta.url), 'utf8').match(/[0-9a-f]{40}/)[0]);
+  assert.ok(pin, 'the bundle holds the revision of the pin');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'equiv-build-check-'));
+  try {
+    const other = path.join(folder, 'ctm-checkers-stack.js');
+    fs.writeFileSync(other, fs.readFileSync(bundle, 'utf8').split(pin).join('0'.repeat(40)));
+    const wrong = spawnSync(process.env.CTM_STACK_NODE || 'node', [script], {input: JSON.stringify({runtimeRoot: root, bundle: other, cells: []}), encoding: 'utf8', timeout: 120000});
+    assert.notEqual(wrong.status, 0);
+    assert.match(JSON.parse(wrong.stdout).error, /is for STACK 0{40}, this ctm-stack for /);
+  } finally { fs.rmSync(folder, {recursive: true, force: true}); }
 });

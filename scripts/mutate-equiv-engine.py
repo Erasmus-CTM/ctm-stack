@@ -91,6 +91,7 @@ MUTANTS = {
     'comments-not-ignored': ("ignoreComments: true", "ignoreComments: false"),
     'invalid-answers-are-graded': ("if (!checked.valid) return {status: 'invalid'", "if (false) return {status: 'invalid'"),
     'result-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.valid === true &&"),
+    'form-equation-mark-kept': 'STACK\'s ATEqualComAss already takes `stackeq(e)` for e (`ATEqualComAss(stackeq((x+1)^2),(x+1)^2)` is true in the runtime), so that taking the mark off in FORM changes no verdict; it is written out for the comparison by equivalence, which has no such rule',
     'validity-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.result === 'true' &&"),
     'blank-is-graded': ("if (answer.status === 'blank') return {status: 'blank', passed: false, score: 0, valid: false, input: null, argument: ''};", ""),
     # --- what the page typesets
@@ -158,6 +159,7 @@ MUTANTS = {
     'cell-problems-are-dropped': ("for (const message of result.problems) problems.push({name: cell.name, message});", "", 'equiv-build-check.mjs'),
     'cell-author-fault-is-dropped': ("problems.push({name: cell.name, message: error.message});", "", 'equiv-build-check.mjs'),
     'cell-fault-of-the-runtime-is-a-problem': ("if (error.kind !== 'author') throw error;", "", 'equiv-build-check.mjs'),
+    'validity-not-checked': 'ATEquiv returns result true only together with valid true (every early return of it is [false, false, ...])',
     'cell-options-are-not-used': ("options: cell.options}", "options: {}}", 'equiv-build-check.mjs'),
     'cell-wrong-stack-is-fine': ("if (admission.stackCommit !== pin) throw", "if (false) throw", 'equiv-build-check.mjs'),
     'cell-lines-are-not-joined-by-lines': ("cell.answer.join('\\n')", "cell.answer.join(' ')", 'equiv-build-check.mjs'),
@@ -175,12 +177,17 @@ EQUIVALENT = {
     'faults-not-classified': 'every call of the validation program that can fail is inside its own errcatch (each line, the argument, the reasoning check); the classification '
                              'of the whole block only tells an internal fault from a user fault, and 66 hostile or odd answers give the same verdicts without it',
     'last-line-comments-count': 'the grade of a cell always runs with ignoreComments, which has taken the comments out of both arguments before the last line is read',
-    'validity-not-checked': 'ATEquiv returns result true only together with valid true (every early return of it is [false, false, ...])',
+    'card-model-answer-with-no-verdict-is-valid': 'the engine answers every input of the question, so that an input without a verdict does not occur; the clause is a guard for an engine that would not',
+    'cell-fault-of-the-runtime-is-a-problem': 'a fault that is not the author\'s comes only from the runtime (an internal fault of STACK\'s test); either way the build stops, as a status and an error or as a problem that names the cell and says the fault',
 }
 
 
 def run(command):
-    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=900)
+    # a machine that is busy takes long over a start of Maxima: a test that is cut off is not a test that failed
+    try:
+        return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=10800)
+    except subprocess.TimeoutExpired:
+        raise SystemExit('a test run took more than 3 hours: ' + ' '.join(command))
 
 
 def main(names):

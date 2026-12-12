@@ -259,6 +259,9 @@ test('a line that has the form of the line before it does not count: the result 
   // the argument that starts at its result, goes elsewhere and comes back is not an argument that starts anywhere: its first line already is the result
   const back = await grade('x=3 or x=-3\nx^2=9\nx=3 or x=-3', {firstline: false}, NINE);
   assert.deepEqual([back.passed, back.short, back.reason], [false, true, 'start']);
+  // a comment between the two is not a line that counts (the lines that count are the lines that are not comments)
+  const commented = await grade('x=3 or x=-3\n"a note"\nx=-3 or x=3', {firstline: false, comments: true}, NINE);
+  assert.deepEqual([commented.passed, commented.short, commented.reason], [false, true, 'repeat']);
   // with a start of its own the argument is the model answer's, or another one that is right
   for (const answer of ['x^2=9\nx=3 or x=-3', 'x^2-9=0\nx=3 or x=-3', '(x-3)*(x+3)=0\nx=3 or x=-3']) assert.equal((await grade(answer, {firstline: false}, NINE)).passed, true, answer);
   // the author who asks for the result alone (minlines=0) has it
@@ -325,6 +328,15 @@ test('the plus/minus is the same last line as its alternatives, in both directio
   for (const [, answer, teacher] of TRIVIAL) assert.equal((await grade(answer, {}, teacher)).passed, false, answer);
 });
 
+test('a last line written as `= expression` is the same line as the expression, in the answer and in the model answer', async () => {
+  const chain = 'x^2+2*x+1\n(x+1)^2';
+  assert.equal((await grade('x^2+2*x+1\n= (x+1)^2', {}, chain)).passed, true);
+  assert.equal((await grade(chain, {}, 'x^2+2*x+1\n= (x+1)^2')).passed, true);
+  assert.equal((await grade('x^2+2*x+1\n= (x+1)^2', {}, 'x^2+2*x+1\n= (x+1)^2')).passed, true);
+  // and a line that is written as `= expression` repeats the line before it when it is that line
+  assert.equal((await grade('x^2+2*x+1\n= x^2+2*x+1\n= (x+1)^2', {minlines: 3}, 'x^2+2*x+1\n= (x+1)*(x+1)\n= (x+1)^2')).short, true);
+});
+
 test('the check of a last line that cannot be compared is no mark (the guard of ctm_fin)', async () => {
   // ATEqualComAss of the last lines fails (the program is changed to make it raise an error): the argument is graded, its steps are right, and the last line is not
   const failing = equiv.create(expression => session.evaluate(/ctm_fin/.test(expression) ? expression.replace('ATEqualComAss(', 'error("the comparison fails",') : expression), admission, language);
@@ -357,6 +369,16 @@ test('a function that makes a text is refused in a line, in every place of a lin
   }
   // a text that is only a comment is a comment, with the option, and a line of the argument that is a text is not
   assert.equal((await validate('x^2-5*x+6=0\n"factor"\nx=2 or x=3', {comments: true}, QUADRATIC)).valid, true);
+});
+
+test('a line that cannot be searched for a text is not taken for a line without one', async () => {
+  // the search of the value of each line fails (the program is changed to make scanmap raise an error): the lines are refused, not passed unread
+  const failing = equiv.create(expression => session.evaluate(/ctm_hits/.test(expression) ? expression.replace('scanmap(', 'error("the search fails",') : expression), admission, language);
+  const checked = await failing.validate({answer: QUADRATIC, teacher: QUADRATIC, options: {}});
+  assert.equal(checked.valid, false);
+  assert.match(checked.lines[0].message, /A text in quotes is a comment/);
+  // and the same program unchanged takes the lines
+  assert.equal((await validate(QUADRATIC, {}, QUADRATIC)).valid, true);
 });
 
 test('a function that the admission does not know to make a text is stopped by the check of the lines that the CAS has evaluated', async () => {
