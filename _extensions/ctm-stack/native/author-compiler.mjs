@@ -70,6 +70,9 @@ export function compileIR(question,{includes={}}={}){
   inputs.forEach(n=>teacher.state.inputs.add(n));
   // The names the question binds decide whether e and i are the constants %e and %i in this question.
   teacher.prescan([question.variables,...question.prts.map(p=>p.feedbackvariables)]);
+  // The question's option complexno decides it too (make_complexJ of the STACK library): `i` binds i to %i, and `j`, `symi` and `symj` kill i, so that i is
+  // a plain variable in the author's code as it is in a learner's answer (question-engine.js: learnerSource). `j` binds the name j to %i in the session.
+  if(['j','symi','symj'].includes(question.options?.complexno))teacher.state.noMap.add('i');
   const variables=keyval(question.variables,'question/variables',true,'question');
   // The statements that must run before the program is read (ordergreat, orderless, stack_reset_vars), qv first.
   const preamble=[...variables.preamble];
