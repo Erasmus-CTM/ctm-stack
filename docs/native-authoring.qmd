@@ -786,7 +786,12 @@ same checks and the same two relaxations as `stack_include_contrib`).
   lets an empty answer be submitted when the input has the option. Without the option an empty answer is blank, and so is the typed text
   `EMPTYANSWER` (algebraic, numerical and units inputs; the text was read as the name before). The name `EMPTYANSWER` is not written by a program
   (a question or feedback variable, a parameter, a local, a defined function) or by `[[define]]`: it would change what an empty answer is compared with.
-  The other input types keep their own handling.
+  The name is compared as typed, with no trimming (`is_blank_response`): `EMPTYANSWER` with a space before or after it is not blank, and with the option it
+  is the expression `EMPTYANSWER` (validated and shown like any name), not the empty answer; a text of spaces only is an empty answer. The other input types keep
+  their own handling. Known differences that stay (the PHP input classes, run by `test_the_text_emptyanswer_is_a_blank_answer_without_allowempty_as_in_the_php_input`
+  and `oracle/inputs.php` kind `blank`, treat the text `EMPTYANSWER` as a blank answer in these inputs; the native engine does not): a single-character
+  input (the text is an invalid answer, not blank), a textarea input (the text, also with spaces around it, is read as the expression `EMPTYANSWER`), a notes input
+  (the text is accepted as the note) and a boolean input without the option (the text is an invalid answer, not blank).
 - **`[[define key="expression"/]]`.** Each attribute gives the name `key` the value of the expression where the block stands; the block shows
   nothing. The names are the locals of one evaluation of that text, so the next text of the question (and the next question of the worker)
   reads the question variables again. The names must be ordinary (the rules for written names apply), and the name of an input is refused. A `[[define`

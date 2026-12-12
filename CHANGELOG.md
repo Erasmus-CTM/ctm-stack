@@ -9,7 +9,7 @@ For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` sa
   input, an input with no tree and a block checker with no input are refused as before; the compiler asks for no teacher vector). Its card has no Validate or Check button and
   registers nothing in the page's store (no saved answers, no entry in the progress list). (2) `allowempty` on algebraic and numerical inputs: an empty answer is the name
   `EMPTYANSWER`, valid and shown with nothing, graded at once even when the input must verify, and the card lets it be submitted; a tree may test it. The typed text
-  `EMPTYANSWER` of an input without the option is a blank answer (algebraic, numerical, units; it was admitted as the name). No program or `[[define]]` writes the name
+  `EMPTYANSWER` of an input without the option is a blank answer (algebraic, numerical, units; it was admitted as the name), compared as typed: with a space around it, it is the expression `EMPTYANSWER`, as in STACK's input. No program or `[[define]]` writes the name
   `EMPTYANSWER`. (3) `[[define key="expression"/]]` gives a name a value for the rest of its text (the names are locals of that text's evaluation); the name of an input and the
   names that a program may not write are refused, and so is a `[[define` that is not a block of that form. (4) `stack_linear_algebra_declare(true)` is a statement of the variables (undone with the program), and `eigenlib.mac`,
   `matrix.mac`, `vectorspaces.mac` and `vectorgeometry.mac` of the contributed code now compile: their `%_si1` locals are renamed, a function defined inside a function is accepted as a

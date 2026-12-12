@@ -176,8 +176,9 @@ def test_ordering_a_symbol_with_a_property_other_than_the_one_of_a_is_refused(tm
 @pytest.mark.skipif(not (STACK / 'stack/input/inputbase.class.php').is_file(), reason='needs the STACK source (CTM_STACK_SOURCE)')
 def test_the_text_emptyanswer_is_a_blank_answer_without_allowempty_as_in_the_php_input(tmp_path):
     # The PHP side runs the unmodified input classes (tests/native/oracle/inputs.php, kind blank): without the option, an empty text and the text
-    # EMPTYANSWER are blank; with it, neither is.
-    texts = ('', 'EMPTYANSWER', 'x', '1')
+    # EMPTYANSWER are blank; with it, neither is. The name is compared as typed: with a space before or after it, the text is not blank, and
+    # with the option the answer is then the expression EMPTYANSWER (validated and shown like any name), not the empty answer.
+    texts = ('', 'EMPTYANSWER', ' EMPTYANSWER', 'EMPTYANSWER ', '  ', 'x', '1')
     cases = [{'type': kind, 'text': text, 'allowempty': allow} for kind in ('algebraic', 'numerical', 'units') for allow in (False, True)
              if not (kind == 'units' and allow) for text in texts]
     reference = php(tmp_path, 'inputs.php', {'kind': 'blank', 'cases': cases})['cases']
@@ -187,3 +188,7 @@ def test_the_text_emptyanswer_is_a_blank_answer_without_allowempty_as_in_the_php
         results = run(tmp_path, xml, [{'op': 'validate', 'answers': {'ans': case['text']}} for case in group])['results']
         for case, want, got in zip(group, expected, results):
             assert bool(got['inputs']['ans'].get('blank')) == want['blank'], (case, want, got['inputs']['ans'])
+            if allow and case['text'] in (' EMPTYANSWER', 'EMPTYANSWER '):
+                assert got['inputs']['ans']['valid'] is True and got['inputs']['ans']['latex'] != '', (case, got['inputs']['ans'])
+            if allow and case['text'] in ('', '  ', 'EMPTYANSWER'):
+                assert got['inputs']['ans']['valid'] is True and got['inputs']['ans']['latex'] == '', (case, got['inputs']['ans'])
