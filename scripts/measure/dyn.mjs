@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import {QuestionCompiler} from '../../_extensions/ctm-stack/native/compile-question.mjs';
 import {NodeMaximaSession} from '../../_extensions/ctm-stack/native/node-session.mjs';
+import {DeadlineSessions} from './deadline.mjs';
 const [,, input, output, shard, shards]=process.argv;
 const out=fs.createWriteStream(output,{flags:'a'});
 const root=process.env.CTM_STACK_NATIVE_PACKAGE;
 if(!root)throw new Error('set CTM_STACK_NATIVE_PACKAGE to the native runtime package folder');
-let shared=new NodeMaximaSession(root);
+const deadline=Number(process.env.CTM_MEASURE_DEADLINE_MS||150000);
+const sessions=new DeadlineSessions(()=>new NodeMaximaSession(root));
 const lines=readline.createInterface({input:fs.createReadStream(input)});
 let i=0,done=0;
-const race=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('driver deadline '+ms+' ms')),ms))]);
 for await(const line of lines){
   if(!line.trim())continue;
   if((i++)%Number(shards)!==Number(shard))continue;
@@ -20,9 +21,9 @@ for await(const line of lines){
   let c;
   try{
     c=await QuestionCompiler.open(row.request);
-    c.session=shared;
     try{
-      const rec=await race(c.seed(1),150000);
+      // After the deadline the shared session is stopped and replaced (deadline.mjs), so that the next question does not meet the busy one.
+      const rec=await sessions.run(session=>{c.session=session;return c.seed(1);},deadline);
       res.ok=true;res.unatt=rec.tests.teacher.unattempted;res.warn=rec.warnings;res.teacher=rec.tests.teacher.score;res.qtests=rec.tests.qtests.results.length;
       res.warnings=rec.tests.wrongProbes.filter(p=>p.warning).length;
     }catch(e){
@@ -41,9 +42,9 @@ for await(const line of lines){
   }catch(e){res.ok=false;res.error='open: '+String(e&&e.message||e).slice(0,400);}
   finally{try{await c?.checker?.close();}catch(e){}}
   res.ms=Date.now()-t0;
-  try{res.iso=await shared.isolationStats();}catch(e){}
+  try{res.iso=await sessions.session.isolationStats();}catch(e){}
   out.write(JSON.stringify(res)+'\n');
-  if(++done%30===0)await shared.stop('periodic restart');
+  if(++done%30===0)await sessions.session.stop('periodic restart');
 }
-await shared.stop();out.end();
+await sessions.session.stop();out.end();
 process.exit(0);
