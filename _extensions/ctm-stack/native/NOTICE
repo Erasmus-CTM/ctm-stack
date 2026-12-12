@@ -25,6 +25,8 @@ What STACK's own texts say about its licence (the pinned revision, quoted as wri
     unicode tables) carry no header.
   STACK's copyright holders are named in doc/en/About/Credits.md.
 
-Our adaptations and the Python compiler are AGPL-3.0-or-later. Files that combine
-both carry the SPDX line "AGPL-3.0-or-later AND GPL-3.0-or-later". compiler-data.json
-is generated from the STACK files listed in compiler-provenance.json.
+Every file of ctm-stack's native directory that is ours, the files listed above that derive
+from STACK included, is licensed AGPL-3.0-or-later (LICENSE; each file carries the SPDX line
+"AGPL-3.0-or-later", and the derived ones a line naming the pin and STACK's copyright holders).
+compiler-data.json is generated from the STACK files listed in compiler-provenance.json.
+COPYING-STACK.txt is STACK's own licence text, as shipped by STACK, and keeps that licence.

@@ -1,5 +1,6 @@
-// Generated from pinned STACK grammar; GPL-3.0-or-later AND AGPL-3.0-or-later.
-// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// Generated from the pinned STACK grammar (commit 33383047af39; files in compiler-provenance.json; copyright the
+// University of Edinburgh and STACK's other contributors; STACK states GPL version 3 or later). See NOTICE.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Data nodes for the JavaScript actions in STACK's pinned PEG grammars.
 // Node fields preserve structure/positions; author source is never reprinted
 // through JavaScript floating point numbers.

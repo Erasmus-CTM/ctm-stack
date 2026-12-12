@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Native question build frontend: structural XML + Node compiler + runtime-v3.
 
 No SymPy expression evaluation, browser or authored grading fallback runs here.

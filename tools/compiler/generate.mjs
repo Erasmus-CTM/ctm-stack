@@ -27,14 +27,14 @@ async function write(name,body) {
     if(await fs.readFile(filename,'utf8')!==body)throw Error('Generated compiler file differs: '+name);
   } else await fs.writeFile(filename,body);
 }
-await write('stack-pin.js','// Generated from stack-pin.json by tools/compiler/generate.mjs.\n(function(root){const revision='+JSON.stringify(revision)+";if(typeof module==='object'&&module.exports)module.exports=revision;else root.CTMStackRevision=revision;})(globalThis);\n");
+await write('stack-pin.js','// SPDX-License-Identifier: AGPL-3.0-or-later\n// Generated from stack-pin.json by tools/compiler/generate.mjs.\n(function(root){const revision='+JSON.stringify(revision)+";if(typeof module==='object'&&module.exports)module.exports=revision;else root.CTMStackRevision=revision;})(globalThis);\n");
 for(const [kind,name] of [['maxima','stack/maximaparser/autogen/parser-grammar.pegjs'],['castext','stack/cas/castext2/autogen/parser-grammar.pegjs']]) {
   let grammar=await blob(name);
   // The upstream JS actions contain TypeScript-only annotations. Erase
   // only those annotations; grammar productions/actions remain unchanged.
   grammar=grammar.replace(/\b(let\s+\w+)\s*:\s*MPNode\s*=/g,'$1 =').replace(/\((\w+) as MP(?:Operation|PrefixOp|PostfixOp)\)/g,'$1');
   const parser=peg.generate(grammar,{output:'source',format:'bare',cache:true,allowedStartRules:['Root']});
-  await write(kind+'-parser.cjs','// Generated from pinned STACK grammar; GPL-3.0-or-later AND AGPL-3.0-or-later.\n'+nodes+'\nmodule.exports = '+parser+';\n');
+  await write(kind+'-parser.cjs','// Generated from the pinned STACK grammar (commit 33383047af39; files in compiler-provenance.json; copyright the\n// University of Edinburgh and STACK\'s other contributors; STACK states GPL version 3 or later). See NOTICE.\n'+nodes+'\nmodule.exports = '+parser+';\n');
 }
 const security=JSON.parse(await blob('stack/cas/security-map.json'));
 const symbols=JSON.parse(await blob('stack/maximaparser/unicode/symbols-stack.json'));
@@ -72,6 +72,6 @@ for(const name of factNames) {
   };
   factSheets[name]={name:entry(name+'_name'),fact:entry(name+'_fact')};
 }
-await write('compiler-data.json',JSON.stringify({schema:1,licence:'GPL-3.0-or-later; STACK-derived metadata; see NOTICE',stackRevision:revision,security,messages,factSheets,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
+await write('compiler-data.json',JSON.stringify({schema:1,licence:'AGPL-3.0-or-later; STACK-derived metadata (copyright and pin in NOTICE)',stackRevision:revision,security,messages,factSheets,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
 await write('compiler-provenance.json',JSON.stringify({schema:1,stackRevision:revision,generator:'pegjs@0.10.0',
   transformation:'Use upstream JavaScript grammar actions; erase TypeScript annotations; retain source text for all emitted mathematical expressions',sourceFiles:records},null,2)+'\n');

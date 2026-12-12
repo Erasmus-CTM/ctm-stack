@@ -7,6 +7,11 @@
   PHP headers ("either version 3 of the License, or (at your option) any later version") and the headers of the Maxima library files
   ("the GNU General Public License version two"), with the copyright lines of those headers. `units-maximalocal.mac` is listed among the
   STACK-derived files. `native/README.md` points to it. `tests/test_notice.py` keeps this in step.
+- **Every file of ours in `native/` is `AGPL-3.0-or-later`** (decision of AC). The SPDX lines `AGPL-3.0-or-later AND GPL-3.0-or-later` are
+  now `AGPL-3.0-or-later` (also in the generated parsers and `compiler-data.json`, whose generator `tools/compiler/generate.mjs --check`
+  agrees); `compiler.py`, `python-checker.py` and `stack-pin.js` gained the line. The files derived from STACK keep a line naming the pin and
+  STACK's copyright holders, and `NOTICE` no longer speaks of combined files. `COPYING-STACK.txt` and the vendored `stack-board` files keep
+  their own licences. No behaviour change.
 For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` says 0.4.0).
 
 - **STACK PHP parity, batch 9: information items, `allowempty` on algebraic and numerical inputs, `[[define]]`, `stack_linear_algebra_declare`, and the harness deadline.**
