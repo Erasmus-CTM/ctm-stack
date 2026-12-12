@@ -139,6 +139,7 @@ jobs:
           PY
           python scripts/make-equiv-language.py --check
           CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission-equiv" node tests/native/equiv-engine.test.mjs
+          node tests/native/equiv-client.test.mjs
       - name: Feedback functions end with the preparation, library names keep their definitions, e and i bind only where bound (never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
