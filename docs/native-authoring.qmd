@@ -701,8 +701,12 @@ The `units` input (`input/units/units.class.php`) and the six answer tests `Unit
   interpretation of the answer (the admission carries it as `notice`; the engine adds it to the feedback of the valid answer, after the accuracy messages of
   the units input and before the message of Maxima; the card shows the feedback of a valid answer next to its interpretation, unless the validation is
   not shown at all).
-- **A name that ends in digits before a decimal point** (`ms0.5`, `x1.5`) is refused in every mode, as the other names that touch a decimal point already
-  were (STACK reads the name and the number `.5` as two factors, `m*s*0*.5`; the filters that split the name would have made `0.5` of the last digit and the point).
+- **A name that ends in digits before a decimal point** (`ms0.5`, `x2.5`, `a1.5b`, `f1.5(x)`) is no decimal number, for every input and not only for a units input.
+  This is a listed difference of verdicts: where the `insertstars` mode inserts stars (1, 2, 4 and 5) STACK accepts the answer (`x2*.5`) and the native
+  input refuses it with "Unexpected trailing text" (the filters that split a name would otherwise have made `0.5` of the last digit and the point:
+  `ms0.5` was read as `m*s*0.5`). Where the mode does not insert stars (0 and 3) the answer is invalid in both and the message is the one of STACK:
+  "You seem to be missing * characters. Perhaps you meant to type x2*.5.". The rows of ctm-stack's PHP comparison are compared one by one for this
+  rule (`test_the_verdicts_for_a_name_with_digits_before_a_decimal_point_are_listed_for_every_input`).
 - **A question with units.** A question that has a `units` input or a response tree node whose test is one of the six `Units*` tests begins its
   program with `stack_unit_si_declare(true)` (`question.php:410-420`), before the question variables, and every input of that question reads
   units unless it sets `nounits` (`cassecurity->set_units(false)`).
@@ -713,9 +717,8 @@ The `units` input (`input/units/units.class.php`) and the six answer tests `Unit
   question or variant sees no unit that this one declared: `tests/native/author-isolation.test.mjs` holds the cases (declared, declared and
   withdrawn, as a feedback variable, with orderings and functions). In the question variables the statements `stack_unit_si_declare` and `texput` are
   context statements: they run before the other statements, whatever their place in the text (the program's `context`, run right after the declaration that
-  a question with units makes and before the other statements; STACK treats them as context variables), and the isolation cases hold that written last
-  they act on the statements before them and are undone with the program. `assume` and `declare` keep the place where they are written (in STACK they are
-  context variables as well: a statement before them that reads what they declare sees it declared there and not here). In the feedback variables of a
+  a question with units makes and before the other statements), and the isolation cases hold that, written last,
+  they act on the statements before them and are undone with the program. `assume` and `declare` keep the place where they are written: the statements before them run before they take effect. In the feedback variables of a
   tree every statement keeps its place.
 - **A build warning.** A variable of the question or of a response tree whose name is a unit symbol (`m`, `s`, `kg`, `K`, `Hz`...), in a question that
   reads units, is reported with the warnings of the build ("the variable \"s\" of the question has the name of a unit ..."): an answer of a units input that

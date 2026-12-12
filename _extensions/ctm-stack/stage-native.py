@@ -46,13 +46,26 @@ FILTERS = ('needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+ (tarfile extraction fi
            + '.'.join(map(str, sys.version_info[:3])))
 
 
-UNIT_LINE = re.compile(r'stack_unit_(?:si_prefix_(?:code|multiplier|tex)|si_unit_(?:code|conversions|tex)|other_unit_(?:code|conversions|tex)):\[[^$;\n]*\]\$')
+# The same rule as unitLine of startup.mjs: a list of numbers, names, strings and the arithmetic of the units; outside the strings no name followed by `(`,
+# no comment and none of the characters that Maxima reads as more than arithmetic (`?`, `:`, `'`, backslash, `!`, `#`, `@`, backquote, `<`, `>`, `=`).
+UNIT_LINE = re.compile(r'stack_unit_(?:si_prefix_(?:code|multiplier|tex)|si_unit_(?:code|conversions|tex)|other_unit_(?:code|conversions|tex)):\[([^$;\n]*)\]\$')
+UNIT_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+UNIT_ARITHMETIC = re.compile(r'[0-9A-Za-z_%\s,.+\-*/^()\[\]]*')
+UNIT_CALL = re.compile(r'[A-Za-z_%][A-Za-z0-9_%]*\s*\(')
+
+
+def unit_line(line):
+    found = UNIT_LINE.fullmatch(line)
+    if not found:
+        return False
+    outside = UNIT_STRING.sub('', found.group(1))
+    return bool(UNIT_ARITHMETIC.fullmatch(outside)) and not UNIT_CALL.search(outside) and '/*' not in outside
 
 
 def unit_statements(text):
     """The nine list assignments of native/units-maximalocal.mac, one per line and nothing else (the same rule as unitStatements of startup.mjs)."""
     lines = [line for line in re.sub(r'\A/\*.*?\*/\n', '', text, count=1, flags=re.S).split('\n') if line != '']
-    if len(lines) != 9 or len({line.split(':')[0] for line in lines}) != 9 or not all(UNIT_LINE.fullmatch(line) for line in lines):
+    if len(lines) != 9 or len({line.split(':')[0] for line in lines}) != 9 or not all(unit_line(line) for line in lines):
         raise SystemExit('units-maximalocal.mac: expected the nine list assignments of the units, one per line, and nothing else')
     return lines
 

@@ -793,9 +793,9 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
     const addWrite=name=>{if(!write.includes(name))write.push(name);};
     // Each statement is kept as its text and its label as well (`tolerantSteps`), for the response tree, which classifies a failure statement by statement.
     const push=(text,label)=>{steps.push(ec(text,label));pieces.push([text,label]);};
-    // The statements of the question variables that STACK runs before the others, whatever their place in the text (the context variables of keyval.class.php:
-    // stack_unit_si_declare and texput, which take no value from the question: a name and a text, or one truth value, written out). They are kept apart
-    // as `context`, which the program runs first; every other statement keeps its place.
+    // The statements of the question variables that run before the others, whatever their place in the text: stack_unit_si_declare and texput, which read nothing
+    // from the question (a name and a text, or one truth value, written out). They are kept apart as `context`, which the program runs first; every other
+    // statement keeps its place.
     const first=(text,label)=>{if(kind==='question'){hoisted.push(ec(text,label));pieces.push([text,label]);}else push(text,label);};
     let source=parsed.source;
     const flagOf=flag=>evaluationFlag(flag,where,source);

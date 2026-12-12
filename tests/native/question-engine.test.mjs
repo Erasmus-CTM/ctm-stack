@@ -215,3 +215,13 @@ test('the message of the filter 210 goes with a valid answer of a units or numbe
   assert.equal(validation.inputs.n.feedback, notice);
   assert.equal(validation.inputs.a.feedback, '');      // the filter is not applied to the other inputs
 });
+
+test('the message of the filter 210 stays with a number input that Maxima says is no number (x10), and the answer stays invalid', async () => {
+  const notice = 'Your answer appears to use the character "x" as a multiplication sign.  Please use * for multiplication.';
+  const {engine, question} = plain([{name: 'n', type: 'numerical', inputoptions: {}, teacher: '1'}], notice);
+  engine.evaluateProgram = async () => ({n: {valid: false, latex: '', lvars: 'x', feedback: 'This input expects a number.'}});
+  engine.program = () => '';
+  const validation = await engine.validate(question, {env: {}}, {n: '3'}, {});
+  assert.equal(validation.inputs.n.valid, false);
+  assert.equal(validation.inputs.n.feedback, notice + ' This input expects a number.');
+});

@@ -136,7 +136,7 @@ test('stack_unit_si_declare is a statement of the variables with its name and on
     assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
   const compiled=compileIR(question('{@a@}','stack_unit_si_declare(true);a:3*m;'));
   assert.ok(compiled.variables.context.includes('stack_unit_si_declare(true)')&&!compiled.variables.statement.includes('stack_unit_si_declare'),compiled.variables.context);
-  // where it stands in the text does not matter: STACK runs the context variables first, in their order
+  // where it stands in the text does not matter: the context statements run first, in their order
   const late=compileIR(question('{@a@}','a:3*m;stack_unit_si_declare(true);stack_unit_si_declare(false);'));
   assert.ok(late.variables.context.indexOf('stack_unit_si_declare(true)')<late.variables.context.indexOf('stack_unit_si_declare(false)'),late.variables.context);
   assert.ok(late.variables.statement.includes('a:3*m')&&!late.variables.statement.includes('stack_unit_si_declare'),late.variables.statement);

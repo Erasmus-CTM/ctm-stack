@@ -1040,9 +1040,10 @@
             if (extra.length) Object.assign(value, {valid:false, feedback:[...extra, ...notice, value.feedback].filter(Boolean).join(' ')});
             else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');
           }
-          if (spec?.type === 'numerical' && admitted[key] && value.feedback !== 'This input expects a number.') {
-            // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it.
-            const extra = numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
+          if (spec?.type === 'numerical' && admitted[key]) {
+            // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it. When Maxima says that the
+            // input expects a number the answer is no number and the options have nothing to check; the message of the filter 210 (`x10`) still goes with it.
+            const extra = value.feedback === 'This input expects a number.' ? [] : numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
             const notice = admitted[key].notice ? [admitted[key].notice] : [];
             if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[...notice, value.feedback, ...extra].filter(Boolean).join(' ')});
             else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');

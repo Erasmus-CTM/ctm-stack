@@ -81,12 +81,15 @@ def answers(count, seed):
 
 
 def known_difference(case, message):
-    """What the shared parser is known to say differently (each is an invalid answer on both sides, or a lexer difference that the tests list)."""
+    """What the shared parser is known to say differently (each is an invalid answer on both sides, or a lexer difference that the tests list).
+    The verdict is compared by sort_rows before this is asked: only a row that STACK accepts and the native admission refuses can be skipped."""
     text = case['text']
-    # PHP reads a name that ends in digits followed by a float as two numbers; the grammar of the engine says "Unexpected trailing text".
+    # The grammar of the engine says "Unexpected trailing text" for a name that ends in digits before a float in the modes that insert stars (STACK
+    # accepts it there); the modes that do not insert stars say what STACK says (the missing star), except where STACK finds a space first (both refuse,
+    # and the text of the space message shows the answer with the star that STACK has put before the point).
     if message.startswith('Unexpected trailing') or message.startswith('Function '):
         return True
-    return bool(re.search(r'[A-Za-z]\d+\.\d', text))
+    return bool(re.search(r'[A-Za-z]\d+\.\d', text)) and message.startswith(('You seem to be missing * characters', 'Illegal spaces'))
 
 
 def spaces_not_accepted(case):
@@ -156,8 +159,8 @@ def test_the_skip_filter_never_hides_an_answer_that_the_native_admission_accepts
 
 def test_a_name_that_ends_in_digits_before_a_decimal_point_is_not_read_as_a_number(tmp_path):
     # STACK reads ms0.5 as the name ms0 and the number .5 (m*s*0*.5 once the name is split), so a decimal point after the digits of a name makes no
-    # number of its last digit. The native admission refuses the answer in every mode (the grammar's trailing text); it once accepted it in the modes that
-    # split the name (insertstars 2 and 5) and read m*s*0.5. With a space elsewhere in the answer, STACK refuses it in the mode 2.
+    # number of its last digit. The native admission once accepted it in the modes that split the name (insertstars 2 and 5) and read m*s*0.5. With a
+    # space elsewhere in the answer, STACK refuses it in the mode 2.
     texts = ['ms0.5', 'ab2.5', 'x1.5', '9.81 * ms0.5', '1 + ms0.5', 'a * ms0.5', 'hr/10 * moles9.81']
     cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': kind} for text in texts for mode in range(6) for kind in ('units', 'algebraic')]
     agree, skipped, problems = select(tmp_path, cases)
@@ -166,9 +169,34 @@ def test_a_name_that_ends_in_digits_before_a_decimal_point_is_not_read_as_a_numb
     assert all(got['status'] != 'admitted' for case, got in zip(cases, ours) if re.search(r'[A-Za-z]\d+\.\d', case['text']))
 
 
-def test_the_forbidden_and_allowed_words_and_the_names_of_the_question_with_a_unit_in_the_answer_agree_with_php(tmp_path):
-    # The words that a units input forbids and allows, the names of the question and the option nounits, with a unit written in the answer: the verdict and
-    # the message are compared with the reference classes.
+def test_the_verdicts_for_a_name_with_digits_before_a_decimal_point_are_listed_for_every_input(tmp_path):
+    # The rule is the one of every input, not only of the units input. It is compared here row by row, nothing is skipped without a look at the verdict:
+    # the modes that insert stars (insertstars 1, 2, 4 and 5) are a verdict difference (STACK accepts, the native admission refuses with the trailing text);
+    # the modes that do not (0 and 3) say what STACK says, the missing star, with the same text and the same suggestion.
+    texts = ['x2.5', 'a1.5b', 'f1.5(x)', 'x2.5*y', 'ms0.5']
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'type': kind} for text in texts for mode in range(6) for kind in ('units', 'algebraic')]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', cases)
+    seen = {'difference': 0, 'same': 0}
+    for case, expected, got in zip(cases, reference, ours):
+        assert got['status'] != 'admitted', (case, got)
+        if case['mode'] in (0, 3):
+            assert not expected['valid'] and normal(expected['errors']) == normal(got['feedback']), (case, expected['errors'], got['feedback'])
+            assert normal(got['feedback']).startswith('You seem to be missing * characters. Perhaps you meant to type'), case
+            seen['same'] += 1
+        elif expected['valid']:
+            assert normal(got['feedback']) == 'Unexpected trailing text', (case, got['feedback'])
+            seen['difference'] += 1
+        else:
+            # STACK refuses it for another reason (a word that is no unit): the verdicts agree
+            assert case['type'] == 'units', (case, expected)
+    assert seen['same'] == 20 and seen['difference'] >= 28, seen
+    assert all(expected['valid'] for case, expected in zip(cases, reference) if case['type'] == 'algebraic' and case['mode'] not in (0, 3))
+
+
+def test_forbidden_and_allowed_words_question_names_and_a_unit_in_the_answer_agree_with_php(tmp_path):
+    # The words that a units input forbids and allows, the names that the question defines and the option nounits, with a unit written in the answer: the
+    # verdict and the message are compared with the reference classes.
     cases = []
     for text in ['m', '3*m', 'km', '3*km', 'kg', 's', 'mol', 'Hz', 'm/s', '3*kg*m/s^2']:
         for options in [{'forbid': 'm, kg, Hz'}, {'allow': 'm'}, {'keys': ['m', 'km', 's']}, {'forbid': 'km'}, {}]:
@@ -367,8 +395,8 @@ def test_a_units_input_allows_floats_whatever_forbidfloat_says_and_the_other_inp
 
 @needs_runtime
 def test_the_statements_of_the_context_run_before_the_other_question_variables(tmp_path):
-    # keyval.class.php (the context variables) and question.php: stack_unit_si_declare and texput are run before the other statements of the question
-    # variables, whatever their place: the TeX of an earlier statement is written the way they ask.
+    # stack_unit_si_declare and texput are run before the other statements of the question variables, whatever their place: the TeX of an earlier
+    # statement is written the way they ask.
     def shown(variables):
         xml = make([input_xml('b', '1')], [prt_xml('pb', 'b', '1')], variables=variables, text='[{#a#}]')
         return run(Path(tempfile.mkdtemp(dir=tmp_path)), xml, [])['plan']['question_html'].split('[')[-1].replace('\\\\', '\\')
