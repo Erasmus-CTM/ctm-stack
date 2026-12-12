@@ -282,6 +282,8 @@
   const isText = input => TEXT_INPUTS.includes(input.type);
   // The inputs that read an empty answer as the name EMPTYANSWER when they have the option allowempty (the others: see the branches of `admit`).
   const EMPTY_ANSWER_INPUTS = ['algebraic', 'numerical'];
+  // The inputs for which the text EMPTYANSWER is a blank answer when the input has no allowempty (the answer of an empty input is that name).
+  const EMPTY_NAME_BLANK_INPUTS = [...EMPTY_ANSWER_INPUTS, 'units'];
   // The length in bytes, as PHP's strlen counts it (the page's worker has no Buffer).
   const byteLength = text => new TextEncoder().encode(text).length;
   const FREETEXT_LIMIT = 4096, LINES_LIMIT = 200, CELLS_LIMIT = 256;
@@ -934,7 +936,7 @@
           admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',emptyAnswer:true};
           continue;
         }
-        if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+        if (!raw || (raw === 'EMPTYANSWER' && EMPTY_NAME_BLANK_INPUTS.includes(input.type))) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
         // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
         // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
         // never counts as a forbidden operator; each cell is checked with all the forbidden words.
@@ -1079,7 +1081,7 @@
       for (const input of question.inputs) {
         const detail = validation.inputs[input.name];
         state[input.name] = detail.blank ? 'blank' : !detail.valid ? 'invalid'
-          : input.mustverify && !options.acceptValid && verified !== true && !verified.has(input.name) ? 'valid' : 'score';
+          : input.mustverify && !options.acceptValid && verified !== true && !verified.has(input.name) && !admitted[input.name]?.emptyAnswer ? 'valid' : 'score';
         detail.state = state[input.name];
       }
       const readable = p => Object.keys(c.prts[p.name].required || {}).every(n => state[n] === 'score');

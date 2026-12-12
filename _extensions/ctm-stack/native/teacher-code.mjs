@@ -235,6 +235,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
     // the library's own state are not (underscore, or in the lists of maxima-globals.json).
     if(typeof value!=='string'||!(/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||/^%[A-Za-z][A-Za-z0-9]*$/.test(value)))return 'unsupported native name';
     if(value.startsWith('ctm_'))return 'a name of the native compiler';
+    if(value==='EMPTYANSWER')return 'the name of an empty answer (a response tree reads it)';
     if((value==='Pi'||value==='PI')&&state.noMap.has(value))return unsafeSymbol(value)?'a forbidden or Lisp-reaching symbol':'';
     if(CONSTANT_WRITES.has(value)||data.security[value]?.constant)return 'a constant';
     if(unsafeSymbol(value))return 'a forbidden or Lisp-reaching symbol';
@@ -257,6 +258,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
   function functionDefinitionRefusal(value){
     if(typeof value!=='string'||!/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||value.startsWith('ctm_'))return 'unsupported native name';
     if(unsafeSymbol(value)||HEAD_BUILDERS.has(value))return 'a forbidden symbol';
+    if(value==='EMPTYANSWER')return 'the name of an empty answer';
     if(constants.has(value)&&!state.noMap.has(value))return 'a constant of the engine';
     if(functions.has(aliases[value]||value)||evaluationFlags.has(value)||syntaxFunctions.has(value)||CALLEE_ARGUMENT.has(value))return 'a built-in function';
     const entry=data.security[value];
@@ -909,9 +911,13 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
             // A symbol with a value, a function or any property of the runtime or of STACK's library is never ordered: the end of the ordering (kill)
             // would remove it. The check runs at the start of the program, on the runtime that runs it (properties does not evaluate its argument).
             // The property `noun` alone does not count: calling an undefined function (`x(y+1)` in an earlier question of the worker) leaves it on the symbol,
-            // which carries no value, function or fact for kill to remove. The property `matchdeclare` (the library's pattern variable a, which the
+            // which carries no value, function or fact for kill to remove. The property `matchdeclare` of the one symbol `a` (the library's pattern variable, which the
             // trigonometric simplifier declares) does not count either: the general layer of direct-runtime.js puts the property list of a baseline symbol back after the program.
-            for(const arg of node.args){const name=norm(arg.value);if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if delete(matchdeclare,delete(noun,properties('+name+')))#[] then error("an ordered symbol is already defined by the runtime")');}
+            for(const arg of node.args){
+              const name=norm(arg.value);
+              // Only the symbol `a` (the pattern variable that the contributed files order) may keep its property matchdeclare; for any other symbol it counts.
+              if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if '+(name==='a'?'delete(matchdeclare,delete(noun,properties(a)))':'delete(noun,properties('+name+'))')+'#[] then error("an ordered symbol is already defined by the runtime")');
+            }
             contexts.add('order');preamble.push(head+'('+node.args.map(a=>norm(a.value)).join(',')+')');continue;
           }
           if(head==='stack_reset_vars'){

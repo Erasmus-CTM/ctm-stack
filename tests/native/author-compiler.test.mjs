@@ -506,3 +506,21 @@ test('[[define]] gives a name a value for the text only, and refuses the names t
   const model=question('[[define ans="1"/]]');model.inputs=[{name:'ans',type:'algebraic',teacher:'x'}];
   assert.throws(()=>compileIR(model),/\[\[define\]\] writes the name of the input ans/);
 });
+
+test('[[define]] that does not parse, or that has content, is refused; the name of an empty answer is not written by a program or a define', () => {
+  for(const [bad,message] of [['[[define a="1"]]',/a \[\[define block that does not parse/],['[[define a=1/]]',/a \[\[define block that does not parse/],
+    ['[[define a="1"',/a \[\[define block that does not parse/],['[[define a="1"]]x[[/define]]',/\[\[define\]\] has no content/]])
+    assert.throws(()=>compileIR(question(bad)),message,bad);
+  assert.throws(()=>compileIR(question('[[define EMPTYANSWER="5"/]]')),/a written name must not be the name of an empty answer/);
+  for(const variables of ['EMPTYANSWER:5;','EMPTYANSWER(x):=x;','f:lambda([EMPTYANSWER],EMPTYANSWER+1);','b:block([EMPTYANSWER],EMPTYANSWER:1,EMPTYANSWER);'])
+    assert.throws(()=>compileIR(question('{@a@}',variables)),/name of an empty answer/,variables);
+  // reading the name is fine: a tree tests the answer against it
+  assert.doesNotThrow(()=>compileIR(withTree('a:1;','b:is(ans=EMPTYANSWER);')));
+});
+
+test('only the symbol a may be ordered with the library property matchdeclare', () => {
+  const compiled=compileIR(question('{@a@}','ordergreat(a,b,c);'));
+  assert.ok(compiled.variables.preamble?.some?.(x=>x.includes('delete(matchdeclare,delete(noun,properties(a)))'))||JSON.stringify(compiled.variables).includes('delete(matchdeclare,delete(noun,properties(a)))'));
+  const other=JSON.stringify(compileIR(question('{@a@}','ordergreat(STACKNUM1,b);')).variables);
+  assert.ok(other.includes('delete(noun,properties(STACKNUM1))')&&!other.includes('matchdeclare'),other);
+});

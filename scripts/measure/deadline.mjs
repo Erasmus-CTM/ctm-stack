@@ -27,8 +27,8 @@ export class DeadlineSessions {
     } finally { clearTimeout(timer); }
   }
 
-  // Stop the session of the driver (also for the periodic restart); the next question starts a new one.
-  async replace(session = this.session, reason = 'periodic restart') {
+  // Stop the given session of the driver; the next question starts a new one.
+  async replace(session, reason) {
     if (session === this.session) { this.session = this.make(); this.restarts++; }
     // The abandoned work may still call this session: it must not start a worker again.
     session.start = async () => { throw new Error('Maxima session abandoned: ' + reason); };

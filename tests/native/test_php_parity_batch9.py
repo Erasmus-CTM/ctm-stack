@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import pytest
 from test_php_parity_engine import make, input_xml, prt_xml, run
+from test_php_parity_batch3 import php, STACK
 
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_CHECKERS_FOLDER')),
@@ -23,11 +24,12 @@ def test_an_information_item_builds_and_runs_without_inputs_and_trees(tmp_path):
     assert 'Only text: \\({2}\\).' in out['plan']['question_html']
 
 
-def test_a_question_with_inputs_and_no_tree_is_still_one_of_stack(tmp_path):
-    # An input that no tree reads is never graded; the build does not need a tree.
-    xml = make([input_xml('ans', 'x')], [])
-    seed, = run(tmp_path, xml, [{'op': 'seed'}])['results']
-    assert 'error' not in seed
+def test_only_a_question_with_no_input_and_no_tree_is_an_information_item(tmp_path):
+    # An input that no tree reads, and a tree that no input feeds, are not information items: the import refuses them as before.
+    for xml, message in ((make([input_xml('ans', 'x')], []), 'requires response trees or a block checker'),
+                         (make([], [prt_xml('p', 'ans', 'x')]), 'requires unique inputs')):
+        with pytest.raises(Exception, match=message):
+            run(tmp_path, xml, [{'op': 'seed'}])
 
 
 def allow_empty(**extra):
@@ -64,7 +66,10 @@ def test_a_tree_can_test_for_emptyanswer_and_the_teacher_may_give_it(tmp_path):
                                                      {'op': 'validate', 'answers': {'ans': 'EMPTYANSWER'}}])['results']
     assert empty['score'] == 1 and typed['score'] == 1 and other['score'] == 0
     # the text EMPTYANSWER is the empty answer: valid, nothing shown (not the preview of a name)
-    assert shown['inputs']['ans'] == {'valid': True, 'latex': '', 'feedback': ''}
+    # (the mutant that reads the text as a name shows its preview: the latex of the name)
+    assert shown['inputs']['ans']['valid'] is True and shown['inputs']['ans']['latex'] == '' and shown['inputs']['ans']['feedback'] == ''
+    plain, = run(tmp_path, make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')]), [{'op': 'validate', 'answers': {'ans': 'x'}}])['results']
+    assert plain['inputs']['ans']['latex'] != ''
 
 
 def test_an_empty_answer_without_the_option_is_blank(tmp_path):
@@ -121,8 +126,8 @@ def test_a_question_that_includes_matrix_mac_runs(tmp_path):
 
 
 def test_the_define_block_gives_a_name_a_value_for_the_rest_of_its_text_only(tmp_path):
-    # castext2/blocks/define.block.php: key="expression" assigns where the block stands, the block is empty. The value is that of one evaluation of
-    # the text: the next text of the question reads the question variable again, and `simp` is the one of the program.
+    # [[define key="expression"/]] assigns where the block stands and is empty. The value is that of one evaluation of the text: the next text of
+    # the question reads the question variable again, and `simp` is the one of the program.
     xml = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], variables='a:1; s:2+3;',
                text='{@a@}[[define a="a+10" b="a*2"/]]|{@a@}|{@b@}|{@2+3@}[[define simp="false"/]]{@2+3@}')
     xml = xml.replace('<generalfeedback format="html"><text/></generalfeedback>', '<generalfeedback format="html"><text>{@a@} {@2+3@}</text></generalfeedback>')
@@ -131,9 +136,54 @@ def test_the_define_block_gives_a_name_a_value_for_the_rest_of_its_text_only(tmp
     assert '\\({1}\\)|\\({11}\\)|\\({22}\\)|\\({5}\\)\\({2+3}\\)' in html, html
     # a text that has no define sees the question variable and the program's simp again
     assert out['plan']['generalfeedback_html'] == '\\({1}\\) \\({5}\\)'   # simp is the program's again
-    refused = [make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define ans="1"/]]'),
-               make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define ibase="16"/]]'),
-               make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define a="eval_string(1)"/]]')]
-    for text in refused:
-        with pytest.raises(Exception):
-            run(tmp_path, text, [{'op': 'seed'}])
+    refused = [('[[define ans="1"/]]', 'writes the name of the input ans'),
+               ('[[define ibase="16"/]]', 'a written name must not be .*ibase'),
+               ('[[define EMPTYANSWER="5"/]]', 'a written name must not be the name of an empty answer'),
+               ('[[define a="eval_string(1)"/]]', 'eval_string'),
+               ('[[define a="1"]]', 'a \\[\\[define block that does not parse')]
+    for text, message in refused:
+        with pytest.raises(Exception, match=message):
+            run(tmp_path, make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text=text), [{'op': 'seed'}])
+
+
+def test_an_empty_answer_with_allowempty_is_graded_at_once_even_when_the_input_must_verify(tmp_path):
+    # inputbase::validate_student_response: an empty answer of an input with allowempty has the state SCORE whatever mustverify says.
+    xml = make([input_xml('ans', 'EMPTYANSWER', options='allowempty', mustverify='1')], [prt_xml('p', 'ans', 'EMPTYANSWER')])
+    empty, typed = run(tmp_path, xml, [{'op': 'grade', 'answers': {'ans': ''}}, {'op': 'grade', 'answers': {'ans': 'EMPTYANSWER'}}])['results']
+    assert empty['score'] == 1 and empty['status'] != 'invalid' and empty['inputs']['ans']['state'] == 'score'
+    assert typed['score'] == 1
+    # a typed answer of the same input still has to be validated first
+    xml = make([input_xml('ans', 'x', options='allowempty', mustverify='1')], [prt_xml('p', 'ans', 'x')])
+    first, again = run(tmp_path, xml, [{'op': 'grade', 'answers': {'ans': 'x'}}, {'op': 'grade', 'answers': {'ans': 'x'}, 'options': {'verified': True}}])['results']
+    assert first['inputs']['ans']['state'] == 'valid' and first['score'] == 0 and again['score'] == 1
+
+
+def test_the_name_emptyanswer_is_not_written_by_a_program(tmp_path):
+    for variables in ('EMPTYANSWER:5;', 'EMPTYANSWER(x):=x;', 'f:lambda([EMPTYANSWER],EMPTYANSWER+1);', 'b:block([EMPTYANSWER],EMPTYANSWER:1,EMPTYANSWER);'):
+        xml = make([input_xml('ans', '5', options='allowempty', mustverify='0')], [prt_xml('p', 'ans', '5')], variables=variables)
+        with pytest.raises(Exception, match='name of an empty answer'):
+            run(tmp_path, xml, [{'op': 'seed'}])
+
+
+def test_ordering_a_symbol_with_a_property_other_than_the_one_of_a_is_refused(tmp_path):
+    # `a` is the one symbol that the contributed files order and that carries the library's property matchdeclare; the other pattern variables of the
+    # library (STACKNUM1, ...) carry it too, and ordering them is refused like any symbol that the runtime defines.
+    xml = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], variables='ordergreat(STACKNUM1,b);')
+    with pytest.raises(AssertionError, match='Maxima could not evaluate the question program'):
+        run(tmp_path, xml, [{'op': 'seed'}])
+
+
+@pytest.mark.skipif(not (STACK / 'stack/input/inputbase.class.php').is_file(), reason='needs the STACK source (CTM_STACK_SOURCE)')
+def test_the_text_emptyanswer_is_a_blank_answer_without_allowempty_as_in_the_php_input(tmp_path):
+    # The PHP side runs the unmodified input classes (tests/native/oracle/inputs.php, kind blank): without the option, an empty text and the text
+    # EMPTYANSWER are blank; with it, neither is.
+    texts = ('', 'EMPTYANSWER', 'x', '1')
+    cases = [{'type': kind, 'text': text, 'allowempty': allow} for kind in ('algebraic', 'numerical', 'units') for allow in (False, True)
+             if not (kind == 'units' and allow) for text in texts]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'blank', 'cases': cases})['cases']
+    for (kind, allow), start in {(c['type'], c['allowempty']): n for n, c in reversed(list(enumerate(cases)))}.items():
+        group, expected = cases[start:start + len(texts)], reference[start:start + len(texts)]
+        xml = make([input_xml('ans', '1', type=kind, options='allowempty' if allow else '', mustverify='0')], [prt_xml('p', 'ans', '1')])
+        results = run(tmp_path, xml, [{'op': 'validate', 'answers': {'ans': case['text']}} for case in group])['results']
+        for case, want, got in zip(group, expected, results):
+            assert bool(got['inputs']['ans'].get('blank')) == want['blank'], (case, want, got['inputs']['ans'])

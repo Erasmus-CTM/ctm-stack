@@ -775,14 +775,22 @@ same checks and the same two relaxations as `stack_include_contrib`).
 
 ### Batch 9: information items, `allowempty`, `[[define]]`, linear algebra {#batch9}
 
-- **Information items.** A question with no input and no response tree (STACK's "information item") builds and runs: the card shows the text, and
-  there is nothing to check. A question that has inputs and no tree, or a tree and no inputs, is still refused as before.
+- **Information items.** A question with no input and no response tree (STACK's "information item") builds and runs. The card shows the text and
+  has no Validate or Check button (there is nothing to validate or check), and it registers nothing in the page's store: no saved answers, no entry
+  in the progress list, no result. The button of the question tests stays. Only that empty case is read: a question that has inputs and no tree,
+  a tree and no inputs, and a block checker with no input are refused as before, by the native import too (ctm-checkers
+  `InformationItemTests`; the `native-card` test `test_an_information_item_has_no_validate_or_check_button_and_registers_nothing` drives the card).
 - **`allowempty` on algebraic and numerical inputs.** An empty answer (or the text `EMPTYANSWER`) of an input with the option is the name
   `EMPTYANSWER`: valid, shown with no message and no preview, and a response tree may test it (`is(ans1=EMPTYANSWER)`); the teacher's answer may be the
-  name too. Without the option an empty answer is blank, as before. The other input types keep their own handling.
+  name too. An empty answer with the option is graded at once, even when the input must verify (its state is SCORE, as STACK gives it), and the card
+  lets an empty answer be submitted when the input has the option. Without the option an empty answer is blank, and so is the typed text
+  `EMPTYANSWER` (algebraic, numerical and units inputs; the text was read as the name before). The name `EMPTYANSWER` is not written by a program
+  (a question or feedback variable, a parameter, a local, a defined function) or by `[[define]]`: it would change what an empty answer is compared with.
+  The other input types keep their own handling.
 - **`[[define key="expression"/]]`.** Each attribute gives the name `key` the value of the expression where the block stands; the block shows
   nothing. The names are the locals of one evaluation of that text, so the next text of the question (and the next question of the worker)
-  reads the question variables again. The names must be ordinary (the rules for written names apply), and the name of an input is refused.
+  reads the question variables again. The names must be ordinary (the rules for written names apply), and the name of an input is refused. A `[[define`
+  that is not a block of this form (`[[define a="1"]]` without the closing `/`, an unfinished one, one with content) is a build error, not text.
   `foreach` and `debug` are not supported (refused with their name).
 - **`stack_linear_algebra_declare(true)`**: a statement of the question or feedback variables with the argument `true` written out. `c(...)` and `r(...)` are then column
   and row vectors in the TeX, and the effect is undone with the program (`direct-runtime.js` runs it in the prewarm of the isolation, like the unit
@@ -791,7 +799,8 @@ same checks and the same two relaxations as `stack_include_contrib`).
   in a function when it is a statement of a `block` after a `local(name)` of that block, and (3) accepts `texput(name, lambda(...))` in a
   file of the contributed code only (the lambda is compiled like any other lambda of the file, so its calls carry the run-time checks, and it may not
   define functions); in a question `texput` keeps its one form. `ordergreat(a,b,c)` is accepted: `a` carries the library's property `matchdeclare`, which
-  the general layer puts back after the program; any other property on an ordered symbol is still refused.
+  the general layer puts back after the program. Only `a` has that exemption: ordering any other symbol that has a property (the other pattern variables of
+  the library, such as `STACKNUM1`, among them) is refused as before.
 - **Measurement harness.** `scripts/measure/dyn.mjs` stops and replaces the shared Maxima session after a driver deadline (`CTM_MEASURE_DEADLINE_MS`, default
   150 s; `scripts/measure/deadline.mjs`), so that a question that does not finish no longer holds the shard; the next question gets a fresh session.
   `tests/native/measure-deadline.test.mjs` runs it on a stub worker.

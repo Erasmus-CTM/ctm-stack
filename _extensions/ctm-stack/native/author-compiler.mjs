@@ -98,6 +98,8 @@ export function compileIR(question,{includes={}}={}){
     function visit(n){
       if(++count>3000)fail(where,'CASText exceeds its node bound');
       if(n.kind==='CTPRaw'){
+        // A [[define that is not a block of this syntax would be shown as text and define nothing.
+        if(/\[\[\s*\/?\s*define\b/.test(n.value))fail(where,'a [[define block that does not parse: write it as [[define name="expression"/]]');
         const unsafe=UNSAFE_TEX.exec(n.value);
         if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
         return literal(n.value);
@@ -123,9 +125,10 @@ export function compileIR(question,{includes={}}={}){
       }
       if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='parsons')return parsonsBlock(n,where);
-      // castext2/blocks/define.block.php: every attribute key="expression" gives the name `key` the value of the expression where the block stands
-      // (the block itself is empty, and the names are those of one evaluation of the text: later blocks of the text read them).
+      // [[define key="expression"/]] gives the name `key` the value of the expression where the block stands. The block itself is empty, and the
+      // names are locals of one evaluation of the text: later blocks of the text read them, and the value they had is back when it ends.
       if(n.name==='define'){
+        if(n.children?.length)fail(where,'[[define]] has no content: write it as [[define name="expression"/]]');
         const steps=[];
         for(const [key,param] of Object.entries(n.params||{})){
           safeName(key,where+'/define');
