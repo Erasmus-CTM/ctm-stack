@@ -31,7 +31,8 @@ class NativeBackend:
     id='maxima'
     supports_authored_tests=True
 
-    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None):
+    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None, language=None):
+        self.language=language
         self.project_root=Path(project_root or os.getcwd()).resolve()
         runtime_root=runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE')
         if not runtime_root:
@@ -115,7 +116,7 @@ class NativeBackend:
                 if not line or len(line)>16*1024*1024:
                     return
         self.reader=threading.Thread(target=read,daemon=True);self.reader.start()
-        compiled=compiler.compile_model(question,self.runtime_root)
+        compiled=compiler.compile_model(question,self.runtime_root,language=self.language)
         descriptor=json.loads((self.checker_folder/'checkers.json').read_text())
         base=(self.checker_folder/descriptor['wheel']).resolve()
         if not base.is_relative_to(self.checker_folder) or compiler.sha(base.read_bytes())!=descriptor['sha256']:

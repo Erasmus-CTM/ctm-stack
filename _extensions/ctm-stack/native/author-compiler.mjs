@@ -63,7 +63,29 @@ const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDe
 const DEFINING_ENVIRONMENTS = "";
 // END generated-macros
 const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
-export function compileIR(question,{includes={}}={}){
+// The language codes that the [[lang]] blocks of a CASText write, in the order of their first use (lang/multilang.php languages_used for [[lang]] text:
+// the codes of every block, lower case, `-` as `_`). A text that does not parse has none: casttext reports its error.
+export function languagesUsed(text){
+  const found=new Set();
+  const walk=nodes=>{for(const n of nodes||[]){
+    if(n?.kind==='CTPBlock'&&n.name==='lang'&&n.params?.code)for(const code of String(n.params.code.value).split(',')){const c=code.trim().toLowerCase().replace(/-/g,'_').trim();if(c)found.add(c);}
+    if(Array.isArray(n?.children))walk(n.children);
+  }};
+  let tree;try{tree=castextParser.parse(String(text??''));}catch(error){return [];}
+  walk(tree?.children||[]);
+  return [...found];
+}
+// stack_multilang::pick_lang: the learner's language if the text uses it (or its first two letters, for a locale such as nb_NO), otherwise `other`,
+// otherwise the first language used. The learner's language is the language of the page.
+export function pickLanguage(languages,current){
+  const learner=String(current||'en').trim().toLowerCase().replace(/-/g,'_');
+  if(languages.includes(learner))return learner;
+  const base=learner.length===5&&learner[2]==='_'?learner.slice(0,2):null;
+  if(base&&languages.includes(base))return base;
+  if(languages.includes('other'))return 'other';
+  return languages[0];
+}
+export function compileIR(question,{includes={},language='en'}={}){
   const teacher=createTeacherCode({texCheck:text=>UNSAFE_TEX.exec(text)?.[0]??null,includes});
   const {keyval,operand,castextOperand,safeName}=teacher;
   const inputs=question.inputs.map(i=>safeName(i.name,'input'));
@@ -76,7 +98,9 @@ export function compileIR(question,{includes={}}={}){
   const variables=keyval(question.variables,'question/variables',true,'question');
   // The statements that must run before the program is read (ordergreat, orderless, stack_reset_vars), qv first.
   const preamble=[...variables.preamble];
-    const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
+  // The language of the question (%_STACK_LANG): STACK collects the languages of the question text and picks one for the learner's language.
+  const usedLanguages=languagesUsed(question.questiontext),selectedLanguage=usedLanguages.length?pickLanguage(usedLanguages,language):'en';
+  const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
   let staticIndex=0,boards=0;
   const parsonsBlocks=new Set();
   const sourceText=JSON.stringify(question);
@@ -123,8 +147,11 @@ export function compileIR(question,{includes={}}={}){
       if(n.name==='comment')return '""';
       if(n.name==='escape'){
         // Literal text: the old value attribute or the block's own content.
-        const value=n.params?.value;
-        return literal(value?String(value.value):String(n.children[0]?.value??''));
+        const value=n.params?.value,text=value?String(value.value):String(n.children[0]?.value??'');
+        // The same refusal as for the text outside the block: the page typesets this text too.
+        const unsafe=UNSAFE_TEX.exec(text);
+        if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
+        return literal(text);
       }
       if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='parsons')return parsonsBlock(n,where);
@@ -146,12 +173,13 @@ export function compileIR(question,{includes={}}={}){
       // castext2/blocks/todo.block.php: a comment that the page does not show.
       if(n.name==='todo')return literal('<!--- stack_todo --->');
       // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
-      // %_STACK_LANG = code). This build renders in English, as the language data of the compiled question says.
+      // %_STACK_LANG = code). The language is chosen once for the question (pickLanguage, of the languages that the question text uses and the
+      // language of the page); a question text that uses none renders as `en`.
       if(n.name==='lang'){
         const code=n.params?.code;
         if(!code)fail(where,'The "lang"-block needs a code atribute with a singular code or a comma separated list of alternatives.');
         const wanted=String(code.value).split(',').map(c=>c.trim().toLowerCase().replace(/-/g,'_'));
-        return wanted.includes('en')?list(n.children):'""';
+        return wanted.includes(selectedLanguage)?list(n.children):'""';
       }
       // castext2/blocks/hint.block.php: a details element that the learner opens.
       if(n.name==='hint'){
@@ -395,5 +423,5 @@ export function compileIR(question,{includes={}}={}){
   for(const input of question.inputs)if(input.type==='parsons'&&!parsonsBlocks.has(input.name))
     fail('question/questiontext','the input '+input.name+' is of the type parsons and the question text has no [[parsons input="'+input.name+'"]] block');
   return {schema:1,...(boards?{boards}:{}),...(parsonsBlocks.size?{parsonsInputs:[...parsonsBlocks]}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
-    authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',messages:data.messages,latexReplacements:latexReplacements()}};
+    authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',...(usedLanguages.length?{selected:selectedLanguage,used:usedLanguages}:{}),messages:data.messages,latexReplacements:latexReplacements()}};
 }

@@ -171,7 +171,7 @@ def request(payload):
         if os.environ.get('CTM_CHECKERS_WHEEL'):
             folder = Path(os.environ['CTM_CHECKERS_WHEEL']).resolve().parent
         try:
-            backend = NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot'))
+            backend = NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot'),language=payload.get('language'))
             result = resolve(payload,backend=backend)
             # Embedded question files are decoded at build time; the page's filter adds them to the site.
             files = backend.file_resources()

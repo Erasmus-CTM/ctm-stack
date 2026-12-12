@@ -61,12 +61,12 @@ def make(inputs,prts,**kwargs):
     return xml
 
 
-def run(tmp_path,xml,scenarios,seed=1):
+def run(tmp_path,xml,scenarios,seed=1,language=None):
     # The request is what NativeBackend sends the compiler (compile-question.mjs); scenarios run on the same engine.
     path=tmp_path/'question.xml';path.write_text(xml)
     from ctm_checkers.stack.importer import import_xml  # noqa: F401  (the frontend imports it)
     question,source=compiler.model(path,'Parity')
-    compiled=compiler.compile_model(question)
+    compiled=compiler.compile_model(question,language=language)
     folder=Path(FOLDER).resolve()
     descriptor=json.loads((folder/'checkers.json').read_text())
     wheel,wheel_hash=compiler.checker_part(folder)

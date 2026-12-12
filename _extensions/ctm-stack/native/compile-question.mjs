@@ -228,7 +228,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     else {
       let raw='';for await(const chunk of process.stdin){raw+=chunk;if(raw.length>16*1024*1024)throw new Error('Native preparation request exceeds 16 MiB');}
       const request=JSON.parse(raw);
-      process.stdout.write(JSON.stringify(process.argv.includes('--compile-ir')?compileIR(request.question,{includes:request.includes||{}}):await prepare(request))+'\n');
+      process.stdout.write(JSON.stringify(process.argv.includes('--compile-ir')?compileIR(request.question,{includes:request.includes||{},language:request.language||'en'}):await prepare(request))+'\n');
     }
   } catch(error){process.stderr.write('Native compiler: '+error.message+'\n');process.exitCode=1;}
 }

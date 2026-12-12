@@ -157,7 +157,7 @@ local function render(block)
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
     file=quarto.doc.input_file,label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
-    approval=ctm.variants.approval(),renderMode=mode,backend=cas,
+    approval=ctm.variants.approval(),renderMode=mode,backend=cas,language=documentLanguage,
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
