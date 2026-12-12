@@ -164,7 +164,11 @@ def site(tmp_path_factory):
     # A units input (batch 8): its validation names the units that were found, and the message of the filter 210 goes with a valid answer.
     units = make([input_xml('ans1', '3*m', type='units', mustverify='0', showvalidation='1', insertstars='5')],
                  [both('prt1', 'AlgEquiv', 'ans1', '3*m', '', 'Right units.', 'Wrong units.')])
-    return serve(project(tmp, {'units': units, 'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
+    # Batch 9: an information item (no input, no tree) and an input with allowempty that must verify.
+    info = make([], [], text='<p>An information item: {@2+2@}</p>')
+    allow = make([input_xml('ans1', 'EMPTYANSWER', options='allowempty', mustverify='1', showvalidation='1')],
+                 [both('prt1', 'AlgEquiv', 'ans1', 'EMPTYANSWER', '', 'Nothing was right.', 'Something was written.')])
+    return serve(project(tmp, {'info': info, 'allow': allow, 'units': units, 'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
                                **modes, **choices, **texts}, pages={'two': ['zforged', 'zafter']}))
 
 
@@ -173,10 +177,12 @@ def opened(site):
     with sync_playwright() as pw:
         browser = getattr(pw, os.environ.get('CTM_STACK_BROWSER', 'chromium')).launch(headless=True)
 
-        def open_page(label, block=None, watch=False):
+        def open_page(label, block=None, watch=False, init=None):
             # A script of the page that does not load: the service worker of the page (cross-origin isolation) would fetch it past the route.
             page = (browser.new_context(service_workers='block') if block else browser.new_context()).new_page()
             page.log = []
+            if init:
+                page.add_init_script(init)
             if block:
                 page.route(block, lambda route: route.abort())
             if watch:
@@ -626,3 +632,51 @@ def test_a_card_with_a_forged_place_does_not_stop_the_next_card(opened):
     assert not [line for line in page.log if line.startswith('pageerror')], page.log[-10:]
     # The computed TeX of card B is typeset without its link.
     assert page.evaluate('() => [...document.querySelectorAll(".HELM_keypoint a")].map(a => a.getAttribute("href"))') == []
+
+
+# The registrations of the page's store (CTMStore.register) as the card makes them, seen from the first byte of the page.
+SPY_STORE = """(() => {
+  window.__registered = [];
+  let store;
+  Object.defineProperty(window, 'CTMStore', {configurable: true, get() { return store; }, set(value) {
+    const register = value.register;
+    value.register = function (options) { window.__registered.push(options.id); return register.apply(this, arguments); };
+    store = value;
+  }});
+})();"""
+
+
+def started(page):
+    settled(page)
+    item = page.locator('.ctm-stack[data-backend="maxima"]').first
+    page.wait_for_function('() => !!document.querySelector(\'.ctm-stack[data-backend="maxima"]\')?.dataset.stackVariantId', timeout=240000)
+    return item
+
+
+def test_an_information_item_has_no_validate_or_check_button_and_registers_nothing(opened):
+    page = opened('info', init=SPY_STORE)
+    item = started(page)
+    item.locator('.stack-prompt').filter(has_text='An information item').wait_for(timeout=120000)
+    assert item.locator('.stack-validate').count() == 0 and item.locator('.stack-check').count() == 0
+    assert page.evaluate('() => window.__registered') == []
+    # a card with an input is registered, with its buttons
+    other = opened('main', init=SPY_STORE)
+    card(other)
+    assert other.evaluate('() => window.__registered') == ['main']
+    assert other.locator('.stack-check').count() == 1 and other.locator('.stack-validate').count() == 1
+
+
+def test_an_empty_answer_with_allowempty_is_submitted_and_graded_at_once(opened):
+    page = opened('allow')
+    item = card(page)
+    check = item.locator('.stack-check')
+    # nothing typed: the button works (STACK accepts an empty answer for this input), and the answer is graded without a validation first
+    assert not check.is_disabled()
+    check.click(timeout=240000)
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text='Nothing was right.').wait_for(timeout=120000)
+    # a typed answer must be validated first (mustverify), as any other
+    item.locator('.stack-answer[data-name="ans1"]').fill('x')
+    check.click()
+    item.locator('.stack-validation[data-name="ans1"]').filter(has_text='nterpreted').wait_for(timeout=60000)
+    check.click()
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text='Something was written.').wait_for(timeout=60000)
