@@ -74,6 +74,15 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def unsafe_asset_path(raw):
+    """A path of a runtime asset in the manifest is written with '/', relative, and stays inside the runtime folder; read as text, so that
+    a Windows runner (whose Path writes '\\') reads it as every other system does."""
+    if not isinstance(raw, str):
+        return True
+    path = PurePosixPath(raw)
+    return path.is_absolute() or '..' in path.parts or '\\' in raw
+
+
 def git_files(stack):
     """Exact Git blobs, rather than a possibly edited worktree."""
     names = subprocess.check_output(['git', '-C', str(stack), 'ls-tree', '-r', '--name-only', STACK, 'stack/maxima'], text=True).splitlines()
@@ -229,9 +238,9 @@ def build(stack, output, pin, encoded, record, archive_bytes):
         package.mkdir()
         shutil.copytree(unpacked / 'runtime', package / 'runtime')
         for item in manifest['runtimeAssets']:
-            p = Path(item['path'])
-            if p.is_absolute() or '..' in p.parts or '\\' in str(p):
+            if unsafe_asset_path(item['path']):
                 raise ValueError('Unsafe runtime asset path')
+            p = Path(item['path'])
             body = (package / 'runtime' / p).read_bytes()
             if len(body) != item['bytes'] or digest(body) != item['sha256']:
                 raise ValueError('Runtime asset differs from its manifest: ' + str(p))

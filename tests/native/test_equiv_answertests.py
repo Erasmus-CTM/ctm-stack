@@ -36,11 +36,14 @@ def test_every_row_of_equiv_and_equivfirst_grades_as_php_graded_it(tmp_path):
     sys.path.insert(0, str(HERE))
     import answertest_oracle as oracle
     found = rows()
+    # A test that ran before in the same process closed the grader it used and left it listed: this one starts its own.
+    oracle.SERVER.clear()
     try:
         outcomes = oracle.run_rows(found, tmp_path)
     finally:
         if oracle.SERVER:
             oracle.SERVER[0].close()
+            oracle.SERVER.clear()
     refusals = {tuple(row) for row in json.loads((HERE / 'answertest-expected-refusals.json').read_text())}
     bad, agree, refused = [], 0, 0
     for row, outcome in zip(found, outcomes):
