@@ -716,7 +716,7 @@
       const engineLocals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
         'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
-        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name))];
+        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', 'stack_seed', ...question.inputs.map(i => name(i.name))];
       // A question variable of the name of one of the program's own locals (simp, assume_pos, ...) is that local: the
       // author's assignment changes it for the rest of the program, and it ends with the block.
       const taken = new Set(engineLocals.map(l => l.split(':')[0]));
@@ -737,8 +737,8 @@
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
+        setup.push('stack_randseed('+variant.seed+')','stack_seed:'+variant.seed,...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', 'stack_seed:' + question.native.seed, ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
