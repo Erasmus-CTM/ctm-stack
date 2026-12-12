@@ -132,8 +132,12 @@ if (isMainThread) {
   for (const name of Object.keys(contrib).filter(n => n.startsWith('proofsamples/')))
     assert.ok(includeCompiled.includes('include-variables-' + name), name + ' no longer compiles');
   // The files that call functions that this build forbids to author text are refused as a whole.
-  for (const name of ['chemistry.mac', 'eigenlib.mac', 'matrix.mac', 'vectorspaces.mac'])
+  for (const name of ['chemistry.mac'])
     assert.ok(includeRefused.includes('include-variables-' + name), name + ' was included although it calls a function that is forbidden here');
+  // The files of the linear algebra libraries compile since batch 9: stack_linear_algebra_declare(true) is a statement of its own (it is put back after the
+  // program like stack_unit_si_declare), a block of a function may define a function that it declared with local(), and a file may give a symbol a function of TeX.
+  for (const name of ['eigenlib.mac', 'matrix.mac', 'vectorspaces.mac', 'vectorgeometry.mac'])
+    assert.ok(includeCompiled.includes('include-variables-' + name) && includeCompiled.includes('include-feedback-' + name), name + ' no longer compiles');
   // (2) The library functions that a file redefines (match_answer, proof_display, ...) are called by the author with values that are, or hold, a
   // forbidden function. The values that the compiler can see are refused; the others run, and the run-time check of the callee of apply and map
   // (also in the included text) must stop them with no output and no change of the global state.

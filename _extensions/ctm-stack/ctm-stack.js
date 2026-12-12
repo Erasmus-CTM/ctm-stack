@@ -1212,6 +1212,13 @@
     var parsonsEditors = new Map();
     var check = card.querySelector('.stack-check');
     var validate = card.querySelector('.stack-validate');
+    // An information item (no input and no response tree) has nothing to validate or to check: the card shows its text, and it records no result.
+    var informationItem = native(card) && !payload.common.inputs.length && !payload.common.checker
+      && !!(payload.backend && payload.backend.question && Array.isArray(payload.backend.question.prts) && !payload.backend.question.prts.length);
+    if (informationItem) {
+      [check, validate].forEach(function (button) { if (button) button.remove(); });
+      check = null; validate = null;
+    }
     if (check) check.disabled = true;
     // A cell is written as the student typed it, so that the engine can check each cell on its own (STACK
     // validates a matrix input cell by cell). A cell that cannot be one entry (unbalanced parentheses, or a
@@ -1254,10 +1261,11 @@
         return editor?editor.read().raw.some(function(value){return value.trim();}):answerOf(input).trim();
       });
     }
-    // What can be sent to be graded: an answer, or, with an input that has allowempty, an arrangement with nothing placed (STACK accepts an empty answer then).
+    // What can be sent to be graded: an answer, or, with an input that has allowempty, an empty answer (an arrangement with nothing placed, an empty
+    // box: STACK accepts an empty answer then).
     function canSubmit() {
       return hasAnswers() || Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function (input) {
-        return parsonsEditors.has(input) && parsonsAllowsEmpty(input.dataset.name);
+        return parsonsAllowsEmpty(input.dataset.name);
       });
     }
     function parsonsAllowsEmpty(name) {
@@ -1617,7 +1625,7 @@
       return result;
     }
     accessibility(); mountMatrices(); mountParsons();
-    if (!catalogReview && window.CTMStore && card.dataset.ctmSource) {
+    if (!catalogReview && !informationItem && window.CTMStore && card.dataset.ctmSource) {
       storeHandle = window.CTMStore.register({component: 'ctm-stack', id: card.dataset.ctmId, element: card,
         source: card.dataset.ctmSource, save: card.dataset.ctmSave !== 'false', variant: identity,
         allowProposals: true,
