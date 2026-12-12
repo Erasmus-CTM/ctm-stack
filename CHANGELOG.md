@@ -15,7 +15,7 @@ For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` sa
   general layer). (5) `scripts/measure/dyn.mjs` stops and replaces the shared Maxima session after a driver deadline (`scripts/measure/deadline.mjs`, `CTM_MEASURE_DEADLINE_MS`). Tests:
   `tests/native/test_php_parity_batch9.py` (the engine), the batch 9 cases of `author-compiler.test.mjs` and `author-safety.test.mjs`, `measure-deadline.test.mjs`; the new tests
   fail on the code of batch 8. Mutations of the new refusals and checks were each killed by a test, except the ones listed in `docs/native-authoring.qmd` (batch 9) as equivalent.
-  `pins.json` takes the ctm-checkers of this batch. 
+  `pins.json` takes the ctm-checkers of this batch. Subset measurement (seed 1; the full measurement is the coordinator's): of the 133 questions that did not pass with batch 8 and that this batch touches, 20 now pass (build 55 to 78, run 23, 3 of them fail their own tests); of 150 random questions that passed with batch 8, 149 pass and one (3.5.2.5, 13 to 93 s with batch 8) timed out at the 150 s deadline on a loaded machine and passes alone. 
 - **The drag-and-drop input on a phone.** `.github/pins.json` takes ctm-libs 0.9.1 (`180256b`): the widget stacks its regions below about
   32rem of its own width, takes taps as well as drags, hides the long keyboard instructions on touch screens and shows a hint in an
   empty answer. The `parsons` input, its answers and the STACK JSON are unchanged.
