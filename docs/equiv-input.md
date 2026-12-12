@@ -65,18 +65,27 @@ only on a page that has such an input.
 
 math-exercise has no Maxima of its own. A page with an equivalence reasoning cell loads the same runtime package as the cards (nothing for
 a page without one) and runs the same engine in `native/equiv-worker.js`, a sealed worker with three typed requests, `init`, `validate`
-and `grade`. Differences from a STACK response tree: one node, `ATEquiv` or `ATEquivFirst`, and, unless the cell says `final=false`,
-a check that the last line is equivalent to the last line of the model answer; the score is 0 or 1.
+and `grade`. Differences from a STACK response tree: one node, `ATEquiv` or `ATEquivFirst`, and, unless the cell says `final=none`
+or `final=equiv`, a check that the last line is the last line of the model answer in form (STACK's `ATEqualComAss`: the same expression up to the order of
+terms and factors, of the operands of `and`/`or` and of the sides of an equation); the score is 0 or 1.
 
 An argument is more than its result, so a cell asks for one by default. When the model answer has two lines that are not comments or more:
 
 * the first line of the answer must be the model answer's first line (`ATEquivFirst`, STACK's own test, in place of `ATEquiv`; a wrong first line is marked on
   the line, "You have used the wrong first line in your argument!"), and
-* the answer must have at least two lines that are not comments (`minlines`; a shorter answer is a valid answer that gets no marks, and says so).
+* the answer must have at least two lines that are not comments (`minlines`; a shorter answer is a valid answer that gets no marks, and says so), and
+* the last line must be the model answer's last line **in form**, not only equivalent to it (`final`, below).
+
+The check of the last line is by form because the first line of a correct argument is equivalent to its last: with every check by equivalence, an answer that
+writes the given first line again (`x^2-5*x+6=0` twice), or rewrites it once without solving anything (`2*x+3=7`, `7=2*x+3`), has full marks. By form, those answers
+are valid arguments that do not come to the model answer, and get no marks: the verdict of the grade has `last: false`. `x=3 or x=2` still ends the argument of the model
+answer `x=2 or x=3`. The option `final` has three values: `form` (the default; `true` is the same), `equiv` (the last line is equivalent to the model answer's last
+line, which a restated first line is: only for a cell that checks something else as well) and `none` (not checked; `false` is the same). Another value is `form`.
+A model answer of one line asks for form too (`x=2` is not `x=1+1` until the cell says `final=equiv`).
 
 The author turns the first off with `firstline=false` and sets the second with `minlines=0` (or another number, 0 to 20). `allowempty` is not an option of a cell: an
 empty answer is not graded, and the build stops if a cell asks for it. A model answer of one line asks for
-neither. (A cell that did not say asked for neither before this check was added: a one-line answer, the result alone, had full marks.) The options of the
+neither of these two. (A cell that did not say asked for neither before this check was added: a one-line answer, the result alone, had full marks.) The options of the
 cell are only read by the cell: a STACK question of a card has its own response tree and its own options.
 
 If STACK's answer test itself fails on an answer that the input admitted (a fault of the test, not of the lines), the answer has no marks and the cell says
@@ -120,7 +129,7 @@ have their own names) and downloads the copy that the first check uses; keep the
   a trigonometric function (`cos^2 x`), and, with `insertstars` 5, an operator word without its right-hand side (`x and`, read as `x*and`; the same for every
   input of the shared admission). Everything else that STACK refuses is refused here.
 * The widget says when the lines are checked: when the learner asks for the check (a card: Validate or Check; a cell: Check), not while typing.
-* The check of the last line against the model answer in math-exercise (`final`) has no counterpart in a STACK response tree.
+* The check of the last line against the model answer in math-exercise (`final`, by form unless the cell says otherwise) has no counterpart in a STACK response tree.
 * A comment breaks the chain for STACK's own tests: `ATEquiv` gives false for an argument that has one (STACK's documentation of the input
   says that comments stop automatic marking). A card shows what STACK shows. A math-exercise cell grades the lines that are not comments
   and shows them in the argument it gives back.

@@ -109,8 +109,14 @@ test('the options of the input become assignments of the session, and only boole
   assert.match(grade, /ATEquivFirst\(ctm_s,ctm_t,\[assumepos\]\)/);
   assert.match(equiv.gradeProgram(admitted, {calculus: true, assumereal: true, teacher: '[x=1]'}), /ATEquiv\(ctm_s,ctm_t,\[assumereal,calculus\]\)/);
   assert.match(equiv.gradeProgram(admitted, {teacher: '[x=1]'}), /ATEquiv\(ctm_s,ctm_t,\[\]\)/);
-  assert.ok(!equiv.gradeProgram(admitted, {final: false, teacher: '[x=1]'}).includes('stack_eval_equiv_arg'));
-  assert.ok(equiv.gradeProgram(admitted, {teacher: '[x=1]'}).includes('stack_eval_equiv_arg'));
+  // the check of the last line: by form unless the cell says otherwise (an equivalent last line is what every argument's first line is)
+  const none = equiv.gradeProgram(admitted, {final: false, teacher: '[x=1]'}), byForm = equiv.gradeProgram(admitted, {teacher: '[x=1]'}), byEquiv = equiv.gradeProgram(admitted, {final: 'equiv', teacher: '[x=1]'});
+  assert.ok(!none.includes('stack_eval_equiv_arg') && !none.includes('ATEqualComAss'));
+  assert.ok(byForm.includes('ATEqualComAss(') && !byForm.includes('stack_eval_equiv_arg'));
+  assert.ok(byEquiv.includes('stack_eval_equiv_arg') && !byEquiv.includes('ATEqualComAss'));
+  assert.ok(equiv.gradeProgram(admitted, {final: 'form', teacher: '[x=1]'}).includes('ATEqualComAss('));
+  assert.ok(equiv.gradeProgram(admitted, {final: 'x;:lisp', teacher: '[x=1]'}).includes('ATEqualComAss('), 'a value that is not known is the strict one');
+  assert.ok(!equiv.gradeProgram(admitted, {final: 'x;:lisp', teacher: '[x=1]'}).includes(':lisp'));
   // the number of variables to check is a whole number
   assert.match(equiv.validationProgram(admitted, {checkvars: 2, teacher: '[]'}), /,ctm_t,2,/);
   assert.match(equiv.validationProgram(admitted, {checkvars: '1;:lisp', teacher: '[]'}), /,ctm_t,0,/);

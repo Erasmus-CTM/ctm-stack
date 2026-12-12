@@ -59,6 +59,44 @@ test('every step valid but a last line that is not the model answer\'s is not fu
   assert.equal((await grade('x^2-1=0\nx=-1 or x=1', {}, MODEL)).passed, true, 'the same last line, written the other way round');
 });
 
+// Trivial arguments (the audit of 2026-12-12, F02): the first line of a correct argument is equivalent to its last, so a check of the last line by
+// equivalence took the first line written again. The default is the form of the model answer's last line (up to commutativity and associativity).
+const TRIVIAL = [
+  ['the given first line restated', 'x^2-5*x+6=0\nx^2-5*x+6=0', 'x^2-5*x+6=0\n(x-2)*(x-3)=0\nx=2 or x=3'],
+  ['one rewrite that solves nothing', '2*x+3=7\n7=2*x+3', '2*x+3=7\n2*x=4\nx=2'],
+  ['a rewrite of the first line', 'x^2-1=0\nx^2=1', MODEL],
+  ['an expression written again', '(x+1)^2\n(x+1)^2', '(x+1)^2\n(x+1)*(x+1)\nx^2+2*x+1'],
+  ['a step on the way that is not the end', 'x^2-1=0\n(x-1)*(x+1)=0', MODEL],
+  ['the last line is the model answer\'s first', 'x^2-1=0\nx^2-1=0\nx^2-1=0', MODEL],
+];
+for (const [what, answer, teacher] of TRIVIAL) {
+  test('an argument that does not come to the form of the model answer is not full marks: ' + what, async () => {
+    const graded = await grade(answer, {}, teacher);
+    assert.equal(graded.status, 'graded');
+    assert.deepEqual([graded.passed, graded.score, graded.last], [false, 0, false], 'every step is an equivalence, the last line is not the model answer\'s');
+    // final=none is the author's choice to ask for the steps only, final=equiv the earlier check by equivalence: both take it, which is why neither is the default
+    assert.equal((await grade(answer, {final: 'equiv'}, teacher)).passed, true);
+    assert.equal((await grade(answer, {final: false}, teacher)).passed, true);
+  });
+}
+
+test('the model answers, and an argument that comes to the same form up to commutativity and associativity, are full marks', async () => {
+  for (const [, , teacher] of TRIVIAL) assert.equal((await grade(teacher, {}, teacher)).score, 1, teacher);
+  const reorder = await grade('x^2-1=0\n(x-1)*(x+1)=0\nx=-1 or x=1', {}, MODEL);
+  assert.deepEqual([reorder.passed, reorder.last], [true, true]);
+  assert.equal((await grade('x^2-5*x+6=0\nx=3 or x=2', {}, 'x^2-5*x+6=0\n(x-2)*(x-3)=0\nx=2 or x=3')).passed, true, 'a step less than the model answer, the same end');
+  assert.equal((await grade('(x+1)^2\n1+2*x+x^2', {}, '(x+1)^2\n(x+1)*(x+1)\nx^2+2*x+1')).passed, true, 'the terms in another order');
+});
+
+test('the check of the last line has three values: form (default), equiv and none', async () => {
+  const teacher = 'x^2-1=0\nx=1 or x=-1';
+  assert.deepEqual([(await grade('x^2-1=0\nx^2=1', {final: 'form'}, teacher)).passed, (await grade('x^2-1=0\nx^2=1', {final: true}, teacher)).passed], [false, false]);
+  assert.equal((await grade('x^2-1=0\nx^2=1', {final: 'equiv'}, teacher)).passed, true);
+  // an unknown value is the strict check, and the three values are all that the grade reports: with none, no verdict on the last line
+  assert.equal((await grade('x^2-1=0\nx^2=1', {final: 'x;:lisp'}, teacher)).passed, false);
+  assert.equal((await grade('x^2-1=0\nx^2=1', {final: 'none'}, teacher)).last, null);
+});
+
 test('mixing reasoning by equivalence with rewriting is not valid input, and is not graded', async () => {
   const answer = 'x^2-1=0\n= (x-1)*(x+1)\nx=1';
   const checked = await validate(answer);
@@ -147,7 +185,7 @@ test('a model answer that is not valid is the author\'s fault, not the learner\'
 
 test('options that are not booleans or small whole numbers are not taken for them', async () => {
   const o = equiv.optionsOf({comments: 'true', firstline: 1, assumepos: 'x;:lisp', checkvars: '1', insertstars: 9, final: 0, hideequiv: true});
-  assert.deepEqual(o, {comments: false, firstline: false, hideequiv: true, hidedomain: false, assumepos: false, assumereal: false, calculus: false, forbidfloat: false, final: true, firstlineGiven: false, minlines: null, insertstars: 0, checkvars: 0});
+  assert.deepEqual(o, {comments: false, firstline: false, hideequiv: true, hidedomain: false, assumepos: false, assumereal: false, calculus: false, forbidfloat: false, final: 'form', firstlineGiven: false, minlines: null, insertstars: 0, checkvars: 0});
 });
 
 test('an expression chain shows its check marks, and a domain is shown in full (the display vocabulary has \\checkmark and \\not)', async () => {
@@ -188,8 +226,10 @@ test('a one-line answer is not full marks for an argument; the first line is the
 
 test('a model answer of one expression asks for neither the first line nor a second line, whatever comments it holds', async () => {
   // the first line of the answer is only checked against a model of two lines or more: `1+1` is another first line than `2`, and an equivalent one
-  const loose = await grade('x=1+1', {}, 'x=2');
+  // (the last line is the form of the model's, a cell that only asks for the value says final=equiv)
+  const loose = await grade('x=1+1', {final: 'equiv'}, 'x=2');
   assert.deepEqual([loose.status, loose.passed], ['graded', true]);
+  assert.equal((await grade('x=1+1', {}, 'x=2')).passed, false, 'the last line has the form of the model answer\'s by default');
   // a comment of the model is no line of the argument: one expression line asks for one line
   const commented = await grade('x=2', {comments: true}, '"the answer"\nx=2');
   assert.deepEqual([commented.status, commented.passed], ['graded', true]);

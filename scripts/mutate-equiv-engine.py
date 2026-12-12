@@ -45,10 +45,17 @@ MUTANTS = {
     'simp-on-in-validation': ("'stack_calculus:' + bool(options.calculus), 'simp:false',\n      'ctm_r:ctm_classified_errcatch(' + block([], statements)", "'stack_calculus:' + bool(options.calculus), 'simp:true',\n      'ctm_r:ctm_classified_errcatch(' + block([], statements)"),
     'faults-not-classified': ("'ctm_r:ctm_classified_errcatch(' + block([], statements) + ')',", "'ctm_r:[\"ok\"," + "' + block([], statements) + ']',"),
     # --- grading
-    'last-line-not-required': ("(o.final === false || value.final === 'true')", "true"),
+    'last-line-not-required': ("(o.final === 'none' || value.final === 'true')", "true"),
+    'last-line-by-equivalence': ("ctm_c:errcatch(' + (final === 'equiv'", "ctm_c:errcatch(' + (final !== 'none'"),
+    'last-line-form-result-read-as-equivalence': ("(final === 'equiv' ? 'first' : 'second')", "'first'"),
+    'last-line-form-not-compared': ("'ATEqualComAss(' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'", "'ATEqualComAss(' + strip + '(last(' + lines('ctm_t') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'"),
+    'last-line-unknown-value-is-lenient': ("value === false ? 'none' : 'form'; }", "value === false ? 'none' : 'equiv'; }"),
+    'last-line-true-is-none': ("value === 'form' ? value : value === false ? 'none' : 'form'", "value === 'form' ? value : value !== true ? 'none' : 'form'"),
+    'last-line-comments-count': ("strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'", "strip + '(last(ctm_s)),' + strip + '(last(' + lines('ctm_t') + ')))'"),
     'comments-not-ignored': ("ignoreComments: true", "ignoreComments: false"),
     'invalid-answers-are-graded': ("if (!checked.valid) return {status: 'invalid'", "if (false) return {status: 'invalid'"),
     'result-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.valid === true &&"),
+    'last-line-comments-count': 'the grade of a cell always runs with ignoreComments, which has taken the comments out of both arguments before the last line is read',
     'validity-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.result === 'true' &&"),
     'blank-is-graded': ("if (answer.status === 'blank') return {status: 'blank', passed: false, score: 0, valid: false, input: null, argument: ''};", ""),
     # --- what the page typesets
