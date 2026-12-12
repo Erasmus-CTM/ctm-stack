@@ -20,7 +20,7 @@ On SymPy, 23 of 35 pass. 23 pass on both, 10 pass only on Maxima, and 0 pass onl
 | AlgMap-1.5 | [Passes](../corpus.qmd#algmap-1-5) | [Passes](#algmap-1-5) | [Download](../questions/corpus/AlgMap-1-5.xml) |
 | AlgMap-1.6 | [Passes](../corpus.qmd#algmap-1-6) | [Passes](#algmap-1-6) | [Download](../questions/corpus/AlgMap-1-6.xml) |
 | AlgMap-2.1 | [Passes](../corpus.qmd#algmap-2-1) | [Passes](#algmap-2-1) | [Download](../questions/corpus/AlgMap-2-1.xml) |
-| AlgMap-2.5 | [Passes](../corpus.qmd#algmap-2-5) | [Passes](#algmap-2-5) | [Download](../questions/corpus/AlgMap-2-5.xml) |
+| AlgMap-2.5 | [Passes](../corpus.qmd#algmap-2-5) | [Passes, with a caveat](#algmap-2-5) | [Download](../questions/corpus/AlgMap-2-5.xml) |
 | AlgMap-3.1 | [Cannot import](../corpus.qmd#algmap-3-1) | [Passes](#algmap-3-1) | [Download](../questions/corpus/AlgMap-3-1.xml) |
 | AlgMap-3.3 | [Cannot prepare](../corpus.qmd#algmap-3-3) | [Passes](#algmap-3-3) | [Download](../questions/corpus/AlgMap-3-3.xml) |
 | AlgMap-4.1 | [Passes](../corpus.qmd#algmap-4-1) | [Passes](#algmap-4-1) | [Download](../questions/corpus/AlgMap-4-1.xml) |
@@ -97,7 +97,7 @@ Algebra Refresher / 02 Factorisation of whole numbers · 1 answer field · 2 aut
 
 Algebra Refresher / 02 Factorisation of whole numbers · 1 answer field · 2 author tests.
 
-This is the original, with the authoring defect that the [corpus page](../corpus.qmd#algmap-2-5) describes: a response tree that gives full marks to answers that it should refuse. The build stops on such a question unless its card says `accept-overmark: true`, as this one does; the answers 0 and 1 are then reported as warnings.
+**An authoring defect in this original.** Its scoring tree gives full marks to answers that it should refuse (the answers 0 and 1 score full marks), as the README of this repository says of AlgMap-2.5. The build stops on such a question unless its card says `accept-overmark: true`, as this one does; the answers are then reported as warnings.
 
 ```{.stack-question}
 #| file: ../questions/corpus/AlgMap-2-5.xml
