@@ -25,8 +25,8 @@ MUTANTS = {
     'let-line-from-raw-text': ("return 'stacklet(' + source(line.tree.children[0]) + ',' + source(line.tree.children[1]) + ')';", "return 'stacklet(' + line.raw + ')';"),
     'refused-lines-go-on': ("if (bad.length || result.lines.length === 0) return", "if (false) return"),
     'forbidfloat-ignored': ("if (options.forbidfloat && visit(tree)", "if (false && visit(tree)"),
-    'comments-always-allowed-validate': ("comments: o.comments, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {state", "comments: true, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {state"),
-    'comments-always-allowed-grade': ("comments: o.comments, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {status", "comments: true, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {status"),
+    'comments-always-allowed-validate': ("comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {state", "comments: true, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {state"),
+    'comments-always-allowed-grade': ("comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status", "comments: true, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status"),
     'model-answer-without-comments': ("{insertstars: o.insertstars, comments: true});\n      if (result.status !== 'admitted') throw authorFault", "{insertstars: o.insertstars, comments: o.comments});\n      if (result.status !== 'admitted') throw authorFault"),
     'model-answer-fault-is-the-learners': ("throw authorFault('The model answer", "throw new Error('The model answer"),
     # --- options
@@ -35,7 +35,7 @@ MUTANTS = {
     'insertstars-not-bounded': ("out.insertstars = Number.isInteger(input.insertstars) && input.insertstars >= 0 && input.insertstars <= 5 ? input.insertstars : 0;", "out.insertstars = input.insertstars;"),
     'checkvars-not-bounded': ("out.checkvars = Number.isInteger(input.checkvars) && input.checkvars >= 0 && input.checkvars <= 20 ? input.checkvars : 0;", "out.checkvars = input.checkvars;"),
     'checkvars-written-raw': ("checkvars = Number.isInteger(options.checkvars) ? options.checkvars : 0;", "checkvars = options.checkvars;"),
-    'options-of-the-page-not-read': ("const o = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: o.insertstars, comments: o.comments, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {status", "const o = request.options, answer = admit(admission, request.answer, {insertstars: o.insertstars, comments: o.comments, forbidfloat: o.forbidfloat});\n      if (answer.status === 'blank') return {status"),
+    'options-of-the-page-not-read': ("const given = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: given.insertstars, comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status", "const given = request.options, answer = admit(admission, request.answer, {insertstars: given.insertstars, comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status"),
     # --- state between checks
     'assumptions-set-before-the-model-answer': ("'ctm_t:' + (options.teacher || '[]'), 'assume_pos:' + bool(options.assumepos), 'assume_real:' + bool(options.assumereal), 'stack_calculus:' + bool(options.calculus), 'simp:false',", "'assume_pos:' + bool(options.assumepos), 'assume_real:' + bool(options.assumereal), 'stack_calculus:' + bool(options.calculus), 'ctm_t:' + (options.teacher || '[]'), 'simp:false',"),
     'assumptions-global-in-validation': ("'ctm_res', 'ctm_arg', 'ctm_first', 'ctm_note', 'ctm_stream', 'ctm_line', 'assume_pos', 'assume_real', 'stack_calculus',", "'ctm_res', 'ctm_arg', 'ctm_first', 'ctm_note', 'ctm_stream', 'ctm_line',"),
@@ -58,6 +58,25 @@ MUTANTS = {
     'argument-tex-unchecked': ("return safeTeX(tex) ? {html:", "return true ? {html:"),
     'argument-html-unescaped': ("\\\\[' + escape(tex) + '\\\\]</span>'", "\\\\[' + tex + '\\\\]</span>'"),
     'tex-of-lines-unchecked': ("const tex = raw => { const out = tidy(String(raw ?? ''), context.compiled); return safeTeX(out) ? out : ''; };", "const tex = raw => tidy(String(raw ?? ''), context.compiled);"),
+    # --- the fixes of the review: the markers of STACK's TeX, a test that fails, the argument that has two lines and starts right, TeX that is the learner's own
+    'markers-not-replaced': ("const tidy = text => table.reduce((out, [key, value]) => out.split(key).join(String(value)), String(text));", "const tidy = text => String(text);"),
+    'markers-not-replaced-in-the-argument-of-the-grade': ("const shown = found ? tidy(found[1]) : ''", "const shown = found ? found[1] : ''"),
+    'fault-of-the-test-throws': ("if (value.internal) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};", "if (value.internal) throw Object.assign(new Error('x'), {kind: 'runtime', code: 'equiv-internal'});"),
+    'fault-of-the-test-is-a-mark': ("if (value.internal) return {status: 'graded', passed: false, score: 0,", "if (value.internal) return {status: 'graded', passed: true, score: 1,"),
+    'first-line-default-off': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "if (!o.firstlineGiven) o.firstline = false;"),
+    'first-line-default-over-the-cell': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "o.firstline = steps >= 2;"),
+    'first-line-default-even-for-one-line': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "if (!o.firstlineGiven) o.firstline = true;"),
+    'minlines-default-zero': ("o.minlines = steps >= 2 ? 2 : 0;", "o.minlines = 0;"),
+    'minlines-default-two-for-one-line': ("o.minlines = steps >= 2 ? 2 : 0;", "o.minlines = 2;"),
+    'minlines-default-over-the-cell': ("if (o.minlines === null) o.minlines = steps >= 2 ? 2 : 0;", "o.minlines = steps >= 2 ? 2 : 0;"),
+    'minlines-not-applied': ("if (steps < o.minlines) return", "if (false) return"),
+    'minlines-counts-comments-of-the-answer': ("const steps = answer.lines.filter(line => line.kind !== 'comment').length;", "const steps = answer.lines.length;"),
+    'minlines-counts-comments-of-the-model': ("steps = model.lines.filter(line => line.kind !== 'comment').length;", "steps = model.lines.length;"),
+    'minlines-not-bounded': ("input.minlines >= 0 && input.minlines <= 20 ? input.minlines : null", "true ? input.minlines : null"),
+    'short-answer-is-full-marks': ("passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true", "passed: true, score: 1, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true"),
+    'tex-of-the-learner-is-typeset': ("if (bad && TEXISH.test(String(line.raw))) out.plain = true;", ""),
+    'tex-of-the-learner-only-with-a-dollar': ("const TEXISH = /[\\\\$]/;", "const TEXISH = /[$]/;"),
+    'plain-messages-never': ("plainMessages: lines.some(line => line.plain === true)};", "plainMessages: false};"),
 }
 # Mutants that cannot change a verdict, with the reason.
 EQUIVALENT = {

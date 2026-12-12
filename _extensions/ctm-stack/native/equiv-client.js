@@ -7,7 +7,8 @@
   // The folder that serves this script: the worker and the runtime package are beside it.
   const HOME=root.document&&root.document.currentScript&&root.document.currentScript.src?new URL('./',root.document.currentScript.src).href:null;
   const clients=new Map();
-  const IDLE_MS=120000,INIT_MS=180000,CALL_MS=60000;
+  // A check of the lines (validate) is short work on a line that a learner can read; a line that takes longer is too large. The grade has more room.
+  const IDLE_MS=120000,INIT_MS=180000,CALL_MS={validate:30000,grade:60000};
   const fault=(message,code='equiv-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
   function open(config){
     let child=null,ready=null,sequence=0,epoch=0,idle=0;
@@ -50,7 +51,7 @@
     }
     async function call(type,request){
       await start();touch();
-      return rpc({type,request},CALL_MS);
+      return rpc({type,request},CALL_MS[type]||60000);
     }
     return {
       validate:request=>call('validate',request),

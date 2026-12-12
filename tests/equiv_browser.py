@@ -150,7 +150,7 @@ def test_a_chain_of_equivalent_steps_has_full_marks_with_the_argument_of_stack(p
     shown = page.locator('.ctm-stack .stack-prt-feedback').first.inner_html()
     assert 'color: green' in shown and 'color: red' not in shown
     assert page.locator('.ctm-stack .ctm-equiv-row[data-state="valid"]').count() == 3
-    shot(page, 'card-correct-desktop.png')
+    shot(page, 'card-v2-correct-desktop.png')
     assert not problems(page), page.log
 
 
@@ -162,7 +162,7 @@ def test_a_wrong_step_is_a_valid_answer_that_is_marked_down_and_shows_where_it_b
     argument = page.locator('.ctm-stack .stack-prt-feedback').first
     assert 'color: red' in argument.inner_html() and 'mjx-c21D0' in argument.inner_html()          # the sign of an implication that holds one way only
     assert argument.locator('script, img, iframe, a').count() == 0
-    shot(page, 'card-wrong-step-desktop.png')
+    shot(page, 'card-v2-wrong-step-desktop.png')
     assert not problems(page), page.log
 
 
@@ -200,7 +200,7 @@ def test_the_boxes_fit_a_phone_and_a_desktop(site, device, width):
         page.keyboard.type('x=1 or x=-1', delay=2)
         assert check(page) == 'correct'
         assert page.evaluate('() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1'), 'sideways scroll after the check'
-        shot(page, 'card-%s.png' % (device.replace(' ', '-').lower() if device else 'desktop'))
+        shot(page, 'card-v2-%s.png' % (device.replace(' ', '-').lower() if device else 'desktop'))
         assert not problems(page), page.log
 
 
@@ -211,3 +211,56 @@ def test_a_page_without_the_widget_says_so_in_place_of_the_input(site):
         assert 'Update CTM Assessment' in notice.text_content(), notice.text_content()
         assert page.locator('.ctm-stack .stack-equiv').count() == 0
         assert page.locator('.ctm-stack .stack-check').is_disabled()
+
+
+def test_a_refusal_that_echoes_tex_of_the_learner_is_plain_text_not_typeset(page):
+    write(page, ['x^2-1=0', 'x+y z\\(q\\)=0'])
+    validate(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="invalid"] .ctm-equiv-message', timeout=240000)
+    message = page.locator('.ctm-stack .ctm-equiv-row[data-state="invalid"] .ctm-equiv-message').first
+    assert message.locator('mjx-container, math, .katex').count() == 0, message.inner_html()
+    assert '\\(q\\)' in message.text_content(), message.text_content()          # the learner's own delimiters, shown as they are written
+    assert not problems(page), page.log
+
+
+def test_no_green_tick_beside_a_step_that_is_marked_wrong(page):
+    write(page, ['x^2-1=0', 'x=1'])
+    check(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-step="wrong"]', timeout=120000)
+    row = page.locator('.ctm-stack .ctm-equiv-row[data-step="wrong"]').first
+    assert row.locator('.ctm-equiv-mark').evaluate('node => getComputedStyle(node).visibility') == 'hidden'
+    assert 'mjx-c21D0' in row.inner_html(), 'the red arrow stays'
+    assert page.locator('.ctm-stack .ctm-equiv-row[data-step="wrong"]').count() == 1
+    assert page.locator('.ctm-stack .ctm-equiv-row[data-state="valid"]:not([data-step="wrong"]) .ctm-equiv-mark').first.evaluate('node => getComputedStyle(node).visibility') == 'visible'
+
+
+def test_an_expression_chain_shows_its_check_mark_and_a_domain_shows_in_full(page):
+    write(page, ['(x+1)^2', '= x^2+2*x+1'])
+    validate(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="valid"]', timeout=240000)
+    page.wait_for_function('() => document.querySelectorAll(".ctm-stack .ctm-equiv-row mjx-container").length >= 2', timeout=60000)
+    rows = page.locator('.ctm-stack .ctm-equiv-row')
+    assert 'mjx-c2713' in rows.nth(1).inner_html(), 'the check mark of an expression step'
+    assert 'untranslated' not in page.locator('.ctm-stack').inner_text().lower()
+    write(page, ['1/x=1', 'x=1'])
+    validate(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="valid"]', timeout=240000)
+    page.wait_for_function('() => { const d = document.querySelector(".ctm-stack .ctm-equiv-row .ctm-equiv-domain mjx-container"); return d && d.innerHTML.includes("mjx-c2209"); }', timeout=60000)
+    assert not problems(page), page.log
+
+
+def test_a_line_that_takes_too_long_to_check_says_it_is_too_large(site):
+    for page in open_page(site):
+        page.evaluate("""() => {
+            const post = Worker.prototype.postMessage, wait = window.setTimeout;
+            Worker.prototype.postMessage = function (message, ...rest) { if (window.__drop && message && message.type === 'validate') return; return post.call(this, message, ...rest); };
+            window.setTimeout = function (handler, ms, ...rest) { return wait.call(window, handler, window.__drop && ms === 30000 ? 50 : ms, ...rest); };
+        }""")
+        write(page, ['x^2-1=0', 'x=1'])
+        validate(page)
+        page.wait_for_selector('.ctm-stack .stack-result[data-state]:not([data-state="loading"])', timeout=240000)
+        page.evaluate('() => { window.__drop = true; }')
+        page.locator('.ctm-stack .ctm-equiv-input').first.type(' ')
+        validate(page)
+        page.wait_for_function('() => /too large to check/.test(document.querySelector(".ctm-stack .stack-result").innerText)', timeout=60000)
+        assert 'timed out' not in page.locator('.ctm-stack .stack-result').inner_text().lower()

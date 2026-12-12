@@ -229,3 +229,72 @@ test('the value of a test input with a plus/minus is written as a learner writes
   assert.equal(text, '(x-a)^2 = 4\nx-a = +-(2)\nx = a +- 2\ny = +-(sqrt(2)+3)\nx-3 = +-5\nz = +-(a+1)\nx = a+2 or x = a-2\nw = b+(-5)');
   for (const line of text.split('\n')) assert.equal(admit(line).status, 'admitted', line);
 });
+
+// ---- the fixes of the review of the batch (stub of the CAS: the verdicts are written here)
+const stubVerdict = {ok: true, lines: [['', 'x=1'], ['', 'x=1']], whole: '', rows: [[' ', 'x=1', ' '], ['\\color{green}{\\Leftrightarrow}', 'x=1', ' ']], display: '', argument: 'true', reasoning: 'true', firstline: 'true', note: ''};
+const stubbed = reply => equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : reply(program), admission, {schema: 1, language: 'en', messages: {}, latexReplacements: {'!LEFTSQ!': '\\left[', '!RIGHTR!': '\\right)', '!OR!': 'or'}});
+
+test('a fault of the answer test on an admitted answer is no mark and a message, never a fault of the worker', async () => {
+  const run = stubbed(() => ({internal: true}));
+  const graded = await run.grade({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}});
+  assert.deepEqual([graded.status, graded.passed, graded.score, graded.ungraded], ['graded', false, 0, true]);
+  assert.match(graded.message, /could not be graded/);
+  assert.ok(graded.input.valid, 'the lines themselves are valid input');
+  // a fault of the validation program is still the engine's
+  const broken = equiv.create(async () => ({internal: true}), admission, {messages: {}, latexReplacements: {}});
+  await assert.rejects(() => broken.validate({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}}), error => error.code === 'equiv-internal');
+});
+
+test('the markers of the TeX of STACK are replaced in the verdicts of a page without a question (the same table as the card)', async () => {
+  const marked = {...stubVerdict, rows: [[' ', 'x=1', '{\\color{blue}{!LEFTSQ!0,!RIGHTR!}}'], ['\\color{green}{\\Leftrightarrow}', 'x=1 !OR! x=2', ' ']], display: ''};
+  const run = equiv.create(async () => marked, admission, {messages: {}, latexReplacements: {'!LEFTSQ!': '\\left[', '!RIGHTR!': '\\right)', '!OR!': 'or'}});
+  const verdict = await run.validate({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}});
+  assert.equal(verdict.lines[0].domain, '{\\color{blue}{\\left[0,\\right)}}');
+  assert.equal(verdict.lines[1].tex, 'x=1 or x=2');
+  assert.ok(!JSON.stringify(verdict).includes('!LEFT'), 'no marker is left');
+});
+
+test('the language file of the page and the compiler of the card make the same replacements', () => {
+  return import('../../_extensions/ctm-stack/native/author-compiler.mjs').then(module => {
+    const file = JSON.parse(fs.readFileSync(new URL(native + 'equiv-language.json', import.meta.url), 'utf8'));
+    const compiled = module.compileIR({variables: 'x:1;', inputs: [], prts: [], qtests: [], questiontext: 'a', generalfeedback: '', specificfeedback: '', questionnote: ''});
+    assert.deepEqual(file.latexReplacements, compiled.language.latexReplacements);
+  });
+});
+
+test('an answer with fewer lines than the model answer, and one that starts elsewhere, are not full marks unless the cell turns that off', async () => {
+  const seen = [];
+  const run = stubbed(program => { seen.push(program); return {valid: true, result: 'true', note: '', feedback: '', final: 'true'}; });
+  const model = 'x^2=4\nx=2 or x=-2';
+  const short = await run.grade({answer: 'x^2=4', teacher: model, options: {}});
+  assert.deepEqual([short.status, short.passed, short.score, short.short], ['graded', false, 0, true]);
+  assert.ok(!seen.some(program => /ATEquiv/.test(program)), 'a short answer is not graded by the test');
+  assert.equal((await run.grade({answer: 'x^2=4', teacher: model, options: {minlines: 0}})).passed, true, 'the cell may turn the minimum off');
+  assert.equal((await run.grade({answer: 'x^2=4\nx=2 or x=-2', teacher: model, options: {}})).passed, true);
+  assert.equal((await run.grade({answer: '"a comment"\nx^2=4', teacher: model, options: {comments: true}})).short, true, 'a comment is no line of the argument');
+  assert.equal((await run.grade({answer: 'x=2', teacher: 'x=2', options: {}})).passed, true, 'a model answer of one line asks for one');
+  assert.equal((await run.grade({answer: 'x^2=4', teacher: model, options: {minlines: 3}})).minlines, 3);
+  // the first line: on by default for a model answer of two lines or more, off when the cell says so
+  assert.ok(seen.some(program => /ATEquivFirst/.test(program)));
+  seen.length = 0;
+  await run.grade({answer: 'x^2=4\nx=2 or x=-2', teacher: model, options: {firstline: false}});
+  assert.ok(seen.some(program => /ATEquiv\(/.test(program)) && !seen.some(program => /ATEquivFirst/.test(program)));
+});
+
+test('a refusal that echoes TeX of the learner is shown as plain text', () => {
+  const refusedTeX = admit('x+\\(y\\)');
+  const verdict = equiv.refused(refusedTeX);
+  assert.equal(refusedTeX.status, 'invalid');
+  assert.equal(verdict.lines[0].plain, true);
+  assert.equal(verdict.plainMessages, true);
+  const ordinary = equiv.refused(admit('x+'));
+  assert.equal(ordinary.lines[0].plain, undefined);
+  assert.equal(ordinary.plainMessages, false);
+});
+
+test('minlines is a whole number from 0 to 20, and anything else leaves the default of the model answer', () => {
+  for (const given of [-1, 21, 99, 2.5, '2', null, undefined, true]) assert.equal(equiv.optionsOf({minlines: given}).minlines, null, String(given));
+  for (const given of [0, 1, 2, 20]) assert.equal(equiv.optionsOf({minlines: given}).minlines, given);
+  assert.equal(equiv.optionsOf({firstline: false}).firstlineGiven, true);
+  assert.equal(equiv.optionsOf({firstline: 'false'}).firstlineGiven, false);
+});

@@ -19,7 +19,7 @@
     'le leq ge geq ne neq equiv approx sim simeq propto to rightarrow leftarrow ' +
     'longrightarrow longleftarrow Rightarrow Leftarrow Leftrightarrow iff mapsto ' +
     'in notin ni subset supset subseteq supseteq cup cap emptyset varnothing ' +
-    'land lor lnot neg wedge vee forall exists top bot ' +
+    'land lor lnot neg not wedge vee forall exists top bot checkmark ' +
     'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu ' +
     'xi omicron pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega ' +
     'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ' +

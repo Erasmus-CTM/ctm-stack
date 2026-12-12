@@ -1,5 +1,28 @@
 {
  "language": "en",
+ "latexReplacements": {
+  "!AND!": "and",
+  "!ANDOR!": "and/or confusion!",
+  "!ASSUMEPOSREALVARS!": "Assume +ve real vars",
+  "!ASSUMEPOSVARS!": "Assume +ve vars",
+  "!BOOLFALSE!": "False",
+  "!BOOLTRUE!": "True",
+  "!IMPLIES!": "implies",
+  "!LEFTR!": "\\left(",
+  "!LEFTSQ!": "\\left[",
+  "!LET!": "Let",
+  "!MISSINGVAR!": "Missing assignments",
+  "!NAND!": "nand",
+  "!NOR!": "nor",
+  "!NOT!": "not",
+  "!OR!": "or",
+  "!RIGHTR!": "\\right)",
+  "!RIGHTSQ!": "\\right]",
+  "!SAMEROOTS!": "(Same roots)",
+  "!XNOR!": "xnor",
+  "!XOR!": "xor",
+  "QMCHAR": "?"
+ },
  "messages": {
   "ATAddConst_Opt": "The answer test failed to execute correctly: please alert your teacher. There is something wrong with the options given to the AddConst answer test.",
   "ATAddConst_generic": "You included an additional constant, but you didn't simply add it!",

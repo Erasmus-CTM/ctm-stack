@@ -89,11 +89,14 @@
             return stopping;
           });
         }, ms);
+        // The check of the lines of an equivalence reasoning answer is short work on a line that a person can read: one that takes longer than half a
+        // minute is too large, and says so (the text of the equiv catalogue), not the generic message of the calculation.
+        var linesCheck = job.payload.type === 'validate' && !!job.card.querySelector('.stack-equiv');
         var limit = new Promise(function (_, reject) {
           ceiling = setTimeout(function () {
             state.restart('Calculation ceiling').catch(function () {});
-            reject({kind: 'runtime', code: 'stack-timeout', message: t(job.card, 'calculationTimeout'), restarted: true});
-          }, Math.max(120000, ms * 6));
+            reject({kind: 'runtime', code: 'stack-timeout', message: t(job.card, 'calculationTimeout'), restarted: true, tooLarge: linesCheck});
+          }, linesCheck ? 30000 : Math.max(120000, ms * 6));
         });
         var response = await Promise.race([adapter.request(job.payload), limit]);
         if (stopped) {
@@ -1350,7 +1353,7 @@
       if (!detail) return;
       var verdict = detail.equiv;
       if (detail.blank || !verdict) { editor.setValidation({seq: editor.seq, state: detail.blank ? 'blank' : 'error', lines: [], messages: []}); return; }
-      editor.setValidation({seq: editor.seq, state: detail.valid ? 'valid' : 'invalid', lines: verdict.lines, messages: verdict.messages});
+      editor.setValidation({seq: editor.seq, state: detail.valid ? 'valid' : 'invalid', lines: verdict.lines, messages: verdict.messages, plainMessages: verdict.plainMessages === true});
     }
     function mountMatrices() {
       card.querySelectorAll('.stack-matrix[data-name]').forEach(function (host, index) {
@@ -1594,7 +1597,10 @@
       } catch (error) {
         if (generation === version) {
           if (error.code === 'stack-stopped') message(resultBox, t(card, error.restarted ? 'stoppedRestarted' : 'stoppedInterrupted'), 'error');
-          else {
+          else if (error.code === 'stack-timeout' && error.tooLarge === true) {
+            var words = ''; try { words = window.CTMLocales.table('equiv', card.dataset.lang || 'en').checkTooLarge; } catch (reason) { /* the English text below */ }
+            message(resultBox, words || 'This line is too large to check. Make it shorter or simpler, and check again.', 'error');
+          } else {
             message(resultBox, error.kind === 'author' ? t(card, 'authorError', {reason: error.message || String(error)}) : t(card, 'errorCheck', {reason: error.message || String(error)}), 'error');
             if (error.kind !== 'author') {
               var retry = node('button', 'stack-retry', t(card, 'retryButton')); retry.type = 'button';

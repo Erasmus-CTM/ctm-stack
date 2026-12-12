@@ -30,6 +30,14 @@ pytestmark = [needs_php, needs_bundle]
 # The messages of the checks that the shared admission and STACK's security rules both make (the parser's own messages for text that is no
 # expression differ, as in test_php_parity_inputs.py).
 MESSAGES = re.compile(r'(You seem to be missing|Illegal spaces|Forbidden)')
+# The reasons for which the native admission accepts a line that STACK refuses (the others are refused by both; docs/equiv-input.md lists them):
+NATIVE_ACCEPTS = [
+    # the one filter that the engine does not port (025_no_trig_power); the shared admission of every input has the same gap
+    ('the power of a trigonometric function', lambda text, was: 'power of a trig function' in was),
+    # with the insertion of stars (insertstars 5) a word that is an operator in STACK's grammar, left without its right-hand side (`x and`), is read as a
+    # name between stars (x*and); the shared admission of every input reads it so
+    ('an operator word without an operand', lambda text, was: re.search(r'received "(and|or|nand|nor|xor|xnor|implies)"', was) is not None),
+]
 COMMENT_OK = re.compile(r"^[^\W_]*(?:[ .,;:!?'()\[\]+\-=*/@]|[^\W_])*$", re.UNICODE)
 
 
@@ -39,7 +47,8 @@ def responses(count, seed):
     # expression grammar that every input has, listed in docs/equiv-input.md; the lines here do not hold it.)
     expressions = [e for e in student_texts(400, seed) if not re.search(r'[0-9a-z]\s+\[', e)]
     expressions += ['x', '2', 'x^2-1', '(x-1)*(x+1)', 'sqrt(x)', '1/x', 'abs(x)', 'sin(x)', 'x>2', 'x<=3', 'x>1 and x<3', 'x=1 or x=2', 'x^2=4',
-                    'not (x=1)', 'x=1 and y=2', 'x#2', 'x^2>=0', 'ln(x)', 'e^x', 'x!=1', '[1,2]', '{1,2}', 'x=1,y=2']
+                    'not (x=1)', 'x=1 and y=2', 'x#2', 'x^2>=0', 'ln(x)', 'e^x', 'x!=1', '[1,2]', '{1,2}', 'x=1,y=2',
+                    '1e10', '2.5E-3', 'x*1e3', 'e10', 'x and', 'x or', 'x+"q"']
     comments = ['"a comment"', '"by squaring"', '"multiply both sides by 2"', '"x^2 = 4"', '"a\\b"', '"x{y}"', '"it\'s ok"', '"~"', '"a_b"',
                 '"50% of x"', '"$x$"', '"a # b"', '"<b>"', '"é"', '""', '"unfinished', 'text"', '"a" "b"', '"a"+1', '"a"=1']
 
@@ -64,7 +73,7 @@ def responses(count, seed):
             return rng.choice(['let x', 'let 2=3', 'let x=', 'let', 'let x<2', 'let a:3', 'let (x)=2', 'let x=1,y=2'])
         if roll < .96:
             return rng.choice(comments)
-        return rng.choice(['x=1;', 'a:3', 'x=?', 'x=(', ':lisp (x)', '?a', 'x=y\\z', 'x@y', 'x`y', "x'", '', ' ', '\t'])
+        return rng.choice(['x=1;', 'a:3', 'x=?', 'x=(', ':lisp (x)', '?a', 'x=y\\z', 'x@y', 'x`y', "x'", '', ' ', '\t', '= let x=1', '=let y = 2', 'x+"ab"=0', 'x="a"', '"a"+1', '= "a"+x', 'let x=1e10', '1e-3=x'])
 
     out = []
     for _ in range(count):
@@ -121,7 +130,7 @@ def compare(cases, reference, ours):
                 assert not admitted, (case, php_line, native_line)
                 continue
             if php_line['valid'] != admitted:
-                verdict.append((case, php_line['text'], php_line['string'] if php_line['valid'] else php_line['errors'], native_line['feedback'] or native_line['canonical']))
+                verdict.append((case, php_line['text'], php_line['string'] if php_line['valid'] else php_line['errors'], native_line['feedback'] or native_line['canonical'], php_line['valid']))
             elif admitted and comparable(php_line['string']) != comparable(native_string(native_line)):
                 string.append((case, php_line['string'], native_string(native_line)))
             elif (not admitted and native_line['kind'] == 'expression' and not php_line['text'].startswith('=') and MESSAGES.match(php_line['errors'])
@@ -135,16 +144,32 @@ def run_all(tmp_path, cases):
     return reference, native('equiv', cases)
 
 
+def unlisted_acceptances(verdict):
+    """The rows of the verdict differences on which the native admission accepts what STACK refuses, and no rule of NATIVE_ACCEPTS covers."""
+    return [(case, text, was) for case, text, was, now, php_valid in verdict
+            if not php_valid and not any(rule(text, str(was)) for _, rule in NATIVE_ACCEPTS)]
+
+
+def test_the_direction_check_sees_a_line_that_native_accepts_and_stack_refuses():
+    listed = ('c', 'x^2', 'Forbidden: power of a trig function sin', 'x^2', False)
+    operator = ('c', 'x and', 'Expected "(", received "and".', 'x*and', False)
+    unlisted = ('c', '1e10', 'Forbidden function: displaysci.', '1e10', False)
+    refused_by_native = ('c', 'x+"a"', 'x+"a"', 'A text in quotes ...', True)
+    assert unlisted_acceptances([listed, operator, refused_by_native]) == []
+    assert unlisted_acceptances([listed, unlisted, operator]) == [('c', '1e10', 'Forbidden function: displaysci.')]
+
+
 def classify(verdict):
     """The rows on which the verdicts differ, by the intended differences of the module docstring."""
     intended, other = [], []
-    for case, text, was, now in verdict:
+    for case, text, was, now, php_valid in verdict:
         refused_by_design = (
+            '"' in text or
             (text.startswith('"') and (not COMMENT_OK.match(text.strip('"')) or '"' in text[1:-1])) or
             '?' in text or text.count('"') % 2 == 1 or re.match(r'^let\b', text, re.I) is not None or re.search(r'(^|[^:<>=!])\ba\s*:\s*\d', text) is not None or ':' in text)
-        # the one filter that the engine does not port (025_no_trig_power); the shared admission of every input has the same gap
-        refused_by_design = refused_by_design or 'power of a trig function' in str(was)
-        (intended if refused_by_design else other).append((case, text, was, now))
+        # the lines on which the native admission accepts what STACK refuses are listed in NATIVE_ACCEPTS
+        refused_by_design = refused_by_design or any(rule(text, str(was)) for _, rule in NATIVE_ACCEPTS)
+        (intended if refused_by_design else other).append((case, text, was, now, php_valid))
     return intended, other
 
 
@@ -159,9 +184,11 @@ def test_the_lines_of_an_equivalence_reasoning_response_are_read_as_stack_reads_
     print(report)
     assert rows > 1500
     assert not other, (report, other[:6])
-    # Never the other way round without a reason: the native admission refuses only for the listed reasons, so what it accepts STACK accepts.
-    for case, text, was, now in intended:
-        assert not (was and False)
+    # The direction: the native admission may refuse what STACK accepts (the listed intended differences), but it accepts what STACK refuses only for the
+    # reasons in NATIVE_ACCEPTS. A row on which it does is a row of the verdict differences with STACK refusing.
+    unlisted = unlisted_acceptances(verdict)
+    assert not unlisted, (report, unlisted[:6])
+    # every rule of the list is needed by some row of the corpus in at least one mode (the list is not a place to hide new differences)
     assert len(string) <= rows * .01, (report, string[:6])
     assert len(message) <= rows * .10, (report, message[:6])
 

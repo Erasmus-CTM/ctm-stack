@@ -68,6 +68,20 @@ a page without one) and runs the same engine in `native/equiv-worker.js`, a seal
 and `grade`. Differences from a STACK response tree: one node, `ATEquiv` or `ATEquivFirst`, and, unless the cell says `final=false`,
 a check that the last line is equivalent to the last line of the model answer; the score is 0 or 1.
 
+An argument is more than its result, so a cell asks for one by default. When the model answer has two lines that are not comments or more:
+
+* the first line of the answer must be the model answer's first line (`ATEquivFirst`, STACK's own test, in place of `ATEquiv`; a wrong first line is marked on
+  the line, "You have used the wrong first line in your argument!"), and
+* the answer must have at least two lines that are not comments (`minlines`; a shorter answer is a valid answer that gets no marks, and says so).
+
+The author turns the first off with `firstline=false` and sets the second with `minlines=0` (or another number, 0 to 20). `allowempty` is not an option of a cell: an
+empty answer is not graded, and the build stops if a cell asks for it. A model answer of one line asks for
+neither. (A cell that did not say asked for neither before this check was added: a one-line answer, the result alone, had full marks.) The options of the
+cell are only read by the cell: a STACK question of a card has its own response tree and its own options.
+
+If STACK's answer test itself fails on an answer that the input admitted (a fault of the test, not of the lines), the answer has no marks and the cell says
+that it could not be graded; the worker is not harmed.
+
 | Part | Where it comes from |
 |---|---|
 | widget, its messages and styles | ctm-libs (`ctm.equiv.use()`), pinned in `.github/pins.json` |
@@ -84,16 +98,28 @@ that file against the hash the page was built with. Nothing is fetched from anot
 |---|---|
 | staged package | about 43 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
 | `maxima.wasm` | 20.6 MB, about 3.6 MB gzipped |
+| what a page downloads at the first check | about 26 MB uncompressed (the runtime files that the page serves), about 4 MB when the server compresses (gzip or brotli) |
 | start of a Maxima heap | about 13 s in Node on a development machine; a browser is of the same order the first time and faster from the cache |
 
 The runtime is requested when the first line is checked (not when the page loads), by one worker; the worker is released after two
-minutes without a request, and a failure replaces it. A page with no equivalence cell carries none of these files in its dependency list;
+minutes without a request, and a failure replaces it. The 4 MB assumes a server that compresses what it sends: GitHub Pages and the usual web servers do,
+a plain file share or `python -m http.server` do not, and then a learner downloads the 26 MB. For an exam, serve the site from a server that compresses (and
+open the page once before the exam so that the browser has the runtime in its cache); the page does not need the network after that. A page with a
+STACK card and an equivalence cell carries the runtime twice in `site_libs` (the dependency of the card and the dependency of the cell, `ctm-stack-equiv-<version>`,
+have their own names) and downloads the copy that the first check uses; keep the two on separate pages where the size matters. A page with no equivalence cell carries none of these files in its dependency list;
 `tests/browser/equiv.spec.mjs` of math-exercise checks that no request for them is made there.
 
 ## Differences from STACK
 
 * A comment is limited to the character set above (STACK sends any text to the typesetter as it is).
-* `let` needs `name = value`; `a:3`, `?`, a string with an odd number of quotes and control characters are refused.
+* `let` needs `name = value`, also after a leading `=` (`= let x=1` is refused, as STACK refuses it); `a:3`, `?`, a string with an odd number of quotes and
+  control characters are refused.
+* A text in quotes is a comment, and a comment is a line of its own: inside an expression (`x+"ab"=0`) it is refused, where STACK accepts it and cannot
+  grade it. A number in scientific notation (`1e10`, `2.5E-3`) is refused with STACK's own `displaysci` message.
+* The lines that the shared admission accepts and STACK refuses, the only ones (`tests/native/test_php_parity_equiv.py` asserts the direction): the power of
+  a trigonometric function (`cos^2 x`), and, with `insertstars` 5, an operator word without its right-hand side (`x and`, read as `x*and`; the same for every
+  input of the shared admission). Everything else that STACK refuses is refused here.
+* The widget says when the lines are checked: when the learner asks for the check (a card: Validate or Check; a cell: Check), not while typing.
 * The check of the last line against the model answer in math-exercise (`final`) has no counterpart in a STACK response tree.
 * A comment breaks the chain for STACK's own tests: `ATEquiv` gives false for an argument that has one (STACK's documentation of the input
   says that comments stop automatic marking). A card shows what STACK shows. A math-exercise cell grades the lines that are not comments

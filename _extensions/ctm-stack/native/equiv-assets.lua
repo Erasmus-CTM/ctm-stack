@@ -6,10 +6,21 @@
 --
 -- It registers the HTML dependency "ctm-stack-equiv": the equivalence client (a script that does nothing until the first check), the worker and the
 -- files that it imports, and the files of the owned Maxima runtime package. Everything is served from the site; nothing is fetched from another origin
--- when the page runs. (A page that also has a STACK card carries the runtime twice: the card's dependency has its own name.)
+-- when the page runs. The folder of the dependency is named after the version of this extension (ctm-stack-equiv-<version>), not the version that the
+-- caller passes. (A page that also has a STACK card carries the runtime twice: the card's dependency has its own name; docs/equiv-input.md.)
 local registered
 
 local function fail(message) error('ctm-stack equivalence assets: ' .. message, 0) end
+
+-- The version of the ctm-stack extension (its _extension.yml): the folder of the dependency in the site is named after it, as the folders of
+-- every other dependency are named after the version of the thing that ships the files.
+local function extensionVersion(folder)
+  local file = io.open(pandoc.path.join({folder, '_extension.yml'}), 'r')
+  if not file then return nil end
+  local text = file:read('*a')
+  file:close()
+  return ('\n' .. text):match('\nversion:%s*["\']?([%w%.%-%+]+)')
+end
 
 return function(spec)
   if registered then
@@ -37,7 +48,7 @@ return function(spec)
     end
     resources[#resources + 1] = {name = 'runtime-v3/' .. name, path = pandoc.path.join({runtime.root, name})}
   end
-  quarto.doc.add_html_dependency({name = 'ctm-stack-equiv', version = spec.version or '0',
+  quarto.doc.add_html_dependency({name = 'ctm-stack-equiv', version = extensionVersion(folder) or spec.version or '0',
     scripts = {{path = pandoc.path.join({folder, 'native', 'equiv-client.js'}), afterBody = true}},
     resources = resources})
   registered = runtime.packageHash

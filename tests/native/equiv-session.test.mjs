@@ -26,7 +26,8 @@ const grade = (answer, options, teacher = MODEL) => run.grade({answer, teacher, 
 
 test('the language file is the catalogue of the pinned STACK', () => {
   const data = JSON.parse(fs.readFileSync(new URL(native + 'compiler-data.json', import.meta.url), 'utf8'));
-  assert.deepEqual(language, {schema: 1, stackRevision: data.stackRevision, language: 'en', messages: data.messages});
+  assert.deepEqual({...language, latexReplacements: undefined}, {schema: 1, stackRevision: data.stackRevision, language: 'en', messages: data.messages, latexReplacements: undefined});
+  assert.equal(language.latexReplacements['!LEFTSQ!'], '\\left[', 'and the words of the markers of its TeX');
   assert.equal(language.stackRevision, require(native + 'stack-pin.js'));
 });
 
@@ -46,7 +47,7 @@ test('a step that is not an equivalence is a valid answer with no marks, and the
   const graded = await grade(answer);
   assert.deepEqual([graded.status, graded.passed, graded.score, graded.steps], ['graded', false, 0, false]);
   assert.match(graded.argument, /red.*Leftarrow/);
-  assert.match(graded.note, /^ATEquiv:/);
+  assert.match(graded.note, /^ATEquivFirst:/, 'the first line is checked by default (the model answer has more than one line)');
 });
 
 test('every step valid but a last line that is not the model answer\'s is not full marks, unless the cell says final=false', async () => {
@@ -70,7 +71,7 @@ test('mixing reasoning by equivalence with rewriting is not valid input, and is 
 
 test('the first line is the model answer\'s when the cell says firstline', async () => {
   const other = 'x^2-4=0\nx=2 or x=-2';
-  assert.equal((await validate(other)).valid, true);
+  assert.equal((await validate(other, {firstline: false})).valid, true);
   const checked = await validate(other, {firstline: true});
   assert.equal(checked.valid, false);
   assert.equal(checked.lines[0].state, 'invalid');
@@ -146,5 +147,50 @@ test('a model answer that is not valid is the author\'s fault, not the learner\'
 
 test('options that are not booleans or small whole numbers are not taken for them', async () => {
   const o = equiv.optionsOf({comments: 'true', firstline: 1, assumepos: 'x;:lisp', checkvars: '1', insertstars: 9, final: 0, hideequiv: true});
-  assert.deepEqual(o, {comments: false, firstline: false, hideequiv: true, hidedomain: false, assumepos: false, assumereal: false, calculus: false, forbidfloat: false, final: true, insertstars: 0, checkvars: 0});
+  assert.deepEqual(o, {comments: false, firstline: false, hideequiv: true, hidedomain: false, assumepos: false, assumereal: false, calculus: false, forbidfloat: false, final: true, firstlineGiven: false, minlines: null, insertstars: 0, checkvars: 0});
+});
+
+test('an expression chain shows its check marks, and a domain is shown in full (the display vocabulary has \\checkmark and \\not)', async () => {
+  const chain = '(x+1)^2\n= x^2+2*x+1';
+  const checked = await validate(chain, {}, chain);
+  assert.equal(checked.valid, true);
+  assert.equal(checked.lines[1].symbol, '\\color{green}{\\checkmark}');
+  assert.equal(checked.lines[1].tex, '=x^2+2\\cdot x+1');
+  assert.match(checked.display, /checkmark/);
+  const graded = await grade(chain, {}, chain);
+  assert.deepEqual([graded.passed, graded.steps, graded.last], [true, true, true]);
+  assert.match(graded.argument, /checkmark/);
+  const domain = await validate('1/x=1\nx=1', {}, '1/x=1\nx=1');
+  assert.match(domain.lines[0].domain, /\\not\\in/);
+  assert.match((await grade('1/x=1\nx=1', {}, '1/x=1\nx=1')).argument, /\\not\\in/);
+});
+
+test('the markers of the domain are the words of the page (the brackets of an interval), in the lines, the display and the argument of the grade', async () => {
+  const answer = 'sqrt(x)=2\nx=4', checked = await validate(answer, {}, answer);
+  assert.match(checked.lines[0].domain, /\\left\[ 0,\\, \\infty \\right\)/);
+  assert.ok(!JSON.stringify(checked).includes('!LEFT') && !JSON.stringify(checked).includes('!RIGHT'));
+  const graded = await grade(answer, {}, answer);
+  assert.ok(graded.argument.includes('\\left[') && !graded.argument.includes('!LEFT'));
+});
+
+test('a one-line answer is not full marks for an argument; the first line is the model answer\'s; the cell may turn both off', async () => {
+  const model = 'sqrt(x)=2\nx=4';
+  const one = await grade('sqrt(x)=2', {}, model);
+  assert.deepEqual([one.status, one.passed, one.score, one.short], ['graded', false, 0, true]);
+  const result = await grade('x=4', {}, model);
+  assert.deepEqual([result.status, result.passed, result.score], ['invalid', false, 0], 'only the result, a first line that is not the exercise\'s');
+  assert.match(result.input.lines[0].message, /wrong first line/);
+  const free = await grade('x=4', {firstline: false, minlines: 0}, model);
+  assert.deepEqual([free.status, free.passed], ['graded', true], 'with both off the result alone is what the test sees (the behaviour before the defaults)');
+  assert.equal((await grade('x=4', {firstline: false, minlines: 0}, 'x=4')).passed, true);
+  assert.equal((await grade(model, {}, model)).passed, true);
+});
+
+test('a model answer of one expression asks for neither the first line nor a second line, whatever comments it holds', async () => {
+  // the first line of the answer is only checked against a model of two lines or more: `1+1` is another first line than `2`, and an equivalent one
+  const loose = await grade('x=1+1', {}, 'x=2');
+  assert.deepEqual([loose.status, loose.passed], ['graded', true]);
+  // a comment of the model is no line of the argument: one expression line asks for one line
+  const commented = await grade('x=2', {comments: true}, '"the answer"\nx=2');
+  assert.deepEqual([commented.status, commented.passed], ['graded', true]);
 });
