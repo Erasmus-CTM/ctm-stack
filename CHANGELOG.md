@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **NOTICE states STACK's licence as STACK states it** (no behaviour change). `_extensions/ctm-stack/native/NOTICE` called STACK
+  "GPL-3.0-or-later". It now names the pinned commit and quotes what STACK's own texts say: COPYING.txt and the Readme (version 3), the
+  PHP headers ("either version 3 of the License, or (at your option) any later version") and the headers of the Maxima library files
+  ("the GNU General Public License version two"), with the copyright lines of those headers. `units-maximalocal.mac` is listed among the
+  STACK-derived files. `native/README.md` points to it. `tests/test_notice.py` keeps this in step.
 For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` says 0.4.0).
 
 - **STACK PHP parity, batch 9: information items, `allowempty` on algebraic and numerical inputs, `[[define]]`, `stack_linear_algebra_declare`, and the harness deadline.**

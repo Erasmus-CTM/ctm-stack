@@ -1,10 +1,30 @@
 STACK-derived native compiler files
 
-STACK (maths/moodle-qtype_stack), GPL-3.0-or-later, supplies the grammar,
-compiler/controller conventions, answer-test metadata and language data used by:
+STACK (https://github.com/maths/moodle-qtype_stack, commit
+33383047af39c204bf4442802a058f8b918b2b1b; compiler-provenance.json and
+stack-pin.json) supplies the grammar, compiler/controller conventions,
+answer-test metadata and language data used by:
   author-compiler.mjs, teacher-code.mjs, question-engine.js, prt_compiler.py, feedback.js,
-  maxima-parser.cjs, castext-parser.cjs, compiler-data.json.
-See compiler-provenance.json for exact upstream revision and source hashes.
-Our adaptations and Python compiler are AGPL-3.0-or-later; combined derived
-files carry AGPL-3.0-or-later AND GPL-3.0-or-later SPDX notices.
-compiler-data.json is generated STACK-derived metadata under GPL-3.0-or-later.
+  maxima-parser.cjs, castext-parser.cjs, compiler-data.json, units-maximalocal.mac.
+See compiler-provenance.json for the upstream files and their source hashes.
+
+What STACK's own texts say about its licence (the pinned revision, quoted as written):
+  COPYING.txt (shipped here as COPYING-STACK.txt): "GNU GENERAL PUBLIC LICENSE
+    Version 3, 29 June 2007". Readme.md: "The STACK source code is Licensed under
+    the GNU General Public, License Version 3".
+  The header of STACK's PHP files (for example stack/cas/casstring.units.class.php,
+    lang/en/qtype_stack.php): "either version 3 of the License, or (at your option)
+    any later version", with "This file is part of Stack" and, in the docblock,
+    the file's "@copyright" line (for example "@copyright 2012 The Open University"
+    in lang/en/qtype_stack.php).
+  The header of STACK's Maxima library files (stack/maxima/*.mac, including the files
+    that the runtime loads): "This program is free software: you can redistribute it
+    or modify it under the terms of the GNU General Public License version two.",
+    with "Copyright (C)" lines such as "Copyright (C) 2014 Chris Sangwin" (stackmaxima.mac).
+  The JSON files read by the compiler (stack/cas/security-map.json and the two
+    unicode tables) carry no header.
+  STACK's copyright holders are named in doc/en/About/Credits.md.
+
+Our adaptations and the Python compiler are AGPL-3.0-or-later. Files that combine
+both carry the SPDX line "AGPL-3.0-or-later AND GPL-3.0-or-later". compiler-data.json
+is generated from the STACK files listed in compiler-provenance.json.
