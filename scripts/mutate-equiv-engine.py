@@ -52,7 +52,8 @@ OTHER = {
 MUTANTS = {
     # --- learner text into the program
     'source-unquoted-validate': ("source = 'eval_string(' + q.quote(admitted.source) + ')'", "source = 'eval_string(' + admitted.source + ')'"),
-    'source-unquoted-grade': ("'ctm_s:eval_string(' + q.quote(admitted.source) + ')'", "'ctm_s:eval_string(' + admitted.source + ')'"),
+    'source-unquoted-grade': ("bool(options.calculus), 'ctm_s:eval_string(' + q.quote(admitted.source) + ')'", "bool(options.calculus), 'ctm_s:eval_string(' + admitted.source + ')'"),
+    'source-unquoted-form': ("'ctm_s:eval_string(' + q.quote(admitted.source) + ')', 'simp:false', 'ctm_form:'", "'ctm_s:eval_string(' + admitted.source + ')', 'simp:false', 'ctm_form:'"),
     'comment-unescaped': ("return q.studentString(line.raw.slice(1, -1));", "return '\"' + line.raw.slice(1, -1) + '\"';"),
     'line-from-raw-text': ("    return source(line.tree);\n  }\n\n  // The answer of an equivalence", "    return line.raw;\n  }\n\n  // The answer of an equivalence"),
     'prefix-line-from-raw-text': ("return 'stackeq(' + source(line.tree) + ')';", "return 'stackeq(' + line.raw + ')';"),
@@ -62,7 +63,7 @@ MUTANTS = {
     'comments-always-allowed-validate': ("comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {state", "comments: true, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {state"),
     'comments-always-allowed-grade': ("comments: given.comments, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status", "comments: true, forbidfloat: given.forbidfloat});\n      if (answer.status === 'blank') return {status"),
     'model-answer-without-comments': ("{insertstars: o.insertstars, comments: true});\n      if (result.status !== 'admitted') throw authorFault", "{insertstars: o.insertstars, comments: o.comments});\n      if (result.status !== 'admitted') throw authorFault"),
-    'model-answer-fault-is-the-learners': ("throw authorFault('The model answer", "throw new Error('The model answer"),
+    'model-answer-fault-is-the-learners': ("throw authorFault('The model answer of the equivalence reasoning input is not valid: '", "throw new Error('The model answer of the equivalence reasoning input is not valid: '"),
     # --- options
     'bool-written-raw': ("const bool = x => x ? 'true' : 'false';", "const bool = x => String(x);"),
     'flags-not-coerced': ("for (const key of FLAGS) out[key] = input[key] === true;", "for (const key of FLAGS) out[key] = input[key];"),

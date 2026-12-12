@@ -234,8 +234,8 @@ def test_the_build_stops_for_a_model_answer_that_stack_does_not_take_as_input(tm
     # a mixture of an expression and an equation chain is not valid either
     mixed = make([equiv('ans1', '[x^2-1=0,stackeq((x-1)*(x+1)),x=1]')], [prt_xml('p', 'ans1', 'ans1', 'AlgEquiv')])
     assert 'You appear to mix both' in build(tmp_path, mixed)['error']
-    # an argument that STACK takes builds
-    good = build(tmp_path, make([equiv('ans1', TEACHER)], [prt_xml('p', 'ans1', 'ans1', 'Equiv')]))
+    # an argument that STACK takes builds (the model answer of a question is Maxima text, so the alternatives are written with nounor)
+    good = build(tmp_path, make([equiv('ans1', '[x^2-1=0,(x-1)*(x+1)=0,x=1 nounor x=-1]')], [prt_xml('p', 'ans1', 'ans1', 'Equiv')]))
     assert 'error' not in good and good['seed'] == 1, good
 
 
