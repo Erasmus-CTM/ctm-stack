@@ -6,6 +6,7 @@ native-questions workflow's step; these checks need no network.
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import runpy
 import subprocess
 import sys
@@ -180,3 +181,41 @@ def test_a_failed_download_leaves_no_folders_behind(tmp_path, monkeypatch, behav
         with pytest.raises(SystemExit, match="stage-native: could not download"):
             tool["main"]()
     assert list(scratch.iterdir()) == [] and not (tmp_path / "out").exists()
+
+
+GOOD_UNITS = ("/* generated */\n"
+              + "".join("%s:[a, b, 10^3, \"\\\\mathrm{m}\"]$\n" % name for name in (
+                  "stack_unit_si_prefix_code", "stack_unit_si_prefix_multiplier", "stack_unit_si_prefix_tex", "stack_unit_si_unit_code",
+                  "stack_unit_si_unit_conversions", "stack_unit_si_unit_tex", "stack_unit_other_unit_code", "stack_unit_other_unit_conversions",
+                  "stack_unit_other_unit_tex")))
+BAD_UNITS = [
+    GOOD_UNITS + "stack_unit_extra:[1]$\n",                                                  # a tenth line
+    GOOD_UNITS.replace("stack_unit_si_unit_tex:[a, b, 10^3, \"\\\\mathrm{m}\"]$", "stack_unit_si_unit_tex:[a]$ load(\"/etc/passwd\")$"),
+    GOOD_UNITS.replace("stack_unit_si_unit_tex:", "stack_unit_si_unit_tex :"),
+    GOOD_UNITS.replace("stack_unit_si_unit_tex:[a, b, 10^3, \"\\\\mathrm{m}\"]$", "stack_unit_si_unit_tex:[a];"),
+    GOOD_UNITS.replace("stack_unit_si_unit_tex:[a, b, 10^3, \"\\\\mathrm{m}\"]$", ":lisp (quit)"),
+    GOOD_UNITS.replace("stack_unit_si_unit_tex", "stack_unit_si_unit_code"),                # a name twice, one missing
+    GOOD_UNITS.replace("stack_unit_si_unit_tex:[a, b, 10^3, \"\\\\mathrm{m}\"]$\n", ""),    # eight lines
+    GOOD_UNITS.replace("[a, b, 10^3, \"\\\\mathrm{m}\"]$", "[a, b]$ x:1$", 1),
+]
+# a call, a Lisp form, a comment or a character that Maxima reads as more than arithmetic inside a list: each line is one list assignment of the right name
+HIDDEN = ['[a, system("id")]$', '[a], ?system("id"), [b]$', '[a, load("/tmp/x.lisp")]$', '[a, f (b)]$', "[a, 'b]$", '[a, b:1]$', '[a, ?b]$', '[a, b /* "x" */]$',
+          '[a, sys\\tem("id")]$', '[a, "x]$', '[a, #b]$', '[a, b!]$', '[a, b = c]$']
+BAD_UNITS += [GOOD_UNITS.replace('stack_unit_si_unit_tex:[a, b, 10^3, "\\\\mathrm{m}"]$', 'stack_unit_si_unit_tex:' + body) for body in HIDDEN]
+# what the strings of the real file hold is not read as code: parentheses, colons, quotes and question marks inside a string
+STRINGS_UNITS = GOOD_UNITS.replace('"\\\\mathrm{m}"]$', '"\\\\left(m\\\\right)", "a:b?c\'d", 4.2*J, (kg*m)/s^2, 1.602177e-19*J, 10^(-6)]$', 1)
+
+
+def test_the_units_file_is_read_as_nine_list_assignments_and_nothing_else_by_both_stagers(tmp_path):
+    unit_statements = runpy.run_path(str(TOOL))["unit_statements"]
+    assert len(unit_statements(GOOD_UNITS)) == 9 and len(unit_statements(STRINGS_UNITS)) == 9
+    assert len(unit_statements((ROOT / "_extensions/ctm-stack/native/units-maximalocal.mac").read_text())) == 9
+    startup = (ROOT / "_extensions/ctm-stack/native/startup.mjs").as_uri()
+    program = ("import {unitStatements} from %r;\nconst [good, strings, ...bad] = JSON.parse(process.argv[1]);\n"
+               "const out = [unitStatements(good).length, unitStatements(strings).length];\nfor (const text of bad) { try { unitStatements(text); out.push('read'); } catch (error) { out.push('refused'); } }\n"
+               "console.log(JSON.stringify(out));\n" % startup)
+    out = subprocess.run(["node", "--input-type=module", "-e", program, json.dumps([GOOD_UNITS, STRINGS_UNITS, *BAD_UNITS])], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [9, 9] + ["refused"] * len(BAD_UNITS), out.stdout
+    for text in BAD_UNITS:
+        with pytest.raises(SystemExit, match="nine list assignments"):
+            unit_statements(text)

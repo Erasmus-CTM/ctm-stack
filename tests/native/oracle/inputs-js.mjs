@@ -11,8 +11,8 @@ if (request.kind === 'admission') {
   vm.runInNewContext(fs.readFileSync(request.folder + '/' + descriptor.parts.stack.script, 'utf8'), context, {timeout: 20000});
   const admission = context.CTMCheckersStack.admission;
   process.stdout.write(JSON.stringify(request.cases.map(c => {
-    const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || [], extended: c.extended === true});
-    return {status: r.status, canonical: r.canonical, feedback: r.feedback};
+    const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || [], extended: c.extended === true, units: (c.units === true || c.type === 'units') && c.nounits !== true, xMultiplication: c.xMultiplication ?? (c.type === 'numerical' || c.type === 'units')});
+    return {status: r.status, canonical: r.canonical, feedback: r.feedback, notice: r.notice ?? ''};
   })));
 } else if (request.kind === 'callable') {
   // Which of the names can a learner call, as a call with one argument, in the native engine: the admission of the extended grammar and the

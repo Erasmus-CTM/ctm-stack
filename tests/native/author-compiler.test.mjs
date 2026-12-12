@@ -116,7 +116,11 @@ test('texput is a statement of the variables with a name and a TeX text written 
   for(const ok of ['texput(deltax,"\\\\delta x");a:deltax;','texput(vx,"\\\\underline{\\\\mathbf{x}}");a:vx;'])
     assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
   const compiled=compileIR(question('{@a@}','texput(deltax,"\\\\delta x");a:deltax;'));
-  assert.ok(compiled.variables.statement.includes('texput(deltax,"\\\\delta x")'),compiled.variables.statement);
+  // a context statement of the question variables is the program's `context`, which runs before the other statements (whatever its place in the text)
+  assert.ok(compiled.variables.context.includes('texput(deltax,"\\\\delta x")')&&!compiled.variables.statement.includes('texput'),compiled.variables.context);
+  const late=compileIR(question('{@a@}','a:deltax;texput(deltax,"\\\\delta x");'));
+  assert.equal(late.variables.context.replace(/question\/variables\/\d+/,'#'),compiled.variables.context.replace(/question\/variables\/\d+/,'#'));
+  assert.ok(!late.variables.statement.includes('texput')&&late.variables.statement.includes('a:deltax'),late.variables.statement);
   // in the feedback variables of a tree too
   assert.doesNotThrow(()=>compileIR(withTree('a:1;','texput(zz,"\\\\zeta");sa:zz;')));
   // anywhere else, with an operator form, a computed name or text, a function of TeX, or TeX that MathJax would act on, it is refused
@@ -125,6 +129,29 @@ test('texput is a statement of the variables with a name and a TeX text written 
     'texput(zz,"\\\\href{javascript:alert(1)}{x}");','texput(zz,"\\\\require{html}");','texput(zz,"\\\\def\\\\a{b}");','texput(zz,"\\\\style{color:red}{x}");',
     'f(x):=texput(x,"d");','a:map(texput,[a]);','texput(eval_string,"d");','texput(zz,"d"),simp;'])
     assert.throws(()=>compileIR(question('{@a@}',bad)),/texput|unsupported|reserved|forbid|refus|security|simp/i,bad);
+});
+
+test('stack_unit_si_declare is a statement of the variables with its name and one value written out',()=>{
+  for(const ok of ['stack_unit_si_declare(true);a:3*m;','stack_unit_si_declare(false);a:1;','stack_unit_si_declare(true);\nstack_unit_si_declare(false);a:1;'])
+    assert.doesNotThrow(()=>compileIR(question('{@a@}',ok)),ok);
+  const compiled=compileIR(question('{@a@}','stack_unit_si_declare(true);a:3*m;'));
+  assert.ok(compiled.variables.context.includes('stack_unit_si_declare(true)')&&!compiled.variables.statement.includes('stack_unit_si_declare'),compiled.variables.context);
+  // where it stands in the text does not matter: the context statements run first, in their order
+  const late=compileIR(question('{@a@}','a:3*m;stack_unit_si_declare(true);stack_unit_si_declare(false);'));
+  assert.ok(late.variables.context.indexOf('stack_unit_si_declare(true)')<late.variables.context.indexOf('stack_unit_si_declare(false)'),late.variables.context);
+  assert.ok(late.variables.statement.includes('a:3*m')&&!late.variables.statement.includes('stack_unit_si_declare'),late.variables.statement);
+  assert.equal(compileIR(question('{@a@}','a:1;')).variables.context,null);
+  // in the feedback variables of a tree a statement keeps its place (the tree's own block)
+  assert.match(compileIR(withTree('a:1;','sa:3*m;stack_unit_si_declare(true);')).prts.prt1.feedbackStatement,/sa:3\*m.*stack_unit_si_declare\(true\)/s);
+  // the same as a feedback variable of a response tree
+  assert.doesNotThrow(()=>compileIR(withTree('a:1;','stack_unit_si_declare(true);sa:3*m;')));
+  // a computed value, a name that is a value, a call that is not a statement, and the other forms are refused
+  for(const bad of ['stack_unit_si_declare(1);','stack_unit_si_declare(not(false));','stack_unit_si_declare(x);','stack_unit_si_declare();','stack_unit_si_declare(true,false);',
+    'stack_unit_si_declare("true");','a:stack_unit_si_declare(true);','f(x):=stack_unit_si_declare(true);','a:map(stack_unit_si_declare,[true]);','a:apply(stack_unit_si_declare,[true]);',
+    'f:stack_unit_si_declare;','stack_unit_si_declare(true),simp;','a:[stack_unit_si_declare(true)];','if x>0 then stack_unit_si_declare(true);',
+    'stack_unit_si_declare:0;','stack_unit_si_declare(true)+1;','block([x],stack_unit_si_declare(true));','stack_unit_si_declare(if true then true else false);'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/stack_unit_si_declare|unsupported|reserved|forbid|refus|security|simp|statement/i,bad);
+  assert.throws(()=>compileIR(withTree('a:1;','a:stack_unit_si_declare(true);')),/stack_unit_si_declare|unsupported|reserved|forbid|refus|security/i);
 });
 
 test('texput refuses every control character: C0 (tab and newline included), DEL and C1',()=>{
@@ -403,4 +430,16 @@ test('TeX that writes into the page, loads code or defines a macro of the page i
   model.inputs = [{name: 'ans', type: 'algebraic', teacher: 'a'}];
   model.generalfeedback = '\\(\\def\\pi{x}\\)';
   assert.throws(() => compileIR(model), /writes the TeX command/);
+});
+
+test('a units question with a variable that has the name of a unit gets a warning of the build and nothing else',async()=>{
+  const {unitNameWarnings}=await import('../../_extensions/ctm-stack/native/compile-question.mjs');
+  const units={inputs:[{type:'units'}],prts:[],native:{compiled:{variables:{names:['m','kPa','a','ta','Hz','zz','mol','ms','x','Q']}},feedbackNames:['s','t1','K','kg']}};
+  const said=unitNameWarnings(units);
+  assert.deepEqual(said.map(w=>/"([^"]+)"/.exec(w)[1]),['Hz','K','kPa','kg','m','mol','ms','s']);
+  assert.ok(said.every(w=>w.startsWith('the variable "')&&w.endsWith('rename the variable if that is not wanted')),said);
+  // a question without units reads no unit, a units node alone makes the question one, and the names that are no unit symbol give no warning
+  assert.deepEqual(unitNameWarnings({...units,inputs:[{type:'algebraic'}]}),[]);
+  assert.equal(unitNameWarnings({...units,inputs:[{type:'algebraic'}],prts:[{nodes:[{test:'UnitsStrict'}]}]}).length,8);
+  assert.deepEqual(unitNameWarnings({...units,native:{compiled:{variables:{names:['a','ta','zz','Q','x2']}},feedbackNames:['sa']}}),[]);
 });

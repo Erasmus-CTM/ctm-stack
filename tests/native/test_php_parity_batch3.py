@@ -83,7 +83,7 @@ CONTROLLER_TESTS = ['AlgEquiv', 'AlgEquivNouns', 'EqualComAss', 'EqualComAssRule
                     'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'LowestTerms',
                     'Diff', 'Int', 'Antidiff', 'AddConst', 'String', 'StringSloppy', 'Levenshtein', 'SRegExp', 'Validator']
 
-UNSUPPORTED = {'Units', 'UnitsStrict', 'UnitsAbsolute', 'UnitsStrictAbsolute', 'UnitsRelative', 'UnitsStrictRelative', 'Validator'}
+UNSUPPORTED = {'Validator'}
 
 
 @needs_php
@@ -200,6 +200,14 @@ KNOWN_DIFFERENCES = {
     ('AlgEquiv', '', 'F(xi)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
     ('AlgEquiv', '', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
     ('AlgEquiv', '', 'int(f(t)*%e^(-i*t*xi), t, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
+    # UnitsAbsolute with units in the option. The fixture is the table of the answer-test controller (stack/answertest/controller.class.php), which gives
+    # the test its option as it is written. A response tree of a question runs the test with simp:false and the option simplified: the call is
+    # ATUnitsAbsolute(sans, tans, ev(<option>,simp)) (prt.class.php:622-625 and 659-661; controller::simp is false for the test), and the option, simplified by
+    # ev(,simp), orders its units as (kN*ns)/(Hz*mm) while the teacher's answer keeps its written order, so the test answers ATUnits_SO_wrong_units (the
+    # table expects ATUnits_compatible_units kg). The same call without the ev(,simp) gives the expected result. The native engine follows the response
+    # tree, so the verdict of these two rows is the one that a question gets and the table's is not.
+    ('UnitsAbsolute', '0.1*kN*ns/(mm*Hz)', '1.1*Mg/10^6', '1.2*kN*ns/(mm*Hz)'),
+    ('UnitsAbsolute', '0.09*kN*ns/(mm*Hz)', '1.1*Mg/10^6', '1.2*kN*ns/(mm*Hz)'),
 }
 
 

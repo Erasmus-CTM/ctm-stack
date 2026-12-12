@@ -161,7 +161,10 @@ def site(tmp_path_factory):
         '<select class="stack-answer stack-choice" data-choice="dropdown" data-name="ans1"><option value="1">x</option></select> <span class="stack-feedback" data-name="prt1"></span></p>')
     after = make([input_xml('ans1', 'x+1', mustverify='0', showvalidation='0')], [both('prt1', 'AlgEquiv', 'ans1', 'x+1', '', 'ok', 'no')],
         variables=pwn_variables, text='<p class="HELM_keypoint">Card B \\({@t@}\\) and \\(x^2\\)</p>')
-    return serve(project(tmp, {'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
+    # A units input (batch 8): its validation names the units that were found, and the message of the filter 210 goes with a valid answer.
+    units = make([input_xml('ans1', '3*m', type='units', mustverify='0', showvalidation='1', insertstars='5')],
+                 [both('prt1', 'AlgEquiv', 'ans1', '3*m', '', 'Right units.', 'Wrong units.')])
+    return serve(project(tmp, {'units': units, 'main': xml, 'tests': tests, 'board': board, 'tex': tex, 'echo': echo, 'pwn': pwn, 'zforged': forged, 'zafter': after,
                                **modes, **choices, **texts}, pages={'two': ['zforged', 'zafter']}))
 
 
@@ -294,6 +297,25 @@ def test_showvalidation_modes(opened, mode):
         else:
             assert 'variables found' not in text
             assert ('interpreted' in text.lower()) == (mode == '2')
+
+
+def test_the_validation_of_a_units_input_names_the_units_found_and_shows_the_message_of_a_valid_answer(opened):
+    page = opened('units')
+    item = card(page)
+    validation = item.locator('.stack-validation[data-name="ans1"]')
+    item.locator('.stack-answer').fill('3*m')
+    item.locator('.stack-check').click(timeout=240000)
+    item.locator('.stack-feedback[data-name="prt1"]').filter(has_text='Right units.').wait_for(timeout=120000)
+    validation.filter(has_text='units found').wait_for(timeout=60000)
+    text = validation.inner_text()
+    assert 'The units found in your answer were' in text and 'variables found' not in text, text
+    # x10 is x*10 (insertstars 5) and the answer is valid; the message of the filter 210 is shown with its interpretation, as STACK does
+    item.locator('.stack-answer').fill('3*x10*m')
+    item.locator('.stack-check').click()
+    validation.filter(has_text='multiplication sign').wait_for(timeout=60000)
+    text = validation.inner_text()
+    assert 'Please use * for multiplication' in text and 'nterpreted' in text, text
+    assert validation.get_attribute('data-state') == 'valid'
 
 
 def test_answer_tests_of_the_controller_and_branch_penalties_grade_in_the_card(opened):
@@ -511,6 +533,27 @@ def test_tex_that_a_learner_types_cannot_write_links_into_the_page(opened):
     assert item.locator('.HELM_table mjx-container').count() == 0
     shown = item.locator('.HELM_table').inner_text()
     assert 'href{javascript:window.__pwned=7}' in shown and 'x^2' in shown, shown
+
+
+def test_tex_of_an_align_environment_that_a_learner_types_cannot_write_links_into_the_page(opened):
+    # MathJax typesets a bare \\begin{align} ... \\end{align} without delimiters (processEnvironments), so the delimiter that the engine breaks in a
+    # learner's text is not what keeps the environment out: the control words that write into the page are neutralised in every text node of the card.
+    page = opened('echo')
+    item = card(page)
+    item.locator('.stack-answer[data-name="ans1"]').fill(
+        '\\begin{align} \\href{javascript:window.__pwned=8}{click} &= 1 \\\\ \\cssId{AIFeedback}{id} &= \\style{background:url(http://127.0.0.1:9/x.png)}{2} \\end{align} '
+        '\\begin{align*} \\class{stack-answer}{c} \\csname href\\endcsname{javascript:window.__pwned=9}{d} \\end{align*}')
+    item.locator('.stack-check').click(timeout=240000)
+    try:
+        item.locator('.HELM_table').wait_for(timeout=120000)
+    except Exception as error:
+        raise AssertionError('no feedback: %s\n%s\n%s' % (item.inner_html()[:2500], '\n'.join(page.log[-20:]), error)) from None
+    page.wait_for_timeout(1500)
+    assert item.locator('.HELM_table a').count() == 0, item.locator('.HELM_table').inner_html()[:1500]
+    state = page.evaluate(HOSTILE_TEX_PAGE)
+    assert state['javascriptLinks'] == [] and state['pwned'] == 0 and state['clobbered'] == [], state
+    # nothing of the text became an element that the learner chose: no link, no id of the page, no class of the card, no style
+    assert item.locator('.HELM_table [id="AIFeedback"], .HELM_table .stack-answer, .HELM_table [style*="url("]').count() == 0, item.locator('.HELM_table').inner_html()[:1500]
 
 
 HOOKS = '() => [typeof CTMStackSanitize, typeof CTMStackSetAuthorHTML, typeof CTMStackSetQuestion, typeof CTMStackTypeset, typeof CTMStackMathGuard, typeof CTMStackTeXTests]'

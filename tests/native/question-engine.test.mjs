@@ -173,3 +173,55 @@ test('the strings of a learner are rewritten so that the page cannot take them f
   assert.equal(sanitise('$& $1 $$'),'$& $1 $&#8203;$');
   assert.equal(studentString('a"b\\c</'),'"a\\"b\\\\c&lt;/"');
 });
+
+test('an internal fault of a validation is not a field of the response that a learner gets, and stops a teacher-side run',async()=>{
+  const question={simplify:1,inputs:[{name:'ans',type:'algebraic',teacher:'1',inputoptions:{}}],prts:[],native:{compiled:{prts:{},statics:{},inputTeachers:{},language:{latexReplacements:{}}}}};
+  const engine=new Engine(async()=>({ans:{valid:false,latex:'',feedback:'Native STACK could not evaluate this expression',internal:true}}));
+  engine.admit=()=>({admitted:{ans:{source:'1',raw:'1',canonical:'1'}},inputs:{}});engine.program=()=>'';
+  const learner=await engine.validate(question,{},{ans:'1'},{});
+  assert.equal(learner.inputs.ans.valid,false);
+  assert.equal(learner.inputs.ans.feedback,'Native STACK could not evaluate this expression');
+  assert.ok(!('internal' in learner.inputs.ans),JSON.stringify(learner.inputs.ans));
+  assert.ok(!JSON.stringify(learner).includes('internal'));
+  await assert.rejects(engine.validate(question,{},{ans:'1'},{teacher:true}),/Internal native validation fault/);
+});
+
+// ---- the admission of the learner's answers, with a stand-in for the shared admission (no Maxima) ----------------------------------------------------------
+const numberTree = value => ({kind: 'number', value, children: []});
+const standIn = notice => ({stackCommit: 'x', isUnsafeWord: () => false, admitExpression: (text, options) => ({status: 'admitted', normalized: text, canonical: text, tree: numberTree(text), feedback: '',
+  ...(notice && options.xMultiplication ? {notice} : {})})});
+const plain = (inputs, notice) => {
+  const engine = new Engine(async () => ({}), standIn(notice));
+  engine.check = () => {};
+  return {engine, question: {simplify: 1, inputs, prts: [], native: {compiled: {variables: {references: {write: {}}}, prts: {}, statics: {}, inputTeachers: {}, language: {latexReplacements: {}}}, feedbackNames: []}}};
+};
+
+test('forbidfloat does not apply to a units input, and does to the other inputs', () => {
+  const {engine, question} = plain([{name: 'u', type: 'units', forbidfloat: true, inputoptions: {}, teacher: '1'}, {name: 'a', type: 'algebraic', forbidfloat: true, inputoptions: {}, teacher: '1'}]);
+  const {admitted, inputs} = engine.admit(question, {env: {}}, {u: '9.81', a: '9.81'});
+  assert.ok(admitted.u && !inputs.u, JSON.stringify([admitted, inputs]));
+  assert.equal(inputs.a.feedback, 'Floats are not allowed');
+  assert.ok(!admitted.a);
+});
+
+test('the message of the filter 210 goes with a valid answer of a units or number input, and the answer stays valid', async () => {
+  const notice = 'Your answer appears to use the character "x" as a multiplication sign.  Please use * for multiplication.';
+  const {engine, question} = plain([{name: 'u', type: 'units', inputoptions: {}, teacher: '1'}, {name: 'n', type: 'numerical', inputoptions: {}, teacher: '1'}, {name: 'a', type: 'algebraic', inputoptions: {}, teacher: '1'}], notice);
+  engine.evaluateProgram = async () => ({u: {valid: true, latex: '3', lvars: '', feedback: ''}, n: {valid: true, latex: '3', lvars: '', feedback: ''}, a: {valid: true, latex: '3', lvars: '', feedback: ''}});
+  engine.program = () => '';
+  const validation = await engine.validate(question, {env: {}}, {u: '3', n: '3', a: '3'}, {});
+  assert.deepEqual([validation.inputs.u.valid, validation.inputs.n.valid, validation.inputs.a.valid], [true, true, true]);
+  assert.equal(validation.inputs.u.feedback, notice);
+  assert.equal(validation.inputs.n.feedback, notice);
+  assert.equal(validation.inputs.a.feedback, '');      // the filter is not applied to the other inputs
+});
+
+test('the message of the filter 210 stays with a number input that Maxima says is no number (x10), and the answer stays invalid', async () => {
+  const notice = 'Your answer appears to use the character "x" as a multiplication sign.  Please use * for multiplication.';
+  const {engine, question} = plain([{name: 'n', type: 'numerical', inputoptions: {}, teacher: '1'}], notice);
+  engine.evaluateProgram = async () => ({n: {valid: false, latex: '', lvars: 'x', feedback: 'This input expects a number.'}});
+  engine.program = () => '';
+  const validation = await engine.validate(question, {env: {}}, {n: '3'}, {});
+  assert.equal(validation.inputs.n.valid, false);
+  assert.equal(validation.inputs.n.feedback, notice + ' This input expects a number.');
+});

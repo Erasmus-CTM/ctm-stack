@@ -264,7 +264,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     texts += [n[b]['feedback'] for p in question['prts'] for n in p['nodes'] for b in ['true','false']]
     for text in texts:
         blocks = re.findall(r'\[\[\s*/?\s*([A-Za-z][\w-]*)(?=[:\s/\]])',text)
-        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','parsons','facts','lang','todo','hint'}
+        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','parsons','facts','lang','todo','hint','include'}
         if unsupported:
             raise UnsupportedQuestion(question_name,'CASText','Unsupported native block(s): '+', '.join(sorted(unsupported)))
     return question, sha(raw)
@@ -321,37 +321,158 @@ def check_host_sympy(python, executable, libs=None):
 
 
 INCLUDE_CALL=re.compile(r'stack_include_contrib\(\s*"([^"\\]{1,80})"\s*\)')
+INCLUDE_URL=re.compile(r'\bstack_include\(\s*"([^"\\]{0,400})"')
+INCLUDE_BLOCK=re.compile(r'\[\[\s*include\b')
+INCLUDE_BLOCK_FORM=re.compile(r'\[\[\s*include\s+src="([^"\\\]\[]{1,400})"\s*/\s*\]\]')
+INCLUDE_MAX_FILES=8
+INCLUDE_MAX_BYTES=65536
+STACK_REPOSITORY='maths/moodle-qtype_stack'
+INCLUDE_HOSTS=('raw.githubusercontent.com','github.com')
+CONTRIB_NAME=re.compile(r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_-]+)?\.mac')
+CASTEXT_FILE=re.compile(r'[A-Za-z0-9_/-]+\.(?:txt|html)')
 
 
-def contrib_files(question, runtime_root=None):
-    """The files of STACK's contributed code that the question includes (stack_include_contrib("file.mac")): {name: text}.
+class IncludeRefused(ValueError):
+    """An address that this build does not resolve (the message is the reason that the author reads)."""
 
-    STACK puts the statements of the file where the call stands. The files are the ones of the STACK source that the runtime package
-    holds, checked against the hashes of stack-files.json; a name that is not one of them is left out and the compiler refuses the
-    call by name. Test files and files of other folders than contrib/ and contrib/proofsamples/ are not included."""
-    names=set()
+
+def pinned_files():
+    """{path: record} of the files of the pinned STACK release that the build may read (stack-files.json: path, bytes, sha256)."""
+    return {f['path']:f for f in json.loads((HERE/'stack-files.json').read_text())['files']}
+
+
+def include_path(address, index=None):
+    """The path in the pinned STACK tree that an include address names; IncludeRefused (with the reason) for any other address.
+
+    An address is accepted when it names a file of the STACK repository (maths/moodle-qtype_stack) at any branch or commit, as
+    https://raw.githubusercontent.com/maths/moodle-qtype_stack/<ref>/<path> or https://github.com/maths/moodle-qtype_stack/{blob,raw}/<ref>/<path>,
+    or with the contrib:// and contribl:// schemes of STACK (the folder stack/maxima/contrib/). The build never fetches an address: the file is the
+    one of the pinned release at that path, whatever <ref> says, and it must have a hash in stack-files.json. The reasons to refuse: another
+    scheme, host or repository, an address that is not plain (query, fragment, user name, port, escape, dot segments, empty segments, backslash),
+    a path that is not in the list of hashes."""
+    index=pinned_files() if index is None else index
+    if not isinstance(address,str) or not address:raise IncludeRefused('the address is empty')
+    shown=address if len(address)<=120 else address[:117]+'...'
+    if len(address)>400:raise IncludeRefused('the address is longer than 400 characters')
+    if not re.fullmatch(r'[A-Za-z0-9._/:-]+',address):
+        raise IncludeRefused('the address "'+shown+'" is not plain: a query, a fragment, a user name, an escape, a backslash or a space is not read (only letters, digits and . _ - / : are)')
+    scheme,separator,rest=address.partition('://')
+    if not separator:raise IncludeRefused('the address "'+shown+'" has no scheme: it is https://raw.githubusercontent.com/'+STACK_REPOSITORY+'/<ref>/<path> or contrib://<file>')
+    segments=rest.split('/')
+    if any(s=='' or s.startswith('.') for s in segments):
+        raise IncludeRefused('the address "'+shown+'" has an empty segment or one that starts with a dot (a path out of the folder is not read)')
+    if scheme in ('contrib','contribl'):
+        path='stack/maxima/contrib/'+rest
+        if path not in index:raise IncludeRefused('the file "'+rest+'" has no hash in the list of the files of the pinned STACK release (stack-files.json)')
+        return path
+    if scheme!='https':raise IncludeRefused('the scheme "'+scheme+'" is not read: https addresses of '+STACK_REPOSITORY+' and the contrib:// scheme are')
+    if segments[0] not in INCLUDE_HOSTS:
+        raise IncludeRefused('the host "'+segments[0]+'" is not read: only files of the STACK repository ('+' or '.join(INCLUDE_HOSTS)+'/'+STACK_REPOSITORY+') are')
+    if '/'.join(segments[1:3])!=STACK_REPOSITORY:
+        raise IncludeRefused('the repository "'+'/'.join(segments[1:3])+'" is not read: only files of '+STACK_REPOSITORY+' are')
+    tail=segments[3:]
+    if segments[0]=='github.com':
+        if not tail or tail[0] not in ('blob','raw'):raise IncludeRefused('the address "'+shown+'" is not the address of a file (https://github.com/'+STACK_REPOSITORY+'/blob/<ref>/<path>)')
+        tail=tail[1:]
+    # The ref (a branch, which may hold slashes, or a commit) is not read: the file is the one of the pinned release at the path that follows it.
+    for cut in range(1,len(tail)):
+        path='/'.join(tail[cut:])
+        if path in index:return path
+    raise IncludeRefused('the address "'+shown+'" names no file that has a hash in the list of the files of the pinned STACK release (stack-files.json); the content comes from the pinned release, not from the branch of the address')
+
+
+def include_text(path, root, index):
+    """The text of a file of the pinned release, checked against its hash in stack-files.json."""
+    record=index[path]
+    file=Path(root)/'stack'/path
+    if not file.is_file():
+        raise ValueError('include "'+path+'": the runtime package at '+str(root)+' does not hold the file of STACK')
+    data=file.read_bytes()
+    if len(data)>INCLUDE_MAX_BYTES or len(data)!=record['bytes'] or sha(data)!=record['sha256']:
+        raise ValueError('include "'+path+'": the file differs from the STACK source of the runtime package')
+    return data.decode('utf-8')
+
+
+def contrib_files(question, runtime_root=None, index=None):
+    """The files of STACK's contributed code that the question includes: {key: text}, with the key the way the call writes it.
+
+    stack_include_contrib("file.mac") and stack_include("<address>") are the same mechanism (include_path gives the file of the pinned release):
+    STACK puts the statements of the file where the call stands. The files are the ones of the STACK source that the runtime package holds, checked
+    against the hashes of stack-files.json. A stack_include_contrib name that is not one of them is left out and the compiler refuses the call by
+    name; the address of a stack_include that is refused gives {'refused': reason}, which the compiler reports at the call. Only files of
+    stack/maxima/contrib/ (Maxima code, not the tests) are included as code."""
+    index=pinned_files() if index is None else index
+    names,addresses=set(),set()
     for text in [question.get('variables') or '']+[p.get('feedbackvariables') or '' for p in question.get('prts',[])]:
         names.update(INCLUDE_CALL.findall(text))
-    if not names:return {}
+        addresses.update(INCLUDE_URL.findall(text))
+    if not names and not addresses:return {}
     root=Path(runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE') or '')
-    index={f['path']:f for f in json.loads((HERE/'stack-files.json').read_text())['files']}
     found={}
     for name in sorted(names):
         path='stack/maxima/contrib/'+name
-        if not re.fullmatch(r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_-]+)?\.mac',name) or name.endswith('_test.mac') or path not in index:continue
-        record=index[path]
-        file=root/'stack'/path
-        if not file.is_file():
-            raise ValueError('stack_include_contrib("'+name+'"): the runtime package at '+str(root)+' does not hold the file of STACK')
-        data=file.read_bytes()
-        if len(data)>65536 or len(data)!=record['bytes'] or sha(data)!=record['sha256']:
-            raise ValueError('stack_include_contrib("'+name+'"): the file differs from the STACK source of the runtime package')
-        found[name]=data.decode('utf-8')
+        if not CONTRIB_NAME.fullmatch(name) or name.endswith('_test.mac') or path not in index:continue
+        found[name]=include_text(path,root,index)
+    for address in sorted(addresses):
+        try:
+            path=include_path(address,index)
+            local=path[len('stack/maxima/contrib/'):]
+            if not path.startswith('stack/maxima/contrib/') or not CONTRIB_NAME.fullmatch(local) or local.endswith('_test.mac'):
+                raise IncludeRefused('the file "'+path+'" is not Maxima code of stack/maxima/contrib/ (only the code of that folder is included by stack_include)')
+            found[address]=include_text(path,root,index)
+        except IncludeRefused as refusal:
+            found[address]={'refused':str(refusal)}
     return found
+
+
+def castext_includes(question, runtime_root=None, index=None, question_name=''):
+    """Put the text of every [[include src="..." /]] block in its place, in the texts of the question (build time only).
+
+    STACK compiles the fetched text as CASText of its own. The text here is the file of the pinned release at the path of the address
+    (include_path; the file must have a hash in stack-files.json and be a text file: .txt or .html), and it is then the text of the question, so that
+    everything the question's own text goes through (the block list, the sanitising of the page text, the guards of the TeX and of the author code in
+    {@ @}) applies to it. A fragment holds no [[ block of its own, and nothing is included from a fragment. At most 8 blocks. Refusals are
+    UnsupportedQuestion with the reason."""
+    from ctm_checkers.stack.importer import UnsupportedQuestion
+    name=question_name or question.get('name') or ''
+    index=pinned_files() if index is None else index
+    root=Path(runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE') or '')
+    count=[0]
+    cache={}
+
+    def expand(text,where):
+        if not isinstance(text,str) or not INCLUDE_BLOCK.search(text):return text
+        def fragment(match):
+            address=match.group(1)
+            count[0]+=1
+            if count[0]>INCLUDE_MAX_FILES:raise UnsupportedQuestion(name,where,'include: at most '+str(INCLUDE_MAX_FILES)+' [[include]] blocks')
+            if address not in cache:
+                try:
+                    path=include_path(address,index)
+                    if not CASTEXT_FILE.fullmatch(path):
+                        raise IncludeRefused('the file "'+path+'" is not a text fragment (.txt or .html); Maxima code is included by stack_include in the question variables')
+                    body=include_text(path,root,index)
+                except IncludeRefused as refusal:
+                    raise UnsupportedQuestion(name,where,'include src="'+address[:120]+'": '+str(refusal))
+                if '[[' in body:raise UnsupportedQuestion(name,where,'include src="'+address[:120]+'": an included fragment holds no [[ block of its own (nothing is included from an included file)')
+                cache[address]=body
+            return cache[address]
+        out=INCLUDE_BLOCK_FORM.sub(fragment,text)
+        if INCLUDE_BLOCK.search(out):
+            raise UnsupportedQuestion(name,where,'include: write [[include src="<address>" /]] with one quoted address and the closing slash')
+        return out
+    for key in ['questiontext','generalfeedback','specificfeedback','questionnote']:
+        if key in question:question[key]=expand(question[key],key)
+    for prt in question.get('prts',[]):
+        for node in prt['nodes']:
+            for branch in ('true','false'):
+                node[branch]['feedback']=expand(node[branch]['feedback'],'prt['+prt['name']+']/'+branch)
+    return question
 
 
 def compile_model(question, runtime_root=None):
     """Parse with upstream JS grammar actions; emit the PRTs in Python."""
+    castext_includes(question,runtime_root)
     result=subprocess.run([os.environ.get('CTM_STACK_NODE','node'),'--max-old-space-size=256',
         str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root)}),
         capture_output=True,text=True,timeout=30)
