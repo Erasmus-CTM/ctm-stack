@@ -2,7 +2,7 @@
 
 This directory provides a shared direct
 ECL call core, worker lifetime/deadline controls, and an internal Node build
-runner against the unchanged **runtime-v3** release. Source-loaded STACK stays
+runner against the **runtime-v3** release. Source-loaded STACK stays
 the default. It now includes the Python PRT compiler, grammar frontend,
 supervised native producer and sealed card worker for the initial `cas: maxima`
 subset. See the [native authoring guide](../../../docs/native-authoring.qmd)
@@ -19,7 +19,10 @@ for v3. Source references:
 
 These adapters are AGPL-3.0-or-later. STACK remains GPL-3.0-or-later; the
 runtime's original notices and source offer are retained by the staging tool.
-No upstream binary, generated JS, Wasm module or STACK library is modified.
+The STACK Maxima library is loaded unchanged at the STACK pin. Maxima and ECL in the runtime are built from M. Gerbershagen's
+Emscripten port, pinned in stack-wasm-maxima `runtime/build/pins.json`, plus a declared ECL overlay (the runtime repository's build
+files list both). This repository does not modify the runtime's binary, generated JS or Wasm module, or the STACK library, as it stages
+them; it makes no claim about how the port differs from the official Maxima and ECL releases.
 
 ## Reproduce without a browser
 
