@@ -13,7 +13,7 @@
   // stack_string('equivfirstline') and stack_string('equivmixedreasoning') of the pinned STACK (lang/en/qtype_stack.php).
   const FIRST_LINE = 'You have used the wrong first line in your argument!';
   const MIXED = 'When reasoning by equivalence either (i) rewrite expressions, or (ii) rewrite equations step by step.  You appear to mix both, which is invalid.';
-  const LAST_LINE = 'The last line of your argument is not equivalent to the last line of the expected answer.';
+  const LAST_LINE = 'The last line of your argument is not the last line of the expected answer, up to the order of terms and factors.';
   const bool = x => x ? 'true' : 'false';
   const phpTruthy = value => value === true || (typeof value === 'string' && value !== '' && value !== '0' && value !== 'false') || (typeof value === 'number' && value !== 0);
   const map = pairs => '["stack_map"' + pairs.map(([k, v]) => ',[' + Q().quote(k) + ',' + v + ']').join('') + ']';
@@ -115,11 +115,18 @@
         ['reasoning', '"unknown"'], ['firstline', '"unknown"'], ['note', '""'], ['internal', 'is(ctm_r[1]="internal")']])]);
   }
 
+  // The check of the last line (`final`): 'form' (the default) the last line of the answer is the last line of the model answer up to commutativity and
+  // associativity (STACK's ATEqualComAss), so that an argument that stops anywhere but at the model answer's form (the first line written again, one
+  // rewrite that solves nothing) is not an answer; 'equiv' the two last lines are equivalent (a line that is equivalent to the model answer's last line
+  // is enough, which the first line of every correct argument is, so a cell that asks for this alone takes the restated first line); 'none' no check.
+  // `false` is 'none' and `true` is 'form'; a value that is none of these is 'form' (the strict one).
+  function finalOf(value) { return value === 'equiv' || value === 'none' || value === 'form' ? value : value === false ? 'none' : 'form'; }
+
   // The grade of an answer: STACK's own test ATEquiv (or ATEquivFirst, which also checks the first line), as the node of a response tree calls it,
-  // (with `ignoreComments`: of the lines that are not comments) and, unless `final` is false, the last line against the last line of the teacher's argument (a two-line argument, so that the equivalence of the
-  // two is judged as STACK judges any step, domains included). Returns the text of a Maxima expression whose value is a stack_map.
+  // (with `ignoreComments`: of the lines that are not comments) and, unless `final` is 'none', the last line against the last line of the teacher's argument
+  // (see finalOf). Returns the text of a Maxima expression whose value is a stack_map.
   function gradeProgram(admitted, options = {}) {
-    const q = Q(), name = options.firstline ? 'ATEquivFirst' : 'ATEquiv';
+    const q = Q(), name = options.firstline ? 'ATEquivFirst' : 'ATEquiv', final = finalOf(options.final);
     const opts = '[' + [options.assumepos && 'assumepos', options.assumereal && 'assumereal', options.calculus && 'calculus'].filter(Boolean).join(',') + ']';
     // The last line that is an expression (a comment is a string), without the mark that it was written as `= expression`.
     const strip = 'lambda([ctm_w],if safe_op(ctm_w)="stackeq" then first(args(ctm_w)) else ctm_w)';
@@ -129,8 +136,10 @@
       // STACK's tests treat an argument with comments as not true (a comment breaks the chain); `ignoreComments` grades the lines that are not comments.
       ...(options.ignoreComments ? ['ctm_s:' + lines('ctm_s'), 'ctm_t:' + lines('ctm_t')] : []),
       'ctm_r:ctm_classified_errcatch(block([],ctm_at:' + name + '(ctm_s,ctm_t,' + opts + '),ctm_fin:true,'
-        + (options.final === false ? '' : 'if ctm_at[1] and ctm_at[2]=true and listp(ctm_t) and length(ctm_t)>0 then (ctm_c:errcatch(stack_eval_equiv_arg([' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + '))],true,true,false,false)),'
-          + 'ctm_fin:if ctm_c=[] then false else is(first(ctm_c[1])=true)),')
+        + (final === 'none' ? '' : 'if ctm_at[1] and ctm_at[2]=true and listp(ctm_t) and length(ctm_t)>0 then (ctm_c:errcatch(' + (final === 'equiv'
+          ? 'stack_eval_equiv_arg([' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + '))],true,true,false,false)'
+          : 'ATEqualComAss(' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))') + '),'
+          + 'ctm_fin:if ctm_c=[] then false else is(' + (final === 'equiv' ? 'first' : 'second') + '(ctm_c[1])=true)),')
         + map([['valid', 'is(ctm_at[1]=true)'], ['result', 'string(ctm_at[2])'], ['note', 'sconcat(ctm_at[3])'], ['feedback', 'sconcat(ctm_at[4])'], ['final', 'string(ctm_fin)']]) + '))',
       'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid', 'false'], ['result', '"false"'], ['note', '""'], ['feedback', '""'], ['final', '"false"'], ['internal', 'is(ctm_r[1]="internal")']])]);
   }
@@ -196,7 +205,7 @@
   function optionsOf(given) {
     const input = given && typeof given === 'object' ? given : {}, out = {};
     for (const key of FLAGS) out[key] = input[key] === true;
-    out.final = input.final !== false;
+    out.final = finalOf(input.final);
     // Not given (null): the defaults of `create` apply, from the model answer: with two lines or more the first line of the answer must be the first line of
     // the model answer and the answer must have two lines at least (an argument is more than its result).
     out.firstlineGiven = typeof input.firstline === 'boolean';
@@ -254,9 +263,9 @@
       if (value.internal) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};
       const found = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(String(value.feedback || ''));
       const shown = found ? tidy(found[1]) : '', argument = found && safeTeX(shown) ? shown : '';
-      const passed = value.valid === true && value.result === 'true' && (o.final === false || value.final === 'true');
+      const passed = value.valid === true && value.result === 'true' && (o.final === 'none' || value.final === 'true');
       return {status: 'graded', passed, score: passed ? 1 : 0, valid: true, input: checked, argument, note: String(value.note || ''),
-        steps: value.result === 'true', last: o.final === false ? null : value.final === 'true'};
+        steps: value.result === 'true', last: o.final === 'none' ? null : value.final === 'true'};
     }
     return {validate, grade};
   }
