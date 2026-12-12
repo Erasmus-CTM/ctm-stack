@@ -111,6 +111,7 @@ jobs:
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
           node tests/native/equiv-session.test.mjs
+          node tests/native/equiv-build-check.test.mjs
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3

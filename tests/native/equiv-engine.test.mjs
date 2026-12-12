@@ -216,6 +216,22 @@ test('the feedback module of the pin exports the vocabulary check that the verdi
   assert.equal(globalThis.NativeFeedback.safeMath('\\input{x}'), false);
 });
 
+test('TeX with a lone backslash or braces that do not match is not a formula (ascii(92) is a backslash, ascii(123) a brace)', () => {
+  const safe = globalThis.NativeFeedback.safeMath;
+  for (const text of ['\\', 'x=\\', 'a\\', '{', '}', 'x{', 'x}', '}{', '{{x}', 'x\\\\\\']) assert.equal(safe(text), false, JSON.stringify(text));
+  for (const text of ['\\{x\\}', '\\frac{1}{2}', '{{x}}', 'x\\\\y', '\\left\\{ x \\right\\}', 'x\\ y', '\\begin{array}{lll} &x& \\cr \\end{array}', '']) assert.equal(safe(text), true, JSON.stringify(text));
+  // it is what the verdicts go through: a line that the CAS gave as such TeX has no TeX
+  for (const text of ['x=\\', 'a{b', '}']) {
+    assert.equal(equiv.safeTeX(text), false, text);
+    const result = decode(verdict({lines: [['', text], ['', 'x']], rows: [], display: text}));
+    assert.equal(result.lines[0].tex, '', text);
+    assert.equal(result.display, '', text);
+  }
+  // and the catalogue of the pin has no text that it would refuse (the messages are TeX only in their formulas)
+  const real = require(native + 'compiler-data.json');
+  for (const [key, message] of Object.entries(real.messages)) assert.equal(safe(String(message).replace(/\{\$a->m[0-7]\}/g, 'X')), true, key);
+});
+
 test('a comment is a quoted string of the program whatever it holds (a quote or a backslash cannot end it), even if an admission let one through', () => {
   // The shared admission refuses a quote or a backslash in a comment; the engine does not rely on that: it writes the comment as a string literal itself.
   const hostile = 'a"); system("id"); ("b\\c';
@@ -238,7 +254,8 @@ test('the value of a test input with a plus/minus is written as a learner writes
 
 // ---- the fixes of the review of the batch (stub of the CAS: the verdicts are written here)
 const stubVerdict = {ok: true, lines: [['', 'x=1'], ['', 'x=1']], whole: '', rows: [[' ', 'x=1', ' '], ['\\color{green}{\\Leftrightarrow}', 'x=1', ' ']], display: '', argument: 'true', reasoning: 'true', firstline: 'true', note: ''};
-const stubbed = reply => equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : reply(program), admission, {schema: 1, language: 'en', messages: {}, latexReplacements: {'!LEFTSQ!': '\\left[', '!RIGHTR!': '\\right)', '!OR!': 'or'}});
+// (the program of the lines that count, formProgram, is the one with the variable ctm_form: the stub says that every line counts and the argument does not start at its result)
+const stubbed = reply => equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? {distinct: 99, start: 'false'} : reply(program), admission, {schema: 1, language: 'en', messages: {}, latexReplacements: {'!LEFTSQ!': '\\left[', '!RIGHTR!': '\\right)', '!OR!': 'or'}});
 
 test('a fault of the answer test on an admitted answer is no mark and a message, never a fault of the worker', async () => {
   const run = stubbed(() => ({internal: true}));
@@ -249,6 +266,20 @@ test('a fault of the answer test on an admitted answer is no mark and a message,
   // a fault of the validation program is still the engine's
   const broken = equiv.create(async () => ({internal: true}), admission, {messages: {}, latexReplacements: {}});
   await assert.rejects(() => broken.validate({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}}), error => error.code === 'equiv-internal');
+});
+
+test('a fault of the count of the lines that count is no mark and a message too, and the lines that repeat are a reason of their own', async () => {
+  const language = {schema: 1, language: 'en', messages: {}, latexReplacements: {}};
+  const faulty = equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? {internal: true} : {valid: true, result: 'true', final: 'true'}, admission, language);
+  const graded = await faulty.grade({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}});
+  assert.deepEqual([graded.status, graded.passed, graded.score, graded.ungraded], ['graded', false, 0, true]);
+  const reasons = [];
+  for (const [form, answer, options] of [[{distinct: 1, start: 'false'}, 'x=1\nx=1', {}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: false}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: true}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: false, minlines: 1}]]) {
+    const run = equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? form : {valid: true, result: 'true', final: 'true'}, admission, language);
+    const result = await run.grade({answer, teacher: 'x=1\nx=1', options});
+    reasons.push(result.short ? result.reason : result.passed ? 'full' : 'no');
+  }
+  assert.deepEqual(reasons, ['repeat', 'start', 'full', 'full']);
 });
 
 test('the markers of the TeX of STACK are replaced in the verdicts of a page without a question (the same table as the card)', async () => {

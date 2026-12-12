@@ -14,6 +14,9 @@
   const FIRST_LINE = 'You have used the wrong first line in your argument!';
   const MIXED = 'When reasoning by equivalence either (i) rewrite expressions, or (ii) rewrite equations step by step.  You appear to mix both, which is invalid.';
   const LAST_LINE = 'The last line of your argument is not the last line of the expected answer, up to the order of terms and factors.';
+  // A text inside an expression is no mathematics (the admission refuses `"a"+x` and the calls that make a text; this is the message of the check that
+  // looks at what the CAS made of a line, which refuses a text that came from a function the admission does not know of).
+  const TEXT_IN_EXPRESSION = 'A text in quotes is a comment, and a comment is a line of its own: it cannot be part of an expression.';
   const bool = x => x ? 'true' : 'false';
   const phpTruthy = value => value === true || (typeof value === 'string' && value !== '' && value !== '0' && value !== 'false') || (typeof value === 'number' && value !== 0);
   const map = pairs => '["stack_map"' + pairs.map(([k, v]) => ',[' + Q().quote(k) + ',' + v + ']').join('') + ']';
@@ -87,10 +90,16 @@
     const q = Q(), source = 'eval_string(' + q.quote(admitted.source) + ')';
     const lowest = bool(options.lowestterms), checkvars = Number.isInteger(options.checkvars) ? options.checkvars : 0;
     const validate = flag => 'ctm_x:errcatch(with_stdout(' + FILE + ',stack_validate_typeless([' + (flag ? 'ctm_e' : 'ctm_s') + '],' + lowest + ',ctm_t,' + checkvars + ',' + bool(flag) + ')))';
+    // Which lines are comments (a comment is a text, and the only line that may be one): every other line must be free of texts once the CAS has
+    // evaluated it, whatever function made them (ascii(65) is "A").
+    const comments = '[' + admitted.lines.map(line => bool(line.kind === 'comment')).join(',') + ']';
+    const hasText = 'ctm_hits:[],ctm_x:errcatch(scanmap(lambda([ctm_v],(if stringp(ctm_v) then ctm_hits:cons(1,ctm_hits),ctm_v)),ctm_e,bottomup))';
     const statements = [
-      'ctm_s:' + source, 'ctm_all:[]',
-      'for ctm_e in ctm_s do (ctm_ls:[],' + validate(true) + ',' + readInto('ctm_ls').join(',')
-        + ',if ctm_x=[] then ctm_ls:endcons(' + q.quote(CAS_ERROR) + ',ctm_ls),ctm_tx:errcatch(tex1(ctm_e)),'
+      'ctm_s:' + source, 'ctm_all:[]', 'ctm_ks:' + comments,
+      'for ctm_e in ctm_s do (ctm_k:first(ctm_ks),ctm_ks:rest(ctm_ks),ctm_ls:[],' + validate(true) + ',' + readInto('ctm_ls').join(',')
+        + ',if ctm_x=[] then ctm_ls:endcons(' + q.quote(CAS_ERROR) + ',ctm_ls),'
+        + 'if not ctm_k then (' + hasText + ',if ctm_x=[] or ctm_hits#[] then ctm_ls:endcons(' + q.quote(TEXT_IN_EXPRESSION) + ',ctm_ls)),'
+        + 'ctm_tx:errcatch(tex1(ctm_e)),'
         + 'ctm_all:endcons([simplode(ctm_ls," "),if ctm_tx=[] then "" else ctm_tx[1]],ctm_all))',
       'ctm_ls:[]', validate(false), ...readInto('ctm_ls'), 'if ctm_x=[] then ctm_ls:endcons(' + q.quote(CAS_ERROR) + ',ctm_ls)', 'ctm_whole:simplode(ctm_ls," ")',
       'ctm_ok:is(slength(ctm_whole)=0)',
@@ -105,7 +114,7 @@
     if (options.firstline) statements.push('if ctm_ok and listp(ctm_t) and length(ctm_t)>0 then (ctm_x:errcatch(second(ATEqualComAss(ctm_s[1],ctm_t[1]))),if ctm_x#[] then ctm_first:string(ctm_x[1]))');
     statements.push(map([['ok', 'ctm_ok'], ['lines', 'ctm_all'], ['whole', 'ctm_whole'], ['rows', 'ctm_rows'], ['display', 'ctm_disp'], ['argument', 'ctm_res'],
       ['reasoning', 'ctm_arg'], ['firstline', 'ctm_first'], ['note', 'ctm_note']]));
-    return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_all', 'ctm_w', 'ctm_e', 'ctm_x', 'ctm_tx', 'ctm_ls', 'ctm_whole', 'ctm_ok', 'ctm_A', 'ctm_rows', 'ctm_disp',
+    return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_all', 'ctm_w', 'ctm_e', 'ctm_ks', 'ctm_k', 'ctm_hits', 'ctm_v', 'ctm_x', 'ctm_tx', 'ctm_ls', 'ctm_whole', 'ctm_ok', 'ctm_A', 'ctm_rows', 'ctm_disp',
       'ctm_res', 'ctm_arg', 'ctm_first', 'ctm_note', 'ctm_stream', 'ctm_line', 'assume_pos', 'assume_real', 'stack_calculus',
       '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]'], [
       // The teacher's answer is evaluated as the question evaluates it; the options of the input apply to the answer's checks only.
@@ -122,15 +131,27 @@
   // `false` is 'none' and `true` is 'form'; a value that is none of these is 'form' (the strict one).
   function finalOf(value) { return value === 'equiv' || value === 'none' || value === 'form' ? value : value === false ? 'none' : 'form'; }
 
+  // The form of a line, for the comparison by form (the last line against the model answer's, a line against the line before it): without the mark that
+  // the line was written as `= expression`; with the plus/minus written out as `or` (STACK's pm_replace: `x=+-2` is `x=2 or x=-2`), the unary plus that
+  // that leaves (+2) taken away; and every inequality turned the same way (`2<x` is `x>2`, `2<=x` is `x>=2`, also inside `and` and `or`). What
+  // remains different is a difference of form that is not a difference of notation, 0.5 and 1/2, 2^(1/2) and sqrt(2) (docs/equiv-input.md).
+  const FORM_STEP = 'lambda([ctm_v],if not atom(ctm_v) and length(args(ctm_v))=1 and safe_op(ctm_v)="+" then first(args(ctm_v))'
+    + ' elseif not atom(ctm_v) and length(args(ctm_v))=2 and (safe_op(ctm_v)="<" or safe_op(ctm_v)="<=") then apply(if safe_op(ctm_v)="<" then ">" else ">=",[second(ctm_v),first(ctm_v)])'
+    + ' else ctm_v)';
+  const FORM = 'lambda([ctm_w],scanmap(' + FORM_STEP + ',pm_replace(if safe_op(ctm_w)="stackeq" then first(args(ctm_w)) else ctm_w),bottomup))';
+  // The lines that are expressions (a comment is a string).
+  const expressions = list => 'sublist(' + list + ',lambda([ctm_w],not stringp(ctm_w)))';
+
   // The grade of an answer: STACK's own test ATEquiv (or ATEquivFirst, which also checks the first line), as the node of a response tree calls it,
   // (with `ignoreComments`: of the lines that are not comments) and, unless `final` is 'none', the last line against the last line of the teacher's argument
   // (see finalOf). Returns the text of a Maxima expression whose value is a stack_map.
   function gradeProgram(admitted, options = {}) {
     const q = Q(), name = options.firstline ? 'ATEquivFirst' : 'ATEquiv', final = finalOf(options.final);
     const opts = '[' + [options.assumepos && 'assumepos', options.assumereal && 'assumereal', options.calculus && 'calculus'].filter(Boolean).join(',') + ']';
-    // The last line that is an expression (a comment is a string), without the mark that it was written as `= expression`.
+    // The last line that is an expression (a comment is a string), without the mark that it was written as `= expression` (for the check by equivalence),
+    // or in its form (FORM: for the check by form).
     const strip = 'lambda([ctm_w],if safe_op(ctm_w)="stackeq" then first(args(ctm_w)) else ctm_w)';
-    const lines = list => 'sublist(' + list + ',lambda([ctm_w],not stringp(ctm_w)))';
+    const lines = expressions;
     return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_at', 'ctm_fin', 'ctm_c', 'assume_pos', 'assume_real', 'stack_calculus', '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]'], [
       'ctm_t:' + (options.teacher || '[]'), 'assume_pos:' + bool(options.assumepos), 'assume_real:' + bool(options.assumereal), 'stack_calculus:' + bool(options.calculus), 'ctm_s:eval_string(' + q.quote(admitted.source) + ')', 'simp:false',
       // STACK's tests treat an argument with comments as not true (a comment breaks the chain); `ignoreComments` grades the lines that are not comments.
@@ -138,10 +159,31 @@
       'ctm_r:ctm_classified_errcatch(block([],ctm_at:' + name + '(ctm_s,ctm_t,' + opts + '),ctm_fin:true,'
         + (final === 'none' ? '' : 'if ctm_at[1] and ctm_at[2]=true and listp(ctm_t) and length(ctm_t)>0 then (ctm_c:errcatch(' + (final === 'equiv'
           ? 'stack_eval_equiv_arg([' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + '))],true,true,false,false)'
-          : 'ATEqualComAss(' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))') + '),'
+          : 'ATEqualComAss(' + FORM + '(last(' + lines('ctm_s') + ')),' + FORM + '(last(' + lines('ctm_t') + ')))') + '),'
           + 'ctm_fin:if ctm_c=[] then false else is(' + (final === 'equiv' ? 'first' : 'second') + '(ctm_c[1])=true)),')
         + map([['valid', 'is(ctm_at[1]=true)'], ['result', 'string(ctm_at[2])'], ['note', 'sconcat(ctm_at[3])'], ['feedback', 'sconcat(ctm_at[4])'], ['final', 'string(ctm_fin)']]) + '))',
       'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid', 'false'], ['result', '"false"'], ['note', '""'], ['feedback', '""'], ['final', '"false"'], ['internal', 'is(ctm_r[1]="internal")']])]);
+  }
+
+  // What an argument has of lines that count (the lines that are not comments): a line that has the form (FORM, ATEqualComAss) of the line just before it
+  // is the same line written again, in another order of terms or with its sides turned, and does not count, so that an argument cannot be made as long as
+  // the exercise asks by repeating a line. `distinct` is the number of lines that count; `start` is whether the first line already has the form of the last line
+  // of the model answer (an argument that starts at its result). Returns the text of a Maxima expression whose value is a stack_map.
+  function formProgram(admitted, options = {}) {
+    const q = Q();
+    // A comparison that fails is read as "the same": a line that STACK cannot compare with the one before does not count as a step of its own.
+    const same = (a, b) => '(ctm_c:errcatch(ATEqualComAss(' + a + ',' + b + ')),if ctm_c=[] then true else is(second(ctm_c[1])=true))';
+    const statements = ['ctm_ls:' + expressions('ctm_s'), 'ctm_n:0', 'ctm_prev:[]',
+      'for ctm_w in ctm_ls do (ctm_k:ctm_form(ctm_w),if ctm_prev=[] or not ' + same('first(ctm_prev)', 'ctm_k') + ' then ctm_n:ctm_n+1,ctm_prev:[ctm_k])',
+      'ctm_start:false', 'ctm_tl:' + expressions('ctm_t'),
+      'if length(ctm_ls)>0 and length(ctm_tl)>0 then ctm_start:' + same('ctm_form(first(ctm_ls))', 'ctm_form(last(ctm_tl))'),
+      map([['distinct', 'ctm_n'], ['start', 'string(ctm_start)']])];
+    return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_ls', 'ctm_tl', 'ctm_w', 'ctm_n', 'ctm_prev', 'ctm_k', 'ctm_c', 'ctm_start', 'ctm_form', 'assume_pos', 'assume_real', 'stack_calculus',
+      '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]'], [
+      'ctm_t:' + (options.teacher || '[]'), 'assume_pos:' + bool(options.assumepos), 'assume_real:' + bool(options.assumereal), 'stack_calculus:' + bool(options.calculus),
+      'ctm_s:eval_string(' + q.quote(admitted.source) + ')', 'simp:false', 'ctm_form:' + FORM,
+      'ctm_r:ctm_classified_errcatch(block([],' + statements.join(',') + '))',
+      'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['distinct', '0'], ['start', '"false"'], ['internal', 'is(ctm_r[1]="internal")']])]);
   }
 
   // STACK's validators send their messages as stack_trans protocol text; show the English message. `language` is the pinned catalogue
@@ -257,20 +299,54 @@
       const checked = decode(answer, await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: ta}))), {options: o, language, tidy, compiled: {}});
       if (!checked.valid) return {status: 'invalid', passed: false, score: 0, valid: false, input: checked, argument: ''};
       // An argument has the lines that the exercise asks for (by default two when the model answer has two or more: the starting expression and what it comes to).
+      // A line that is the line before it written again (in form) is not one of them, and an argument that asks for a start of its own (firstline=false) does
+      // not start at the result: it is `reason` that says which (`few`: fewer lines than asked, `repeat`: lines that repeat, `start`: it starts at the result).
       const steps = answer.lines.filter(line => line.kind !== 'comment').length;
-      if (steps < o.minlines) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true, minlines: o.minlines};
+      const ungraded = {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};
+      const short = reason => ({status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true, reason, minlines: o.minlines});
+      if (steps < o.minlines) return short('few');
+      if (o.minlines > 0) {
+        const form = await evaluate(wrap(formProgram(answer, {...o, teacher: ta})));
+        if (form.internal) return ungraded;
+        if (!(form.distinct >= o.minlines)) return short('repeat');
+        if (!o.firstline && o.minlines >= 2 && form.start === 'true') return short('start');
+      }
       const value = await evaluate(wrap(gradeProgram(answer, {...o, teacher: ta, ignoreComments: true})));
-      if (value.internal) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};
+      if (value.internal) return ungraded;
       const found = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(String(value.feedback || ''));
       const shown = found ? tidy(found[1]) : '', argument = found && safeTeX(shown) ? shown : '';
       const passed = value.valid === true && value.result === 'true' && (o.final === 'none' || value.final === 'true');
       return {status: 'graded', passed, score: passed ? 1 : 0, valid: true, input: checked, argument, note: String(value.note || ''),
         steps: value.result === 'true', last: o.final === 'none' ? null : value.final === 'true'};
     }
-    return {validate, grade};
+    // The model answer as a build reads it (the author's, so not the learner's checks only): STACK's own validation of its lines, and the model answer graded
+    // against itself, which must have full marks, or the exercise could never be answered in full. `request`: {teacher: the lines as one text, options}. The
+    // model answer is read with comments allowed, as it is when it is graded. A model answer that the admission refuses is the author's fault, thrown as the
+    // checks throw it. Returns {ok: true} or {ok: false, problems: [text]}: the lines that STACK refuses with its messages, or what the grade says.
+    async function selfCheck(request) {
+      const options = {...(request.options && typeof request.options === 'object' && !Array.isArray(request.options) ? request.options : {}), comments: true};
+      const text = String(request.teacher ?? '');
+      const checked = await validate({answer: text, teacher: text, options});
+      if (checked.state === 'blank') throw authorFault('The model answer of the equivalence reasoning input is empty');
+      if (!checked.valid) {
+        const said = [...checked.lines.map((line, at) => line.message ? 'line ' + (at + 1) + ': ' + line.message : ''), ...checked.messages].filter(Boolean);
+        return {ok: false, problems: ['STACK does not take the model answer as input of an equivalence reasoning input' + (said.length ? ' (' + said.join(' ') + ')' : '')]};
+      }
+      const graded = await grade({answer: text, teacher: text, options});
+      if (graded.status === 'graded' && graded.passed === true && graded.score === 1) return {ok: true, problems: []};
+      const why = graded.ungraded ? 'STACK\'s test could not grade it'
+        : graded.short ? (graded.reason === 'few' ? 'it has fewer lines than the cell asks for (minlines ' + graded.minlines + ')'
+          : graded.reason === 'start' ? 'it starts with its own last line, and the cell lets an argument start anywhere (firstline=false)'
+          : 'it has lines that only repeat the line before them, so that fewer than minlines ' + graded.minlines + ' lines count')
+        : graded.steps === false ? 'a step does not follow from the line before it, as STACK\'s ATEquiv judges steps (the argument shown has the red arrow)'
+        : graded.last === false ? 'its last line is not the last line of the model answer in form'
+        : 'it is not full marks (' + graded.status + ')';
+      return {ok: false, problems: ['the model answer graded against itself does not have full marks: ' + why]};
+    }
+    return {validate, grade, selfCheck};
   }
 
-  const api = {create, optionsOf, admit, validationProgram, gradeProgram, decode, refused, translate, safeTeX, argumentFeedback, FIRST_LINE, MIXED, LAST_LINE, CAS_ERROR};
+  const api = {create, optionsOf, admit, validationProgram, gradeProgram, formProgram, decode, refused, translate, safeTeX, argumentFeedback, FIRST_LINE, MIXED, LAST_LINE, CAS_ERROR};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMEquivEngine = api;
 })(globalThis);

@@ -104,6 +104,18 @@ export class QuestionCompiler {
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
     const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source)])):plan.testInputs[full];
+    // The model answer of an equivalence reasoning input is read as a learner's answer is: its lines, the kind of reasoning (an expression chain or an equation
+    // chain, not both), the first line, STACK's own validation. A model answer that STACK refuses as input could never be typed, whatever a response tree
+    // makes of it (the grade of the model answer against itself below is that of the tree: an Equiv or EquivFirst node that does not give it full marks stops the build).
+    const equivInputs=question.inputs.filter(input=>input.type==='equiv');
+    if(equivInputs.length) {
+      const checked=await this.engine.validate(question,plan,teacherInputs,{teacher:true});
+      for(const input of equivInputs) {
+        const detail=checked.inputs?.[input.name];
+        if(!detail||detail.valid!==true)throw new Error('seed='+seed+': the model answer of the equivalence reasoning input '+input.name+' is not valid input of that input'
+          +' (STACK says: '+(String(detail?.feedback||'').trim()||'no verdict')+')');
+      }
+    }
     const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
     // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks

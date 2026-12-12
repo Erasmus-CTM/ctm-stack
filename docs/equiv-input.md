@@ -16,6 +16,11 @@ One step on each line; blank lines are dropped.
 | `"factorise the left side"` | a comment, only when the input has the option `comments` |
 | `x=+-2` | plus or minus, on these lines only |
 
+A line is an expression of the CAS, never a text: a function that makes a text (`ascii(65)` is `"A"`, `concat`, `printf`, `tex`, `sconcat`,
+`sdowncase`, ...) is refused in a line, whatever the input says about comments, and a line that is a text after the CAS has evaluated it is refused too (the
+program that checks the lines looks for texts in the value of every line that is not a comment). A comment is the quoted text that the input allows, and nothing else.
+The messages that STACK sends for a line are typeset only when they are a formula (a lone backslash or braces that do not match are not).
+
 At most 200 lines, 32768 characters in all, no control characters. A comment is at most 200 characters of letters, digits, spaces and
 `. , ; : ! ? ' ( ) [ ] + - = * / @`. The text of a line is never part of a program: see the data flow.
 
@@ -76,6 +81,14 @@ An argument is more than its result, so a cell asks for one by default. When the
 * the answer must have at least two lines that are not comments (`minlines`; a shorter answer is a valid answer that gets no marks, and says so), and
 * the last line must be the model answer's last line **in form**, not only equivalent to it (`final`, below).
 
+A line that has the form of the line just before it (the same line in another order of terms or factors, with the sides of an equation turned, with the operands of
+`and`/`or` in another order) is that line written again and does not count toward `minlines`: an argument cannot be made as long as the cell asks by writing a line twice.
+With `firstline=false` (the cell lets an argument start anywhere), an argument that already starts with the form of the model answer's last line, the result, is
+not an argument of the exercise either: it gets no marks and the message says that it starts with the result. (A cell that asks for the model answer's own first line
+with `firstline`, the default for a model answer of two lines or more, cannot start at the result.) The verdict of such an answer has `short: true` and a `reason`: `few` (fewer
+lines than `minlines`), `repeat` (lines that only repeat the line before them) or `start` (the argument starts with the result); the widget has a message for each.
+A model answer is read in the same way: a build stops for a model answer with lines that repeat, see "The model answer at the build".
+
 The check of the last line is by form because the first line of a correct argument is equivalent to its last: with every check by equivalence, an answer that
 writes the given first line again (`x^2-5*x+6=0` twice), or rewrites it once without solving anything (`2*x+3=7`, `7=2*x+3`), has full marks. By form, those answers
 are valid arguments that do not come to the model answer, and get no marks: the verdict of the grade has `last: false`. `x=3 or x=2` still ends the argument of the model
@@ -83,19 +96,46 @@ answer `x=2 or x=3`. The option `final` has three values: `form` (the default; `
 line, which a restated first line is: only for a cell that checks something else as well) and `none` (not checked; `false` is the same). Another value is `form`.
 A model answer of one line asks for form too (`x=2` is not `x=1+1` until the cell says `final=equiv`).
 
+What the form of a last line leaves out, so that the same answer written in another notation is the same line: the plus/minus written out (`x=+-2` is `x=2 or x=-2`,
+`x=+-sqrt(2)` is `x=sqrt(2) or x=-sqrt(2)`, in both directions), and every inequality turned one way (`2<x` is `x>2`, `2<=x` is `x>=2`, also inside `and` and `or`:
+`2<x and x<5` is `x>2 and x<5`). What stays a difference of form, because it is another way of writing a number and not the same way turned round: a decimal and a
+fraction (`0.5` is not `1/2`), a power and a root (`2^(1/2)` is not `sqrt(2)`). The message of an answer whose last line is not in the form of the exercise says that the
+form matters and gives these two examples; a cell that accepts every equivalent result says `final=equiv`.
+
+One step from the first line to the result has full marks: an answer of the given line and the model answer's last line, when STACK's `ATEquiv` takes the step, is a
+complete argument, as it is for STACK (`minlines` counts the lines, it does not ask for more steps than the exercise needs). A cell that asks for a particular
+step asks for it with a model answer that has the step and `firstline` (the first line), or with a test of the author's own.
+
 The author turns the first off with `firstline=false` and sets the second with `minlines=0` (or another number, 0 to 20). `allowempty` is not an option of a cell: an
 empty answer is not graded, and the build stops if a cell asks for it. A model answer of one line asks for
 neither of these two. (A cell that did not say asked for neither before this check was added: a one-line answer, the result alone, had full marks.) The options of the
 cell are only read by the cell: a STACK question of a card has its own response tree and its own options.
 
+The lines that count are found by the program `formProgram` of the engine: it compares each line with the one before it by form, with the same normalisation as the
+last line. A comparison that fails (the comparison of STACK raises an error for a line) is read as "the same line", so that a line that cannot be compared is not a step.
+
 If STACK's answer test itself fails on an answer that the input admitted (a fault of the test, not of the lines), the answer has no marks and the cell says
 that it could not be graded; the worker is not harmed.
+
+## The model answer at the build
+
+A model answer that no learner could answer in full is an author's error, and a build says so:
+
+* a **card** (`type: equiv`): the model answer is validated as input of the input (its lines, the kind of reasoning, STACK's own validation: a system of equations as lists
+  is not an argument, a chain that mixes an expression chain and an equation chain is not one) before the response tree is run on it. The answer test `Equiv` or `EquivFirst`
+  must give the model answer full marks, as for every input. The build stops with the line and STACK's message.
+* a **cell** of math-exercise: `native/equiv-build-check.mjs`, run with node by the Lua filter once per page, starts one Maxima session and, for every cell, validates the
+  model answer as the cell's input and grades it against itself (`selfCheck` of the engine, with the options of the cell): it must have full marks. The build stops with the
+  name of the cell and the reason: STACK does not take the model answer as input (the line and the message), it has fewer lines that count than `minlines`, it starts with its own
+  last line under `firstline=false`, a step does not follow (STACK's `ATEquiv`), or its last line is not its own last line in form. Without node 20 or later the build stops
+  with a message that says so (`MATH_EXERCISE_NODE` names the node to use); a build that cannot check a model answer is not a build that has checked it.
 
 | Part | Where it comes from |
 |---|---|
 | widget, its messages and styles | ctm-libs (`ctm.equiv.use()`), pinned in `.github/pins.json` |
 | line admission | ctm-checkers (`ctm-checkers-stack.js`) |
-| engine, worker, client (`equiv-engine.js`, `equiv-worker.js`, `equiv-client.js`), English messages of STACK (`equiv-language.json`) | this extension, files of `native/`; the Lua filter of math-exercise registers them with `native/equiv-assets.lua` |
+| engine, worker, client (`equiv-engine.js`, `equiv-worker.js`, `equiv-client.js`), English messages of STACK (`equiv-language.json`) | this extension, files of `native/`; the Lua filter of math-exercise registers them with `native/equiv-assets.lua` (which also returns the folder of the runtime package for the build check) |
+| the check of the model answers at the build | this extension, `native/equiv-build-check.mjs` (node, `NodeMaximaSession`) |
 | runtime package | the staged runtime-v3: `CTM_STACK_NATIVE_PACKAGE`, else `_ctm-stack-native` in the project, else `native/runtime-v3` of this extension (`stage-native.py --download --output _ctm-stack-native`); `native/runtime-resources.py` lists its files and hash |
 
 The page serves the runtime from its own folder (`site_libs`); the worker checks every file against the hash in `package.json` and

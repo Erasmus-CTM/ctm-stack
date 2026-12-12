@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Mutation check of native/equiv-engine.js: the code that writes the learner's lines into a Maxima program, the options of the input, the session
-variables of a check and the TeX that the page typesets. Each mutant is one change of one guard; the tests must fail on it.
+"""Mutation check of native/equiv-engine.js (the code that writes the learner's lines into a Maxima program, the options of the input, the session
+variables of a check, the form of the last line, the lines that count, the check of the model answer and the TeX that the page typesets) and of the guards
+of the same batch in feedback.js (safeMath), compile-question.mjs (the model answer of a card) and equiv-build-check.mjs (the model answer of a cell).
+Each mutant is one change of one guard; the tests must fail on it.
 
   CTM_STACK_NATIVE_PACKAGE=<staged runtime-v3> CTM_ADMISSION_ROOT=<folder with admission.js> python scripts/mutate-equiv-engine.py [NAME ...]
 
@@ -12,7 +14,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / '_extensions/ctm-stack/native/equiv-engine.js'
+NATIVE = ROOT / '_extensions/ctm-stack/native'
 TESTS = [['node', 'tests/native/equiv-engine.test.mjs'], ['node', 'tests/native/equiv-session.test.mjs']]
+# The tests of equiv-session.test.mjs that read a group of mutants first (node --test-name-pattern; a real runtime start and a few checks instead of the whole
+# file): a mutant that these do not kill is run against the whole file before it is reported as a survivor.
+GROUPS = [
+    (('source-', 'comment-', 'line-from-raw', 'prefix-line', 'let-line', 'refused-lines', 'forbidfloat', 'comments-always-allowed', 'model-answer-without-comments', 'model-answer-fault'),
+     ['hostile text is refused', 'comments are lines only', 'a model answer that is not valid', 'a chain of equivalent steps is valid']),
+    (('bool-', 'flags-', 'insertstars-', 'checkvars-', 'options-of-the-page'), ['options that are not booleans', 'a chain of equivalent steps is valid']),
+    (('assumptions-', 'session-not-reset', 'no-assumption-isolation', 'simp-on', 'faults-not-classified'), ['assume_pos changes', 'the assumptions of a check', 'hostile text is refused']),
+    (('last-line-', 'result-not-checked', 'validity-not-checked', 'comments-not-ignored', 'invalid-answers-are-graded', 'blank-is-graded'),
+     ['every step valid but', 'the check of the last line has', 'the check of a last line', 'comments are lines only', 'mixing reasoning', 'a blank answer', 'a step that is not an equivalence']),
+    (('tex-', 'delimiters', 'vocabulary', 'argument-', 'markers-', 'plain-messages'), ['the markers of the domain', 'an expression chain shows', 'a step that is not an equivalence']),
+    (('first-line-', 'minlines-', 'short-answer'), ['a one-line answer', 'a model answer of one expression', 'the first line is the model answer', 'a line cannot be repeated']),
+    (('form-', 'repeat', 'start-', 'count-', 'short-reason'), ['the plus/minus is the same last line', 'a line that has the form of the line before it', 'a line cannot be repeated',
+                                                               'the result written twice', 'lines that cannot be compared', 'a one-line answer']),
+    (('text-',), ['a function that makes a text', 'a function that the admission does not know']),
+    (('model-answer-',), ['the model answer graded against itself, as a build does']),
+]
+
+
+def session_patterns(name):
+    for prefixes, patterns in GROUPS:
+        if name.startswith(prefixes):
+            return patterns
+    return None
+
+
+# The mutants of the other files, and the tests that must notice them: file -> tests
+OTHER = {
+    'feedback.js': [['node', 'tests/native/equiv-engine.test.mjs']],
+    'equiv-build-check.mjs': [['node', 'tests/native/equiv-build-check.test.mjs']],
+    'compile-question.mjs': [[sys.executable, '-m', 'pytest', '-q', '-x', 'tests/native/test_equiv_input.py', '-k', 'build_stops']],
+}
 
 # name: (old text, new text), or a list of such pairs that are all applied
 MUTANTS = {
@@ -48,14 +82,14 @@ MUTANTS = {
     'last-line-not-required': ("(o.final === 'none' || value.final === 'true')", "true"),
     'last-line-by-equivalence': ("ctm_c:errcatch(' + (final === 'equiv'", "ctm_c:errcatch(' + (final !== 'none'"),
     'last-line-form-result-read-as-equivalence': ("(final === 'equiv' ? 'first' : 'second')", "'first'"),
-    'last-line-form-not-compared': ("'ATEqualComAss(' + strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'", "'ATEqualComAss(' + strip + '(last(' + lines('ctm_t') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'"),
+    'last-line-form-not-compared': ("'ATEqualComAss(' + FORM + '(last(' + lines('ctm_s') + ')),' + FORM + '(last(' + lines('ctm_t') + ')))'", "'ATEqualComAss(' + FORM + '(last(' + lines('ctm_t') + ')),' + FORM + '(last(' + lines('ctm_t') + ')))'"),
     'last-line-unknown-value-is-lenient': ("value === false ? 'none' : 'form'; }", "value === false ? 'none' : 'equiv'; }"),
     'last-line-true-is-none': ("value === 'form' ? value : value === false ? 'none' : 'form'", "value === 'form' ? value : value !== true ? 'none' : 'form'"),
-    'last-line-comments-count': ("strip + '(last(' + lines('ctm_s') + ')),' + strip + '(last(' + lines('ctm_t') + ')))'", "strip + '(last(ctm_s)),' + strip + '(last(' + lines('ctm_t') + ')))'"),
+    'last-line-comments-count': ("FORM + '(last(' + lines('ctm_s') + ')),'", "FORM + '(last(ctm_s)),'"),
+    'last-line-error-is-lenient': ("'ctm_fin:if ctm_c=[] then false else is('", "'ctm_fin:if ctm_c=[] then true else is('"),
     'comments-not-ignored': ("ignoreComments: true", "ignoreComments: false"),
     'invalid-answers-are-graded': ("if (!checked.valid) return {status: 'invalid'", "if (false) return {status: 'invalid'"),
     'result-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.valid === true &&"),
-    'last-line-comments-count': 'the grade of a cell always runs with ignoreComments, which has taken the comments out of both arguments before the last line is read',
     'validity-not-checked': ("const passed = value.valid === true && value.result === 'true' &&", "const passed = value.result === 'true' &&"),
     'blank-is-graded': ("if (answer.status === 'blank') return {status: 'blank', passed: false, score: 0, valid: false, input: null, argument: ''};", ""),
     # --- what the page typesets
@@ -68,8 +102,10 @@ MUTANTS = {
     # --- the fixes of the review: the markers of STACK's TeX, a test that fails, the argument that has two lines and starts right, TeX that is the learner's own
     'markers-not-replaced': ("const tidy = text => table.reduce((out, [key, value]) => out.split(key).join(String(value)), String(text));", "const tidy = text => String(text);"),
     'markers-not-replaced-in-the-argument-of-the-grade': ("const shown = found ? tidy(found[1]) : ''", "const shown = found ? found[1] : ''"),
-    'fault-of-the-test-throws': ("if (value.internal) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};", "if (value.internal) throw Object.assign(new Error('x'), {kind: 'runtime', code: 'equiv-internal'});"),
-    'fault-of-the-test-is-a-mark': ("if (value.internal) return {status: 'graded', passed: false, score: 0,", "if (value.internal) return {status: 'graded', passed: true, score: 1,"),
+    'fault-of-the-test-throws': ("if (value.internal) return ungraded;", "if (value.internal) throw Object.assign(new Error('x'), {kind: 'runtime', code: 'equiv-internal'});"),
+    'fault-of-the-test-is-a-mark': ("const ungraded = {status: 'graded', passed: false, score: 0,", "const ungraded = {status: 'graded', passed: true, score: 1,"),
+    'fault-of-the-count-is-not-seen': ("if (form.internal) return ungraded;", ""),
+    'fault-of-the-count-throws': ("if (form.internal) return ungraded;", "if (form.internal) throw Object.assign(new Error('x'), {kind: 'runtime', code: 'equiv-internal'});"),
     'first-line-default-off': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "if (!o.firstlineGiven) o.firstline = false;"),
     'first-line-default-over-the-cell': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "o.firstline = steps >= 2;"),
     'first-line-default-even-for-one-line': ("if (!o.firstlineGiven) o.firstline = steps >= 2;", "if (!o.firstlineGiven) o.firstline = true;"),
@@ -84,6 +120,49 @@ MUTANTS = {
     'tex-of-the-learner-is-typeset': ("if (bad && TEXISH.test(String(line.raw))) out.plain = true;", ""),
     'tex-of-the-learner-only-with-a-dollar': ("const TEXISH = /[\\\\$]/;", "const TEXISH = /[$]/;"),
     'plain-messages-never': ("plainMessages: lines.some(line => line.plain === true)};", "plainMessages: false};"),
+    # --- the second review: the form of the last line (the plus/minus, the inequalities), the lines that count, a text that a function makes, the model answer
+    'form-plus-minus-not-written-out': ("',pm_replace(if safe_op(ctm_w)=\"stackeq\" then first(args(ctm_w)) else ctm_w),bottomup))'", "',(if safe_op(ctm_w)=\"stackeq\" then first(args(ctm_w)) else ctm_w),bottomup))'"),
+    'form-unary-plus-kept': ("and safe_op(ctm_v)=\"+\" then first(args(ctm_v))", "and safe_op(ctm_v)=\"+\" then ctm_v"),
+    'form-inequalities-not-turned': ("(safe_op(ctm_v)=\"<\" or safe_op(ctm_v)=\"<=\")", "false"),
+    'form-less-than-only-strict': ("apply(if safe_op(ctm_v)=\"<\" then \">\" else \">=\",", "apply(\">\","),
+    'form-inequality-sides-kept': ("[second(ctm_v),first(ctm_v)])", "[first(ctm_v),second(ctm_v)])"),
+    'form-equation-mark-kept': ("pm_replace(if safe_op(ctm_w)=\"stackeq\" then first(args(ctm_w)) else ctm_w)", "pm_replace(ctm_w)"),
+    'repeated-lines-count': ("if (!(form.distinct >= o.minlines)) return short('repeat');", ""),
+    'repeated-lines-count-when-one-fewer': ("if (!(form.distinct >= o.minlines)) return short('repeat');", "if (!(form.distinct >= o.minlines - 1)) return short('repeat');"),
+    'repeat-check-only-for-minlines-above-one': ("if (o.minlines > 0) {\n        const form", "if (o.minlines > 1) {\n        const form"),
+    'start-at-the-result-is-allowed': ("if (!o.firstline && o.minlines >= 2 && form.start === 'true') return short('start');", ""),
+    'start-at-the-result-is-refused-with-firstline': ("if (!o.firstline && o.minlines >= 2 && form.start === 'true')", "if (o.minlines >= 2 && form.start === 'true')"),
+    'start-at-the-result-is-refused-for-one-line': ("if (!o.firstline && o.minlines >= 2 && form.start === 'true')", "if (!o.firstline && form.start === 'true')"),
+    'short-reason-is-always-few': ("last: null, short: true, reason, minlines", "last: null, short: true, reason: 'few', minlines"),
+    'count-error-is-a-step': ("then true else is(second(ctm_c[1])=true))'", "then false else is(second(ctm_c[1])=true))'"),
+    'count-compares-with-the-first-line': ("'first(ctm_prev)'", "'first(ctm_ls)'"),
+    'count-never-moves-on': ("ctm_prev:[ctm_k])", "ctm_prev:ctm_prev)"),
+    'count-comments': ("'ctm_ls:' + expressions('ctm_s'), 'ctm_n:0'", "'ctm_ls:ctm_s', 'ctm_n:0'"),
+    'start-not-compared-with-the-model': ("same('ctm_form(first(ctm_ls))', 'ctm_form(last(ctm_tl))')", "same('ctm_form(first(ctm_ls))', 'ctm_form(first(ctm_tl))')"),
+    'text-in-a-line-is-not-looked-for': ("if not ctm_k then (' + hasText", "if false then (' + hasText"),
+    'text-in-a-line-that-cannot-be-searched-is-fine': ("if ctm_x=[] or ctm_hits#[] then ctm_ls:endcons(' + q.quote(TEXT_IN_EXPRESSION)", "if ctm_hits#[] then ctm_ls:endcons(' + q.quote(TEXT_IN_EXPRESSION)"),
+    'text-in-a-comment-is-refused': ("admitted.lines.map(line => bool(line.kind === 'comment')).join(',')", "admitted.lines.map(line => bool(false)).join(',')"),
+    'model-answer-with-comments-off': ("comments: true};\n      const text = String(request.teacher ?? '');", "comments: false};\n      const text = String(request.teacher ?? '');"),
+    'model-answer-is-not-validated': ("if (!checked.valid) {\n        const said", "if (false) {\n        const said"),
+    'model-answer-is-not-graded': ("if (graded.status === 'graded' && graded.passed === true && graded.score === 1) return {ok: true, problems: []};", "return {ok: true, problems: []};"),
+    'model-answer-needs-no-full-marks': ("graded.passed === true && graded.score === 1)", "graded.status === 'graded')"),
+    'model-answer-blank-is-fine': ("if (checked.state === 'blank') throw authorFault('The model answer of the equivalence reasoning input is empty');", ""),
+    'model-answer-reason-is-lost': ("return {ok: false, problems: ['the model answer graded against itself does not have full marks: ' + why]};", "return {ok: false, problems: ['the model answer graded against itself does not have full marks']};"),
+    # --- feedback.js: a text that is not a formula
+    'math-lone-backslash-is-fine': ("if (c === '\\\\') { if (++at >= text.length) return false; }", "if (c === '\\\\') { ++at; }", 'feedback.js'),
+    'math-closing-brace-is-fine': ("else if (c === '}' && --depth < 0) return false;", "else if (c === '}') depth--;", 'feedback.js'),
+    'math-opening-brace-is-fine': ("return depth === 0;", "return depth >= 0;", 'feedback.js'),
+    'math-braces-not-checked': ("if (!balanced(text)) return false;", "", 'feedback.js'),
+    # --- the model answer of a cell (equiv-build-check.mjs) and of a card (compile-question.mjs)
+    'cell-problems-are-dropped': ("for (const message of result.problems) problems.push({name: cell.name, message});", "", 'equiv-build-check.mjs'),
+    'cell-author-fault-is-dropped': ("problems.push({name: cell.name, message: error.message});", "", 'equiv-build-check.mjs'),
+    'cell-fault-of-the-runtime-is-a-problem': ("if (error.kind !== 'author') throw error;", "", 'equiv-build-check.mjs'),
+    'cell-options-are-not-used': ("options: cell.options}", "options: {}}", 'equiv-build-check.mjs'),
+    'cell-wrong-stack-is-fine': ("if (admission.stackCommit !== pin) throw", "if (false) throw", 'equiv-build-check.mjs'),
+    'cell-lines-are-not-joined-by-lines': ("cell.answer.join('\\n')", "cell.answer.join(' ')", 'equiv-build-check.mjs'),
+    'card-model-answer-is-not-validated': ("if(!detail||detail.valid!==true)throw", "if(false)throw", 'compile-question.mjs'),
+    'card-model-answer-with-no-verdict-is-valid': ("if(!detail||detail.valid!==true)throw", "if(detail&&detail.valid!==true)throw", 'compile-question.mjs'),
+    'card-model-answers-of-no-input-are-checked': ("if(equivInputs.length) {\n      const checked", "if(false) {\n      const checked", 'compile-question.mjs'),
 }
 # Mutants that cannot change a verdict, with the reason.
 EQUIVALENT = {
@@ -94,6 +173,7 @@ EQUIVALENT = {
                                '(tests/native/equiv-session.test.mjs reads the three symbols after a check with every option on)',
     'faults-not-classified': 'every call of the validation program that can fail is inside its own errcatch (each line, the argument, the reasoning check); the classification '
                              'of the whole block only tells an internal fault from a user fault, and 66 hostile or odd answers give the same verdicts without it',
+    'last-line-comments-count': 'the grade of a cell always runs with ignoreComments, which has taken the comments out of both arguments before the last line is read',
     'validity-not-checked': 'ATEquiv returns result true only together with valid true (every early return of it is [false, false, ...])',
 }
 
@@ -103,33 +183,59 @@ def run(command):
 
 
 def main(names):
-    original = TARGET.read_bytes()
-    text = original.decode()
+    originals = {}
     results = {}
     try:
         for name in names or MUTANTS:
             pairs = MUTANTS[name] if isinstance(MUTANTS[name], list) else [MUTANTS[name]]
-            counts = [text.count(old) for old, _ in pairs]
+            # a pair is (old, new) in equiv-engine.js, or (old, new, file name) in another file of native/
+            files = {pair[2] if len(pair) > 2 else TARGET.name for pair in pairs}
+            if len(files) != 1:
+                print(f'{name}: the pairs of a mutant are in one file')
+                results[name] = 'stale'
+                continue
+            file = files.pop()
+            path = TARGET if file == TARGET.name else NATIVE / file
+            if path not in originals:
+                originals[path] = path.read_bytes()
+            text = originals[path].decode()
+            counts = [text.count(pair[0]) for pair in pairs]
             if any(count != 1 for count in counts):
                 print(f'{name}: the text to change occurs {counts} times; the mutant is out of date')
                 results[name] = 'stale'
                 continue
             mutated = text
-            for old, new in pairs:
-                mutated = mutated.replace(old, new)
-            TARGET.write_text(mutated)
+            for pair in pairs:
+                mutated = mutated.replace(pair[0], pair[1])
+            path.write_text(mutated)
             killed = None
-            for command in TESTS:
-                if run(command).returncode != 0:
-                    killed = command[1].rsplit('/', 1)[-1]
-                    break
+            try:
+                if file == TARGET.name:
+                    commands = [TESTS[0]]
+                    patterns = session_patterns(name)
+                    if patterns:
+                        commands.append(['node'] + [arg for pattern in patterns for arg in ('--test-name-pattern', pattern)] + ['tests/native/equiv-session.test.mjs'])
+                    commands.append(TESTS[1])
+                else:
+                    commands = OTHER[file]
+                for command in commands:
+                    if run(command).returncode != 0:
+                        killed = next(part for part in command if part.startswith('tests/')).rsplit('/', 1)[-1]
+                        break
+            finally:
+                path.write_bytes(originals[path])
             results[name] = killed or 'SURVIVED'
-            print(f'{name}: {"killed by " + killed if killed else "SURVIVED"}', flush=True)
+            print(f'{name}: {"killed by " + killed if killed else "SURVIVED (" + ("equivalent: " + EQUIVALENT[name] if name in EQUIVALENT else "NOT LISTED") + ")"}', flush=True)
     finally:
-        TARGET.write_bytes(original)
+        for path, original in originals.items():
+            path.write_bytes(original)
+    equivalent = [n for n, r in results.items() if r == 'SURVIVED' and n in EQUIVALENT]
     survivors = [n for n, r in results.items() if r == 'SURVIVED' and n not in EQUIVALENT]
     stale = [n for n, r in results.items() if r == 'stale']
-    print(f'{len(results)} mutants: {sum(1 for r in results.values() if r not in ("SURVIVED", "stale"))} killed, {len(survivors)} survived, {len(stale)} stale')
+    killed = [n for n, r in results.items() if r not in ('SURVIVED', 'stale')]
+    print(f'{len(results)} mutants: {len(killed)} killed, {len(equivalent)} equivalent, {len(survivors)} survivors, {len(stale)} stale')
+    for name in survivors:
+        print('SURVIVOR:', name)
     return 1 if survivors or stale else 0
 
 

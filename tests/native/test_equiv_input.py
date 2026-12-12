@@ -214,3 +214,32 @@ def test_a_long_argument_is_checked_within_the_limit(tmp_path):
     [result] = check(tmp_path, question(tans='[x+1=2,x+2=3]'), [steps])
     assert result['inputs']['ans1']['valid'] is True
     assert len(result['inputs']['ans1']['equiv']['lines']) == 39
+
+
+def build(tmp_path, xml):
+    """What the author's build does with a question: the seed (the model answer is validated, graded and tested)."""
+    return run(tmp_path, xml, [{'op': 'seed'}])['results'][0]
+
+
+def test_the_build_stops_for_a_model_answer_that_stack_does_not_take_as_input(tmp_path):
+    # a system of equations as lists: STACK's input refuses lists in an argument. The response tree here is AlgEquiv, which gives the model answer full marks
+    # against itself, so that only the validation of the model answer can stop the build
+    system = make([equiv('ans1', '[[x+y=3,x-y=1],[x=2,y=1]]')], [prt_xml('p', 'ans1', 'ans1', 'AlgEquiv')])
+    stopped = build(tmp_path, system)
+    assert 'error' in stopped, stopped
+    assert 'the model answer of the equivalence reasoning input ans1 is not valid input of that input' in stopped['error'], stopped
+    assert 'Lists are not allowed when reasoning by equivalence' in stopped['error'], stopped
+    # the same model answer with an Equiv node is stopped too (the validation first)
+    assert 'is not valid input' in build(tmp_path, make([equiv('ans1', '[[x+y=3,x-y=1],[x=2,y=1]]')], [prt_xml('p', 'ans1', 'ans1', 'Equiv')]))['error']
+    # a mixture of an expression and an equation chain is not valid either
+    mixed = make([equiv('ans1', '[x^2-1=0,stackeq((x-1)*(x+1)),x=1]')], [prt_xml('p', 'ans1', 'ans1', 'AlgEquiv')])
+    assert 'You appear to mix both' in build(tmp_path, mixed)['error']
+    # an argument that STACK takes builds
+    good = build(tmp_path, make([equiv('ans1', TEACHER)], [prt_xml('p', 'ans1', 'ans1', 'Equiv')]))
+    assert 'error' not in good and good['seed'] == 1, good
+
+
+def test_the_build_stops_for_a_model_answer_that_does_not_have_full_marks_against_itself(tmp_path):
+    # x^2=-1 and then false: STACK's ATEquiv does not take that step (no real solution) and gives the model answer no marks
+    stopped = build(tmp_path, make([equiv('ans1', '[x^2=-1,false]')], [prt_xml('p', 'ans1', 'ans1', 'Equiv')]))
+    assert 'error' in stopped and 'teacher vector must score 1' in stopped['error'], stopped
