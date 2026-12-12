@@ -29,8 +29,23 @@
     'langle rangle lbrace rbrace lvert rvert vert Vert lfloor rfloor lceil rceil ' +
     'big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr').split(/\s+/));
 
+  // A backslash takes the next character (`\{`, `\\`, `\,`, a command's first letter) and a brace opens or closes a group: a text that ends in a lone
+  // backslash, or whose braces do not match, is not a formula (typeset after other text it would take the next character or close its group: ascii(92) is
+  // a backslash, ascii(123) an opening brace).
+  function balanced(text) {
+    let depth = 0;
+    for (let at = 0; at < text.length; at++) {
+      const c = text[at];
+      if (c === '\\') { if (++at >= text.length) return false; }
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth < 0) return false;
+    }
+    return depth === 0;
+  }
+
   function safeMath(text) {
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) return false;
+    if (!balanced(text)) return false;
     for (const match of text.matchAll(/\\([A-Za-z]+|[^A-Za-z])/g)) {
       if (/^[A-Za-z]/.test(match[1]) && !TEX_COMMANDS.has(match[1])) return false;
     }
