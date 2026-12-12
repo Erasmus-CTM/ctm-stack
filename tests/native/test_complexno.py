@@ -24,7 +24,7 @@ from test_php_parity_engine import input_xml, prt_xml, make, run  # noqa: E402
 OPTIONS = ['i', 'j', 'symi', 'symj']
 # (the model answer, the learner's answers): what the learner types, and what the author wrote as the model answer.
 CASES = [
-    ('R+j*w*L', ['R+i*w*L', 'R+j*w*L', 'R+%i*w*L', 'R+w*L*j', 'R+i*w*L+j-j']),
+    ('R+j*w*L', ['R+i*w*L', 'R+j*w*L', 'R+%i*w*L', 'R+w*L*j', 'R+i*w*L+j-j', 'R+%j*w*L']),
     ('i*R', ['j*R', 'i*R', '%i*R', 'R*i', 'i*R+j']),
     ('R+%i*w*L', ['R+i*w*L', 'R+j*w*L', 'R+%i*w*L']),
 ]
