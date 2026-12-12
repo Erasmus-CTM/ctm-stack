@@ -74,3 +74,64 @@ def test_a_numerical_input_with_allowempty_reads_an_empty_answer_as_emptyanswer(
     xml = make([input_xml('ans', '2', type='numerical', options='allowempty', mustverify='0')], [prt_xml('p', 'ans', '2', test='NumAbsolute', testoptions='0.1')])
     empty, = run(tmp_path, xml, [{'op': 'validate', 'answers': {'ans': ''}}])['results']
     assert empty['inputs']['ans']['valid'] is True and empty['inputs']['ans']['feedback'] == ''
+
+
+def test_an_ordering_of_a_symbol_that_the_library_declares_a_pattern_variable_leaves_its_property_in_place(tmp_path):
+    # `a` carries the property matchdeclare in the runtime (the trigonometric simplifier): ordergreat(a,b,c) is refused for a symbol with
+    # any other property, but not for this one, and the end of the ordering (kill) leaves the symbol as the library has it.
+    xml = make([input_xml('ans', 'a', mustverify='0')], [prt_xml('p', 'ans', 'a')], variables='ordergreat(a,b,c);')
+    first, props, again, props2 = run(tmp_path, xml, [{'op': 'seed'}, {'op': 'probe', 'expression': 'string(properties(a))'},
+                                                       {'op': 'seed'}, {'op': 'probe', 'expression': 'string(properties(a))'}])['results']
+    assert 'error' not in first and first['tests']['teacher']['score'] == 1
+    assert props == '[matchdeclare]' and props2 == '[matchdeclare]'
+    assert 'error' not in again
+
+
+def test_an_ordering_of_a_symbol_with_a_value_of_the_library_is_still_refused(tmp_path):
+    xml = make([input_xml('ans', 'a', mustverify='0')], [prt_xml('p', 'ans', 'a')], variables='ordergreat(URL_BASE,b);')
+    from ctm_checkers.stack.importer import UnsupportedQuestion  # noqa: F401
+    with pytest.raises(AssertionError):
+        run(tmp_path, xml, [{'op': 'seed'}])
+
+
+def test_stack_linear_algebra_declare_writes_c_and_r_as_vectors_and_is_undone_after_the_program(tmp_path):
+    # linearalgebra_core.mac: texput of c and r with stack_matrix_disp, and declare([c,r],nonscalar).
+    text = ' {@c(1,2,3)@} {@r(4,5)@}'
+    declared = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], variables='stack_linear_algebra_declare(true);', text=text)
+    plain = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], variables='', text=text)
+    html = run(tmp_path, declared, [{'op': 'seed'}])['plan']['question_html']
+    assert r'\({\left[\begin{array}{c} 1 \\ 2 \\ 3 \end{array}\right]}\)' in html
+    assert r'\({\left[\begin{array}{cc} 4 & 5 \end{array}\right]}\)' in html
+    # the next question of the same worker writes them as functions again
+    plain_html = run(tmp_path, plain, [{'op': 'seed'}])['plan']['question_html']
+    assert r'\({c\left(1 , 2 , 3\right)}\)' in plain_html and 'array' not in plain_html
+
+
+def test_a_question_that_includes_matrix_mac_runs(tmp_path):
+    # matrix.mac: texput of aug_matrix with a function of TeX, functions that define local functions in a block, and the locals written %_si1.
+    xml = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')],
+               variables='stack_include_contrib("matrix.mac");A:matrix([1,2],[3,4]);B:aug_matrix(A,matrix([5],[6]));s:mat_disp_eqns(A,matrix([5],[6]),[x,y]);',
+               text=' {@B@} {@s@}')
+    seed, = run(tmp_path, xml, [{'op': 'seed'}])['results']
+    assert 'error' not in seed
+    html = run(tmp_path, xml, [{'op': 'seed'}])['plan']['question_html']
+    assert r'\begin{array}' in html and '5' in html and '6' in html
+
+
+def test_the_define_block_gives_a_name_a_value_for_the_rest_of_its_text_only(tmp_path):
+    # castext2/blocks/define.block.php: key="expression" assigns where the block stands, the block is empty. The value is that of one evaluation of
+    # the text: the next text of the question reads the question variable again, and `simp` is the one of the program.
+    xml = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], variables='a:1; s:2+3;',
+               text='{@a@}[[define a="a+10" b="a*2"/]]|{@a@}|{@b@}|{@2+3@}[[define simp="false"/]]{@2+3@}')
+    xml = xml.replace('<generalfeedback format="html"><text/></generalfeedback>', '<generalfeedback format="html"><text>{@a@} {@2+3@}</text></generalfeedback>')
+    out = run(tmp_path, xml, [{'op': 'seed'}])
+    html = out['plan']['question_html']
+    assert '\\({1}\\)|\\({11}\\)|\\({22}\\)|\\({5}\\)\\({2+3}\\)' in html, html
+    # a text that has no define sees the question variable and the program's simp again
+    assert out['plan']['generalfeedback_html'] == '\\({1}\\) \\({5}\\)'   # simp is the program's again
+    refused = [make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define ans="1"/]]'),
+               make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define ibase="16"/]]'),
+               make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')], text='[[define a="eval_string(1)"/]]')]
+    for text in refused:
+        with pytest.raises(Exception):
+            run(tmp_path, text, [{'op': 'seed'}])

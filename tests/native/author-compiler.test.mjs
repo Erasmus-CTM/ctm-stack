@@ -443,3 +443,54 @@ test('a units question with a variable that has the name of a unit gets a warnin
   assert.equal(unitNameWarnings({...units,inputs:[{type:'algebraic'}],prts:[{nodes:[{test:'UnitsStrict'}]}]}).length,8);
   assert.deepEqual(unitNameWarnings({...units,native:{compiled:{variables:{names:['a','ta','zz','Q','x2']}},feedbackNames:['sa']}}),[]);
 });
+
+test('stack_linear_algebra_declare(true) is a statement of the variables, with the one argument true written out', () => {
+  const compiled=compileIR(question('{@a@}','a:c(1,2);stack_linear_algebra_declare(true);'));
+  assert.ok(compiled.variables.context.includes('stack_linear_algebra_declare(true)')&&!compiled.variables.statement.includes('stack_linear_algebra_declare'),compiled.variables.context);
+  assert.deepEqual(compiled.variables.contexts,['linear algebra']);
+  assert.doesNotThrow(()=>compileIR(withTree('a:1;','stack_linear_algebra_declare(true);sa:c(1,2);')));
+  for(const bad of ['a:stack_linear_algebra_declare(true);','stack_linear_algebra_declare(false);','stack_linear_algebra_declare(a);','stack_linear_algebra_declare();',
+    'stack_linear_algebra_declare(true,1);','a:[stack_linear_algebra_declare];','b:map(stack_linear_algebra_declare,[true]);','stack_linear_algebra_declare(x):=1;'])
+    assert.throws(()=>compileIR(question('{@a@}',bad)),/stack_linear_algebra_declare|forbidden|function-valued|forbidden symbol/,bad);
+});
+
+test('a block may define a function that it declared with local() before the definition, and no other nested definition is read', () => {
+  const ok='g(y):=block([a],local(f,h),f(x):=x+1,h(x):=2*x,f(y)+h(y));b:g(1);';
+  assert.doesNotThrow(()=>compileIR(question('{@b@}',ok)));
+  // the same inside an inner block, the inner definition itself containing a block with its own local functions
+  assert.doesNotThrow(()=>compileIR(question('{@b@}','g(y):=block([],local(f),f(x):=block([],local(k),k(z):=z+1,k(x)),f(y));b:g(1);')));
+  for(const bad of ['g(y):=block([a],f(x):=x+1,f(y));',                 // no local() at all: f would be a global function after the call
+    'g(y):=block([a],f(x):=x+1,local(f),f(y));',                         // local() after the definition
+    'g(y):=block([a],local(h),f(x):=x+1,f(y));',                         // local() of another name
+    'g(y):=(f(x):=x+1,f(y));',                                           // not in a block
+    'g(y):=block([a],local(f),if y>0 then f(x):=x+1,f(y));',             // not a statement of the block
+    'g(y):=block([a],local(f),a:(f(x):=x+1),f(y));',
+    'g(y):=lambda([z],block([],f(x):=1,f(z)));',
+    'g(y):=block([a],local(f),f(x):=(h(z):=1,h(x)),f(y));'])
+    assert.throws(()=>compileIR(question('{@b@}',bad)),/function definition inside a function definition/,bad);
+});
+
+test('a function that begins like a random draw is an ordinary function unless the library has the name', () => {
+  assert.doesNotThrow(()=>compileIR(question('{@b@}','rand_matrix(n):=genmatrix(lambda([i,j],rand(3)),n,n);b:rand_matrix(2);')));
+  assert.doesNotThrow(()=>compileIR(question('{@b@}','random_thing(n):=n;b:random_thing(2);')));
+  for(const name of ['rand','rand_with_step','random_normal','multiselqn','randlist'])
+    assert.throws(()=>compileIR(question('{@b@}',name+'(n):=n;')),/function definition names a function of the STACK library|forbidden|built-in/,name);
+});
+
+test('a file of the contributed code may give a symbol a function of TeX, a question may not', () => {
+  const lambda='texput(aug_matrix,lambda([ex],block([ii],ii:length(args(ex)),sconcat("x",ii))));';
+  assert.throws(()=>compileIR(question('{@a@}',lambda+'a:1;')),/texput is supported as texput\(name/);
+  const compiled=compileIR(question('{@a@}','stack_include_contrib("t.mac");a:1;'),{includes:{'t.mac':lambda}});
+  assert.ok(compiled.variables.context.includes('texput(aug_matrix,lambda('),compiled.variables.context);
+  assert.ok(compiled.variables.context.includes('%_C'),'the calls of the function carry the run-time check: '+compiled.variables.context);
+  // the function may not call what the author may not call, nor define a function
+  assert.throws(()=>compileIR(question('{@a@}','stack_include_contrib("t.mac");a:1;'),{includes:{'t.mac':'texput(aug_matrix,lambda([ex],eval_string("1")));'}}),/forbidden|eval_string/);
+  assert.throws(()=>compileIR(question('{@a@}','stack_include_contrib("t.mac");a:1;'),{includes:{'t.mac':'texput(aug_matrix,lambda([ex],block([],f(x):=1,1)));'}}));
+  assert.throws(()=>compileIR(question('{@a@}','stack_include_contrib("t.mac");a:1;'),{includes:{'t.mac':'texput(ctm_x,lambda([ex],1));'}}),/ordinary symbol/);
+});
+
+test('the locals of the contributed files written %_si1 are names of the file\'s own', () => {
+  const compiled=compileIR(question('{@a@}','stack_include_contrib("t.mac");a:f(2);'),{includes:{'t.mac':'f(%_si1):=block([%_si2],%_si2:%_si1+1,%_si2)$'}});
+  assert.ok(!compiled.variables.statement.includes('%_si'),compiled.variables.statement);
+  assert.throws(()=>compileIR(question('{@a@}','%_si1:2;')),/unsupported native name|written name/);
+});

@@ -264,7 +264,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     texts += [n[b]['feedback'] for p in question['prts'] for n in p['nodes'] for b in ['true','false']]
     for text in texts:
         blocks = re.findall(r'\[\[\s*/?\s*([A-Za-z][\w-]*)(?=[:\s/\]])',text)
-        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','parsons','facts','lang','todo','hint','include'}
+        unsupported = set(blocks)-{'input','validation','feedback','if','elif','else','comment','escape','jsxgraph','parsons','facts','lang','todo','hint','include','define'}
         if unsupported:
             raise UnsupportedQuestion(question_name,'CASText','Unsupported native block(s): '+', '.join(sorted(unsupported)))
     return question, sha(raw)
