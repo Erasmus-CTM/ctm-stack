@@ -235,6 +235,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
     // the library's own state are not (underscore, or in the lists of maxima-globals.json).
     if(typeof value!=='string'||!(/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||/^%[A-Za-z][A-Za-z0-9]*$/.test(value)))return 'unsupported native name';
     if(value.startsWith('ctm_'))return 'a name of the native compiler';
+    if(value==='EMPTYANSWER')return 'the name of an empty answer (a response tree reads it)';
     if((value==='Pi'||value==='PI')&&state.noMap.has(value))return unsafeSymbol(value)?'a forbidden or Lisp-reaching symbol':'';
     if(CONSTANT_WRITES.has(value)||data.security[value]?.constant)return 'a constant';
     if(unsafeSymbol(value))return 'a forbidden or Lisp-reaching symbol';
@@ -257,12 +258,15 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
   function functionDefinitionRefusal(value){
     if(typeof value!=='string'||!/^[A-Za-z][A-Za-z0-9_]*$/.test(value)||value.startsWith('ctm_'))return 'unsupported native name';
     if(unsafeSymbol(value)||HEAD_BUILDERS.has(value))return 'a forbidden symbol';
+    if(value==='EMPTYANSWER')return 'the name of an empty answer';
     if(constants.has(value)&&!state.noMap.has(value))return 'a constant of the engine';
     if(functions.has(aliases[value]||value)||evaluationFlags.has(value)||syntaxFunctions.has(value)||CALLEE_ARGUMENT.has(value))return 'a built-in function';
     const entry=data.security[value];
     if(entry&&(entry['built-in']||entry.function==='f'))return 'a built-in function of Maxima or of the STACK library';
     if(PROTECTED_FUNCTIONS.has(value))return 'a function that the run-time checks call';
-    if(/^(AT|stack_|stackmap_|stackjson_|ct2_|castext_|sconcat|_)/.test(value)||/^(rand|random|multisel)/.test(value))return 'a function of the STACK library';
+    // The functions of the random draws are refused by their names in the library (rand, rand_with_step, random_normal, multiselqn, ...); a name that only
+    // begins like them (a question's own rand_matrix) is an ordinary function.
+    if(/^(AT|stack_|stackmap_|stackjson_|ct2_|castext_|sconcat|_)/.test(value)||/^(rand|random|multisel)/.test(value)&&libraryName(value))return 'a function of the STACK library';
     if(state.inputs.has(value))return 'an input';
     return '';
   }
@@ -292,7 +296,9 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
   // written outside strings and comments only), as the compiler's rules for names ask. The same for `li`, the name of a function of Maxima
   // that the file uses as a local.
   function libraryText(text){
-    return text.replace(/"(?:[^"\\]|\\[\s\S])*"|\/\*[\s\S]*?\*\/|(?<![A-Za-z0-9_%])_([A-Za-z0-9]+)|(?<![A-Za-z0-9_%])(li)(?![A-Za-z0-9_(])/g,(all,id,symbol)=>id?'lib_'+id:symbol?'lib_'+symbol:all);
+    // The locals that STACK's tool writes into a library file as %_si1, %_si2, ... (a name of the file's own, too) become lib_psi1, ...
+    return text.replace(/"(?:[^"\\]|\\[\s\S])*"|\/\*[\s\S]*?\*\/|(?<![A-Za-z0-9_%])_([A-Za-z0-9]+)|(?<![A-Za-z0-9_%])(li)(?![A-Za-z0-9_(])|(?<![A-Za-z0-9_%])%_si([0-9]+)(?![A-Za-z0-9_])/g,
+      (all,id,symbol,si)=>id?'lib_'+id:symbol?'lib_'+symbol:si?'lib_psi'+si:all);
   }
   function prescan(texts){
     const bound=new Set(['e','i','Pi','PI']);
@@ -451,8 +457,9 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
         const why=functionDefinitionRefusal(name.value);
         if(why)fail(where,'a function definition names '+why+': '+name.value);
         if(n.lhs.kind==='MPIndexing'&&libraryName(name.value))fail(where,'an array is defined on a name that the runtime defines: '+name.value);
-        // A definition inside the right side of a definition would define a global function at the call, outside local().
-        if(containsDefinition(n.rhs))fail(where,'a function definition inside a function definition');
+        // A definition inside the right side of a definition would define a global function at the call, outside local(): it is accepted
+        // only as a statement of a block that has declared its name with local() before it (a function that is local to the call).
+        if(nestedDefinitionOutsideLocal(n.rhs))fail(where,'a function definition inside a function definition (accepted only as a statement of a block after local(name))');
         if(options.noDefinitions)fail(where,'a function is defined here, where only expressions are supported');
         defined.add(name.value);
         if(n.lhs.kind==='MPFunctionCall')parameters(n.lhs.args,depth);
@@ -518,9 +525,29 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       for(const child of children(n))visit(child,depth+1);
       if(q)quoted--;
     }
-    function containsDefinition(n){
+    // True when a function definition stands anywhere but directly in the statements of a block that names the function in an earlier local(...)
+    // of that block: such a definition is local to the call of the block (Maxima restores the function when the block ends).
+    function nestedDefinitionOutsideLocal(n){
       if(n.kind==='MPOperation'&&n.op===':=')return true;
-      return children(n).some(containsDefinition);
+      if(n.kind==='MPFunctionCall'&&n.name.kind==='MPIdentifier'&&norm(n.name.value)==='block'){
+        const locals=new Set();
+        const [declared,...statements]=n.args;
+        if(declared&&nestedDefinitionOutsideLocal(declared))return true;
+        for(const statement of statements){
+          if(statement.kind==='MPFunctionCall'&&statement.name.kind==='MPIdentifier'&&norm(statement.name.value)==='local'){
+            for(const item of statement.args)if(item.kind==='MPIdentifier')locals.add(norm(item.value));
+            continue;
+          }
+          if(statement.kind==='MPOperation'&&statement.op===':='){
+            const defined=statement.lhs.kind==='MPFunctionCall'&&statement.lhs.name.kind==='MPIdentifier'?norm(statement.lhs.name.value):null;
+            if(defined===null||!locals.has(defined)||nestedDefinitionOutsideLocal(statement.rhs))return true;
+            continue;
+          }
+          if(nestedDefinitionOutsideLocal(statement))return true;
+        }
+        return false;
+      }
+      return children(n).some(nestedDefinitionOutsideLocal);
     }
     // The text of an argument that is a function to apply: kept as it is when it is a pure callback or a lambda written in
     // place, else it is evaluated once into a local and checked by %_C before the call (996: apply(foo(),...) =>
@@ -833,7 +860,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       // program with ctm_isolation_end (direct-runtime.js), which undoes them.
       if(node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'){
         const head=norm(node.name.value);
-        if(['assume','declare','stack_reset_vars','texput','stack_unit_si_declare',...CONTEXT_ORDER].includes(head)){
+        if(['assume','declare','stack_reset_vars','texput','stack_unit_si_declare','stack_linear_algebra_declare',...CONTEXT_ORDER].includes(head)){
           if(statement.flags.length)fail(where,head+' takes no evaluation flags');
           if(head==='stack_unit_si_declare'){
             // stack_unit_si_declare(true) or (false): the units of the SI system, and how they are written. Only as a statement of the question or
@@ -842,12 +869,30 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
             if(node.args.length!==1||node.args[0].kind!=='MPBoolean')fail(where,'stack_unit_si_declare is supported as stack_unit_si_declare(true) or stack_unit_si_declare(false) (a computed value is not supported)');
             contexts.add('units');first('stack_unit_si_declare('+(node.args[0].value?'true':'false')+')',label);continue;
           }
+          if(head==='stack_linear_algebra_declare'){
+            // stack_linear_algebra_declare(true): the TeX of the column and row vectors c(...) and r(...) (texput of c and r) and their declaration as nonscalar. A statement
+            // of the question or feedback variables with the argument true written out, like stack_unit_si_declare: the name of the function is refused as a value everywhere
+            // else. What it sets (the TeX properties of c and r, the declaration) is put back after the program: direct-runtime.js runs it in ISOLATION_PREWARM.
+            if(node.args.length!==1||node.args[0].kind!=='MPBoolean'||node.args[0].value!==true)fail(where,'stack_linear_algebra_declare is supported as stack_linear_algebra_declare(true) (a computed value is not supported)');
+            contexts.add('linear algebra');first('stack_linear_algebra_declare(true)',label);continue;
+          }
           if(head==='texput'){
             // texput(name,"TeX"): the TeX that a symbol is written with. A statement of the question or feedback variables with the name of an
             // ordinary symbol and a TeX text written out, and nothing else (no function of TeX, no operator form, no name from a variable). The
             // text is checked as any other TeX of an author (the build refuses what MathJax would turn into a link, an id, a class, a style, a
             // loaded extension or a definition), and the property that it puts on the symbol is undone with the program (direct-runtime.js).
             const [target,text]=node.args;
+            if(file&&node.args.length===2&&target.kind==='MPIdentifier'&&text.kind==='MPFunctionCall'&&text.name.kind==='MPIdentifier'&&norm(text.name.value)==='lambda'){
+              // A file of STACK's contributed code (included by its hash) gives a symbol a function of TeX: texput(aug_matrix, lambda([ex], ...)). The function is
+              // compiled like any other lambda of the file, so its calls carry the run-time checks; the property that texput puts on the symbol is undone with the program.
+              const name=norm(target.value);
+              if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)||name.startsWith('ctm_')||unsafeSymbol(name))fail(where,'texput names an ordinary symbol');
+              const found=analyse(text,source,where+'/texput',random,{noDefinitions:true});
+              // The names that the function writes are the locals of its own block (the file is the one of the pinned release, checked by its hash).
+              if(found.defined.size)fail(where,'the function of TeX of texput defines no function');
+              found.calls.forEach(c=>called.add(c));found.read.forEach(n=>read.add(n));
+              contexts.add('tex');first('texput('+name+','+found.text+')',label);continue;
+            }
             if(node.args.length!==2||target.kind!=='MPIdentifier'||text.kind!=='MPString')
               fail(where,'texput is supported as texput(name, "TeX") with a name and a text written out (a function of TeX, an operator form and a computed text are not supported)');
             const name=norm(target.value);
@@ -866,8 +911,13 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
             // A symbol with a value, a function or any property of the runtime or of STACK's library is never ordered: the end of the ordering (kill)
             // would remove it. The check runs at the start of the program, on the runtime that runs it (properties does not evaluate its argument).
             // The property `noun` alone does not count: calling an undefined function (`x(y+1)` in an earlier question of the worker) leaves it on the symbol,
-            // which carries no value, function or fact for kill to remove.
-            for(const arg of node.args){const name=norm(arg.value);if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if delete(noun,properties('+name+'))#[] then error("an ordered symbol is already defined by the runtime")');}
+            // which carries no value, function or fact for kill to remove. The property `matchdeclare` of the one symbol `a` (the library's pattern variable, which the
+            // trigonometric simplifier declares) does not count either: the general layer of direct-runtime.js puts the property list of a baseline symbol back after the program.
+            for(const arg of node.args){
+              const name=norm(arg.value);
+              // Only the symbol `a` (the pattern variable that the contributed files order) may keep its property matchdeclare; for any other symbol it counts.
+              if(!['e','i','pi','Pi','PI','%e','%i','%pi'].includes(name))preamble.push('if '+(name==='a'?'delete(matchdeclare,delete(noun,properties(a)))':'delete(noun,properties('+name+'))')+'#[] then error("an ordered symbol is already defined by the runtime")');
+            }
             contexts.add('order');preamble.push(head+'('+node.args.map(a=>norm(a.value)).join(',')+')');continue;
           }
           if(head==='stack_reset_vars'){

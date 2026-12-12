@@ -56,6 +56,20 @@ foreach ($request['cases'] as $case) {
         } catch (Throwable $error) {
             $row = ['exception' => $error->getMessage()];
         }
+    } else if ($request['kind'] === 'blank') {
+        // inputbase::validate_student_response: the answer is BLANK when the contents of the response are empty or, without the option
+        // allowempty, when is_blank_response holds (an empty text or the text EMPTYANSWER).
+        $class = ['numerical' => 'stack_numerical_input', 'algebraic' => 'stack_algebraic_input', 'units' => 'stack_units_input'][$case['type']];
+        $input = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+        $name = new ReflectionProperty('stack_input', 'name');
+        $name->setAccessible(true);
+        $name->setValue($input, 'ans1');
+        $toContents = new ReflectionMethod($input, 'response_to_contents');
+        $toContents->setAccessible(true);
+        $contents = $toContents->invoke($input, ['ans1' => $case['text']]);
+        $blank = new ReflectionMethod('stack_input', 'is_blank_response');
+        $blank->setAccessible(true);
+        $row = ['contents' => $contents, 'blank' => [] == $contents || (empty($case['allowempty']) && $blank->invoke($input, $contents))];
     } else if ($request['kind'] === 'numeric') {
         // inputbase::validation_display for a numerical input, with the answer as parsed and the three Maxima flags given.
         $input = (new ReflectionClass('stack_numerical_input'))->newInstanceWithoutConstructor();

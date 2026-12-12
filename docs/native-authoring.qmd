@@ -182,8 +182,8 @@ and every call whose head is not a plain name are refused.
   The options that these inputs apply are `hideanswer`, `allowempty` (free text and notes), `nounits`
   (text area and single character) and the display options `align` and `monospace`, which are accepted and have no effect on
   the card. `validator`, `simp`, `checkvars` and the other options of
-  these input types stop the build with their name, and `allowempty` is accepted for string, free text, notes and choice
-  inputs only. A free text is graded by hand unless the question says otherwise (its `manualgraded` option is true by default at the
+  these input types stop the build with their name, and `allowempty` is accepted for string, free text, notes, choice, algebraic and
+  numerical inputs (see "Batch 9" below; a matrix input is not one of them yet). A free text is graded by hand unless the question says otherwise (its `manualgraded` option is true by default at the
   pinned source, and such a question is not graded by the engine): the build refuses a free text whose `manualgraded` is not
   given, or is true, with the `manualgraded` refusal that every input type has when the option is true. `manualgraded:false` is
   accepted on any input type that has the option, and the free text is then graded like any other input. The `ascii`, `commonstring` and `extractor` blocks of the question text stay unsupported
@@ -246,9 +246,8 @@ and every call whose head is not a plain name are refused.
 - *Node names and the root.* The first node of a tree is the only node that no branch leads to (`questiontype.php:380-402`), whatever
   it is named; several or none are refused. Notes are the author's, verbatim, as in the XML.
 - *Other blocks.* `[[facts:name]]` (24 sheets, from `fact_sheets.class.php` and the language file, at the pin), `[[lang]]` (English
-  shown, other codes dropped), `[[hint]]` and `[[todo]]` are static text. Refused with a reason when the question is compiled:
-  `include`, `ascii`, `extractor` and `filter` (they need the ASCII-math iframe bundle), `reveal`, `template`, `define` (a function
-  or write that later blocks see), `commonstring`, `textdownload`, `adapt*`, `geogebra`, `javascript`, `style`, `quid` and `foreach`.
+  shown, other codes dropped), `[[hint]]` and `[[todo]]` are static text, and `[[define key="expression"/]]` is described under "Batch 9" below. Refused with a reason when the question is compiled:
+  `include`, `ascii`, `extractor` and `filter` (they need the ASCII-math iframe bundle), `reveal`, `template`, `commonstring`, `textdownload`, `adapt*`, `geogebra`, `javascript`, `style`, `quid` and `foreach`.
   The `parsons` input type and the `validator`/`consolidatesubscripts` input options are refused as before.
 - *Logic operators in teacher code.* `not`, `and` and `or` are logic nouns (`nounnot`, `nounand`, `nounor`) only in the operands of an
   answer test (`at_general_cas.class.php:120-125`, `set_nounify(2)`). In question variables, feedback variables, CASText
@@ -384,7 +383,8 @@ What a question may do:
   function that declares, puts, kills or sets a property: a new one must be accounted for there. The functions of the security map
   that change the context (`contextvariable`, `blockexternal`: `texput` and its relatives, `stack_unit_si_declare`,
   `stack_linear_algebra_declare`, `stack_chemistry_declare`, `stack_matrix_col`, `stack_reset_vars` as a function value) are refused as a call,
-  as a written name and as a value, and `%_C` refuses them at run time; `stack_reset_vars(true)` and the orderings remain statements.
+  as a written name and as a value, and `%_C` refuses them at run time; `stack_reset_vars(true)`, `stack_unit_si_declare(true)`, `stack_linear_algebra_declare(true)` and the
+  orderings remain statements.
 - **The general layer: most of the rest that a program leaves in a symbol.** The two mechanisms above know what to look for. The general layer
   (`ISOLATION_GENERAL` in `direct-runtime.js`) does not. The baseline is taken once, when the session opens (`prepareIsolation`), after the library
   functions above have run once and the library files that load on first use (the compiled modules of integration, limits, solve, matrix algebra,
@@ -466,9 +466,11 @@ head of a call and the value of the function argument. This engine adds, in `tea
 7. Defined function names that this engine refuses: Maxima's built-in functions (a program that redefined `sin` would change the checks'
    own arithmetic), the names above, the functions the run-time checks call (`%_C`, `%_E`, `_EC`, `_APPEND_ERR`, `all_ops`, `safe_op`,
    `stackmap_*`), the compiler's own namespace (`ctm_`), the answer tests (`AT...`), the `stack_`, `stackmap_`, `stackjson_`, `ct2_` and
-   `castext_` families, and the random generators (`rand*`, `random*`, `multisel*`: the build tracks randomness by those names). A
+   `castext_` families, and the random generators (`rand*`, `random*`, `multisel*` where the library has the name: the build tracks randomness by those names; a question's own
+   `rand_matrix` is an ordinary function). A
    definition is `local` to the program, so it cannot reach the next question either way. A definition inside the right side of a
-   definition is refused: it would define a global function when the outer one is called.
+   definition is refused (it would define a global function when the outer one is called), except as a statement of a `block` after the
+   `local(name)` of that block: the function is then local to the call.
 
 The text that reaches the page. A question's text is written by its author (and, where it holds `{@...@}`, by values that the build cannot read), it sits
 in the page of the learner, and that page is not isolated from the site: it has MathJax, which lets TeX write into the page, and the scripts of Quarto
@@ -570,7 +572,7 @@ selector of the page's scripts that matches the text matches a tag only) run on 
 
 What stays refused, and why:
 
-- `tellsimp`, `tellsimpafter`, `matchdeclare`, `stack_linear_algebra_declare`,
+- `tellsimp`, `tellsimpafter`, `matchdeclare`,
   `stack_chemistry_declare` and `declare` with a property feature (`scalar`, `nonscalar`, `linear`, `additive`, `multiplicative`,
   `outative`, `nary`, `evflag`, `evfun`, `mainvar`, `alias`, ...): they leave a property or a rule on a symbol that
   `remove`, `forget` and `unorder` do not undo, so the next question in
@@ -579,7 +581,7 @@ What stays refused, and why:
 - `stack_include`, `stack_include_contrib` and `[[include]]` in any other form than the one described under "Includes from an address": the
   runtime has no file or network access, and loaded text would be Maxima that the checks above never read. `stack_unit_si_declare` is accepted
   as a statement of the question or feedback variables with one literal argument, `true` or `false`, and is undone with the program (see the
-  units section); computed, passed as a value or applied to a computed name it stays refused.
+  units section); `stack_linear_algebra_declare(true)` is accepted in the same way (see "Batch 9"); computed, passed as a value or applied to a computed name it stays refused.
 - `declare` with a non-literal feature, `ordergreat` and `orderless` more than once or with arguments that are not symbols, and any
   of them inside a function body or lambda: the isolation above undoes what a question ordered or declared as a statement of
   its variables; an ordering inside a function would act on text that was already read.
@@ -667,8 +669,8 @@ read with the checks of author text and two relaxations, which apply to the file
 (also not those that follow the include): the function argument of `apply` and `map`, and of no other function that takes one (`sort`, `sublist`, `every`, `lreduce`, ...), may be
 computed (`apply(op(ex), ...)`), and the variable `newline` may be read, which is the only forbidden symbol that a file may read as a value.
 The computed function is checked at run time by `%_C`, which the compiler puts round it, before it is applied. The files are the
-ones of the STACK pin, checked against `stack-files.json`. The files that call a function this build forbids (`chemistry.mac`, the
-linear-algebra files, `rand_matrix.mac`) are refused as a whole. `prooflib.mac` and `matchlib.mac` define again about two dozen functions that the runtime's library has already (`match_answer`,
+ones of the STACK pin, checked against `stack-files.json`. The files that call a function this build forbids (`chemistry.mac`, `linearalgebra_contrib.mac`, `matrixfactorizations.mac`, and `rand_matrix.mac` in the
+feedback variables) are refused as a whole; `matrix.mac`, `eigenlib.mac`, `vectorspaces.mac` and `vectorgeometry.mac` compile (see "Batch 9"). `prooflib.mac` and `matchlib.mac` define again about two dozen functions that the runtime's library has already (`match_answer`,
 `proof_display`, ...): the program declares them local to the question, so the global library is not changed. A statement that only tests the library
 (`s_test_case`) is left out. A model answer is not shown by the card, so a learner never sees the teacher's arrangement (the timestamp of
 the teacher answer is 0, which grading does not read). Not supported: a question that draws its items with `plot()` (the runtime has no
@@ -770,6 +772,49 @@ same checks and the same two relaxations as `stack_include_contrib`).
 - `[[include]]` inside `[[comment]]` or `[[escape]]` is expanded as any text that stands there: its text is dropped (comment) or shown as it is (escape),
   and since a fragment holds no `[[` it cannot close the block (`test_an_include_inside_a_comment_or_an_escape_is_the_text_of_that_block_and_cannot_close_it`).
   With the pinned release, which holds no fragment, such a block is refused like every other.
+
+### Batch 9: information items, `allowempty`, `[[define]]`, linear algebra {#batch9}
+
+- **Information items.** A question with no input and no response tree (STACK's "information item") builds and runs. The card shows the text and
+  has no Validate or Check button (there is nothing to validate or check), and it registers nothing in the page's store: no saved answers, no entry
+  in the progress list, no result. The button of the question tests stays. Only that empty case is read: a question that has inputs and no tree,
+  a tree and no inputs, and a block checker with no input are refused as before, by the native import too (ctm-checkers
+  `InformationItemTests`; the `native-card` test `test_an_information_item_has_no_validate_or_check_button_and_registers_nothing` drives the card).
+- **`allowempty` on algebraic and numerical inputs.** An empty answer (or the text `EMPTYANSWER`) of an input with the option is the name
+  `EMPTYANSWER`: valid, shown with no message and no preview, and a response tree may test it (`is(ans1=EMPTYANSWER)`); the teacher's answer may be the
+  name too. An empty answer with the option is graded at once, even when the input must verify (its state is SCORE, as STACK gives it), and the card
+  lets an empty answer be submitted when the input has the option. Without the option an empty answer is blank, and so is the typed text
+  `EMPTYANSWER` (algebraic, numerical and units inputs; the text was read as the name before). The name `EMPTYANSWER` is not written by a program
+  (a question or feedback variable, a parameter, a local, a defined function) or by `[[define]]`: it would change what an empty answer is compared with.
+  The other input types keep their own handling.
+- **`[[define key="expression"/]]`.** Each attribute gives the name `key` the value of the expression where the block stands; the block shows
+  nothing. The names are the locals of one evaluation of that text, so the next text of the question (and the next question of the worker)
+  reads the question variables again. The names must be ordinary (the rules for written names apply), and the name of an input is refused. A `[[define`
+  that is not a block of this form (`[[define a="1"]]` without the closing `/`, an unfinished one, one with content) is a build error, not text.
+  `foreach` and `debug` are not supported (refused with their name).
+- **`stack_linear_algebra_declare(true)`**: a statement of the question or feedback variables with the argument `true` written out. `c(...)` and `r(...)` are then column
+  and row vectors in the TeX, and the effect is undone with the program (`direct-runtime.js` runs it in the prewarm of the isolation, like the unit
+  declarations). `eigenlib.mac`, `matrix.mac`, `vectorspaces.mac` and `vectorgeometry.mac` of the contributed code now compile. For these files the
+  compiler (1) renames the locals that STACK's tool wrote as `%_si1`, `%_si2`, ... like the other locals, (2) accepts a function definition nested
+  in a function when it is a statement of a `block` after a `local(name)` of that block, and (3) accepts `texput(name, lambda(...))` in a
+  file of the contributed code only (the lambda is compiled like any other lambda of the file, so its calls carry the run-time checks, and it may not
+  define functions); in a question `texput` keeps its one form. `ordergreat(a,b,c)` is accepted: `a` carries the library's property `matchdeclare`, which
+  the general layer puts back after the program. Only `a` has that exemption: ordering any other symbol that has a property (the other pattern variables of
+  the library, such as `STACKNUM1`, among them) is refused as before.
+- **Measurement harness.** `scripts/measure/dyn.mjs` stops and replaces the shared Maxima session after a driver deadline (`CTM_MEASURE_DEADLINE_MS`, default
+  150 s; `scripts/measure/deadline.mjs`), so that a question that does not finish no longer holds the shard; the next question gets a fresh session.
+  `tests/native/measure-deadline.test.mjs` runs it on a stub worker.
+- Tests: `tests/native/test_php_parity_batch9.py` (the engine, on runtime-v3), the batch 9 cases of `tests/native/author-compiler.test.mjs` and
+  `tests/native/author-safety.test.mjs` (the contributed files compile and run). Each test fails on the code of batch 8. Mutations of the compiler rules (the
+  argument of `stack_linear_algebra_declare`, the nested-definition rule, the trusted `texput` lambda, the narrowed `rand` rule, the ordering check, the
+  names of `[[define]]`, the scope of its names, the empty-answer admission) were each killed by a test, with three that no test can kill because another check refuses the same text (the list of input types in the engine's admission of an empty answer, which the compiler's own list already limits): the check of the right side of a
+  definition that is a statement of a block (the visit of that definition checks the same right side) and the refusal of defined functions in the `texput` lambda
+  (the lambda is compiled with definitions refused already). The surviving-mutant count is therefore three, all equivalent.
+- **Not done, and why.** The input option `validator` (the function runs author code on the learner's answer after the other checks) and the
+  options `simp` and `consolidatesubscripts` of the algebraic input need validation changes that this batch did not make; they stay refused with
+  their name. `allowempty` of the matrix input, `commonstring` (it only serves the free-text questions, which need `ascii`, an iframe with a script),
+  `ascii`, `extractor`, `filter`, `reveal`, `adapt*`, `textdownload` and `javascript` stay refused with their name. Written names such as `sf`, `av`,
+  `af`, `save` and `indices` are refused by the same rule as before.
 
 ### JSXGraph boards
 

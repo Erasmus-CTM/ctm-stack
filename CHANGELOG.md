@@ -4,6 +4,23 @@
 
 For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` says 0.4.0).
 
+- **STACK PHP parity, batch 9: information items, `allowempty` on algebraic and numerical inputs, `[[define]]`, `stack_linear_algebra_declare`, and the harness deadline.**
+  (1) A question with no input and no response tree (an information item) builds and runs (ctm-checkers' importer reads only that empty case: a tree with no
+  input, an input with no tree and a block checker with no input are refused as before; the compiler asks for no teacher vector). Its card has no Validate or Check button and
+  registers nothing in the page's store (no saved answers, no entry in the progress list). (2) `allowempty` on algebraic and numerical inputs: an empty answer is the name
+  `EMPTYANSWER`, valid and shown with nothing, graded at once even when the input must verify, and the card lets it be submitted; a tree may test it. The typed text
+  `EMPTYANSWER` of an input without the option is a blank answer (algebraic, numerical, units; it was admitted as the name). No program or `[[define]]` writes the name
+  `EMPTYANSWER`. (3) `[[define key="expression"/]]` gives a name a value for the rest of its text (the names are locals of that text's evaluation); the name of an input and the
+  names that a program may not write are refused, and so is a `[[define` that is not a block of that form. (4) `stack_linear_algebra_declare(true)` is a statement of the variables (undone with the program), and `eigenlib.mac`,
+  `matrix.mac`, `vectorspaces.mac` and `vectorgeometry.mac` of the contributed code now compile: their `%_si1` locals are renamed, a function defined inside a function is accepted as a
+  statement of a block after `local(name)`, and `texput(name, lambda(...))` is accepted in those files only; the `rand*`/`random*`/`multisel*` refusal of defined names applies to
+  names that the library has (a question's `rand_matrix` is an ordinary function); `ordergreat(a,b,c)` is accepted (the library's `matchdeclare` property of `a`, and of no other
+  symbol, is put back by the general layer). (5) `scripts/measure/dyn.mjs` stops and replaces the shared Maxima session after a driver deadline (`scripts/measure/deadline.mjs`, `CTM_MEASURE_DEADLINE_MS`).
+  Tests: `tests/native/test_php_parity_batch9.py` (the engine; with a PHP-oracle test for the blank answer), the batch 9 cases of `author-compiler.test.mjs` and `author-safety.test.mjs`,
+  `measure-deadline.test.mjs` and two cards of `tests/native_card_php_parity.py` (in CI: `native-questions.yml` and `site.yml`). On batch 8's code 9 of the 11 tests of the first version of
+  `test_php_parity_batch9.py` failed (the other 2 pin refusals that stay); on the code before the review fixes the 4 tests added by them and the strengthened define test failed, as did both card tests and the 2 cases added to
+  `author-compiler.test.mjs`. Mutations of the new refusals and checks were each killed by a test, except the ones listed in `docs/native-authoring.qmd` (batch 9) as equivalent.
+  `pins.json` takes the ctm-checkers of this batch. Subset measurement (seed 1; the full measurement is the coordinator's): of the 133 questions that did not pass with batch 8 and that this batch touches, 20 now pass (build 55 to 78, run 23, 3 of them fail their own tests); all 150 random questions that passed with batch 8 still pass (one of them, 3.5.2.5, took 116 s of the 150 s deadline).
 - **The drag-and-drop input on a phone.** `.github/pins.json` takes ctm-libs 0.9.1 (`180256b`): the widget stacks its regions below about
   32rem of its own width, takes taps as well as drags, hides the long keyboard instructions on touch screens and shows a hint in an
   empty answer. The `parsons` input, its answers and the STACK JSON are unchanged.

@@ -92,10 +92,14 @@ export function compileIR(question,{includes={}}={}){
     if(source==='')return '""';
     let tree;try{tree=castextParser.parse(source);}catch(error){fail(where,'unsupported CASText syntax: '+error.message);}
     let count=0;
+    // The names that [[define]] blocks of this text give a value: local to the evaluation of the text (the value they had is back when it ends).
+    const defined=new Set();
     function list(nodes){return '["%root"'+nodes.map(n=>','+visit(n)).join('')+']';}
     function visit(n){
       if(++count>3000)fail(where,'CASText exceeds its node bound');
       if(n.kind==='CTPRaw'){
+        // A [[define that is not a block of this syntax would be shown as text and define nothing.
+        if(/\[\[\s*\/?\s*define\b/.test(n.value))fail(where,'a [[define block that does not parse: write it as [[define name="expression"/]]');
         const unsafe=UNSAFE_TEX.exec(n.value);
         if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
         return literal(n.value);
@@ -121,6 +125,21 @@ export function compileIR(question,{includes={}}={}){
       }
       if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='parsons')return parsonsBlock(n,where);
+      // [[define key="expression"/]] gives the name `key` the value of the expression where the block stands. The block itself is empty, and the
+      // names are locals of one evaluation of the text: later blocks of the text read them, and the value they had is back when it ends.
+      if(n.name==='define'){
+        if(n.children?.length)fail(where,'[[define]] has no content: write it as [[define name="expression"/]]');
+        const steps=[];
+        for(const [key,param] of Object.entries(n.params||{})){
+          safeName(key,where+'/define');
+          if(inputs.includes(key))fail(where,'[[define]] writes the name of the input '+key);
+          const parsed=operand(String(param.value),where+'/define/'+key);
+          parsed.read.forEach(name=>readOutput.add(name));
+          defined.add(key);
+          steps.push(ec(key+':'+parsed.text,where+'/define'));
+        }
+        return '('+[...steps,'""'].join(',')+')';
+      }
       // castext2/blocks/todo.block.php: a comment that the page does not show.
       if(n.name==='todo')return literal('<!--- stack_todo --->');
       // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
@@ -282,7 +301,8 @@ export function compileIR(question,{includes={}}={}){
       const meta={input:params.input,columns,rows,transpose,clone,log,itemHeight,itemWidth,width:params.width??null,height:params.height??null,aspect:params['aspect-ratio']??null};
       return '["parsons",'+quote(JSON.stringify(meta))+',["%root"'+code.map(part=>','+part).join('')+']]';
     }
-    return 'castext_simplify('+list(tree.children)+')';
+    const body='castext_simplify('+list(tree.children)+')';
+    return defined.size?scope([...defined].map(name=>name+':'+name),[body]):body;
   }
   // The message for a model answer of a Parsons input that is none of the three forms.
   const PARSONS_MODEL_ANSWER='The model answer of the Parsons input is malformed. It must be a list: [ta, steps] for a proof (ta is the correct ordering and steps are all the available steps), '

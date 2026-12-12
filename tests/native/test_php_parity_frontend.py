@@ -69,8 +69,12 @@ def test_validation_defaults_of_stack(tmp_path):
     assert item['validationstyle']==3 and item['syntaxattribute']==1 and item['syntaxhint']=='a+b'
 
 
-def test_allowempty_is_for_string_inputs_only(tmp_path):
-    refuses(tmp_path,'allowempty is supported on string, free text, notes and choice inputs only',input={'options':'allowempty'})
+def test_allowempty_is_for_string_algebraic_numerical_and_choice_inputs(tmp_path):
+    # algebraic and numerical read an empty answer as EMPTYANSWER (batch 9); a matrix input does not yet
+    for kind in ('algebraic','numerical'):
+        question,_=build(tmp_path,input={'type':kind,'options':'allowempty'})
+        assert question['inputs'][0]['inputoptions']=={'allowempty':True}
+    refuses(tmp_path,'allowempty is supported on algebraic, numerical, string, free text, notes, Parsons and choice inputs only',input={'type':'matrix','options':'allowempty'})
     question,_=build(tmp_path,input={'type':'string','options':'allowempty,hideanswer'})
     assert question['inputs'][0]['inputoptions']=={'allowempty':True,'hideanswer':True}
     for kind, options in (('freetext', 'allowempty,manualgraded:false'), ('notes', 'allowempty')):
