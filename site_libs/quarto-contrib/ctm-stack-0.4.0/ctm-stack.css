@@ -73,3 +73,6 @@
 .ctm-stack .stack-choice .option { margin: 0.15rem 0; }
 .ctm-stack .stack-choice .option label { cursor: pointer; }
 .ctm-stack .stack-input-error { color: var(--ctm-stack-error, #b00020); }
+/* The cosmetic options of a text input (align:right, monospace). */
+.ctm-stack .stack-answer.stack-align-right { text-align: right; }
+.ctm-stack .stack-answer.stack-monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

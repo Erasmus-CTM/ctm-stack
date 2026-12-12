@@ -89,14 +89,23 @@
   // Names of at most two characters that Maxima reads as an operator or as the imaginary unit and not as the name of a function: before a
   // bracket they are not a call, and the student policy refuses them (`i(1)`, `in(1)`, `or(1)`).
   const NOT_FUNCTION_NAMES = new Set(['i', 'in', 'or']);
-  function learnerSource(tree) {
+  // The display form of a float (filter 910_inert_float_for_display): dispdp(x, places) keeps the digits that the learner typed (9.8100), displaysci(m, places, power) a
+  // float with an exponent. Only a units input is shown this way for now (the others print the value, as before).
+  function inertFloat(text) {
+    const raw = text.toLowerCase();
+    const dp = raw.includes('.') ? raw.split('.')[1].split('e')[0].length : 0;
+    if (!raw.includes('e')) return 'dispdp(' + text + ',' + dp + ')';
+    const [mantissa, power] = raw.split('e');
+    return 'displaysci(' + mantissa + ',' + dp + ',' + parseInt(power, 10) + ')';
+  }
+  function learnerSource(tree, display = false) {
     let count = 0;
     // Returns [text, precedence]; an atom has the precedence 100.
     function visit(n, depth) {
       if (!n || ++count > 700 || depth > 350 || !Array.isArray(n.children)) throw fault('Malformed admitted expression', 'runtime');
       const children = n.children.map(c => visit(c, depth + 1));
       const texts = children.map(c => c[0]);
-      if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return [n.value, 100];
+      if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return [display && /[.eE]/.test(n.value) ? inertFloat(n.value) : n.value, 100];
       if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || n.value, 100];
       if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return [n.value, 100];
       if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return ['(' + n.value + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
@@ -431,6 +440,10 @@
   }
   // The Maxima variable that holds the evaluated list of options of a choice input in the program (the values of the options are never
   // printed and read again: an option is `ctm_choice_k[index][1]`, its display `...[3]`).
+  // question.php (get_cached 'units'): a question is in units mode when one of its inputs is a units input or one of the response tree nodes uses a Units* answer test.
+  // The mode declares the units of the SI system for the session (stack_unit_si_declare(true), before the question variables) and lets the answers of every input
+  // that does not say `nounits` read the units.
+  const questionUnits = question => (question.inputs || []).some(i => i.type === 'units') || (question.prts || []).some(p => (p.nodes || []).some(n => /^Units/.test(n.test || '')));
   const choiceVariable = (question, input) => 'ctm_choice_' + question.inputs.findIndex(i => i.name === input.name);
   const choiceValue = (variable, item) => variable + '[' + item.index + '][1]';
   // The value of the chosen options as an expression of the program: the value of the option, a list of them for a checkbox.
@@ -526,6 +539,11 @@
     if (flag('realnum') && valid && messages.length === 0 && flags.real !== 'true') messages.push('This input expects a real number.');
     return messages;
   }
+  // The cosmetic options of a text input: `align:right` (STACK's class algebraic-units-right, algebraic-right) and `monospace` (input-monospace).
+  function answerClasses(input) {
+    const options = input.inputoptions || {};
+    return ['stack-answer', options.align === 'right' ? 'stack-align-right' : '', phpTruthy(options.monospace) ? 'stack-monospace' : ''].filter(Boolean).join(' ');
+  }
   function inputHTML(token, question, teachers, hints = {}, choices = {}) {
     const channel = token[1], key = token[2], safe = escape(key);
     const input = question.inputs.find(i => i.name === key);
@@ -549,7 +567,7 @@
       // The syntax hint fills the box (syntaxattribute 0) or is the placeholder (1); the box is as wide as boxsize says, with the rows of the hint.
       const hint = hints[key] || '', rows = Math.min(40, Math.max(input.type === 'notes' ? 3 : 5, String(hint).split('\n').length + (input.type === 'freetext' ? 3 : 1)));
       const cols = Math.min(120, Math.max(20, input.boxsize)), placeholder = input.syntaxattribute === 1 && hint ? ' placeholder="' + escape(hint) + '"' : '';
-      return '<textarea class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" rows="' + rows + '" cols="' + cols + '" autocomplete="off" spellcheck="false"' + placeholder + '>'
+      return '<textarea class="' + answerClasses(input) + '" data-name="' + safe + '" aria-label="Answer ' + safe + '" rows="' + rows + '" cols="' + cols + '" autocomplete="off" spellcheck="false"' + placeholder + '>'
         + (input.syntaxattribute === 1 ? '' : escape(hint)) + '</textarea>';
     }
     if (input.type === 'boolean') {
@@ -559,7 +577,7 @@
     }
     // The syntax hint: syntaxattribute 0 fills the box, 1 is the placeholder (inputbase::render_html).
     const hint = hints[key] ? ' ' + (input.syntaxattribute === 1 ? 'placeholder' : 'value') + '="' + escape(hints[key]) + '"' : '';
-    return '<input class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" size="' + Math.min(60, Math.max(1, input.boxsize)) + '" autocomplete="off"' + hint + '>';
+    return '<input class="' + answerClasses(input) + '" data-name="' + safe + '" aria-label="Answer ' + safe + '" size="' + Math.min(60, Math.max(1, input.boxsize)) + '" autocomplete="off"' + hint + '>';
   }
   function typeOf(expression) {
     return 'if matrixp(' + expression + ') then "matrix" else if listp(' + expression + ') then "list" else if setp(' + expression + ') then "set" else if equationp(' + expression + ') then "equation" else "scalar"';
@@ -696,14 +714,15 @@
       const localFunctions = [...functions, ...(c.variables.functions || [])];
       const setup = localFunctions.length?['local('+localFunctions.join(',')+')']:[];
       // The evaluated options of each choice input, bound after the question variables (the author's own evaluation, once per program).
+      const unitsDeclaration = questionUnits(question) ? ['stack_unit_si_declare(true)'] : [];
       const bindings = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i));
       const bound = question.inputs.filter(i => CHOICE_TYPES.includes(i.type)).map(i => choiceVariable(question, i) + ':' + (c.inputTeachers?.[i.name] ?? i.teacher));
       locals.push(...bindings);
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),c.variables.statement,...bound);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), c.variables.statement, ...bound);
+        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
@@ -802,9 +821,14 @@
       this.check(question, variant);
       const c = question.native.compiled, admitted = {}, inputs = {}, blank = new Set();
       const questionVariables = Object.keys(variant.env), authorNames = [...questionVariables, ...question.native.feedbackNames];
+      // The security of an input (inputbase::validate_student_response): a units input, and every input of a units question that does not say `nounits`, reads the units;
+      // the filter 210 (x used as a multiplication sign) is applied to the number inputs and the units input (validate_contents_filters).
+      const inUnits = questionUnits(question);
+      const unitsOf = input => input.type === 'units' || inUnits && !phpTruthy(input.inputoptions?.nounits);
+      const xOf = input => input.type === 'numerical' || input.type === 'units';
       // One expression that a learner wrote (a line of a textarea, a cell of a variable-size matrix, an answer): {feedback} or {source, canonical}.
       const one = (input, raw) => {
-        const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true});
+        const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true,units:unitsOf(input),xMultiplication:xOf(input)});
         if (result.status !== 'admitted') return {feedback:result.feedback};
         try {
           const source = learnerSource(result.tree), visit = n => [n, ...n.children.flatMap(visit)];
@@ -909,7 +933,7 @@
         const forbiddenWords = input.forbiddenWords || [];
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
-        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || []};
+        const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || [],units:unitsOf(input),xMultiplication:xOf(input)};
         let result = this.admission.admitExpression(raw, {...checkOptions, extended: true});
         if (result.status === 'admitted' && cells) {
           const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords, extended: true})).filter(r => r.status !== 'admitted');
@@ -921,9 +945,14 @@
             const source = learnerSource(result.tree);
             const visit = n => [n, ...n.children.flatMap(visit)];
             const nodes = visit(result.tree);
-            if (input.forbidfloat && nodes.some(n => n.kind === 'number' && /[.eE]/.test(n.value))) feedback = 'Floats are not allowed';
+            // A units input always allows floats (stack_units_input::get_parameter: forbidFloats is false).
+            if (input.forbidfloat && input.type !== 'units' && nodes.some(n => n.kind === 'number' && /[.eE]/.test(n.value))) feedback = 'Floats are not allowed';
             else admitted[input.name] = {source,raw,canonical:result.canonical,
-              ...(input.type === 'numerical' ? {digits: decimalDigits(result.tree), isInt: integerAnswer(result.normalized)} : {})};
+              // the message of the filter 210 that goes with a valid answer (the answer is valid and carries it)
+              ...(result.notice ? {notice: result.notice} : {}),
+              ...(input.type === 'numerical' || input.type === 'units' ? {digits: decimalDigits(result.tree), isInt: integerAnswer(result.normalized)} : {}),
+              // The display of a units answer keeps the digits that were typed (9.8100).
+              ...(input.type === 'units' ? {display: learnerSource(result.tree, true)} : {})};
           } catch (error) { if (error.kind !== 'learner') throw error; feedback = error.message; }
         }
         if (feedback) inputs[input.name] = {valid:false,latex:'',feedback};
@@ -943,7 +972,12 @@
         if (isText(input)) { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
         // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
         if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
-        const validation = (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
+        // A units input is checked by stack_validate_units (ast.container.class.php: the command of the validation methods `units` and `unitsnegpow`, run with the
+        // spaces of products written as STACK writes them), whose value, stackunits(number, units), is the answer that is shown and whose variables are the units found.
+        const units = input.type === 'units';
+        const validation = units
+          ? '(make_multsgn("space"),ctm_x:stack_validate_units([ctm_s],' + bool(input.requirelowestterms) + ',ctm_t,' + (phpTruthy(input.inputoptions?.negpow) ? '"negpow"' : '"inline"') + '))'
+          : (input.checkanswertype ? 'stack_validate' : 'stack_validate_typeless') + '([ctm_s],'
           + bool(input.requirelowestterms) + ',ctm_t,0' + (input.checkanswertype ? '' : ',false') + ')';
         const filename = '"/ctm/tmp/native-validation.txt"';
         const checks = ['ctm_s:' + (entry.expression ? entry.source : evaluate(entry.source)), 'with_stdout(' + filename + ',' + validation + ')',
@@ -954,14 +988,23 @@
         if (input.type === 'numerical') checks.push('if ctm_lines#[] then ctm_lines:endcons("This input expects a number.",ctm_lines) '
           + 'else if stack_validate_listofvars(ctm_s)#[] then ctm_lines:endcons("This input expects a number, and so may not contain variables.",ctm_lines)');
         if (input.type === 'matrix' || input.type === 'varmatrix') checks.push('if not matrixp(ctm_s) then ctm_lines:endcons("Enter a matrix",ctm_lines)');
+        if (units) {
+          // stack_validate_units gives false when its argument cannot be simplified; the display is then taken from a second run on the answer written with the
+          // inert floats of the display (dispdp), as the display of an input is (inputbase::validate_student_response: the inert display form).
+          checks.push('if ctm_x=false then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
+            'ctm_xd:ctm_x',
+            'if ctm_x#false then (ctm_d:errcatch(with_stdout(' + filename + ',(make_multsgn("space"),stack_validate_units([' + evaluate(entry.display) + '],'
+              + bool(input.requirelowestterms) + ',ctm_t,' + (phpTruthy(input.inputoptions?.negpow) ? '"negpow"' : '"inline"') + ')))),if ctm_d#[] then ctm_xd:ctm_d[1])');
+        }
         checks.push('if length(%ERR)>1 then ctm_lines:endcons("Native STACK could not evaluate this expression",ctm_lines)',
           map([...(input.type === 'numerical' ? [['float', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(simp_floatnump(ctm_s)) else ""'],
               ['rational', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(rational_numberp(ctm_s)) else ""'],
               ['real', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(real_numberp(ctm_s)) else ""']] : []),
-            ['valid','is(ctm_lines=[])'], ['latex','if ctm_lines=[] then tex1(ctm_s) else ""'],
-            ['lvars','if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
+            ['valid','is(ctm_lines=[])'], ['latex',units ? 'if ctm_x#false then tex1(ctm_xd) else ""' : 'if ctm_lines=[] then tex1(ctm_s) else ""'],
+            ['lvars',units ? 'if ctm_x#false and stack_validate_listofvars(ctm_x)#[] then tex1(stack_validate_listofvars(ctm_x)) else ""'
+              : 'if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
             ['feedback','simplode(ctm_lines," ")']]));
-        rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line',
+        rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line','ctm_x:false','ctm_xd','ctm_d',
           '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]'], [
           // The teacher's answer is evaluated as the question evaluates its values (with the simplification of the question);
           // the answer is then checked against it with simp:false.
@@ -978,6 +1021,7 @@
         const evaluated = await this.evaluateProgram(this.program(question, variant, [map(rows)]));
         for (const [key, value] of Object.entries(evaluated)) {
           if (value.internal && !learner) throw fault('Internal native validation fault', 'runtime');
+          delete value.internal;      // a marker for this check; a learner's response does not carry it
           value.latex = tidy(value.latex, question.native.compiled);
           // STACK's validators send their messages as stack_trans protocol text; show the English message
           // (a key without a text is shown as it is and reported).
@@ -989,10 +1033,20 @@
           }).trim();
           value.lvars = tidy(value.lvars || '', question.native.compiled);
           const spec = question.inputs.find(i => i.name === key);
-          if (spec?.type === 'numerical' && admitted[key] && value.feedback !== 'This input expects a number.') {
-            // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it.
+          if (spec?.type === 'units' && admitted[key]) {
+            // inputbase::validation_display: the accuracy options come first, and the messages of the library (stack_validate_units) after them.
             const extra = numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
-            if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[value.feedback, ...extra].filter(Boolean).join(' ')});
+            const notice = admitted[key].notice ? [admitted[key].notice] : [];
+            if (extra.length) Object.assign(value, {valid:false, feedback:[...extra, ...notice, value.feedback].filter(Boolean).join(' ')});
+            else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');
+          }
+          if (spec?.type === 'numerical' && admitted[key]) {
+            // The accuracy options (inputbase::validation_display): the checks that follow the "novars" check, which do not stop at it. When Maxima says that the
+            // input expects a number the answer is no number and the options have nothing to check; the message of the filter 210 (`x10`) still goes with it.
+            const extra = value.feedback === 'This input expects a number.' ? [] : numericalMessages(spec.inputoptions || {}, admitted[key], value, value.valid === true);
+            const notice = admitted[key].notice ? [admitted[key].notice] : [];
+            if (extra.length) Object.assign(value, {valid:false, latex:'', feedback:[...notice, value.feedback, ...extra].filter(Boolean).join(' ')});
+            else if (notice.length) value.feedback = [...notice, value.feedback].filter(Boolean).join(' ');
           }
           inputs[key] = value;
         }
@@ -1169,7 +1223,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);
