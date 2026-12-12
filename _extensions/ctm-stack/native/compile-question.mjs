@@ -166,7 +166,8 @@ export class QuestionCompiler {
       if(full&&!expected)overmarked.push({input:input.name,answer});
       probes.push({input:input.name,answer,result,warning:full&&!expected,...(expected?{expectedByTest:true}:{})});
     }
-    if(overmarked.length) {
+    if(overmarked.length&&question.accept_overmark)probeWarnings.push('seed='+seed+': '+overmarked.map(o=>'the answer '+o.answer+' to '+o.input).join(', ')+' scores full marks (accepted by the card option accept-overmark; evidence: '+evidence.kind+')');
+    else if(overmarked.length) {
       const error=new Error('seed='+seed+': overmark: '+overmarked.map(o=>'the answer '+o.answer+' to '+o.input).join(', ')+' scores full marks, and no XML test of the question expects it ('
         +'evidence: '+evidence.kind+'); add a question test that expects it, or fix the response trees');
       error.code='overmark';error.evidence=evidence.kind;error.overmarked=overmarked;

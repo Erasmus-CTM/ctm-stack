@@ -85,6 +85,9 @@ class NativeBackend:
         self.files={}
         question,self.source_hash=compiler.model(source,question_name,checker=options.get('checker'),
             checker_value=float(options.get('checker-value',1)),tests=tests,files_out=self.files)
+        # `#| accept-overmark: true` on the card: the answers 0 and 1 that score full marks are reported as warnings, not as a failure (a question that is
+        # a demonstration of a binding and grades nothing). The question stays as written; the build records the answers.
+        if str(options.get('accept-overmark','')).strip().lower()=='true':question['accept_overmark']=True
         self.source_question=question
         self._open(question)
         return question
@@ -176,7 +179,7 @@ class NativeBackend:
     def _candidate(self,question,row):
         seed=row['seed'];plan=row['plan']
         grading={k:copy.deepcopy(v) for k,v in question.items() if k not in {
-            'name','variables','questiontext','generalfeedback','specificfeedback','questionnote','deployedseeds','inputs','prts','qtests','authored_tests','native_test_inputs'}}
+            'name','variables','questiontext','generalfeedback','specificfeedback','questionnote','deployedseeds','inputs','prts','qtests','authored_tests','native_test_inputs','accept_overmark'}}
         grading.update(component='ctm-stack',backend='maxima',stackRevision=self.prepared_question['native']['stackRevision'],
             runtimeHash=self.identity['packageHash'],compilerHash=self.identity['compilerHash'],admissionWheelHash=self.identity['checkerWheelSha256'])
         if self.prepared_question['native']['pythonGrading']:grading['python']=self.identity['python']

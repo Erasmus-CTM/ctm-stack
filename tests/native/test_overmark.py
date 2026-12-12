@@ -131,3 +131,30 @@ def test_a_test_that_leaves_a_response_tree_out_does_not_expect_the_probe(tmp_pa
                qtests=test(1, '1', 'pq') + test(2, '0', 'p'))
     result = run(tmp_path, xml, [{'op': 'seed'}])['results'][0]
     assert 'overmark' in result.get('error', ''), result
+
+
+def backend_record(tmp_path, options):
+    """The record of seed 1 of a question that scores every answer full marks, built through NativeBackend with the options of a card; raises what the build raises."""
+    sys.path.insert(0, str(ROOT / '_extensions/ctm-stack'))
+    authoring = Path(os.environ.get('CTM_CHECKERS_SOURCE', ROOT / '_ctm-checkers-source')) / 'authoring'
+    if authoring.is_dir():
+        sys.path.insert(0, str(authoring))
+    from ctm_stack_native import NativeBackend
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / 'question.xml'
+    path.write_text(make([input_xml('ans1', 'x+1')], [prt_xml('p', 'ans1', 'ans1')]))
+    with NativeBackend(runtime_root=PACKAGE, checker_folder=FOLDER, project_root=str(tmp_path)) as backend:
+        question = backend.load_question(path, 'Parity', options)
+        backend.seed_record(question, 1)
+        return next(iter(backend.records.values()))
+
+
+def test_the_card_option_accept_overmark_turns_the_failure_into_a_warning(tmp_path):
+    """A question that is a demonstration (it grades nothing) says so on its card: `#| accept-overmark: true`. The answers are still reported."""
+    with pytest.raises(Exception, match='overmark'):
+        backend_record(tmp_path / 'a', {})
+    with pytest.raises(Exception, match='overmark'):
+        backend_record(tmp_path / 'b', {'accept-overmark': 'false'})
+    record = backend_record(tmp_path / 'c', {'accept-overmark': 'true'})
+    assert any('scores full marks (accepted by the card option accept-overmark' in w for w in record['warnings']), record.get('warnings')
+    assert record['tests']['evidence']['kind'] == 'self-check-only'
