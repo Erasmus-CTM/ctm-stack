@@ -70,15 +70,13 @@ def test_every_mode_of_insertstars_agrees_with_php(tmp_path):
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
     ours = native('admission', cases)
     assert len(cases) > 10000
-    verdict, string, message, user_function, trig_power = [], [], [], 0, 0
+    verdict, string, message, user_function = [], [], [], 0
     for case, expected, got in zip(cases, reference, ours):
         admitted = got['status'] == 'admitted'
         if expected['valid'] != admitted:
-            # The engine has no user functions (the grammar refuses f(x) as a call: its answer is "Function f is not allowed"), and
-            # does not port the filter that refuses a power of a trigonometric function (025_no_trig_power).
-            if not expected['valid'] and 'power of a trig function' in expected['errors']:
-                trig_power += 1
-            elif expected['valid'] and got['feedback'].startswith('Function '):
+            # The engine has no user functions (the grammar refuses f(x) as a call: its answer is "Function f is not allowed"). Nothing else
+            # is skipped: the answers that PHP refuses as the power of a trigonometric function (025_no_trig_power) must be refused too.
+            if expected['valid'] and got['feedback'].startswith('Function '):
                 user_function += 1
             else:
                 verdict.append((case, expected.get('string') or expected['errors'], got['canonical'] or got['feedback']))
@@ -86,10 +84,10 @@ def test_every_mode_of_insertstars_agrees_with_php(tmp_path):
             strip = lambda text: ''.join(c for c in text if c not in '%() ')
             if strip(expected['string']) != strip(got['canonical']):
                 string.append((case, expected['string'], got['canonical']))
-        elif normal(expected['errors']) != normal(got['feedback']) and 'power of a trig function' not in expected['errors']:
+        elif normal(expected['errors']) != normal(got['feedback']):
             message.append((case, expected['errors'], got['feedback']))
-    report = 'verdict %d, string %d, message %d of %d (user functions %d, trig power %d)' % (
-        len(verdict), len(string), len(message), len(cases), user_function, trig_power)
+    report = 'verdict %d, string %d, message %d of %d (user functions %d)' % (
+        len(verdict), len(string), len(message), len(cases), user_function)
     print(report)
     assert not verdict, (report, verdict[:5])
     assert not string, (report, string[:5])
@@ -261,3 +259,41 @@ def test_every_name_that_a_learner_may_call_is_one_that_stacks_student_policy_al
     # the names of the security map's function:'s' that the engine does not run are the unsafe words and the unvetted short calls
     assert engine >= {'sin', 'cos', 'log', 'sqrt', 'abs', 'gcd', 'matrix'}
     assert not engine & {'In', 'gramschmidt_unsafe', 'at', 'ev', 'go', 'cv', 'dv', 'ed', 'mi', 'is'}
+
+
+TRIG_POWER_TEXTS = ['sin^2(x)', 'sin^-2(x)', '2sin^2(x)', '3 sin^2(x)', 'sin^y(x)', 'x^sin^y(x)', 'cos^2(x)+tan^2(x)', 'cos^2(x)+cos^2(y)', 'sin^2(x)+1',
+                    'sin^2(x)=1-cos^2(x)', 'sinh^2(x)', 'sec^2(x)', 'sin^2(x)/y', 'sin^2(x)^2', 'sin^2(x)*y', 'sin^(2)(x)', 'sin^2 (x)', 'sin^y(x)^2',
+                    'sin^y(x)(z)', 'sin^y(x) (z)', 'sin^y(x)!', 'sin^y(x) and z', 'not sin^2(x)', 'not sin^y(x)', 'sin**2(x)', 'sin**y(x)',
+                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)']
+
+
+def test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode(tmp_path):
+    """The filter 025_no_trig_power: the verdict and the message of every text and every mode are PHP's (nothing is skipped)."""
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'extended': True} for text in TRIG_POWER_TEXTS for mode in range(8)]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', cases)
+    refused = 0
+    for case, expected, got in zip(cases, reference, ours):
+        if expected['valid'] and got['feedback'].startswith('Function '):
+            continue                                # the one known limit of the sweep above: the grammar has no user functions
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got['status'], got['feedback'])
+        if not expected['valid'] and 'power of a trig function' in expected['errors']:
+            refused += 1
+            # The sentences about the trigonometric functions, in their order, are PHP's (the other messages are compared by the sweep above).
+            sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
+            assert sentences(expected['errors']) == sentences(got['feedback']), (case, expected['errors'], got['feedback'])
+            assert normal(expected['errors']).split('You cannot take a power')[1:] == normal(got['feedback']).split('You cannot take a power')[1:] or \
+                '=' in case['text'], (case, expected['errors'], got['feedback'])
+    assert refused > 100
+
+
+def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
+    """The class must stay inside the comparison: a counter, a skip or an exemption for it in a parity test is a failure."""
+    marker = 'power of a trig' + ' function'                       # (spelled in pieces so that this test does not find itself)
+    counter = 'trig_' + 'power'
+    found = []
+    for path in sorted(HERE.glob('test_php_parity*.py')):
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+            if re.search(r'\b' + counter + r'\b', line) or (marker in line and ('not in expected' in line or 'continue' in line or 'limits[' in line)):
+                found.append((path.name, number, line.strip()))
+    assert not found, found
