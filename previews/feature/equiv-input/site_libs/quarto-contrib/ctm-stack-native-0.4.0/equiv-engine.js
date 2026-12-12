@@ -176,10 +176,18 @@
       firstLineOk: options.firstline ? !wrongFirst : null, mixed, note: String(value.note || '')};
   }
 
-  // The verdict of a response that did not get as far as Maxima: the lines with the messages of the admission.
+  // The verdict of a response that did not get as far as Maxima: the lines with the messages of the admission. A message echoes the learner's words,
+  // so a line whose text holds a backslash or a dollar sign (TeX of the learner's own) is shown as plain text, never typeset (`plain` of the line,
+  // `plainMessages` of the answer, which the widget of ctm-libs reads).
+  const TEXISH = /[\\$]/;
   function refused(admitted) {
-    const lines = admitted.lines.map(line => ({state: line.status === 'admitted' ? (line.kind === 'comment' ? 'comment' : 'valid') : 'invalid', tex: '', message: line.status === 'admitted' ? '' : line.feedback}));
-    return {valid: false, state: 'invalid', lines, messages: lines.every(line => !line.message) && admitted.feedback ? [admitted.feedback] : [], display: '', argument: null, firstLineOk: null, mixed: false, note: ''};
+    const lines = admitted.lines.map(line => {
+      const bad = line.status !== 'admitted', out = {state: bad ? 'invalid' : (line.kind === 'comment' ? 'comment' : 'valid'), tex: '', message: bad ? line.feedback : ''};
+      if (bad && TEXISH.test(String(line.raw))) out.plain = true;
+      return out;
+    });
+    return {valid: false, state: 'invalid', lines, messages: lines.every(line => !line.message) && admitted.feedback ? [admitted.feedback] : [], display: '', argument: null, firstLineOk: null, mixed: false, note: '',
+      plainMessages: lines.some(line => line.plain === true)};
   }
 
   // ---- The checks of a page without a STACK question (math-exercise's equivalence reasoning cell): the same programs, in a session with the defaults of a
@@ -189,6 +197,10 @@
     const input = given && typeof given === 'object' ? given : {}, out = {};
     for (const key of FLAGS) out[key] = input[key] === true;
     out.final = input.final !== false;
+    // Not given (null): the defaults of `create` apply, from the model answer: with two lines or more the first line of the answer must be the first line of
+    // the model answer and the answer must have two lines at least (an argument is more than its result).
+    out.firstlineGiven = typeof input.firstline === 'boolean';
+    out.minlines = Number.isInteger(input.minlines) && input.minlines >= 0 && input.minlines <= 20 ? input.minlines : null;
     out.insertstars = Number.isInteger(input.insertstars) && input.insertstars >= 0 && input.insertstars <= 5 ? input.insertstars : 0;
     out.checkvars = Number.isInteger(input.checkvars) && input.checkvars >= 0 && input.checkvars <= 20 ? input.checkvars : 0;
     return out;
@@ -196,6 +208,9 @@
   function authorFault(message) { return Object.assign(new Error(message), {kind: 'author', code: 'equiv-author'}); }
   function create(evaluate, admission, language) {
     const q = Q(), defaults = q.OPTION_DEFAULTS;
+    // The markers of the TeX of STACK (!LEFTR!, !OR!, ...) become what the card's engine makes of them: the table of the language file.
+    const table = language && language.latexReplacements && typeof language.latexReplacements === 'object' ? Object.entries(language.latexReplacements) : [];
+    const tidy = text => table.reduce((out, [key, value]) => out.split(key).join(String(value)), String(text));
     const wrap = inner => block(['simp:false', 'assume_pos:false', 'assume_real:false', 'stack_calculus:false', 'sqrtdispflag:' + bool(defaults.sqrtsign === '1'),
       'lmxchar:' + q.quote(defaults.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]', '%stmt:"ctm-equiv"', '_INPUT_STRING:["stack_map"]'],
       ['stack_randseed(1)', ...q.optionCommands(defaults), inner]);
@@ -205,26 +220,40 @@
       if (result.status !== 'admitted') throw authorFault('The model answer of the equivalence reasoning input is not valid: ' + (result.feedback || 'it is empty') + (result.lines && result.lines.length ? ' (line ' + (result.lines.findIndex(line => line.status !== 'admitted') + 1) + ')' : ''));
       return result;
     }
+    // The options as the cell has them: the defaults that come from the model answer (the author turns them off with firstline: false, minlines: 0).
+    function resolve(request, model) {
+      const o = optionsOf(request.options), steps = model.lines.filter(line => line.kind !== 'comment').length;
+      if (!o.firstlineGiven) o.firstline = steps >= 2;
+      if (o.minlines === null) o.minlines = steps >= 2 ? 2 : 0;
+      return o;
+    }
     async function validate(request) {
-      const o = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: o.insertstars, comments: o.comments, forbidfloat: o.forbidfloat});
+      const given = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: given.insertstars, comments: given.comments, forbidfloat: given.forbidfloat});
       if (answer.status === 'blank') return {state: 'blank', valid: false, lines: [], messages: [], display: '', argument: null, firstLineOk: null, mixed: false, note: ''};
       if (answer.status === 'invalid') return refused(answer);
-      const value = await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: teacher(request.teacher, o).source})));
+      const model = teacher(request.teacher, given), o = resolve(request, model);
+      const value = await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: model.source})));
       if (value.internal) throw Object.assign(new Error('Internal native validation fault'), {kind: 'runtime', code: 'equiv-internal'});
-      return decode(answer, value, {options: o, language, tidy: text => text, compiled: {}});
+      return decode(answer, value, {options: o, language, tidy, compiled: {}});
     }
+    // The answer of a cell that could not be graded by STACK's test (a fault of the test itself on a line that the input admitted): no mark, and a message
+    // that says so, never a fault of the runtime (the worker is not harmed by one answer).
+    const UNGRADED = 'This argument could not be graded. Check each line again.';
     async function grade(request) {
-      const o = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: o.insertstars, comments: o.comments, forbidfloat: o.forbidfloat});
+      const given = optionsOf(request.options), answer = admit(admission, request.answer, {insertstars: given.insertstars, comments: given.comments, forbidfloat: given.forbidfloat});
       if (answer.status === 'blank') return {status: 'blank', passed: false, score: 0, valid: false, input: null, argument: ''};
       if (answer.status === 'invalid') return {status: 'invalid', passed: false, score: 0, valid: false, input: refused(answer), argument: ''};
-      const ta = teacher(request.teacher, o).source;
+      const model = teacher(request.teacher, given), o = resolve(request, model), ta = model.source;
       // The answer must be valid input (line by line, and the kind of reasoning) before it is graded, as a STACK input is.
-      const checked = decode(answer, await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: ta}))), {options: o, language, tidy: text => text, compiled: {}});
+      const checked = decode(answer, await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: ta}))), {options: o, language, tidy, compiled: {}});
       if (!checked.valid) return {status: 'invalid', passed: false, score: 0, valid: false, input: checked, argument: ''};
+      // An argument has the lines that the exercise asks for (by default two when the model answer has two or more: the starting expression and what it comes to).
+      const steps = answer.lines.filter(line => line.kind !== 'comment').length;
+      if (steps < o.minlines) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true, minlines: o.minlines};
       const value = await evaluate(wrap(gradeProgram(answer, {...o, teacher: ta, ignoreComments: true})));
-      if (value.internal) throw Object.assign(new Error('Internal native grading fault'), {kind: 'runtime', code: 'equiv-internal'});
+      if (value.internal) return {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};
       const found = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(String(value.feedback || ''));
-      const argument = found && safeTeX(found[1]) ? found[1] : '';
+      const shown = found ? tidy(found[1]) : '', argument = found && safeTeX(shown) ? shown : '';
       const passed = value.valid === true && value.result === 'true' && (o.final === false || value.final === 'true');
       return {status: 'graded', passed, score: passed ? 1 : 0, valid: true, input: checked, argument, note: String(value.note || ''),
         steps: value.result === 'true', last: o.final === false ? null : value.final === 'true'};
