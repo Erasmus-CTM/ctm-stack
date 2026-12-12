@@ -58,10 +58,13 @@ def test_a_tree_can_test_for_emptyanswer_and_the_teacher_may_give_it(tmp_path):
     xml = make([input_xml('ans', 'EMPTYANSWER', options='allowempty', mustverify='0')], [prt])
     seed, = run(tmp_path, xml, [{'op': 'seed'}])['results']
     assert 'error' not in seed and seed['tests']['teacher']['score'] == 1
-    empty, typed, other = run(tmp_path, xml, [{'op': 'grade', 'answers': {'ans': ''}, 'options': {'acceptValid': True}},
-                                              {'op': 'grade', 'answers': {'ans': 'EMPTYANSWER'}, 'options': {'acceptValid': True}},
-                                              {'op': 'grade', 'answers': {'ans': 'x'}, 'options': {'acceptValid': True}}])['results']
+    empty, typed, other, shown = run(tmp_path, xml, [{'op': 'grade', 'answers': {'ans': ''}, 'options': {'acceptValid': True}},
+                                                     {'op': 'grade', 'answers': {'ans': 'EMPTYANSWER'}, 'options': {'acceptValid': True}},
+                                                     {'op': 'grade', 'answers': {'ans': 'x'}, 'options': {'acceptValid': True}},
+                                                     {'op': 'validate', 'answers': {'ans': 'EMPTYANSWER'}}])['results']
     assert empty['score'] == 1 and typed['score'] == 1 and other['score'] == 0
+    # the text EMPTYANSWER is the empty answer: valid, nothing shown (not the preview of a name)
+    assert shown['inputs']['ans'] == {'valid': True, 'latex': '', 'feedback': ''}
 
 
 def test_an_empty_answer_without_the_option_is_blank(tmp_path):
@@ -89,8 +92,7 @@ def test_an_ordering_of_a_symbol_that_the_library_declares_a_pattern_variable_le
 
 def test_an_ordering_of_a_symbol_with_a_value_of_the_library_is_still_refused(tmp_path):
     xml = make([input_xml('ans', 'a', mustverify='0')], [prt_xml('p', 'ans', 'a')], variables='ordergreat(URL_BASE,b);')
-    from ctm_checkers.stack.importer import UnsupportedQuestion  # noqa: F401
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match='Maxima could not evaluate the question program'):
         run(tmp_path, xml, [{'op': 'seed'}])
 
 

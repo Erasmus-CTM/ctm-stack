@@ -466,7 +466,8 @@ test('a block may define a function that it declared with local() before the def
     'g(y):=block([a],local(f),if y>0 then f(x):=x+1,f(y));',             // not a statement of the block
     'g(y):=block([a],local(f),a:(f(x):=x+1),f(y));',
     'g(y):=lambda([z],block([],f(x):=1,f(z)));',
-    'g(y):=block([a],local(f),f(x):=(h(z):=1,h(x)),f(y));'])
+    'g(y):=block([a],local(f),f(x):=(h(z):=1,h(x)),f(y));',
+    'g(y):=block([a:(f(x):=1)],local(f),f(y));'])                        // in the declaration list of the block
     assert.throws(()=>compileIR(question('{@b@}',bad)),/function definition inside a function definition/,bad);
 });
 
@@ -493,4 +494,15 @@ test('the locals of the contributed files written %_si1 are names of the file\'s
   const compiled=compileIR(question('{@a@}','stack_include_contrib("t.mac");a:f(2);'),{includes:{'t.mac':'f(%_si1):=block([%_si2],%_si2:%_si1+1,%_si2)$'}});
   assert.ok(!compiled.variables.statement.includes('%_si'),compiled.variables.statement);
   assert.throws(()=>compileIR(question('{@a@}','%_si1:2;')),/unsupported native name|written name/);
+});
+
+test('[[define]] gives a name a value for the text only, and refuses the names that a program may not write', () => {
+  const compiled=compileIR(question('A [[define a="x+1"/]]{@a@} [[define b="2"/]]'));
+  // both names are the locals of the evaluation of the text (the value they had is back when it ends), and the block itself is the empty string
+  assert.ok(compiled.texts.questiontext.startsWith('block([a:a,b:b],castext_simplify('),compiled.texts.questiontext);
+  assert.ok(compiled.texts.questiontext.includes('(_EC(errcatch(a:x+1),"question/questiontext/define"),"")'));
+  for(const bad of ['[[define kill="1"/]]','[[define system="1"/]]','[[define _a="1"/]]','[[define a="kill(all)"/]]','[[define a="system(1)"/]]'])
+    assert.throws(()=>compileIR(question(bad)),undefined,bad);
+  const model=question('[[define ans="1"/]]');model.inputs=[{name:'ans',type:'algebraic',teacher:'x'}];
+  assert.throws(()=>compileIR(model),/\[\[define\]\] writes the name of the input ans/);
 });

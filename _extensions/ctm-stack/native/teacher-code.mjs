@@ -885,7 +885,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
               // compiled like any other lambda of the file, so its calls carry the run-time checks; the property that texput puts on the symbol is undone with the program.
               const name=norm(target.value);
               if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)||name.startsWith('ctm_')||unsafeSymbol(name))fail(where,'texput names an ordinary symbol');
-              const found=analyse(text,source,where+'/texput',random,{noDefinitions:true,trusted:true});
+              const found=analyse(text,source,where+'/texput',random,{noDefinitions:true});
               // The names that the function writes are the locals of its own block (the file is the one of the pinned release, checked by its hash).
               if(found.defined.size)fail(where,'the function of TeX of texput defines no function');
               found.calls.forEach(c=>called.add(c));found.read.forEach(n=>read.add(n));
