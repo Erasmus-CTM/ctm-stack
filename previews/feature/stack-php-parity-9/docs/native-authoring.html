@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.27">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Native STACK preparation and cards – CTM STACK</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-f6482b2b2ffd59c85f928ccbc2bca950.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">CTM STACK</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../index.html"> 
+<span class="menu-text">Try it</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../examples.html"> 
+<span class="menu-text">Worked questions</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../corpus.html"> 
+<span class="menu-text">Question corpus</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-native-stack" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Native STACK</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-native-stack">    
+        <li>
+    <a class="dropdown-item" href="../native/index.html">
+ <span class="dropdown-text">Overview</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/simple.html">
+ <span class="dropdown-text">Simple native questions</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/jsxgraph.html">
+ <span class="dropdown-text">STACK XML with JSXGraph</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/corpus.html">
+ <span class="dropdown-text">The STACK corpus on Maxima</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../native/python.html">
+ <span class="dropdown-text">Custom Python checkers (diverging development, not STACK)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-authoring" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Authoring</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-authoring">    
+        <li>
+    <a class="dropdown-item" href="../docs/authoring.html">
+ <span class="dropdown-text">Teacher guide</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../docs/matrix-input.html">
+ <span class="dropdown-text">Matrix input and grading</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../docs/native-authoring.html">
+ <span class="dropdown-text">Native runtime-v3 authoring</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../docs/python-checker-api.html#symmetric-positive-definite-matrices">
+ <span class="dropdown-text">Positive-definiteness checks</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../docs/authoring.html#for-developers">
+ <span class="dropdown-text">Developer reference</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../docs/python-checker-api.html"> 
+<span class="menu-text">Python answer tests</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-compatibility" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Compatibility</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-compatibility">    
+        <li>
+    <a class="dropdown-item" href="../compliance/">
+ <span class="dropdown-text">STACK compliance</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../compliance/port-regressions.html">
+ <span class="dropdown-text">Port regressions</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../compliance/semantics.html">
+ <span class="dropdown-text">Semantics for STACK authors</span></a>
+  </li>  
+    </ul>
+  </li>
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/Erasmus-CTM/ctm-stack"> <i class="bi bi-github" role="img" aria-label="Source repository">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#upgrading-a-course" id="toc-upgrading-a-course" class="nav-link active" data-scroll-target="#upgrading-a-course">Upgrading a course</a></li>
+  <li><a href="#stage-runtime-v3" id="toc-stage-runtime-v3" class="nav-link" data-scroll-target="#stage-runtime-v3">Stage runtime-v3</a></li>
+  <li><a href="#current-capability-boundary" id="toc-current-capability-boundary" class="nav-link" data-scroll-target="#current-capability-boundary">Current capability boundary</a>
+  <ul class="collapse">
+  <li><a href="#parsons-input" id="toc-parsons-input" class="nav-link" data-scroll-target="#parsons-input">Drag-and-drop input (Parsons)</a></li>
+  <li><a href="#units-input" id="toc-units-input" class="nav-link" data-scroll-target="#units-input">Units inputs and the Units answer tests (batch 8)</a></li>
+  <li><a href="#includes" id="toc-includes" class="nav-link" data-scroll-target="#includes">Includes from an address (batch 8)</a></li>
+  <li><a href="#batch9" id="toc-batch9" class="nav-link" data-scroll-target="#batch9">Batch 9: information items, <code>allowempty</code>, <code>[[define]]</code>, linear algebra</a></li>
+  <li><a href="#jsxgraph-boards" id="toc-jsxgraph-boards" class="nav-link" data-scroll-target="#jsxgraph-boards">JSXGraph boards</a></li>
+  <li><a href="#answer-test-oracle" id="toc-answer-test-oracle" class="nav-link" data-scroll-target="#answer-test-oracle">Answer-test oracle</a></li>
+  </ul></li>
+  <li><a href="#compiler-and-audit" id="toc-compiler-and-audit" class="nav-link" data-scroll-target="#compiler-and-audit">Compiler and audit</a></li>
+  <li><a href="#pythonchecker-continuations-m4d" id="toc-pythonchecker-continuations-m4d" class="nav-link" data-scroll-target="#pythonchecker-continuations-m4d">PythonChecker continuations (M4d)</a></li>
+  <li><a href="#revision-and-exact-replay" id="toc-revision-and-exact-replay" class="nav-link" data-scroll-target="#revision-and-exact-replay">Revision and exact replay</a>
+  <ul class="collapse">
+  <li><a href="#host-sympy-pin" id="toc-host-sympy-pin" class="nav-link" data-scroll-target="#host-sympy-pin">Host SymPy pin</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Native STACK preparation and cards</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p><code>cas: maxima</code> is the default for online builds: a STACK block without <code>cas:</code> is prepared and graded natively. Native questions use the owned <strong>runtime-v3</strong>, with source-loaded STACK at <code>33383047af39c204bf4442802a058f8b918b2b1b</code>, for both author preparation and learner grading. SymPy remains selectable: <code>cas: sympy</code> in a block, or <code>stack: cas: sympy</code> in the project or page settings. STACK cards are not part of offline or exam builds: with ctm-libs 1.0 (the Release 1.0 review set), a local-asset (offline or exam) build of a page with STACK questions stops; earlier ctm-libs do not stop it, and ctm-stack itself does not check.</p>
+<section id="upgrading-a-course" class="level2">
+<h2 class="anchored" data-anchor-id="upgrading-a-course">Upgrading a course</h2>
+<p><strong>Before upgrading, set <code>stack: cas: sympy</code> in the project to keep SymPy-approved variants, or re-review under Maxima.</strong> A card without <code>cas:</code> now builds with Maxima. Its history keeps the SymPy proposals and decisions, but Maxima never replays a SymPy tape, so a card approved under SymPy has no current approved variant and the build stops:</p>
+<pre class="text"><code>required variants publishing needs at least one current approved variant.
+_variants/&lt;label&gt;.yml has approved variants only for SymPy, and this card has no `cas:`, ...</code></pre>
+<p>A move to Maxima is one-way: generate and review the card’s variants under Maxima (<code>question-variants.py ... generate25more</code>, then review and apply); the same history cannot return to SymPy. Two of the example questions are prepared by SymPy only and need <code>cas: sympy</code>: <code>course-b-nullspace</code> and <code>course-c-nullspace</code> (their teacher answer is a matrix larger than the native matrix limit). The other four that stopped under the default before batches 3 to 5 (<code>finite-collections</code>, <code>finite-author-helpers</code>, <code>bodmas</code> and <code>rounding-three-dp</code>) are now prepared by Maxima too.</p>
+<p>The author path uses Python for the PRT compiler and the common variant review workflow, Node for the pinned JavaScript grammar frontend and Wasm runner, and Maxima for mathematical evaluation. PHP is used only in adversarial comparison tests. Neither PHP nor a browser is required for native preparation. Ordinary native questions need no SymPy. PythonCheckers use the shared checker library (and SymPy for checker value decoding/execution); mathematical question preparation remains in Maxima.</p>
+</section>
+<section id="stage-runtime-v3" class="level2">
+<h2 class="anchored" data-anchor-id="stage-runtime-v3">Stage runtime-v3</h2>
+<p>A native build needs Node 22 or 24 (<code>node</code>, or the one <code>CTM_STACK_NODE</code> names), the build’s Python with CTM Assessment’s checker wheels (CI uses Python 3.12) and a staged runtime-v3 package. Staging needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+, whose <code>tarfile</code> has extraction filters; it stops on an older patch level. Stage it once per project, in the project folder:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> _extensions/ctm-stack/stage-native.py <span class="at">--download</span> <span class="at">--output</span> _ctm-stack-native</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Use the path of the installed extension; when no package is staged, the build stops with this command for the project. It downloads <code>maxima-runtime-v3.json</code> and <code>maxima-runtime-v3.tar.gz</code> from the owned runtime-v3 GitHub Release (about 7 MB) and STACK’s source tarball at the pinned revision (about 52 MB), and prints the staged folder (about 44 MB). The build uses the package <code>CTM_STACK_NATIVE_PACKAGE</code> names when it is set, which wins over <code>_ctm-stack-native/</code> in the project. Quarto neither renders nor publishes that folder; a page copies only the runtime files it uses. Keep it out of version control, and stage it the same way in CI.</p>
+<p>Staging verifies the release record against <code>native/release.json</code>, the archive, manifest and every runtime/STACK file, and extracts the archive bytes it verified. Integrity rests on these pinned hashes; downloads are also capped at 256 MiB each and follow redirects only to GitHub’s hosts (<code>github.com</code>, <code>codeload.github.com</code>, <code>objects.githubusercontent.com</code> and <code>release-assets.githubusercontent.com</code>). It does not rebuild or modify the runtime, change the release record format, or change the release archive layout. An existing folder is never overwritten: remove it to stage again. Staging claims the new folder atomically and, if it fails, removes it and any parent folders it created. Without a network, give the files instead: <code>--release</code> names a folder with the two release files and <code>--stack-source</code> a STACK checkout or source tarball at the pin. From the component source, as CI does:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> _extensions/ctm-stack/stage-native.py <span class="at">--release</span> /path/to/release-files <span class="dt">\</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--stack-source</span> /path/to/pinned-stack <span class="at">--output</span> /path/to/new-native-package</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">CTM_STACK_NATIVE_PACKAGE</span><span class="op">=</span>/path/to/new-native-package</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>A missing package is a build error that names the staging command and <code>stack: cas: sympy</code>. The default never falls back to SymPy.</p>
+<p>Publishing a site with native questions copies the staged runtime into it: about 45 MB (156 files). The site workflow publishes each branch preview to <code>gh-pages</code> with <code>keep_files: true</code>, so every preview of a branch that has native pages adds about that much to the branch.</p>
+<p>The usual <code>question-variants.py</code> generate/review/apply commands now use the selected backend. Maxima proposes the XML’s Moodle <code>&lt;deployedseed&gt;</code> entries first, in XML order, then its own seeds 1, 2, 3, … (a card whose question has none, or no random variables, starts at 1). The same seed draws the same variant natively as in STACK, whose first step is <code>stack_randseed(seed)</code>; this was compared, for the question variables of the first deployed seeds of 25 distinct Moodle-exported example questions (75 seeds, 378 values; 32 questions, 96 seeds and 417 values with the project examples, whose seeds were typed in), with a stock Maxima 5.46 loading the unchanged STACK library (<code>tests/native/deployed-seeds.py</code>; no PHP or Moodle was run, and a seed does not reproduce a Moodle attempt’s other state). A deployed seed whose XML tests fail is skipped with a message in the batch’s skipped list, and generation goes on. SymPy still has its own seeds. A history that already holds seeds is offered the deployed ones next and keeps its approvals; its own sequence continues where it stopped. Approval is required by default. Preview proposals are visibly unapproved. Publication replays retained candidates, requires current approval, and checks source/history leases using the same producer as SymPy. A prose edit refreshes the display while preserving approval; changed mathematics or grading requires review. Cached native results bind the runtime, STACK pin, compiler, checker admission wheel, question, seed and Node version; caches do not approve variants.</p>
+<p>Planned work: a rejection is recorded against a seed’s id (<code>seed=N</code>), and <code>history.publication</code> in ctm-checkers treats every candidate whose entry is rejected as rejected, including one whose content hash differs from the rejected record (a “changed” row). A rejection made on a SymPy variant <code>seed=N</code> therefore also keeps out an unrelated Maxima variant <code>seed=N</code> of the same question. The rule belongs in ctm-checkers (a rejection should apply to the same content hash only), not in this repository, whose dependency pin stays as it is; until then, review the Maxima variants again after a backend switch.</p>
+</section>
+<section id="current-capability-boundary" class="level2">
+<h2 class="anchored" data-anchor-id="current-capability-boundary">Current capability boundary</h2>
+<p>The native frontend supports the structural XML importer’s bounded algebraic, numerical and matrix inputs; scoped question/feedback assignments; native answer tests; weighted PRTs; and basic CASText text, mathematics, input, validation, feedback, conditionals and comments. Learner expressions use the same pinned JavaScript admission implementation as the checker payload, with an additional native serialization allowlist before Maxima evaluation.</p>
+<p><strong>Inputs (STACK PHP parity, batch 5).</strong> Choice inputs (<code>dropdown</code>, <code>checkbox</code>, <code>radio</code>, <code>boolean</code>) run natively (<code>input/dropdown</code>, <code>input/checkbox</code>, <code>input/radio</code>, <code>input/boolean</code>, <code>input/choice_base.class.php</code>). The author’s teacher answer is a list of <code>[value, correct]</code> or <code>[value, correct, display]</code> entries. The order of the options is the order of that list: an author who wants them permuted writes it with <code>random_permutation</code>, which runs under the variant’s seed like every other question variable (the engine has no <code>shuffle</code> option of its own). A display is a Maxima string (shown as text with modest markup, never as a script), or an expression, shown as written or, with the <code>LaTeX</code>, <code>LaTeXdisplay</code> or <code>LaTeXdisplaystyle</code> option, as the TeX that Maxima makes of it; <code>castext(...)</code> in question or feedback variables, a display included, is refused when the question is compiled. The author’s list is evaluated once per program, where the question variables run, and kept in the program: an option is an element of that evaluated list, never printed and read again as text. The learner’s browser sends only the keys of the options (a number, or numbers for a checkbox) and the engine takes the value from the list, so no learner text reaches the program; the options and displays of the list are the author’s own code and are subject to the rules for question variables. <code>allowempty</code> is accepted for choice inputs. A numerical input takes <code>mindp</code>, <code>maxdp</code>, <code>minsf</code>, <code>maxsf</code> and the switches <code>floatnum</code>, <code>intnum</code>, <code>rationalnum</code>, <code>realnum</code> (<code>input/numerical/numerical.class.php</code>): the validation text and its order are STACK’s, including the quirk that the exact significant-figure test reads <code>minsf</code> twice. The engine that grades is <code>question-engine.js</code>; the Python functions of ctm-checkers that do the same (<code>numerical_messages</code>, <code>decimal_digits</code>, <code>is_integer_answer</code>) are not called by any engine and are kept for the comparison with PHP in <code>tests/native/test_php_parity_inputs.py</code> and <code>tests/stack/test_numerical_options.py</code>. <code>insertstars</code> 0 to 7 follow STACK’s filters 402, 403, 406, 407, 410, 990, 991 and 999 for the mode bits (1 stars, 2 spaces, 4 single-letter variables, 16 unknown functions), checked against PHP over about ten thousand generated strings (the same verdict and the same starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree shapes). Not ported: the trig-power filter 025, the keywords of STACK’s lexer (<code>if</code>, <code>do</code>, …) read as words in a product, a list or a set applied like a function (<code>{1}(x)</code>) and a list with several indices (<code>x[1,2]</code>); calls of user-defined functions (<code>f(x)</code>) are refused in modes 0 to 5. The units input is described under “Units inputs and the Units answer tests” below. <code>ordergreat</code> and <code>orderless</code> may name only symbols that the runtime does not define (a symbol with a value, a function or a property of Maxima or of STACK’s library stops the program), except the constants <code>e</code>, <code>i</code>, <code>pi</code>, <code>Pi</code> and <code>PI</code>, which are bound again when the program ends; a value of the library that an ordering removed is restored from the runtime’s baseline. A quoted expression may hold only calls that do not evaluate, apply or rebuild code: inside any <code>'</code> (however many groups, lists or quotes surround the call) <code>map</code>, <code>apply</code>, <code>at</code>, <code>block</code>, <code>lambda</code>, <code>ev</code>, <code>subst</code>, <code>op</code>, the head builders and every call whose head is not a plain name are refused.</p>
+<p><strong>Text and list inputs, <code>texput</code> and the tolerance of feedback variables (STACK PHP parity, batch 7).</strong></p>
+<ul>
+<li><em>Inputs.</em> <code>freetext</code>, <code>singlechar</code>, <code>textarea</code>, <code>notes</code> and <code>varmatrix</code> run natively (<code>input/freetext</code>, <code>input/singlechar</code>, <code>input/textarea</code>, <code>input/notes</code>, <code>input/varmatrix</code>). A free text is a Maxima string, as the string input is. The limit of 4096 applies to the value of the answer, the Maxima string with its quotes and the backslashes before a backslash or a quote (<code>Your answer should not be more than 4096 characters long. It is   currently N characters.</code>, N counted the same way). The strings of an answer, a text input’s value and a string in a typed expression, are rewritten before they are used or shown, as STACK’s student string filter rewrites them: a <code>&lt;/</code>, a <code>$$</code>, a <code>&lt;script</code> and the like, an attribute such as <code>onclick=</code> and the MathJax delimiters are broken with an entity or a zero-width space (<code>question-engine.js</code>, <code>sanitise</code>; <code>test_php_parity_inputs.py</code> compares the result with the PHP function on a list of texts). A single character input refuses a second character (<code>You can only enter a single character here.</code>) and otherwise reads an expression. A text area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines. A variable-size matrix takes one row on each line and the entries of a row separated by spaces (a comma is refused with STACK’s message, a row that is shorter than the longest is padded with <code>?</code>, which is shown red), at most 256 cells; its model answer must be <code>matrix(...)</code> (the model answers <code>c(...)</code>, <code>r(...)</code> and <code>aug_matrix(...)</code> are refused with a message). A notes input is always valid and is never graded: its value is <code>true</code> and its feedback reads <code>(This input is not assessed automatically by STACK.)</code>. The card draws the multi-line inputs as a text area of bounded size and the single character input as a box of one character; the page’s sanitizer rebuilds them from the engine’s markup like every other input, so nothing of the author’s HTML survives. The options that these inputs apply are <code>hideanswer</code>, <code>allowempty</code> (free text and notes), <code>nounits</code> (text area and single character) and the display options <code>align</code> and <code>monospace</code>, which are accepted and have no effect on the card. <code>validator</code>, <code>simp</code>, <code>checkvars</code> and the other options of these input types stop the build with their name, and <code>allowempty</code> is accepted for string, free text, notes, choice, algebraic and numerical inputs (see “Batch 9” below; a matrix input is not one of them yet). A free text is graded by hand unless the question says otherwise (its <code>manualgraded</code> option is true by default at the pinned source, and such a question is not graded by the engine): the build refuses a free text whose <code>manualgraded</code> is not given, or is true, with the <code>manualgraded</code> refusal that every input type has when the option is true. <code>manualgraded:false</code> is accepted on any input type that has the option, and the free text is then graded like any other input. The <code>ascii</code>, <code>commonstring</code> and <code>extractor</code> blocks of the question text stay unsupported (several free-text questions of the corpus use them, and stay refused for that).</li>
+<li><em>The learner’s grammar.</em> The shared admission (<code>admission.js</code>, ctm-checkers) takes an opt-in <code>extended</code> mode that the engine uses: the relations <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code> and <code>#</code> (not chained), the postfix <code>!</code> and <code>!!</code>, strings in double quotes and calls of the names that a student may call (names of at most two characters other than <code>In</code>, and the names that the allowed words and the security map give), under the same word lists as before. <code>at(...)</code>, an assignment <code>a:3</code> and <code>x|y</code> stay refused, and <code>#pm#</code> is not read. The default boundary of ctm-checkers is unchanged, so its Python oracle and <code>tests/stack/test_shared_admission.py</code> still compare byte for byte. In the text of a test input, a constant keeps its <code>%</code> when a question variable has the same name, so that the variable and the constant stay apart.</li>
+<li><em><code>texput</code>.</em> <code>texput(name, "TeX")</code> is a statement of the question variables or the feedback variables, with a name that is an ordinary symbol and a text written out in the statement (at most 500 characters; none of the control characters U+0000 to U+001F or U+007F to U+009F, so no tab and no newline). A function of TeX, an operator form, a computed text or name, and any use as a call inside an expression are refused. The text goes through the same refusal as every other TeX of an author (<code>UNSAFE_TEX</code> of <code>author-compiler.mjs</code>: links, ids, classes, styles, extensions, definitions), and the page’s own layers apply to the formulas that result. The property that it puts on the symbol is undone with the program, by the general layer of <code>direct-runtime.js</code> that undoes <code>declare</code>: <code>author-isolation.test.mjs</code> writes rules for new symbols, library symbols with their own TeX (<code>theta</code>, <code>QMCHAR</code>, <code>km</code>, <code>sin</code>) and a function name in one question and checks that the next one writes every one of them as before.</li>
+<li><em>Feedback variables that fail.</em> The statements of a response tree’s feedback variables are evaluated one at a time and each outcome is classified (<code>ctm_classified_errcatch</code>). A Maxima error is recorded and the tree goes on, as the tree does when it runs a node, with the names of the failed statement as they were. A Lisp or internal condition stops the tree with the error <code>Native response tree failed: feedback variables</code> (a runtime fault, not a score). A statement that catches the condition itself (its own <code>errcatch</code> around the call) gets the value of that <code>errcatch</code>, and the tree goes on. The snapshot that the review page shows is the lenient one, and does not stop.</li>
+<li><em>A learner’s text that makes the runtime fail.</em> A learner’s answer can reach a Lisp condition that is not a Maxima error (a library function called with an argument that its Lisp code does not expect). For a learner’s answer (not an author’s test, the teacher’s vector or a probe) the validation then reports the answer as invalid with <code>Native STACK could not evaluate this expression</code>, and a response tree that hits it scores 0 with that message and the answer note <code>ctm-cas-error</code>; nothing of the learner’s text can stop the question for the other learners. The session is not trusted afterwards: when a condition of that kind came back from the program, the runtime restores its whole baseline (the general layer, with a full sweep) and the transport replaces the worker before the next request (<code>retire</code> in the reply of the Node worker and of the page’s worker). A fault that no learner’s text caused keeps its kind (<code>runtime</code>, <code>author</code>). <code>learner-source.test.mjs</code> pins the runtime’s own short names, which no learner’s text may call unless the engine lists them.</li>
+<li><em>The result channel.</em> A program’s result does not travel in the output of Maxima. The runtime has the program write its result to a file of its own virtual file system, with a name that is random for each session and that only the host and one Lisp variable know; the host empties the file before each program and reads it after the program ended, and it drops everything that the program printed while it ran. Text that an answer, a question variable or a feedback variable prints can therefore not be taken for a result, nor make the session fail (<code>tests/native/result-channel.test.mjs</code>: lines that look like a result, CR and LF, several of them, one after the real result, and very large output, on the Node worker and its session).</li>
+<li><em>Build gates.</em> A teacher’s answer that scores below 1 on a response tree no longer stops the build when the question has XML tests of its own that pass; the shortfall is a build warning (<code>the teacher's answer does not score 1 on every response tree</code>). A question without tests of its own is still refused, as is a teacher’s answer that is not graded at all. A wrong-answer probe (the answers 0 and 1 to an algebraic input) that the question’s own tree cannot evaluate is a build warning, not a refusal. A fault of the runtime in a probe still stops the build.</li>
+</ul>
+<p><strong>CASText and trees (STACK PHP parity, batch 6).</strong></p>
+<ul>
+<li><em>Boards outside the question text.</em> A <code>[[jsxgraph]]</code> block compiles in the question text, the general feedback, the specific feedback and the true or false feedback of a response tree node (<code>castext2/blocks/jsxgraph.block.php</code>); in the question note or an input hint it is refused with that list. The card shows the question text and the feedback of the trees only: a board in the general or specific feedback compiles but the card never displays that text (a deviation, kept: the card has no place for them). A board in node feedback mounts when the feedback arrives after a check (browser test <code>test_a_board_in_the_feedback_of_a_tree_node_mounts_after_the_check</code>, run on the three engines in CI).</li>
+<li><em>Flags and simp in <code>{@expr, flags@}</code>.</em> <code>ast.container.class.php::make_from_teacher_source</code> turns the flags into <code>ev(expr, flags)</code> and <code>identify_simplification_modifications</code> (lines 360-409) finds a write to <code>simp</code> in the expression. Native: one statement with flags, each flag vetted by teacher-code.mjs (the same list as the keyval flags, error 995/996 for the rest); a write to <code>simp</code> is applied for that expression and restored after it; a plain assignment is a block local that ends with the expression, so a later block never sees it (STACK’s later blocks do: a deviation, kept, to keep state from leaking). Function definitions and several statements are refused, as is the bare identifier <code>castext</code> (<code>map(castext, ...)</code>, <code>apply(castext, ...)</code>).</li>
+<li><em>Node names and the root.</em> The first node of a tree is the only node that no branch leads to (<code>questiontype.php:380-402</code>), whatever it is named; several or none are refused. Notes are the author’s, verbatim, as in the XML.</li>
+<li><em>Other blocks.</em> <code>[[facts:name]]</code> (24 sheets, from <code>fact_sheets.class.php</code> and the language file, at the pin), <code>[[lang]]</code> (English shown, other codes dropped), <code>[[hint]]</code> and <code>[[todo]]</code> are static text, and <code>[[define key="expression"/]]</code> is described under “Batch 9” below. Refused with a reason when the question is compiled: <code>include</code>, <code>ascii</code>, <code>extractor</code> and <code>filter</code> (they need the ASCII-math iframe bundle), <code>reveal</code>, <code>template</code>, <code>commonstring</code>, <code>textdownload</code>, <code>adapt*</code>, <code>geogebra</code>, <code>javascript</code>, <code>style</code>, <code>quid</code> and <code>foreach</code>. The <code>parsons</code> input type and the <code>validator</code>/<code>consolidatesubscripts</code> input options are refused as before.</li>
+<li><em>Logic operators in teacher code.</em> <code>not</code>, <code>and</code> and <code>or</code> are logic nouns (<code>nounnot</code>, <code>nounand</code>, <code>nounor</code>) only in the operands of an answer test (<code>at_general_cas.class.php:120-125</code>, <code>set_nounify(2)</code>). In question variables, feedback variables, CASText and conditions they are written as they are (<code>ast.container.silent.class.php</code>: the teacher’s source has no nounify), so <code>sublist(l, lambda([e], not(e)))</code> filters and <code>if a and b then</code> decides. Before batch 6 they were nouns everywhere, which made 7 library questions (checkbox statements with <code>not</code>) fail to run. <code>lsum(f, i, list)</code> binds its variable to each element of the list (not to a range, as <code>sum</code> does), and a write to that variable is refused like a write to the variable of <code>sum</code> or <code>makelist</code>. Deviation kept: the inputs of an XML question test (<code>questiontest.php::compute_response</code> evaluates them as plain teacher source) still get the logic nouns, because the library’s own example <code>zero-product.xml</code> writes <code>a=0 or b=0</code> as a test input and expects the unevaluated form (plain Maxima would make it <code>false</code>).</li>
+<li><em>What still stops a question with “Maxima could not evaluate”.</em> Of the 56 questions that stopped there after batch 5 (Maxima’s own message, read with <code>errormsg()</code>): 41 call <code>plot()</code> (the native engine has no plotting: “use JSXGraph”), 7 were the <code>not</code>/<code>and</code> bug above, 1 was <code>lsum(i, i, L)</code> read as <code>%i</code> (both now run), 4 load Maxima share packages that the runtime does not ship (<code>orthopoly</code>: 3, <code>ode2</code>: 1), 1 passes <code>[point]</code> to <code>subst</code> and 2 run but fail their own tests (a PRT whose answer note is NULL).</li>
+<li><em>State across questions.</em> The guard of <code>ordergreat</code>/<code>orderless</code> (a symbol with a value, function or fact is never ordered) did not count the property <code>noun</code> as one: <code>stack_dispvalue(f(x))</code> of an earlier question of the same worker leaves it on <code>f</code>, and the next question that ordered <code>f</code> failed (<code>18.1.1.5</code> after <code>17.3.3.4</code> in the measurement). A symbol whose only property is <code>noun</code> can now be ordered (<code>tests/native/author-isolation.test.mjs</code>, third program).</li>
+<li><em>allowwords.</em> An input’s <code>allowwords</code> is read as <code>cassecurity.class.php</code> reads it (<code>list_to_map</code> expansion, <code>is_allowed_to_call</code>, <code>is_allowed_to_read</code>, <code>get_case_variants</code>, and the 402 filter leaves an allowed word whole), in the SymPy engine and the shared JavaScript admission. Compared with PHP over 3660 generated cases (<code>tests/native/test_php_parity_allowwords.py</code>): no verdict, message or string differs, except the cases that the test counts and excludes, 390 of the 3660, in five groups: 75 where the engine’s check of spaces differs (the products that STACK’s filters have marked invalid), 282 where an allowed word is used as a function call that the engine’s grammar rejects (it has no user functions), 2 with a power of a trigonometric function, 1 with a word that the engine writes in its canonical spelling (<code>Sin(x)</code>), and 30 with a word that an input may not allow (below). Security: an input’s allowed words never unlock a name that the engine refuses to run. A function that STACK’s security map marks forbidden (<code>'f'</code>, 486 names) is refused even when it is allowed, as in <code>is_allowed_to_call</code>; and a word that is in <code>UNSAFE_WORDS</code> (the functions that apply, evaluate or build code, the state of the library and of the compiler, the names that reach Lisp; <code>stack/unsafe_words.py</code> of ctm-checkers, written from the compiler’s list) stops the build of the question (<code>allowwords</code> of the XML, the plan, the question engine), and is ignored by the admission of an answer in Python and in JavaScript. Words of a keyword list (<code>[[basic-algebra]]</code>) that are in that list are ignored, not refused. The reason: a learner who may type <code>tellsimpafter</code> supplies a symbol that a question’s program can apply.</li>
+</ul>
+<p><strong>Answer tests (STACK PHP parity, batch 3).</strong> Every answer test of STACK’s controller (<code>answertest/controller.class.php:38-80</code>) runs natively except <code>Validator</code> (it applies a function that the teacher names, <code>apply(SO,[SA])</code>, which the native engine does not accept). A node is the call that <code>prt.class.php:603-637</code> builds: <code>AT&lt;name&gt;(sans, tans[, ev(options,simp)][, raw])</code>, run under the <code>simp</code> value of the controller’s table (<code>controller.class.php:84-130</code>, compared with PHP in <code>tests/native/test_php_parity_batch3.py</code>). The options are part of the call only for a test that requires them (always) or allows them (when written: <code>SubstEquiv</code>, <code>Equiv</code>, <code>EquivFirst</code>); a missing required option stops the build, as STACK’s compile does (<code>ev(,simp)</code> does not read: “Error in … answertest parameters”); a test that takes no options ignores what is written (<code>AlgEquiv</code> with <code>[y,NOCONST]</code>). The text is read as the call <code>ev(&lt;options&gt;,simp)</code>, so a second argument is an evaluation flag and follows the flag rule of <code>ev</code> above (<code>x, y</code> of a <code>FacForm</code> is refused). <code>assume_pos</code> and <code>assume_real</code> in the options are written <code>assumepos</code> and <code>assumereal</code> first (<code>prt.class.php:641-648</code>). The raw argument of <code>NumSigFigs</code>, <code>NumDecPlaces</code> and <code>SigFigsStrict</code> is <code>stackmap_get_ifexists(_INPUT_STRING, "&lt;sans&gt;")</code>: the text of the input when <code>sans</code> names one, <code>und</code> otherwise (the library’s <code>stackmap_get_ifexists</code>), so these tests need <code>sans</code> to be an input name, in STACK and here. The test’s result <code>[valid, result, note, feedback]</code> is read as <code>prt.class.php:687-696</code> reads it: the branch is chosen by <code>result</code> alone, the note joins the path, the feedback is added unless the node is quiet. The form tests <code>EqualComAss</code>, <code>FacForm</code>, <code>SingleFrac</code> and <code>LowestTerms</code> no longer need <code>sans</code> to be an input name: STACK passes any expression, and so does this engine (the SymPy engine still needs the input). What the oracle shows to differ from STACK’s table is listed in <code>tests/native/test_php_parity_batch3.py</code> (<code>KNOWN_DIFFERENCES</code>) and in “Answer-test oracle” below.</p>
+<p><code>SRegExp</code> matches with Maxima’s <code>regex_match</code>, whose pattern is written by the author and which can backtrack without bound on a pattern such as <code>(a|aa)*c</code> (about 1.8 s for 22 letters, growing about 1.6 times per letter). The calculation runs in the card’s own worker: <strong>Stop</strong>, or the calculation ceiling, retires that worker (<code>backends/maxima.js</code>, <code>stop</code> and <code>restart</code>) and the card prepares a new one for the next request, so only the student’s own page is held up. Keep patterns free of nested repetition.</p>
+<p><strong>The penalty of a branch.</strong> Each branch of a node may carry its own penalty (<code>&lt;truepenalty&gt;</code>, <code>&lt;falsepenalty&gt;</code>). As in <code>prt.class.php:705-730</code> and <code>:803-830</code> the branch taken assigns the tree’s penalty (it is never added): the branch’s own value when written, the question’s penalty when empty; a number as written (after <code>fix_approximate_thirds</code>, <code>questiontype.php:448-474</code>), any other text a CAS expression evaluated when the branch is taken. The tree’s penalty is then rounded to three decimals within 0 and 1 as the score is (<code>prt.class.php:523-525</code>), read as a continued fraction of accuracy 4, and 0 when the tree’s score is 1 (<code>prt.evaluatable.class.php:158-215</code>); a value that is no number is an error of the tree. The native card shows one attempt: the sum over tries (<code>question.php:1254-1297</code>, <code>compute_final_grade</code>) belongs to Moodle’s behaviours and is not computed here. <code>tests/native/oracle/adversarial.py</code> runs 120 graphs with random branch penalties through the unmodified PHP compiler and through ours against one independent reference.</p>
+<p>Statements of question and feedback variables are separated as STACK separates them: where the parser stops because a <code>;</code> is missing (a new line, or a space), one is inserted before the token it stopped at and parsing goes on (<code>utils.php:231-260</code>). A computed question-test input is written by <code>stack_dispvalue</code> under <code>simp:false</code> and <code>fpprintprec:12</code> (<code>questiontest.php:215-290</code>), so <code>17.50</code> reaches the input as <code>17.5</code>; write <code>RAW:17.50</code> to send the text unchanged.</p>
+<p>Teacher code (question variables, feedback variables, node expressions, CASText expressions and question tests) is read by <code>_extensions/ctm-stack/native/teacher-code.mjs</code> with the pinned upstream grammar and written as the Maxima text of the native program; the compiler never evaluates author mathematics in JavaScript. It is no longer a transpiler of a subset: the text runs in Maxima, with the rewrites below, and what the author writes is what runs.</p>
+<p>What a question may do:</p>
+<ul>
+<li><strong>Assignment.</strong> Reassigning a name, indexed (<code>a[i]:v</code>), destructuring (<code>[a,b]:[1,2]</code>), chained (<code>a:b:c</code>) and nested (<code>block([...], x:1, ...)</code>, loop bodies, lambda bodies) assignments. Every written name is a block local of the question’s program (Maxima locals are dynamic), so a value ends with the program and the next question in the same worker does not see it.</li>
+<li><strong>Names.</strong> Any ordinary name may be written: <code>simp</code>, <code>numer</code>, <code>exp</code>, <code>e</code>, <code>i</code>, <code>Pi</code>, <code>var</code>, <code>alpha</code>, <code>theta</code>, <code>sum</code>, <code>lhs</code>, <code>fpprintprec</code>, <code>debug</code>, names with a leading <code>%</code> and letters (<code>%eqn</code>), … A written <code>simp</code> is the <code>simp</code> of the rest of the program (the compiled response trees set <code>simp</code> themselves, so grading does not depend on it). <code>e</code>, <code>i</code>, <code>Pi</code> and <code>PI</code> are the constants of Maxima unless the question writes them; where a question binds one of them (assignment, parameter, loop variable) the name is that variable in the whole question. The left side of an equation of <code>ev</code>, <code>subst</code> or <code>at</code> (<code>ev(x, i=3)</code>, <code>subst(e=2, e^x)</code>) names the symbol inside that call only: the runtime holds <code>e</code>, <code>i</code> and <code>pi</code> as variables whose values are the constants, so the rest of the question still reads <code>e</code> as <code>%e</code>. Indexed writes (<code>b[i]:x</code>, <code>b[n]:=...</code>) make a hashed array on the name; they are refused on a name that the runtime already defines as a function, macro, array or variable (<code>ATAlgEquiv[1]:5</code>, <code>simp[1]:5</code>, <code>ALL_TRANSP[k]:6</code>), and so are <code>ordergreat</code> and <code>orderless</code> of such a name. The reset after each program (<code>remarray</code>) removes the arrays a program made and leaves any function or value of the same name. A variable never shadows the function of the same name (<code>sin:cos; sin(0)</code> is <code>0</code>).</li>
+<li><strong>Functions.</strong> <code>f(x):=...</code> and <code>f[n]:=...</code> anywhere in the statement list, with <code>block</code>, loops, <code>if</code>, <code>return</code> and recursion; stored lambdas; calling a name that holds a lambda or a function; <code>f(x)(y)</code>. The definitions of a program are declared <code>local(...)</code>, so they end with it. The compiler checks the body of every definition and lambda like any other text.</li>
+<li><strong>Callbacks.</strong> <code>map</code>, <code>maplist</code>, <code>apply</code>, <code>fullmap</code>, <code>fullmapl</code>, <code>matrixmap</code>, <code>outermap</code>, <code>scanmap</code>, <code>sort</code>, <code>sublist</code>, <code>lreduce</code>, <code>rreduce</code>, <code>tree_reduce</code>, <code>xreduce</code> with a lambda, a function name or a name that holds one.</li>
+<li><strong><code>ev</code>.</strong> <code>ev(expr, x=value)</code>, <code>ev(expr, [x=1,y=2])</code>, a variable or an indexed list of equations (<code>ev(f, sols[1])</code>), a call that returns equations (<code>ev(r, solve(eq,r))</code>), flags (<code>simp</code>, <code>numer</code>, <code>nouns</code>, <code>fullratsimp</code>, <code>float</code>, …) and a statement flag (<code>expr, simp;</code>, which is <code>ev(expr, simp=true)</code>).</li>
+<li><strong>Statements that act on the Maxima context.</strong> <code>ordergreat(a,b,...)</code> or <code>orderless(...)</code> (one per question, symbols given by name, <code>%i</code> included), <code>stack_reset_vars(true)</code>, <code>declare(symbols, feature)</code> with one of <code>constant</code>, <code>integer</code>, <code>noninteger</code>, <code>even</code>, <code>odd</code>, <code>rational</code>, <code>irrational</code>, <code>real</code>, <code>imaginary</code>, <code>complex</code>, <code>increasing</code>, <code>decreasing</code>, <code>posfun</code> (facts of the Maxima context, which <code>ctm_isolation_end</code> forgets) or <code>commutative</code>, <code>lassociative</code>, <code>rassociative</code>, <code>symmetric</code>, <code>antisymmetric</code>, <code>evenfun</code>, <code>oddfun</code> (properties of the symbol, which the general layer below removes), and <code>assume(...)</code>, which may also be called inside an expression, a function or a lambda. An ordering acts on the symbols that are read after it, so the program runs the ordering statements first and reads the rest of the question afterwards (<code>eval_string</code> of text the compiler wrote). Every program is followed by <code>ctm_isolation_end</code> (in <code>direct-runtime.js</code>): <code>unorder()</code> and <code>kill</code> of the symbols it returns end the ordering, and <code>forget</code> removes the facts that the program added to the context (the facts the library holds at start stay), and <code>kill</code> removes the hashed arrays that the program made (<code>b[i]:x</code> on a name that is not a list). What is reset is exactly this: orderings, context facts, hashed arrays; functions, lambdas and variables are block locals and end with the program. What the library’s own functions change is put back from outside the program, see the next bullet. <code>tests/native/author-isolation.test.mjs</code> runs two questions one after the other in one worker: the first orders symbols, assumes (as a statement, as a value and inside a function), declares, defines functions, binds lambdas and variables, fills hashed arrays and turns <code>simp</code> off, and the second sees none of it. Definers whose effect lives in a table that no program end resets reliably are refused instead: operator definitions (<code>infix</code>, <code>prefix</code>, <code>postfix</code>, <code>nary</code>, <code>matchfix</code>, <code>nofix</code>), let rules (<code>let</code>, <code>letsimp</code>, <code>remlet</code>), <code>defstruct</code>, <code>array</code> and <code>use_fast_arrays</code>, <code>newcontext</code>, <code>tellsimp</code>, <code>tellsimpafter</code>, <code>defrule</code>, <code>gradef</code>, <code>matchdeclare</code>, <code>define_variable</code> and <code>mode_declare</code>. A browser question runs in a fresh worker anyway; the reset matters where one worker evaluates several questions.</li>
+<li><code>'sum(...)</code> and <code>'product(...)</code> held forms, <code>makelist(expr, n)</code>, <code>block(s:0, ...)</code> without a list of locals.</li>
+<li><strong>State that the library’s functions change.</strong> A program may call the functions of STACK’s library that set TeX output, declarations and values as a side effect: the unit functions (<code>listofunits</code>, <code>listofnonunits</code>, <code>stackunits_make</code>, <code>stack_validate_units</code>, <code>ATUnitsFun</code>, …: they call <code>stack_unit_si_declare</code>, which gives <code>units</code> to <code>features</code> and a TeX word to every unit symbol), <code>make_complexJ</code> (it assigns <code>j</code> and <code>%j</code> and the TeX of <code>%i</code>), <code>make_multsgn</code>, <code>make_logic</code>, <code>make_arccos</code>, <code>stack_disp_fractions</code>, <code>stack_matrix_disp</code>, <code>texput_decimal</code>, <code>texput_scientificnotation</code>. When the session of a worker opens, before any program, the runtime runs each of them once with every value that a question option can give, compares the symbols of the Maxima package before and after, and keeps what they change: the properties (<code>texword</code>, <code>texsym</code>, <code>tex</code>, <code>mprops</code>, …) of the symbols they touch, the values they assign (<code>j</code>, <code>%j</code>, <code>stackfltsep</code>, …), and the lists <code>features</code>, <code>values</code>, <code>props</code>, <code>aliases</code>, <code>gradefs</code>, <code>dependencies</code>, <code>rules</code> and <code>weightlevels</code>. After every program, whatever its result, that state is put back to what it was before any program (<code>ISOLATION_LISP</code> in <code>direct-runtime.js</code>: a bulk comparison, a few milliseconds when nothing changed, so a program that calls the unit functions pays for <code>stack_unit_si_declare</code> again). Inside a program the effects work as before. The general layer below puts back most of the rest of what a program changes in a symbol, and lists what it does not. <code>tests/native/author-isolation.test.mjs</code> runs each of these functions in a first question and compares what a later question sees (features, the properties of <code>c</code>, <code>r</code>, <code>pi</code> and <code>km</code>, the TeX of <code>%i</code>, <code>i</code>, units, products, logic, fractions, inverse trigonometric functions and matrices, <code>j</code>, <code>%j</code>, <code>stackfltsep</code>, the facts), and scans the STACK library for functions that call a function that declares, puts, kills or sets a property: a new one must be accounted for there. The functions of the security map that change the context (<code>contextvariable</code>, <code>blockexternal</code>: <code>texput</code> and its relatives, <code>stack_unit_si_declare</code>, <code>stack_linear_algebra_declare</code>, <code>stack_chemistry_declare</code>, <code>stack_matrix_col</code>, <code>stack_reset_vars</code> as a function value) are refused as a call, as a written name and as a value, and <code>%_C</code> refuses them at run time; <code>stack_reset_vars(true)</code>, <code>stack_unit_si_declare(true)</code>, <code>stack_linear_algebra_declare(true)</code> and the orderings remain statements.</li>
+<li><strong>The general layer: most of the rest that a program leaves in a symbol.</strong> The two mechanisms above know what to look for. The general layer (<code>ISOLATION_GENERAL</code> in <code>direct-runtime.js</code>) does not. The baseline is taken once, when the session opens (<code>prepareIsolation</code>), after the library functions above have run once and the library files that load on first use (the compiled modules of integration, limits, solve, matrix algebra, number theory, Poisson series, QUADPACK and SLATEC, the trigonometric simplifier and <code>collectterms</code>) are loaded, so that what they define is part of it. The baseline is the state of every symbol of the Maxima package: the property list (a copy of the list), whether the symbol has a value, the value (a deep copy of a list, so that an element changed in place is seen) and the set of symbols itself; and the containers that a baseline symbol holds: a hash table or an array that is its value or the value of one of its properties, and the hashed arrays of Maxima (<code>function_inverse</code>, <code>function_domain</code>, <code>function_zeros</code>, <code>one_to_one_reduce</code>, <code>all_transp</code>, the arrays that <code>declare(a, array)</code> and <code>a[i]: v</code> make), which are kept in a property of the symbol (<code>mprops</code>) as a symbol that holds a Lisp array. A program can reach them without a name that the build refuses, by reading an element (<code>zp: function_inverse[asin]</code>) and changing what it got (<code>zp[1]: y</code>), which changes the one in the library. After every program, from outside the program, the layer compares the state with the baseline using <code>equal</code> (not <code>eql</code>: a library list that a program changed through a variable, <code>zt:stack_unit_si_unit_tex; zt[1]:"..."</code>, is the same object afterwards) and puts back what differs: a list value in place, a container by replacing its elements with fresh copies of the baseline’s (the container stays the same object, so that every reference to it is still right), and the counter of generated symbols (<code>*gensym-counter*</code>, so that the names that a program generates are the same for every question). A symbol that the program interned (its name is in the text of the program, or it was built from text) loses its property list, value and function and is removed from the package, so a property that <code>declare</code> gave a new name (<code>oddfun</code>, <code>evenfun</code>, <code>commutative</code>, <code>lassociative</code>, <code>rassociative</code>, <code>symmetric</code> and <code>antisymmetric</code> are properties of the symbol, not facts of the context) or a value that a program bound is not there for the next question. A library file that opens during a program after the baseline is not in it: the worker is retired with an error instead of being reused. What the layer does not see, so that these are the limits of what a program cannot carry to the next one: Lisp variables that are not the value of a Maxima symbol (the specials named <code>*...*</code>), the tables and caches that the Lisp functions of the library keep, containers that are not reachable from a baseline symbol as a value, a property or a list in them (the search is bounded, and these are its bounds: from the value of a baseline symbol it follows the first 59 elements of a list and, in each of those elements that is a list, its first 59 elements (a container that is one of those elements is found), so a list nested in a list nested in the value is not walked; a property or a value of the property store is looked at as it is, as a container and not as a list, so a container that only sits in a list in a property is not found; inside a container that it found it looks through the contents to 7 containers deep from a value and 6 from a property; <code>ctm-g-find</code>), a list in a container that is deeper than 100 levels or larger than the copy budget (100 000 cells for each element of a container, 20 000 for the value of a symbol, 2 000 for its user properties), which <code>ctm-g-copy</code> does not copy: it keeps the live list, so a change made to it in place is not undone, and structures. The build refuses the ways to write such state that it knows (see below), and the layer is the second line for the ways it does not know. <code>tests/native/author-isolation.test.mjs</code> (third part) declares each of the seven features on a new symbol and every feature that <code>declare</code> accepts, changes a library list in place, changes the hashed arrays of the library through a variable, through a second name and by a trusted Maxima write (the reviewer’s <code>to_poly_solve(asin(x)=1/2, x)</code> after <code>zp: function_inverse[asin]; zp[1]: y</code>), changes all five of them in Lisp, changes an array, a hash table and a hashed array that a symbol holds (the test installs them first and takes a new baseline), checks the numbering of generated symbols, and binds, defines and puts properties on new symbols, and compares what the next question sees with the state before. The comparison is made with C-level mapping and comparison functions over vectors of about 17 000 symbols and the 44 containers that the baseline holds and costs 20 to 25 ms per program, 0.2 to 0.4 ms of it for the containers (the medians of 6 paired runs of 30 programs, before and after the containers were added: a trivial program 38 and 44 ms, a <code>factor</code> program 42 and 41 ms, an <code>integrate</code> program 68 and 65 ms; the noise of the machine is larger than the difference), and the baseline is taken once per worker, for 0.2 s more when the session opens (the 44 containers are found once, 0.14 s).</li>
+</ul>
+<p>How it stays inside the sandbox. The call wrapper is kept: every call of a function the author names runs through <code>%_C</code> (<code>996_call_modification.filter.php</code>; <code>%_C</code> and <code>%_E</code> are in <code>stack/maxima/utils.mac:256-270</code> and check <code>FORBIDDEN_SYMBOLS_SET</code>), quoted (noun) calls are not wrapped, <code>ev(p, flags)</code> becomes <code>ev(%_E(p), flags)</code> (<code>995_ev_modification</code>), and the function argument of the map functions and of <code>sublist</code> is checked with <code>%_C</code> (<code>mapfunction</code> and <code>argumentasfunction</code> of the security map). That check follows the head of a call and the value of the function argument. This engine adds, in <code>teacher-code.mjs</code>:</p>
+<ol type="1">
+<li>A call whose head is a name the text binds (a variable, an input, a lambda parameter, an iteration variable, a block local) is compiled as <code>(%_C(name), name(args))</code>: <code>%_C</code> sees the value, so a name that holds the symbol <code>eval_string</code> or the string <code>"eval_string"</code> is stopped when it is called. <code>f(x)(y)</code> evaluates the head once into a local and checks it. The function argument of a call that applies it (<code>map</code>, <code>maplist</code>, <code>apply</code>, <code>fullmap</code>, <code>outermap</code>, <code>scanmap</code>, <code>sublist</code>, <code>sublist_indices</code>, <code>sort</code>, <code>every</code>, <code>some</code>, <code>lreduce</code>, <code>rreduce</code>, <code>xreduce</code>, <code>tree_reduce</code>, <code>zip_with</code>, <code>matrixmap</code>, <code>genmatrix</code>, <code>find_root</code> and the quadrature functions, the table <code>CALLEE_ARGUMENT</code> of <code>teacher-code.mjs</code>, written from a survey that called every function of the runtime with a probe as its argument) must be a lambda written in place, the name of a function, a quoted name, a string or a variable: its value is checked at run time. Any other expression (a call, an index) is refused at build, because it could build the function from data. A binding value of <code>ev</code>, <code>at</code> or <code>subst</code> (<code>foo=value</code>) is checked at run time too, because <code>ev(foo(x), foo=eval_string)</code> calls the function.</li>
+<li>A static invariant, so that no forbidden symbol is ever a value: a symbol of <code>FORBIDDEN_SYMBOLS_SET</code>, of the security map’s <code>'f'</code> functions or one that reaches Lisp (<code>eval_string</code>, <code>parse_string</code>, names with <code>lisp</code>) is refused wherever it occurs (a head, a value, a quoted symbol, a function argument, a flag). A string that names one of them as the callee of a map function is refused at build and stopped at run time. <code>subst</code>, <code>substinpart</code>, <code>ev</code>, <code>at</code>, <code>define</code>, <code>local</code> and <code>block</code> are not passed as a value to a map function (the compiler rewrites them by name).</li>
+<li>The functions that build a symbol or a head from a value (<code>verbify</code>, <code>nounify</code>, <code>concat</code>, <code>vconcat</code>, <code>psubst</code>, <code>sublis</code>, <code>opsubst</code>, <code>substpart</code>, <code>buildq</code>, <code>apply1</code>, <code>apply2</code>, <code>applyb1</code>, <code>applyb2</code>, <code>funmake</code>, <code>simpfunmake</code>, <code>simpfuncall</code>, <code>arrayapply</code>) are refused: the symbol would be placed at the head after the call wrapper has run. (STACK’s <code>vconcat</code> only keeps the names of <code>FORBIDDEN_SYMBOLS_SET</code> out of its result, so <code>vconcat(verb, ify)</code> still builds <code>verbify</code>.)</li>
+<li>At run time <code>%_C</code> refuses more than STACK’s <code>FORBIDDEN_SYMBOLS_SET</code>: it also refuses every name that the compiler refuses (the block <code>GENERATED UNSAFE NAMES</code> of <code>direct-runtime.js</code>, written by <code>scripts/native-unsafe-symbols.mjs</code> and checked by <code>tests/native/author-safety.test.mjs</code>), the functions that apply or evaluate their argument when one of them is passed as a value, the names that reach Lisp and the names that begin with <code>ctm_</code> or <code>%_</code>. It sees a value whatever its origin: a variable that holds it, a list element, a word that an input allows. This is a second layer: the build refuses first.</li>
+<li>Every name is normalised first (<code>ℯval_string</code> is <code>eval_string</code>; call heads too), and all checks and the emitted text use the normalised name.</li>
+<li>Written names that this engine refuses, with the mechanism: the symbols of item 2 (<code>%_C</code> checks the value of a name, so a name that is also a forbidden function would hold a value that makes the check pass); the constants <code>pi</code>, <code>%pi</code>, <code>%e</code>, <code>%i</code>; names that begin with <code>ctm_</code> (the compiler’s own); the option variables whose value Maxima applies as a function (<code>matrix_element_mult</code>, <code>matrix_element_add</code>, <code>matrix_element_transpose</code>, <code>errorfun</code>, <code>sortfun</code>, <code>logconcoeffp</code>, <code>linear_solver</code>, <code>modular_linear_solver</code>: set to <code>eval_string</code>, the next matrix product or <code>logcontract</code> would call it); the variables of the plot and draw options that the pinned security map marks <code>'f'</code> (<code>key</code>, <code>title</code>, <code>grid</code>, <code>font</code>, <code>palette</code>, <code>xrange</code>, …); the library’s state variables (<code>%ERR</code>, <code>%NOTES</code>, <code>FORBIDDEN_SYMBOLS_SET</code>, <code>MAXIMA_VERSION</code>, …), which the library reads by name on every call; and the option variables that the runtime leaves unbound until set and that change all arithmetic (<code>modulus</code>, <code>ibase</code>, <code>obase</code>, <code>poly_*</code>, <code>lognumer</code>, …).</li>
+<li>Defined function names that this engine refuses: Maxima’s built-in functions (a program that redefined <code>sin</code> would change the checks’ own arithmetic), the names above, the functions the run-time checks call (<code>%_C</code>, <code>%_E</code>, <code>_EC</code>, <code>_APPEND_ERR</code>, <code>all_ops</code>, <code>safe_op</code>, <code>stackmap_*</code>), the compiler’s own namespace (<code>ctm_</code>), the answer tests (<code>AT...</code>), the <code>stack_</code>, <code>stackmap_</code>, <code>stackjson_</code>, <code>ct2_</code> and <code>castext_</code> families, and the random generators (<code>rand*</code>, <code>random*</code>, <code>multisel*</code> where the library has the name: the build tracks randomness by those names; a question’s own <code>rand_matrix</code> is an ordinary function). A definition is <code>local</code> to the program, so it cannot reach the next question either way. A definition inside the right side of a definition is refused (it would define a global function when the outer one is called), except as a statement of a <code>block</code> after the <code>local(name)</code> of that block: the function is then local to the call.</li>
+</ol>
+<p>The text that reaches the page. A question’s text is written by its author (and, where it holds <code>{@...@}</code>, by values that the build cannot read), it sits in the page of the learner, and that page is not isolated from the site: it has MathJax, which lets TeX write into the page, and the scripts of Quarto (cross-reference and footnote tooltips, Bootstrap’s data API, code-copy buttons, tab sets, callouts, the margin layout, search), which find their elements by class, role, data attribute, id and tag and act on them whoever wrote the element. Everything on a list, nothing on a denylist:</p>
+<ol type="1">
+<li><em>The author’s HTML is cleaned by allow lists.</em> The page never inserts it as written. <code>ctm-stack.js</code> parses it into an inert template and keeps an element only if its tag is on the list of <code>SAFE_HTML</code> (text, lists, tables, <code>a</code>, <code>img</code>, <code>audio</code>, <code>video</code>, <code>details</code>, inline SVG with a short list of its own: no <code>aside</code>, <code>main</code>, <code>nav</code>, <code>header</code>, <code>footer</code>, <code>section</code>, <code>article</code>, <code>mark</code>, no form control; <code>script</code>, <code>style</code>, <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>form</code>, <code>math</code>, <code>svg</code> elements that are not on the SVG list and every element of another namespace go with their content, any other tag is replaced by its content), and an attribute of a kept element only if it is on the list of that tag and its value (read with each run of white space as one space and none at its ends) has the form that the list names: <code>class</code> (the tokens of <code>SAFE_CLASSES</code> only), <code>style</code> (a short list of properties with a bounded value for each: no negative length, no <code>vw</code>, <code>vh</code>, <code>vmin</code>, <code>vmax</code> or other viewport unit, no <code>calc()</code>, widths and heights up to 1600 px or 100 %, margins and paddings up to 320 px, font sizes up to 96 px or 600 %; no <code>position</code>, <code>z-index</code>, <code>inset</code>, <code>transform</code>, <code>translate</code>, <code>scale</code>, <code>rotate</code>, <code>clip-path</code>, <code>mask</code>, <code>filter</code>, <code>overflow</code>, <code>url()</code>, <code>var()</code>, <code>!important</code>, comment or escape; one value out of pattern drops the whole attribute. The list bounds each declaration and is a second layer: nested elements with a relative unit (<code>%</code> or <code>em</code> in <code>font-size</code>, with <code>line-height: 0</code>) compound, so bounded values alone do not stop an overlay. The defence that holds by itself is containment: the page holds the text of a card in a box that paints nothing outside itself (<code>contain: paint</code>, <code>overflow</code>, its own stacking context) and puts the buttons and links of the card above it, so whatever a style or a raw element does, the controls of the cards and of the page stay where they are and can be reached: <code>tests/tex_safety_browser.py</code> asks the browser which element is at the centre of each control with hostile styles and elements in the text of other cards, with the list and the containment together), <code>title</code>, <code>lang</code>, <code>dir</code>, <code>role</code> (<code>presentation</code>, <code>none</code> and <code>img</code> only), <code>aria-label</code>, <code>aria-hidden</code>, and per tag the measures and alignments of tables and images, <code>href</code> of a link (<code>http</code>, <code>https</code>, <code>mailto</code> or <code>ctm-stack-file:</code>; every link gets <code>rel="noopener noreferrer"</code>), <code>src</code> of an image (the same, and <code>data:image/png|jpeg|gif|webp</code>), the list attributes (<code>start</code>, <code>type</code>, <code>value</code>, <code>reversed</code>) and <code>open</code> of <code>details</code>. No <code>id</code>, no <code>name</code>, no <code>form</code>, <code>formaction</code> or <code>target</code>, no event handler and no <code>data-</code> or <code>aria-</code> attribute but <code>aria-label</code> and <code>aria-hidden</code> is kept (they are the keys by which Quarto’s cross-reference tooltips (<code>a.quarto-xref</code>, <code>a[role=doc-noteref]</code>, <code>a[role=doc-biblioref]</code>, <code>data-footnote-href</code>, <code>data-cites</code>: they fetch the page that the <code>href</code> names and put its HTML into a tooltip), Bootstrap’s popovers and tab sets (<code>data-bs-toggle</code>, <code>data-bs-target</code>, <code>data-bs-content</code>), the anchors and the code-copy buttons find their elements). The classes that stay are the ones that the 2691 questions of the corpus use and that nothing on a page selects: <code>HELM_parts</code>, <code>HELM_parts_inline</code>, <code>HELM_exercise</code>, <code>HELM_solution</code>, <code>HELM_figure</code>, <code>HELM_table</code>, <code>HELM_example</code>, <code>HELM_keypoint</code> (the HELM workbooks’ layout), <code>proof</code>, <code>proof-block</code>, <code>proof-line</code>, <code>proof-num</code>, <code>proof-step</code>, <code>atto_image_button_text-bottom</code>, <code>atto_image_button_middle</code> (the editor’s image alignment), <code>fa</code>, <code>fa-check</code>, <code>fa-times</code>, <code>fa-adjust</code>, <code>img-fluid</code>, <code>img-responsive</code>, <code>btn</code>, <code>btn-secondary</code> (the title of a <code>[[hint]]</code>), <code>correct</code>, <code>incorrect</code>, <code>partiallycorrect</code>, <code>partially</code>, <code>noindent</code>, <code>header</code>, <code>center</code>, <code>odd</code>, <code>definition</code>, <code>nolink</code>, <code>multilang</code>, <code>free-text-container</code> and <code>editor-indent</code>. The corpus classes <code>math</code>, <code>inline</code>, <code>display</code> and <code>stack-comment</code> are dropped: pandoc’s and Quarto’s own scripts look for <code>math</code> (to typeset it with KaTeX) and MathJax needs none of them. The corpus has two <code>id</code>s (one inside a <code>[[quid]]</code> block, which is not HTML, and one random string), no <code>name</code> or <code>data-</code> attribute and three links, all <code>https</code>: a reference by <code>#id</code> in a question text is not kept (<code>href</code> of a link is a web address only). The page as built is checked against every selector that the scripts of a built page use (<code>tests/quarto_hooks_browser.py</code>, in Quarto 1.8.27 and a newer one), and a hostile text that holds every class, role, attribute and tag of those scripts leaves only what the lists name (<code>tests/tex_safety_browser.py</code>).</li>
+<li><em>The places of the card are made by the page.</em> The inputs, their validation messages, the feedback places of a tree and the boards are not in the author’s text: the engine records where each one stands in the text of a variant (<code>display.question_places</code>, a list of <code>{start, end, kind, name}</code>; the SymPy backend’s are computed by <code>question-variants.py</code> from its renderer’s output), the page cuts the text at those offsets, puts an element with a random token of the page load in each gap, cleans the whole text as author HTML (nothing in it can carry the token, the class or the data of a place) and replaces each surviving marker by the element that the page itself makes from the engine’s markup, read as data (<code>makePlace</code>) and checked against the inputs that the question declares: an input of an unknown name, a second one of a name, a markup that is not the one of that input’s type is not made. So an exact copy of the markup of a place in an author’s text is not a place, and a card has exactly one input for each declared name. A variant without <code>question_places</code> and a question with declared inputs, or a list that is not valid, is refused (the card is an error state). A board in the feedback of a tree is a place in the same way: the result of a tree carries <code>feedback_places</code> beside its <code>feedback</code> (only boards; a list that is not valid is not used, and the feedback is then cleaned as plain author HTML, which has no board).</li>
+<li><em>TeX.</em> MathJax lets TeX write links (<code>\href</code>, <code>\url</code>), ids (<code>\cssId</code>), classes, styles and attributes (<code>\class</code>, <code>\style</code>, <code>\bbox</code>, <code>\data</code>, <code>\mmlToken</code>), set a character from a code (<code>\unicode</code>), build a command from text (<code>\csname</code>), load a file (<code>\require</code>: refused whole, the build and the page) and define something that MathJax keeps for every later formula of the page: a macro, an environment, a delimiter (<code>\DeclarePairedDelimiter</code>, <code>X</code>, <code>XPP</code> and the plural forms of mathtools), a colour (<code>\definecolor</code>), a tag form (<code>\newtagform</code>, <code>\renewtagform</code>, <code>\usetagform</code>), an option (<code>\setOptions</code>, <code>\mathtoolsset</code>) or a group (<code>\begingroup</code>). A link with the scheme <code>javascript:</code> runs script when it is clicked, an id names an object of the page, a style loads a URL, and a macro of a card would change the math of every other card and of the page. Three layers hold: (a) the build refuses a question whose own text (question text, feedback, general feedback, tree feedback) contains one of these commands (<code>UNSAFE_TEX</code> of <code>author-compiler.mjs</code>); the list of the defining names is made by <code>scripts/mathjax-defining-macros.mjs</code>, not by hand: it loads every TeX package of MathJax 3.2.2 and 4.1.3 (34 and 41 packages), converts each of their 1259 and 1500 macros and 65 and 69 environments with 28 argument shapes (5 for an environment), each also after a set of definitions (so that a name that needs something to exist, such as <code>\usetagform</code>, can change it), and a name is on the list when the state of the TeX input jax afterwards is not the state before (the table of every map of macros, environments, delimiters and characters, the options, the data of the packages, the tag state, the column types) or when a battery of reference formulas reads differently; the state is put back with the very code that <code>ctm-stack.js</code> ships (<code>snapshotTeX</code>/<code>restoreTeX</code>) and the script fails if the fingerprint or the battery differ after that, so every name that it finds is state that the page restores. The names go into <code>ctm-stack.js</code> and <code>author-compiler.mjs</code> between <code>BEGIN generated-macros</code> and <code>END generated-macros</code>, with a few names kept by hand (the ones that earlier lists held and the ones that the review named: <code>\newgathered</code>, <code>\renewgathered</code>, <code>\DeclarePairedDelimiterXPP</code>, <code>\usetagform</code>, <code>\mathtoolsset</code>, <code>\definecolor</code>, <code>\colorlet</code>); <code>node scripts/mathjax-defining-macros.mjs --check</code> fails when the blocks and <code>scripts/mathjax-defining-macros.json</code> do not agree, with <code>--probe</code> also when MathJax gives other names. (b) The page writes every text that it is about to typeset with a zero-width space after the backslash of those commands, which TeX reads as another, undefined, command (<code>neutraliseTeX</code> in <code>ctm-stack.js</code>; it first joins the text that comments and <code>wbr</code> split). Every text node is neutralised, in a <code>&lt;pre&gt;</code> or <code>&lt;code&gt;</code> too: MathJax typesets inside those when they carry a class that the page names for processing, and the text of a computed value reaches them through <code>{@...@}</code>, where the build cannot read it. (c) The state of the page’s MathJax is kept: before each formula of a card is read, the TeX input jax’s tables of macros, environments, delimiters and characters, its list of maps, its options, the data of its packages, its tags (equation counters, labels, tag forms) and its column types (<code>\newcolumntype</code>, MathJax 4) are copied, and right after the formula (the two filters run one after the other in one synchronous conversion, so nothing of the page is typeset in between) they are put back, in place. This does not depend on the list: <code>tests/tex_safety_browser.py</code> switches the list off with a test hook and still finds every definition gone from the other card, the page and the next formula of the same card, on MathJax 3.2.2 and 4.1.3, in a static text and in a computed value. The labels and equation numbers (<code>\label</code>, <code>\tag</code>, <code>\eqref</code>) of a card stay for the formulas of that card until the card is done and are then put back, so <code>\eqref</code> finds a label of an earlier formula of its own card and a label of the page (read only, a card cannot change them); the labels of a card never reach another card or the page. What MathJax loads on demand for a formula (a package that the formula names, such as <code>prooftree</code> or <code>cancel</code>, or one that an autoload table finds) stays loaded for the page, as it would be for the page’s own formula, but the commands of the autoload tables and the record of what is required and configured are not put back (putting them back makes MathJax load the package again for ever), and a package that loads in a card adds its filters to the page once, not for each formula, because the record of what is required and configured is not restored (<code>tests/tex_safety_browser.py</code> counts them). A jax whose state cannot be kept (no tables to find) does not typeset the card’s math at all.</li>
+<li><em>The MathJax of the page is limited whoever loaded it.</em> When this component starts MathJax it loads <code>ui/safe</code> with the policy <code>SAFE_MATHJAX</code> (links only http and https, no ids, classes or styles). A page that loaded its own MathJax without <code>ui/safe</code> (Quarto’s <code>html-math-method: mathjax</code> loads <code>tex-chtml-full</code> (Quarto 1.8, MathJax 3) or <code>tex-chtml</code> (Quarto 1.11, MathJax 4), which the site’s own <code>_quarto.yml</code> uses) cannot get it added after the start, so <code>guardMathJax</code> gives its TeX input jax two filters that act on the math items inside a <code>.ctm-stack</code> card and on no other: before the TeX is read, the commands above are neutralised in the string that MathJax parses and the state is kept, and after it is read the state is put back and the tree that MathJax built loses every id, class, style, source and <code>data-</code> attribute and every link that is not an equation reference, whatever command wrote it. This holds when MathJax was loaded before or after this component, and when the page typesets the card itself (<code>MathJax.typesetPromise()</code> on the whole page); a MathJax that is not a MathJax 3 or 4 with filter lists and tables on its TeX input (MathJax 2, a configuration whose script failed to load) is not used for a card: the card’s TeX stays text.</li>
+</ol>
+<p>Order, which matters because Quarto 1.8 loads <code>tex-chtml-full</code> synchronously in the <code>&lt;head&gt;</code> and Quarto 1.11 loads <code>tex-chtml</code> with <code>defer</code>, and neither writes a configuration object: (a) the page that Quarto builds holds no text of the question at all, neither the question text nor a value computed in it nor the feedback (the card holds a notice that it needs JavaScript, in the language of the page, and the data of the question in a <code>&lt;script type="application/json"&gt;</code> in which <code>&lt;</code>, <code>&gt;</code> and <code>&amp;</code> are written as <code>&lt;</code>, <code>&gt;</code> and <code>&amp;</code>, so that neither <code>&lt;/script</code> nor <code>&lt;!--</code> can be written there; its buttons are written <code>disabled</code> and the rows that hold them <code>hidden</code>, and the script enables and shows them when the card is set up); the text is inserted by <code>ctm-stack.js</code> through the sanitizer, so a page whose script does not load, or is blocked, shows no text, has nothing to press and runs nothing from the question; (b) when <code>ctm-stack.js</code> runs (a script at the end of the body) a MathJax that the page loaded in the head without <code>defer</code> has its TeX input jax and has typeset nothing yet, and <code>mathGuard</code> puts the two filters in then, synchronously, before the first typesetting of the page; a MathJax whose script has not run yet (loaded with <code>defer</code>) is still nothing at all, or the page’s configuration object: the component takes the place of <code>window.MathJax</code> (a configuration object of its own when the page made none, which is what Quarto 1.11 needs; the page’s own configuration, if it assigns one later or has one, is hooked as it is, and is kept) and wraps <code>startup.ready</code>, which MathJax calls when its components are loaded and before it queues the typesetting of the page, so that the filters go in as soon as its document and TeX input jax exist (the component waits for that script rather than loading a second MathJax over it); and again when MathJax has started, if it was not there yet; (c) until that has happened the cards carry the classes <code>tex2jax_ignore</code> and <code>mathjax_ignore</code>, which the page’s typesetting skips, and the script takes them off a card just before it typesets that card itself; a page that configured other ignore classes does not skip them, so the filters, which act on every math item inside a card, are the defence and the classes only a second one; (d) each card starts in a <code>try</code>: a card that cannot start (its data does not parse, its backend is missing, an input of it throws) is emptied, its buttons are disabled and it shows the error of question data, and the next card starts as usual; (e) the MathJax that the cards use is decided once for the page (<code>ensureMathJax</code>: the first card asks, every card gets the same answer, a failure too, and no card waits for it again): the component waits until MathJax has started, every script of the page that names MathJax has loaded or failed, or the page has loaded (a ceiling of 60 seconds, counted once), then uses the MathJax of the page when it has filters, starts its own with <code>ui/safe</code> when there is only a configuration, and for anything else (MathJax 2, a MathJax that did not load) makes the math of the cards an error: it is never typeset unguarded. The functions <code>CTMStackSanitize</code>, <code>CTMStackSetAuthorHTML</code>, <code>CTMStackSetQuestion</code>, <code>CTMStackTypeset</code>, <code>CTMStackMathGuard</code> and <code>CTMStackTeXTests</code> that the tests call are exported only on a page that sets <code>window.CTMStackTestHooks = true</code> before the script; a production page has none of them. Browser tests in <code>tests/native_card_php_parity.py</code> (one question whose values hold the hostile TeX, one where the learner types it; every link is clicked; the page as built holds none of the text and a <code>&lt;img onerror&gt;</code> or <code>&lt;svg onload&gt;</code> in a question runs nothing at load, also with <code>ctm-stack.js</code> blocked, where the buttons are disabled and hidden; a card with exact copies of its own places in its text has one input and one validation) and in <code>tests/tex_safety_browser.py</code> (pages shaped as Quarto 1.8.27 and Quarto 1.11.9 emit them, with no configuration object, and pages with a configuration and ignore classes of their own; the commands in a paragraph, in a <code>&lt;pre class="mathjax_process"&gt;</code>, in a <code>&lt;code&gt;</code>, in a value and in a learner’s text; every link is clicked and no script may run, and no id, class or style of MathJax’s output may come from the text; the first typesetting of a page whose cards hold text at load; what a card defines, with and without the list; a MathJax 2 page, a script named <code>mathjax</code> that is not MathJax and a MathJax that does not load, which cost no card any time; the allow lists walked over a hostile text; places and copies of places; a card that cannot start next to one that can) and <code>tests/quarto_hooks_browser.py</code> (pages built by Quarto 1.8.27 and a newer one, around a question that holds every element that the scripts of the page act on, hostile, and a second origin that answers every request: none is asked, no script runs, no tooltip exists; every selector of the page’s scripts that matches the text matches a tag only) run on Chromium, Firefox and WebKit.</p>
+<p>What stays refused, and why:</p>
+<ul>
+<li><code>tellsimp</code>, <code>tellsimpafter</code>, <code>matchdeclare</code>, <code>stack_chemistry_declare</code> and <code>declare</code> with a property feature (<code>scalar</code>, <code>nonscalar</code>, <code>linear</code>, <code>additive</code>, <code>multiplicative</code>, <code>outative</code>, <code>nary</code>, <code>evflag</code>, <code>evfun</code>, <code>mainvar</code>, <code>alias</code>, …): they leave a property or a rule on a symbol that <code>remove</code>, <code>forget</code> and <code>unorder</code> do not undo, so the next question in the worker would see it. The program is not run in a worker of its own. <code>texput</code> is accepted in one form only (see “Text and list inputs and texput, batch 7” below); every other use of it is refused.</li>
+<li><code>stack_include</code>, <code>stack_include_contrib</code> and <code>[[include]]</code> in any other form than the one described under “Includes from an address”: the runtime has no file or network access, and loaded text would be Maxima that the checks above never read. <code>stack_unit_si_declare</code> is accepted as a statement of the question or feedback variables with one literal argument, <code>true</code> or <code>false</code>, and is undone with the program (see the units section); <code>stack_linear_algebra_declare(true)</code> is accepted in the same way (see “Batch 9”); computed, passed as a value or applied to a computed name it stays refused.</li>
+<li><code>declare</code> with a non-literal feature, <code>ordergreat</code> and <code>orderless</code> more than once or with arguments that are not symbols, and any of them inside a function body or lambda: the isolation above undoes what a question ordered or declared as a statement of its variables; an ordering inside a function would act on text that was already read.</li>
+<li><code>::</code>, <code>::=</code> and indirect assignment, <code>define</code>, <code>eval_string</code>, <code>parse_string</code>, every Lisp escape (<code>?name</code>, <code>:lisp</code>), and writing an input in the question variables.</li>
+<li>A name that is a forbidden function used as a variable (<code>save</code>, <code>indices</code>, <code>sf</code>, <code>av</code>, …): item 5, first mechanism.</li>
+<li>The input placeholder <code>?</code> alone is not in the grammar this compiler reads.</li>
+</ul>
+<p><code>subst(new, old, expression)</code> checks actual native operator replacements before substituting: a new operator must be an allowlisted first-order function (non-random in feedback), and a string or quoted symbol that names a forbidden function is refused. <code>substinpart</code> accepts positive literal indices only. Author-definition failures are checked before producing candidate evidence.</p>
+<p>Response-tree feedback styles: <code>feedbackstyle</code> 1 (standard; the statement text of the question’s <code>prtcorrect</code>, <code>prtpartiallycorrect</code> and <code>prtincorrect</code> fields is not rendered by this engine) and 0 (formative) show the feedback of the visited nodes; 2 (compact) puts a symbol of the score (a tick, a half circle or a cross, class <code>correct</code>, <code>partiallycorrect</code> or <code>incorrect</code>) before it; 3 (symbolic) shows the symbol alone. The importer (<code>ctm_checkers.stack.importer</code>, <code>native=True</code>) carries the style as <code>feedbackstyle</code> of the prt model; without <code>native=True</code> a style other than 1 is refused.</p>
+<p>Following STACK’s PHP (commit 3338304), the native engine reads the question display options (<code>multiplicationsign</code>, <code>complexno</code>, <code>inversetrig</code>, <code>logicsymbol</code>, <code>matrixparens</code>, <code>sqrtsign</code>) and runs STACK’s own setters before every CAS session, as <code>stack_options::get_cas_commands</code> does; the TeX of <code>2*3</code> and <code>2*x</code> (unsimplified), of <code>%i</code> and of matrices is compared with a stock Maxima that loads the unchanged STACK library (<code>tests/native/test_options_oracle.py</code>). The options <code>decimals</code> (<code>,</code>) and <code>scientificnotation</code> (<code>E</code>) stop the build: the owned runtime does not apply them to the TeX of numbers as STACK does. <code>[[BASIC-ALGEBRA]]</code>, <code>[[BASIC-TRIG]]</code>, <code>[[BASIC-CALCULUS]]</code> and <code>[[BASIC-MATRIX]]</code> in an input’s forbidden words stand for STACK’s lists, and words are exact and case sensitive (an operator, a function and a variable are named in the message as in STACK; the operators include <code>(</code> <code>)</code> for calls and groups, <code>[</code> <code>]</code> for lists and indexes, <code>{</code> <code>}</code> for sets and <code>,</code> for items, so forbidding <code>(, )</code> refuses <code>2*(x+1)</code> and <code>sin(x)</code>, as in <code>998_security.filter.php</code>). <code>syntaxhint</code> is CASText evaluated per variant and fills the box (<code>syntaxattribute</code> 0) or is its placeholder (1); a hint on a matrix input is refused. Files embedded in the Moodle XML (<code>&lt;file name encoding="base64"&gt;</code> and <code>@@PLUGINFILE@@/name</code>) are decoded at build time into the site beside the page (images and audio/video that Moodle serves, 2 MiB each, names without a path; nothing is fetched from a network). An SVG file is parsed as XML and only static SVG is accepted: no script, <code>foreignObject</code>, event attribute or <code>javascript:</code> link, however it is written, and Inkscape metadata is kept; two files of one name with different contents stop the build. The string input honours <code>allowempty</code>; an empty text is otherwise blank, not graded. <code>hideanswer</code> is accepted because the card never shows a model answer. A STACK message that the build has no English text for is shown as the key and its arguments and reported as a build warning (it no longer stops grading).</p>
+<p>XML question tests compare as <code>stack_question_test_result</code>: an empty expected penalty is the question’s penalty (0.1 unless set; a tree that scores 1 has no penalty, so STACK fails such a test and so do we), -1 for the expected score or penalty ignores it, a missing expected score never matches a score, scores and penalties are compared as continued fractions of accuracy 4 rounded to three places within 10E-6, and the expected note anchors with <code>[</code> and <code>)</code> as in STACK. A test whose inputs are all empty and whose expected notes are all NULL does not pass, and the question penalty and an expected penalty near a third are stored as 0.3333333 / 0.6666667, as <code>questiontest.php</code> and <code>fix_approximate_thirds</code> do. Before this work a missing expected score was read as 0, an empty penalty as 0 and the comparison tolerance was 1e-8.</p>
+<p>Unsupported features stop the author build with a diagnostic. These include arbitrary author function definitions or execution, external includes, the general CASText block <code>foreach</code>, CASText question-test inputs (<code>CT:</code>), and variable/input names that collide with protected native functions. JSXGraph is supported within the subset described next. An explicitly rejected feature is not a fallback to SymPy; select <code>cas: sympy</code> for such a question. This is an initial native question subset, not complete Moodle/STACK compatibility. The <a href="https://github.com/Erasmus-CTM/ctm-stack/blob/main/reports/2026-11-sympy-maxima-parity.md">per-backend conformance report</a> lists which example questions each backend prepares.</p>
+<section id="parsons-input" class="level3">
+<h3 class="anchored" data-anchor-id="parsons-input">Drag-and-drop input (Parsons)</h3>
+<p>A <code>parsons</code> input and a <code>[[parsons input="ans1" ...]]</code> block put STACK’s drag-and-drop answer into a question: an ordered proof (ordering), grouping (<code>columns</code>), matching (<code>columns</code> and <code>rows</code>) and a grid (<code>columns</code>, <code>rows</code>, <code>transpose</code>). The card shows ctm-libs’ shared widget (<code>ui/ctm-parsons-input.js</code>, which math-exercise uses too; Sortable.js is vendored in ctm-libs, nothing is fetched at run time). It works with the mouse, touch and the keyboard (Space or Enter picks an item up and drops it, the arrow keys move it, Escape cancels, Delete returns it), announces moves in an ARIA live region, shows a visible focus ring and is translated with ctm-libs’ locales.</p>
+<p>Grading is STACK’s own. The answer of the learner is STACK’s JSON text, <code>[[{"used": USED, "available": [keys]}, timestamp]]</code> (newest state first); <code>USED[column][row]</code> is a list of keys (an ordering is 1 x 1 x any, a grouping n x 1 x any, a grid n x m x 0 or 1). The engine reads it strictly before anything else (well-formed, no repeated object key, only the keys of the block, the shape of the mode, bounded size, no more than one state unless <code>log</code> is set; with <code>clone</code>, a key may repeat) and gives the response tree the newest state as one Maxima string, written again from what was read; the learner’s text is never part of a Maxima program. A text that fails the reader is an invalid answer (“Invalid state for Parson’s input.”). The teacher answer is <code>[ta, steps]</code> (an ordering), <code>[ta, steps, ...]</code> with three elements (a grouping) or four (matching or a grid), as STACK reads it: an answer whose text starts with <code>proof</code> is an ordering; any other model answer must have three or four elements, and a list of another length is an incorrect model answer (the question does not run). The response tree uses <code>parsons_decode</code>, <code>match_decode</code>, <code>proof_assessment</code> and the other functions of STACK’s <code>proof.mac</code> and, with <code>stack_include_contrib("prooflib.mac");</code>, <code>matchlib.mac</code> and <code>builder.mac</code>, of the contributed files.</p>
+<p>Block options implemented: <code>input</code>, <code>width</code>, <code>height</code>, <code>aspect-ratio</code>, <code>clone</code>, <code>columns</code>, <code>rows</code>, <code>transpose</code>, <code>item-height</code>, <code>item-width</code>, <code>log</code>. The block’s content is a JSON object <code>{key: text}</code>, a string from <code>{# parsons_encode(steps) #}</code> or the wrapper <code>{steps, options?, headers, available_header, index}</code>. The build refuses by name <code>version</code>, <code>overridecss</code>, <code>overridejs</code>, <code>style</code> and the Sortable <code>options</code> of the wrapper, a key list of numbers only, headers that do not match <code>columns</code>, an index that does not match <code>rows + 1</code>, a block outside the question text, a second block for an input and an input of this type without a block. Input options: <code>hideanswer</code> and <code>allowempty</code> (an empty arrangement is then an answer: the card sends the JSON of the arrangement with nothing placed, which <code>parsons_decode</code> reads as an empty list); <code>validator</code> and <code>manualgraded</code> are refused. If the page lacks the widget (an older ctm-libs), the card shows a message that names the update in place of the input, and the build stops with the same advice when the installed ctm-libs has no <code>ctm.parsons</code> module.</p>
+<p><code>stack_include_contrib("file.mac");</code> is supported as a statement of the question or feedback variables: the build reads the file of STACK’s contributed code from the runtime package (checked against <code>stack-files.json</code>; at most 8 files, no nesting) and compiles its statements in place of the call, with the names that STACK’s library uses as block locals renamed. The statements of the file are read with the checks of author text and two relaxations, which apply to the file’s text only and never to the author’s own statements (also not those that follow the include): the function argument of <code>apply</code> and <code>map</code>, and of no other function that takes one (<code>sort</code>, <code>sublist</code>, <code>every</code>, <code>lreduce</code>, …), may be computed (<code>apply(op(ex), ...)</code>), and the variable <code>newline</code> may be read, which is the only forbidden symbol that a file may read as a value. The computed function is checked at run time by <code>%_C</code>, which the compiler puts round it, before it is applied. The files are the ones of the STACK pin, checked against <code>stack-files.json</code>. The files that call a function this build forbids (<code>chemistry.mac</code>, <code>linearalgebra_contrib.mac</code>, <code>matrixfactorizations.mac</code>, and <code>rand_matrix.mac</code> in the feedback variables) are refused as a whole; <code>matrix.mac</code>, <code>eigenlib.mac</code>, <code>vectorspaces.mac</code> and <code>vectorgeometry.mac</code> compile (see “Batch 9”). <code>prooflib.mac</code> and <code>matchlib.mac</code> define again about two dozen functions that the runtime’s library has already (<code>match_answer</code>, <code>proof_display</code>, …): the program declares them local to the question, so the global library is not changed. A statement that only tests the library (<code>s_test_case</code>) is left out. A model answer is not shown by the card, so a learner never sees the teacher’s arrangement (the timestamp of the teacher answer is 0, which grading does not read). Not supported: a question that draws its items with <code>plot()</code> (the runtime has no plot) or loads a file that is not one of the pinned STACK release (see “Includes from an address”). A learner’s arrangement is saved and restored with the card’s stored answers (<code>inputs.parsons</code>).</p>
+</section>
+<section id="units-input" class="level3">
+<h3 class="anchored" data-anchor-id="units-input">Units inputs and the Units answer tests (batch 8)</h3>
+<p>The <code>units</code> input (<code>input/units/units.class.php</code>) and the six answer tests <code>Units</code>, <code>UnitsStrict</code>, <code>UnitsAbsolute</code>, <code>UnitsStrictAbsolute</code>, <code>UnitsRelative</code> and <code>UnitsStrictRelative</code> run on the native engine. The Maxima side is STACK’s own, unchanged (<code>stackunits.mac</code>: <code>stack_validate_units</code>, <code>ATUnits*</code>); what is ported is what the PHP does around it:</p>
+<ul>
+<li><strong>Validation.</strong> The answer is read with the admission of the other expression inputs (<code>insertstars</code> modes 0 to 5, the same messages) with the units of STACK readable as names (<code>stack_cas_casstring_units</code>: the prefixes and units, the synonyms such as <code>hz</code> for <code>Hz</code>, <code>moles</code> for <code>mol</code>, and the messages of the filters 402, 403 and 410 for a unit that is written wrongly). The check is <code>stack_validate_units</code> called as <code>ast.container.class.php</code> writes it (<code>(make_multsgn("space"),stack_validate_units([ans],lowestterms,tans,"inline"))</code>, <code>"negpow"</code> when the input option <code>negpow</code> is set; the input never forbids floats). Its feedback is the message of the input; its value, <code>stackunits(number,units)</code>, gives the display and the list of the units found.</li>
+<li><strong>Display.</strong> A float of a units answer is shown as the learner typed it: <code>9.8100 m/s^2</code> keeps its trailing zeros (STACK writes it as <code>dispdp(9.81,4)</code> or <code>displaysci(...)</code> for the display, <code>filter 910</code>). This is done for the <code>units</code> input; the other inputs still show the number that Maxima prints (a known gap, see below).</li>
+<li><strong>Options.</strong> <code>negpow</code>, <code>mindp</code>, <code>maxdp</code>, <code>minsf</code>, <code>maxsf</code> (the messages come before the message of Maxima, <code>inputbase::validation_display</code>), <code>align</code> and <code>monospace</code> (the card styles the box with a fixed set of classes, never with the author’s CSS), <code>hideanswer</code> and <code>allowempty</code>. The options <code>simp</code>, <code>checkvars</code>, <code>validator</code>, <code>feedback</code>, <code>manualgraded</code> and <code>consolidatesubscripts</code> of this input are refused with their name, <code>nounits</code> is read by the other inputs of a question that has units (below).</li>
+<li><strong>The filter 210.</strong> The letter <code>x</code> used as a multiplication sign (<code>9.81 x 10^3 m</code>, <code>x10</code>) is refused with STACK’s message for the number and the units inputs, which also applies to a <code>numerical</code> input from this batch (<code>210_x_used_as_multiplication</code>, with the shapes of the AST that STACK’s parser makes of <code>*</code> and <code>/</code>). When the filter 410 splits the name <code>x10</code> (<code>insertstars</code> 2 and 5) the answer stays valid and the message of the filter 210 goes with it, shown with the interpretation of the answer (the admission carries it as <code>notice</code>; the engine adds it to the feedback of the valid answer, after the accuracy messages of the units input and before the message of Maxima; the card shows the feedback of a valid answer next to its interpretation, unless the validation is not shown at all).</li>
+<li><strong>A name that ends in digits before a decimal point</strong> (<code>ms0.5</code>, <code>x2.5</code>, <code>a1.5b</code>, <code>f1.5(x)</code>) is no decimal number, for every input and not only for a units input. This is a listed difference of verdicts: where the <code>insertstars</code> mode inserts stars (1, 2, 4 and 5) STACK accepts the answer (<code>x2*.5</code>) and the native input refuses it with “Unexpected trailing text” (the filters that split a name would otherwise have made <code>0.5</code> of the last digit and the point: <code>ms0.5</code> was read as <code>m*s*0.5</code>). Where the mode does not insert stars (0 and 3) the answer is invalid in both and the message is the one of STACK: “You seem to be missing * characters. Perhaps you meant to type x2*.5.”. The rows of ctm-stack’s PHP comparison are compared one by one for this rule (<code>test_the_verdicts_for_a_name_with_digits_before_a_decimal_point_are_listed_for_every_input</code>).</li>
+<li><strong>A question with units.</strong> A question that has a <code>units</code> input or a response tree node whose test is one of the six <code>Units*</code> tests begins its program with <code>stack_unit_si_declare(true)</code> (<code>question.php:410-420</code>), before the question variables, and every input of that question reads units unless it sets <code>nounits</code> (<code>cassecurity-&gt;set_units(false)</code>).</li>
+<li><strong><code>stack_unit_si_declare(true)</code> and <code>stack_unit_si_declare(false)</code></strong> are accepted as statements of the question or feedback variables when the one argument is written as <code>true</code> or <code>false</code>; a computed argument, a value that holds the name, a second argument, a flag or any other place is refused at build, and <code>apply(fn,[true])</code> with a text that holds the name is stopped by <code>%_C</code> at run time (the name is allowed by being written, never by being computed). The declaration is undone with the program (<code>ISOLATION_PREWARM</code> and the isolation of the worker), so a later question or variant sees no unit that this one declared: <code>tests/native/author-isolation.test.mjs</code> holds the cases (declared, declared and withdrawn, as a feedback variable, with orderings and functions). In the question variables the statements <code>stack_unit_si_declare</code> and <code>texput</code> are context statements: they run before the other statements, whatever their place in the text (the program’s <code>context</code>, run right after the declaration that a question with units makes and before the other statements), and the isolation cases hold that, written last, they act on the statements before them and are undone with the program. <code>assume</code> and <code>declare</code> keep the place where they are written: the statements before them run before they take effect. In the feedback variables of a tree every statement keeps its place.</li>
+<li><strong>A build warning.</strong> A variable of the question or of a response tree whose name is a unit symbol (<code>m</code>, <code>s</code>, <code>kg</code>, <code>K</code>, <code>Hz</code>…), in a question that reads units, is reported with the warnings of the build (“the variable "s" of the question has the name of a unit …”): an answer of a units input that writes the name is read as that unit. Nothing is refused.</li>
+<li><strong>The units of STACK are the ones that its PHP generates.</strong> STACK writes <code>maximalocal.mac</code> from the PHP table of the units (<code>stack_cas_casstring_units::maximalocal_units()</code>); the <code>stacklocallinux.mac</code> that the repository holds is an older copy of it (without <code>Wh</code>, <code>Omega</code>, <code>Ci</code> and <code>dpt</code>, and with <code>hp</code> and <code>lb</code> as plain names where STACK’s table gives <code>746*W</code> and <code>4.4482*N</code>). The runtime’s startup now sets the lists of units from <code>native/units-maximalocal.mac</code> after it loads that file (generated by <code>tests/native/oracle/maximalocal-units.php</code>, which runs the PHP of the pin; <code>test_php_parity_units.py</code> compares them). The staged package records the startup, so an older staged package is refused: stage it again.</li>
+</ul>
+<p>What is not the same as STACK: the question option <code>decimals</code> (a decimal comma) stops the build, as for the other inputs; an answer with <code>+-</code> is refused by the admission of the native engine before Maxima reads it; for an answer that the filters 210 and 410 mark and split (<code>9.34x10^3.4</code>) STACK shows the message of the filter followed by the message of Maxima, the native engine shows one of them (the verdict is the same); the display of floats as typed is for the units input only; in the modes that do not accept spaces (<code>insertstars</code> 1 and 2), an invalid answer that has a fixed space can get more messages than STACK gives: STACK’s security check does not look inside the product that the space marked invalid, and the shared parser reports the unit or the name inside it as well (the answer is invalid in both, only the text differs) (<code>docs/shared-admission.md</code> of ctm-checkers, <code>CHANGELOG.md</code>). The tests are in <code>tests/native/test_php_parity_units.py</code> (the admission of 3600 answers against the unmodified PHP classes, the 94 checks of <code>tests/input_units_test.php</code> read out of that file and run on the native engine, <code>tests/native/answertest_oracle.py</code> for the units rows of the answer-test fixtures), <code>tests/native/author-compiler.test.mjs</code> and <code>tests/native/author-isolation.test.mjs</code>.</p>
+</section>
+<section id="includes" class="level3">
+<h3 class="anchored" data-anchor-id="includes">Includes from an address (batch 8)</h3>
+<p><code>stack_include_contrib("file.mac");</code> (above) and <code>stack_include("&lt;address&gt;");</code> are one mechanism. STACK fetches the address; this build never does (not at build time, not in the browser: pages are used offline). An address is read as the name of a path in the STACK repository, and the file is the one of the pinned release at that path, which must have a hash in <code>stack-files.json</code> (at most 8 files, no nesting, text of at most 64 KiB, the same checks and the same two relaxations as <code>stack_include_contrib</code>).</p>
+<ul>
+<li>Accepted: <code>https://raw.githubusercontent.com/maths/moodle-qtype_stack/&lt;ref&gt;/&lt;path&gt;</code>, <code>https://github.com/maths/moodle-qtype_stack/blob/&lt;ref&gt;/&lt;path&gt;</code> (or <code>raw</code>) and the <code>contrib://&lt;file&gt;</code> and <code>contribl://&lt;file&gt;</code> addresses of STACK. <code>&lt;ref&gt;</code> is any branch or commit. <strong>The content comes from the pin, not from the branch that the address names</strong>: <code>.../dev/stack/maxima/contrib/prooflib.mac</code> is the file <code>prooflib.mac</code> of the pinned release.</li>
+<li><code>stack_include</code> includes Maxima code, so only the files of <code>stack/maxima/contrib/</code> (not the tests) can be named; a <code>stack_include</code> of <code>stack/maxima/stackmaxima.mac</code> is refused.</li>
+<li>Refused at build with the reason: an address with another scheme (<code>http</code>, <code>file</code>, <code>ftp</code>), host or repository (<code>mkraska/meclib</code> is refused: it is not STACK), a query, a fragment, a user name or port, an escape, a backslash or a space, an empty segment or one that starts with a dot (<code>..</code>), a path with no hash in the list, a file that differs from its hash, an include inside an include, a ninth file, an address that is not one literal text, and a <code>stack_include</code> that is not a statement of its own.</li>
+<li><code>[[include src="&lt;address&gt;" /]]</code> puts the text of a fragment in the CASText of the question, the general feedback and the node feedback, at build time. The address is read in the same way; the file must be a text file (<code>.txt</code> or <code>.html</code>) with a hash in the list, hold no <code>[[</code> block of its own and no further include, and at most 8 blocks are expanded. The text then goes through everything that the question’s own text goes through (the list of blocks, the sanitising of the page text, the guards of the TeX that the page applies and the build checks, the checks of <code>{@ ... @}</code>). <strong>The pinned release holds no such fragment</strong>, so every <code>[[include]]</code> is refused with “names no file that has a hash”; the mechanism is in place for the day that the list holds one, and <code>tests/native/test_include_resolver.py</code> covers it with a list of its own. The corpus’s includes (<code>meclib.js</code> and the like) are files of another repository and stay refused.</li>
+<li><code>tests/native/test_include_resolver.py</code> (the addresses, the refusals, the pinned file, the fragments, the guards) and the <code>stack_include</code> cases of <code>tests/native/author-safety.test.mjs</code> (a refused address is reported at the call, nesting, the number of files, forbidden functions in an included file) hold the guards; each was broken on a copy of the repository and a test failed. The mutations that were tried (all killed after the review fixes): the resolver of addresses (http accepted, any host, a host that only ends in an allowed host, any repository, the plain-character check, dot and empty segments, no scheme, the length bound, <code>github.com</code> tree addresses, the hash list for <code>contrib://</code>, the content hash, the size, the folder rule, the text-file rule, no <code>[[</code> in a fragment, at most 8 blocks, one quoted form, the refusal reported, the ref as an optional segment, the feedback variables not scanned) and the compiler (the refusal reported, an unresolved address, no nesting, at most 8 files, one literal argument and no flag, statement only).</li>
+<li><code>[[include]]</code> inside <code>[[comment]]</code> or <code>[[escape]]</code> is expanded as any text that stands there: its text is dropped (comment) or shown as it is (escape), and since a fragment holds no <code>[[</code> it cannot close the block (<code>test_an_include_inside_a_comment_or_an_escape_is_the_text_of_that_block_and_cannot_close_it</code>). With the pinned release, which holds no fragment, such a block is refused like every other.</li>
+</ul>
+</section>
+<section id="batch9" class="level3">
+<h3 class="anchored" data-anchor-id="batch9">Batch 9: information items, <code>allowempty</code>, <code>[[define]]</code>, linear algebra</h3>
+<ul>
+<li><strong>Information items.</strong> A question with no input and no response tree (STACK’s “information item”) builds and runs: the card shows the text, and there is nothing to check. A question that has inputs and no tree, or a tree and no inputs, is still refused as before.</li>
+<li><strong><code>allowempty</code> on algebraic and numerical inputs.</strong> An empty answer (or the text <code>EMPTYANSWER</code>) of an input with the option is the name <code>EMPTYANSWER</code>: valid, shown with no message and no preview, and a response tree may test it (<code>is(ans1=EMPTYANSWER)</code>); the teacher’s answer may be the name too. Without the option an empty answer is blank, as before. The other input types keep their own handling.</li>
+<li><strong><code>[[define key="expression"/]]</code>.</strong> Each attribute gives the name <code>key</code> the value of the expression where the block stands; the block shows nothing. The names are the locals of one evaluation of that text, so the next text of the question (and the next question of the worker) reads the question variables again. The names must be ordinary (the rules for written names apply), and the name of an input is refused. <code>foreach</code> and <code>debug</code> are not supported (refused with their name).</li>
+<li><strong><code>stack_linear_algebra_declare(true)</code></strong>: a statement of the question or feedback variables with the argument <code>true</code> written out. <code>c(...)</code> and <code>r(...)</code> are then column and row vectors in the TeX, and the effect is undone with the program (<code>direct-runtime.js</code> runs it in the prewarm of the isolation, like the unit declarations). <code>eigenlib.mac</code>, <code>matrix.mac</code>, <code>vectorspaces.mac</code> and <code>vectorgeometry.mac</code> of the contributed code now compile. For these files the compiler (1) renames the locals that STACK’s tool wrote as <code>%_si1</code>, <code>%_si2</code>, … like the other locals, (2) accepts a function definition nested in a function when it is a statement of a <code>block</code> after a <code>local(name)</code> of that block, and (3) accepts <code>texput(name, lambda(...))</code> in a file of the contributed code only (the lambda is compiled like any other lambda of the file, so its calls carry the run-time checks, and it may not define functions); in a question <code>texput</code> keeps its one form. <code>ordergreat(a,b,c)</code> is accepted: <code>a</code> carries the library’s property <code>matchdeclare</code>, which the general layer puts back after the program; any other property on an ordered symbol is still refused.</li>
+<li><strong>Measurement harness.</strong> <code>scripts/measure/dyn.mjs</code> stops and replaces the shared Maxima session after a driver deadline (<code>CTM_MEASURE_DEADLINE_MS</code>, default 150 s; <code>scripts/measure/deadline.mjs</code>), so that a question that does not finish no longer holds the shard; the next question gets a fresh session. <code>tests/native/measure-deadline.test.mjs</code> runs it on a stub worker.</li>
+<li>Tests: <code>tests/native/test_php_parity_batch9.py</code> (the engine, on runtime-v3), the batch 9 cases of <code>tests/native/author-compiler.test.mjs</code> and <code>tests/native/author-safety.test.mjs</code> (the contributed files compile and run). Each test fails on the code of batch 8. Mutations of the compiler rules (the argument of <code>stack_linear_algebra_declare</code>, the nested-definition rule, the trusted <code>texput</code> lambda, the narrowed <code>rand</code> rule, the ordering check, the names of <code>[[define]]</code>, the scope of its names, the empty-answer admission) were each killed by a test, with three that no test can kill because another check refuses the same text (the list of input types in the engine’s admission of an empty answer, which the compiler’s own list already limits): the check of the right side of a definition that is a statement of a block (the visit of that definition checks the same right side) and the refusal of defined functions in the <code>texput</code> lambda (the lambda is compiled with definitions refused already). The surviving-mutant count is therefore three, all equivalent.</li>
+<li><strong>Not done, and why.</strong> The input option <code>validator</code> (the function runs author code on the learner’s answer after the other checks) and the options <code>simp</code> and <code>consolidatesubscripts</code> of the algebraic input need validation changes that this batch did not make; they stay refused with their name. <code>allowempty</code> of the matrix input, <code>commonstring</code> (it only serves the free-text questions, which need <code>ascii</code>, an iframe with a script), <code>ascii</code>, <code>extractor</code>, <code>filter</code>, <code>reveal</code>, <code>adapt*</code>, <code>textdownload</code> and <code>javascript</code> stay refused with their name. Written names such as <code>sf</code>, <code>av</code>, <code>af</code>, <code>save</code> and <code>indices</code> are refused by the same rule as before.</li>
+</ul>
+</section>
+<section id="jsxgraph-boards" class="level3">
+<h3 class="anchored" data-anchor-id="jsxgraph-boards">JSXGraph boards</h3>
+<p>A <code>[[jsxgraph]]</code> block in the question text, the general or specific feedback or the feedback of a response tree node runs in a sandboxed frame (the card shows the question text and tree feedback). The <a href="../native/jsxgraph.html">STACK XML with JSXGraph page</a> shows STACK’s own examples.</p>
+<p>Supported:</p>
+<ul>
+<li>Parameters <code>width</code>, <code>height</code>, <code>aspect-ratio</code> (not together with both size parameters) and <code>input-ref-NAME</code>, where <code>NAME</code> is an algebraic, numerical or string input of the question. A string input stores a whole drawing as JSON; <code>stackjson_parse</code>, <code>stackmap_get</code> and <code>sublist</code> are available to author code.</li>
+<li>Code that uses <code>JXG</code>, <code>stack_jxg</code> (STACK’s binding library, the pinned <code>stackjsxgraph.js</code>) and the three <code>stack_js</code> calls <code>request_access_to_input</code>, <code>get_input_metadata</code> and <code>display_error</code>.</li>
+<li><code>{#...#}</code> values in the code, and <code>[[escape]]</code> blocks to show block text.</li>
+</ul>
+<p>Not supported, each a build error that names the question and the reason: a board in the general feedback, the specific feedback or a response-tree feedback; the <code>version</code>, <code>overridecss</code>, <code>overridejs</code> and <code>style</code> parameters; ES <code>import</code>; <code>MathJax</code> or <code>useMathJax</code> in board code; <code>{@...@}</code> inside a board; other <code>stack_js</code> members; a binding to a matrix, equation or other input type.</p>
+<p>The code is data in the page. It runs only in a frame with <code>sandbox="allow-scripts"</code> and no <code>allow-same-origin</code>, with a content security policy that blocks fetch, XHR, forms, nested frames and every subresource outside the site. The board’s code can still set its frame’s location; the page then removes the frame, shows an error and posts nothing more (the request of that one navigation cannot be prevented). A board can also slow the page down in engines that run the frame on the page’s thread. The page accepts a message from the frame only if it comes from that frame’s window and has the protocol, instance, generation, a bound input name and a bounded size. JSXGraph and the binding library are one pinned local copy per site, and the frame document is shared by every board (<code>_extensions/ctm-stack/stack-board/PROVENANCE.json</code>; <code>scripts/vendor-jsxgraph.py --check</code>).</p>
+<p>The sandboxed STACK board frame uses STACK’s pinned JSXGraph 1.12.2 build, carried in <code>_extensions/ctm-stack/stack-board/</code> (with <code>NOTICE</code> and the licence texts of what it vendors: JSXGraph is LGPL-3.0-or-later or MIT, STACK’s <code>stackjsxgraph.js</code> GPL-3.0-or-later). This is separate from the JSXGraph of the jsxgraph-quarto component, which <code>{jsxgraph}</code> blocks use. The two never share a page context: the board runs in its own sandboxed frame.</p>
+<p>Every prepared seed must pass its XML tests and, unless the question’s own passing tests say what it awards, a full-mark teacher-vector check on every PRT (a shortfall with passing tests is a build warning). Wrong-answer probes are retained as author evidence. Question-test support is bounded by the importer and is not a claim to every Moodle test sentinel or expectation mode.</p>
+<p>The learner’s answer reaches Maxima as the tree that was typed: <code>a*b*c</code> is one product of three factors and <code>a+b+c</code> one sum of three terms (parentheses are written only where precedence and associativity need them, and an explicit <code>(a*b)*c</code> keeps its inner product). A numerical input takes numbers, constants such as <code>%pi</code> and expressions such as <code>sqrt(2)</code>; it refuses an answer that contains variables. The inline teacher’s answer of an input is evaluated with the question’s simplification setting and then compared with <code>simp:false</code>. A question’s functions are declared local in the one <code>local(...)</code> of the program, and the functions that a PRT’s feedback variables define in the one <code>local(...)</code> of that tree’s function. The review snapshot shown to the author evaluates a node’s arguments with the inputs unassigned: an argument that needs an input’s value is shown as its own text, and a simplifying test is evaluated with <code>simp:true</code>.</p>
+<p>A learner can press <strong>Check answer</strong> at once, as in Moodle: STACK grades each response tree only when every input it reads has been answered and, for an input with <code>mustverify</code> (STACK’s default), validated for its current text, which the first press does (the card then shows the interpretation of the answer and the second press grades it; the text must be identical, white space included). A blank input is not graded and shows no message; an invalid input stops only the trees that read it. The input option <code>showvalidation</code> (0 message only for an invalid answer, 1 interpretation and variables, 2 interpretation, 3 interpretation alone) is honoured. The <strong>Validate answers</strong> button remains. Instant validation is not enabled. One question/variant owns a fresh worker heap; switching variants retires it. This proves state separation at the cost of runtime startup on a switch. Loading is outside the calculation clock.</p>
+<p>To hide that start-up, a page with native cards fetches the runtime files into the browser cache while idle, starts the worker for a card that has been in view for 400 ms or has focus (never while a request runs or waits), keeps one worker for the whole page, and terminates it after two minutes without a request. The <a href="../native/index.html#start-up-cost">overview</a> gives measured times. The page needs neither cross-origin isolation nor SharedArrayBuffer. Ordinary native questions do not download or start Pyodide. Questions using PythonCheckers or declarative tests warm a private Pyodide worker before the calculation clock. It never uses <code>mainPyodide</code>; Stop and variant changes retire both workers. Pages containing only SymPy cards do not load the native runtime package.</p>
+</section>
+<section id="answer-test-oracle" class="level3">
+<h3 class="anchored" data-anchor-id="answer-test-oracle">Answer-test oracle</h3>
+<p>STACK’s own test suite keeps a table of expected results for every answer test (<code>tests/fixtures/answertestfixtures.class.php</code> and <code>equivfixtures.class.php</code>: name, options, student answer, teacher answer, expected score, expected answer note; 2480 rows at the pin, dumped to <code>tests/native/answertest-php-fixtures.json.gz</code>). <code>tests/native/answertest_oracle.py</code> makes each row a node of a generated question, grades it on runtime-v3 and compares as <code>stack_answertest_test_data::run_test</code> does (<code>answertestfixtures.class.php:3350-3430</code>): a score of 0 or 1 equals the result, -2 and -3 are known maths failures, -1 is a test that must fail (here: invalid result, or a question that does not build), and the answer note is equal. A test that reads the raw text of the answer gets an input of its own (<code>sans</code> must name an input: <code>stackmap_get_ifexists(_INPUT_STRING, ...)</code> gives <code>und</code> for another name, in STACK too). The table drives the old controller (<code>stack_ans_test_controller</code>), a response tree does not, so three kinds of rows have no counterpart in a tree and are reported as <code>na</code>: a test run with default options (<code>NumRelative</code> and <code>NumAbsolute</code> with empty options: STACK’s compile of <code>ev(,simp)</code> fails) and the strings that the controller’s <code>preprepare</code> builds for <code>String</code>, <code>StringSloppy</code>, <code>SRegExp</code> and <code>Levenshtein</code> from texts that are not strings. The note of a -1 row that the controller’s wrapper writes before the test runs (<code>TEST_FAILED-Empty TA.</code>, <code>STACKERROR_OPTION.</code>) is not compared.</p>
+<p>Of the 2471 rows of the tests that run (<code>Validator</code> is left out; the 186 rows of the six units tests are in since batch 8), 2395 agree, 2 differ (<code>UnitsAbsolute</code> with units in the option, <code>KNOWN_DIFFERENCES</code> in <code>tests/native/test_php_parity_batch3.py</code>: the fixture is the table of the answer-test controller, which gives the option to the test as it is written, and a response tree of a question runs the test with <code>simp:false</code> and the option simplified (<code>ev(&lt;option&gt;,simp)</code>, <code>prt.class.php</code>), which orders its units differently from the teacher’s answer; the native engine follows the response tree, so the verdict <code>wrong_units</code> is the one of a question), 36 are <code>na</code> (27 as below, and 9 whose student answer the units input refuses, <code>520*mamu</code> and <code>36*Kj/mol</code>: a tree is not reached), 34 are refused at build time (the text uses <code>assume</code>, <code>declare</code>, <code>f(x):=...</code>, <code>ev</code> flags such as <code>radexpand:all</code>, a dynamic call such as <code>"+"(a,b,c)</code> or a name such as <code>i</code>: the author-side subset of this guide) and 4 stop in runtime-v3 with “incomplete result” (<code>int(f(x)*%e^(-i*x*xi), x, -inf, inf)</code> as a noun in <code>AlgEquiv</code>; a stock Maxima with the same library answers at once: <code>KNOWN_DIFFERENCES</code> in <code>tests/native/test_php_parity_batch3.py</code>). CI runs a fixed subset of about every eighth row and the first row of each test that must fail (<code>test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them</code>); the whole table is <code>python tests/native/answertest_oracle.py OUT.json</code> with <code>CTM_CHECKERS_FOLDER</code> and <code>CTM_STACK_NATIVE_PACKAGE</code> set. A global that a test sets (<code>assume_real</code> by <code>ATEquiv</code> with the option <code>assumereal</code>) reaches the later trees of the same grading, as in STACK, where all trees of a question share one CAS session (<code>question.php:1416-1503</code>); it never reaches the next grading (the program declares <code>assume_pos</code>, <code>assume_real</code> and <code>stack_calculus</code> as its own locals). The oracle therefore runs each <code>Equiv</code> and <code>EquivFirst</code> row as a question of its own.</p>
+</section>
+</section>
+<section id="compiler-and-audit" class="level2">
+<h2 class="anchored" data-anchor-id="compiler-and-audit">Compiler and audit</h2>
+<p>The PRT compiler is a clean Python implementation with typed IR and a single active-node transition. The emitted program runs in Maxima; Python and JavaScript do not interpret the response tree at grading time. The independent test reference walks paths with Decimal arithmetic. Both our compiler and the pinned upstream PHP compiler passed the same 120 graphs and 2,572 verdict assignments against that reference. This tests routing and score arithmetic, not the mathematical correctness of each answer test.</p>
+<p>The <a href="audits/upstream-compiler-2026-10-27.md">adversarial audit</a> provides two reproduced upstream rendering defects and one score-precision concern, with raw evidence and standalone reproduction. Since the STACK PHP parity work (batch 1) the native engine applies the same step as upstream PHP: the PRT’s three-decimal score and penalty are read as <code>fix_to_continued_fraction(value, 4)</code> (<code>prt_evaluatable::unpack</code>), and XML question tests compare as <code>stack_question_test_result</code> does (below). Before, the engine kept the three-decimal value, which differs from STACK by up to 1e-4 in a score and in the question score.</p>
+<p>The native question CI also exercises actual installed Quarto cards, mixed backends, full/partial/zero grades, invalid input, XML tests, fresh variant heaps, shared approvals and stale leases. Six additional authored families (rational, numerical, matrix, Boolean, nested collections and hyperbolic) pass 20 XML tests and their full-mark teacher vectors. Literal test decimals retain trailing zeros, and expected note sequences use upstream’s anchoring rules. Transport replay remains in the separate native foundation workflow. The full GC stress campaign runs for changes to the call boundary, lifetime, runtime pin/staging or GC stress test itself, and for manual qualification. Compiler and card changes use the normal replay, lifecycle and browser gates. JSXGraph, broader input/feedback conformance, locales and offline distribution remain tracked work.</p>
+</section>
+<section id="pythonchecker-continuations-m4d" class="level2">
+<h2 class="anchored" data-anchor-id="pythonchecker-continuations-m4d">PythonChecker continuations (M4d)</h2>
+<p>XML <code>PythonChecker</code> nodes and block <code>checker:</code> declarations use the same <a href="../docs/python-checker-api.html">H1 checker contract</a> as SymPy. A compiled native tree suspends with exact written state and its evaluated teacher value, calls the fixed text-only <code>stack.check</code> API, then resumes its generated Maxima function. No native pointers or active ECL frames survive the suspension. Maxima still owns routing, scores, penalties and branch feedback. A partial Python score takes an XML node’s false branch; a block checker contributes its numeric weighted score. Invalid results remain invalid and clear matrix assessments. Checker feedback is plain text. Each invocation has a fresh Python namespace.</p>
+<p>Native author builds use one supervised Python checker process per question, with fresh namespaces and a 10-second per-call bound; browser checks use the card’s calculation deadline. Custom checkers receive native variables, teachers, assumptions and the final assigned <code>{n, id, hash}</code>. Approval identity includes checker code and checker runtime identities. Assigned identities are replayed before publication.</p>
+<p>Declarative <code>tests:</code> answers are evaluated in Maxima, including question variables; <code>raw("literal")</code> bypasses that evaluation for invalid-input tests. Expectations use the common <code>stack.test-results</code> verifier, which never resolves mathematics. XML and declarative tests must pass before approval. The native continuation audit covers 32 mixed-tree verdict cases, sequential Python nodes, branch skipping and an exact 39-digit state value. Installed browser acceptance covers custom/library checkers, Stop, errors, variant changes and matrix axes.</p>
+</section>
+<section id="revision-and-exact-replay" class="level2">
+<h2 class="anchored" data-anchor-id="revision-and-exact-replay">Revision and exact replay</h2>
+<p><code>_extensions/ctm-stack/native/stack-pin.json</code> is the one editable STACK revision. The workflows, Python tools and grammar generator read it. Run <code>node tools/compiler/generate.mjs /path/to/STACK</code> to regenerate the browser pin, grammars, metadata and provenance. Refresh the checked source inventories with their recording tools when upgrading; generated inventories report the pin but do not configure it. Runtime upgrades still require the owned release gate.</p>
+<p>Native operations recreate question variables from the seed on every call, including teacher validation. They never restore native state from the printed <code>env</code> evidence. This preserves binary float precision and unevaluated structure even when an author sets <code>fpprintprec:12</code>.</p>
+<p>Build-time PythonCheckers are <strong>trusted, unsandboxed code in host CPython</strong>, following the H1 author trust model. Process isolation, output bounds and deadlines limit accidental failures; they do not sandbox filesystem, network or host access. Only trusted authored checker source may be built. Browser checkers run in the card’s private Pyodide worker. The author Python identity records its actual interpreter and SymPy versions and the checker wheel hash. The Python identity also records <code>browserSympyVersion</code>; this backend requires host and browser SymPy versions to match. After installing its packages, each private Pyodide worker measures <code>sympy.__version__</code> and compares it to the compiled identity before grading or authored-test execution. Missing or changed versions retire both heaps. A browser SymPy upgrade needs a matching host rebuild and fresh variant approval; the identity is part of the question/cache hash.</p>
+<section id="host-sympy-pin" class="level3">
+<h3 class="anchored" data-anchor-id="host-sympy-pin">Host SymPy pin</h3>
+<p>The native build host’s SymPy is pinned to the SymPy that the ctm-libs Pyodide runtime bundles, not chosen here. ctm-libs owns the Pyodide pin and records its SymPy in <code>_extensions/ctm-libs/runtime/pyodide-sympy.json</code>, generated from Pyodide’s own <code>pyodide-lock.json</code> by ctm-libs’ <code>scripts/sync-pyodide-sympy.py</code> (Pyodide 0.28.3 bundles SymPy 1.13.3). <code>requirements.txt</code> pins exactly that version (<code>sympy==1.13.3</code>), and so do the install commands of the README and the <a href="../docs/authoring.html">authoring guide</a>. The pin changes only together with the Pyodide pin: a ctm-libs Pyodide upgrade that brings another SymPy is adopted here by repinning ctm-libs (<code>.github/pins.json</code>) and moving <code>requirements.txt</code> in the same change.</p>
+<p>Install exactly the pinned SymPy in the build environment. Overriding SymPy locally (another <code>pip install sympy</code>, an unpinned environment) would build PythonChecker questions whose recorded <code>browserSympyVersion</code> the learner’s browser does not have, and grading there fails closed with <code>python-checker-identity</code>. The native build therefore stops such a question: before preparing any seed of a question with PythonCheckers or declarative tests, it compares the host SymPy with the record of the ctm-libs installed beside ctm-stack (<code>CTM_LIBS_EXTENSION</code> in component development builds) and names both versions and the <code>pip install</code> command for the build’s Python. Questions without Python are not affected, and a ctm-libs that predates the record leaves the browser check as the only one. <code>python scripts/check-host-sympy.py --libs &lt;ctm-libs checkout or installed _extensions/ctm-libs&gt;</code> compares the pins with the ctm-libs record without a browser; CI runs it (<code>host-sympy.yml</code>) at the ctm-libs commit of <code>.github/pins.json</code> on every pull request that touches the requirements, the pins or native code. The browser card test (<code>tests/native/python-card-browser.py</code>) remains the end-to-end check of the identity.</p>
+<p>Continuation feedback variables are re-evaluated from the same native inputs and seeded question variables on every resume. Only routing/score/feedback control data is serialized, with full float printing precision. Printed mathematical values are never used to restore native question/feedback state. Authored-test observations carry checked test names and the actual candidate id/hash before validation, including the final numbered-identity replay.</p>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>CTM STACK · interactive practice for Quarto teaching pages</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      &nbsp;
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
