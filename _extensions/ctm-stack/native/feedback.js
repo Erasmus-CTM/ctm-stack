@@ -24,7 +24,7 @@
     'xi omicron pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega ' +
     'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ' +
     'mathrm mathit mathbf mathsf mathtt mathcal mathbb operatorname mathop mathbin mathrel ' +
-    'text textrm mbox rm bf it displaystyle textstyle scriptstyle scriptscriptstyle ' +
+    'text textrm mbox rm bf it cr displaystyle textstyle scriptstyle scriptscriptstyle ' +
     'limits nolimits quad qquad enspace hspace vphantom phantom ' +
     'langle rangle lbrace rbrace lvert rvert vert Vert lfloor rfloor lceil rceil ' +
     'big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr').split(/\s+/));
@@ -120,5 +120,5 @@
     }
   }
 
-  scope.NativeFeedback = Object.freeze({format:raw => describe(raw).html,describe});
+  scope.NativeFeedback = Object.freeze({format:raw => describe(raw).html,describe,safeMath});
 })(globalThis);

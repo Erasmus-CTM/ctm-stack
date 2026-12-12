@@ -7,6 +7,8 @@
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   // The reader of a Parsons answer and of the content of a [[parsons]] block (parsons-answer.js, loaded before this file).
   const parsonsLib = () => root.NativeParsons || (typeof require === 'function' ? require('./parsons-answer.js') : null);
+  // The equivalence reasoning input (equiv-engine.js, loaded after this file; the page's worker imports it, Node requires it).
+  const equivLib = () => root.CTMEquivEngine || (typeof require === 'function' ? require('./equiv-engine.js') : null);
   const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   function fault(message, kind = 'author') { return Object.assign(new Error(message), {kind, code: 'maxima-question'}); }
   function name(value) {
@@ -109,6 +111,9 @@
       if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || n.value, 100];
       if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return [n.value, 100];
       if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return ['(' + n.value + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
+      // The plus/minus of an equivalence reasoning line (the operator #pm# of the library; only the admission of those lines yields it).
+      if (n.kind === 'unary' && n.value === '+-' && children.length === 1) return ['(#pm# ' + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
+      if (n.kind === 'binary' && n.value === '+-' && children.length === 2) return ['(' + children.map(c => c[1] < 100 ? '(' + c[0] + ')' : c[0]).join(' #pm# ') + ')', 100];
       if (n.kind === 'binary' && Object.hasOwn(ARITHMETIC, n.value) && children.length === 2) {
         const precedence = ARITHMETIC[n.value], power = precedence === 30;
         // The left operand of a power and the right operand of every other operator need parentheses at equal precedence.
@@ -230,6 +235,9 @@
       }
       if (v[0] === '%strans' && v.length === 2) {
         if (!root.NativeFeedback) throw fault('Native feedback formatter is missing', 'runtime');
+        // The argument that the answer tests Equiv and EquivFirst show is TeX, not the protocol text.
+        const argument = typeof v[1] === 'string' && v[1].includes('\\begin{array}') ? equivLib().argumentFeedback(v[1], tidy, compiled) : null;
+        if (argument) return masked ? unmask(argument.html) : argument.html;
         const description = root.NativeFeedback.describe(v[1], compiled.language);
         // A message STACK sends that this build has no English text for is shown as it is (the key and its
         // arguments, visibly marked), never raised at grading time; the build reports it.
@@ -278,14 +286,54 @@
   }
   // The inputs that hold text, not an expression (a Maxima string: stack_string_input, stack_freetext_input), and the inputs
   // whose answer is written on several lines (stack_textarea_input: a list of expressions, stack_varmatrix_input: a matrix).
-  const TEXT_INPUTS = ['string', 'freetext', 'parsons'], LINE_INPUTS = ['textarea', 'varmatrix'];
+  const TEXT_INPUTS = ['string', 'freetext', 'parsons'], LINE_INPUTS = ['textarea', 'varmatrix', 'equiv'];
   const isText = input => TEXT_INPUTS.includes(input.type);
   // The length in bytes, as PHP's strlen counts it (the page's worker has no Buffer).
   const byteLength = text => new TextEncoder().encode(text).length;
   const FREETEXT_LIMIT = 4096, LINES_LIMIT = 200, CELLS_LIMIT = 256;
+  // The place of an equivalence reasoning input: the specification of the widget (ctm-libs, ui/ctm-equiv-input.js) is data of the place.
+  function equivHTML(input) {
+    const options = input.inputoptions || {};
+    const data = {name: input.name, monospace: phpTruthy(options.monospace), align: options.align === 'right' || options.align === 2 || options.align === '2' ? 'right' : 'left',
+      comments: phpTruthy(options.comments), hideequiv: phpTruthy(options.hideequiv), hidedomain: phpTruthy(options.hidedomain), firstline: phpTruthy(options.firstline)};
+    return '<span class="stack-answer stack-equiv" data-name="' + escape(input.name) + '" data-equiv-spec="' + escape(JSON.stringify(data)) + '" role="group" aria-label="Answer ' + escape(input.name) + '"></span>';
+  }
+  // The plus/minus of an equivalence line in the value of a test input: the operator #pm# (`a #pm# 2`, or the call `"#pm#"(2)` of the prefix form), and
+  // `+(-5)`, which is what the author's `+-5` is when the author's text is read as Maxima reads it. The learner writes `a +- 2`, `+-2`.
+  function plusMinusText(text) {
+    const call = '"#pm#"(', close = (from) => {
+      let depth = 1, quoted = false;
+      for (let i = from; i < text.length; i++) {
+        const c = text[i];
+        if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '(') depth++; else if (c === ')' && --depth === 0) return i;
+      }
+      return -1;
+    };
+    for (let at = text.indexOf(call); at >= 0; at = text.indexOf(call, at + 1)) {
+      const end = close(at + call.length);
+      if (end < 0) return text;
+      text = text.slice(0, at) + '+-(' + plusMinusText(text.slice(at + call.length, end)) + ')' + text.slice(end + 1);
+    }
+    const prefix = /(^|[=<>(,]|\bor\b|\band\b)(\s*)\+\(-/g;
+    for (let found = prefix.exec(text); found; found = prefix.exec(text)) {
+      const plus = found.index + found[0].length - 3, end = close(plus + 2);
+      if (end < 0) break;
+      text = text.slice(0, plus) + '+-' + text.slice(plus + 3, end) + text.slice(end + 1);
+      prefix.lastIndex = found.index;
+    }
+    return text.replace(/ #pm# /g, ' +- ');
+  }
   // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
   function inputText(input, source) {
     const text = String(source).trim();
+    if (input.type === 'equiv') {
+      // A line is an expression, `= expression` (stackeq: the learner left out the left side), `let name = value` (stacklet), or a comment in quotes.
+      if (text === 'EMPTYANSWER') return '';
+      return listToArray(text).map(item => {
+        const line = item.trim(), prefix = /^stackeq\(([\s\S]*)\)$/.exec(line), let_ = /^stacklet\(([^,()]+),([\s\S]*)\)$/.exec(line);
+        return prefix ? '= ' + written(prefix[1].trim()) : let_ ? 'let ' + written(let_[1].trim()) + '=' + written(let_[2].trim()) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line));
+      }).join('\n');
+    }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
     if (input.type === 'notes') return 'Notes';
     if (input.type === 'textarea') return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim())).join('\n');
@@ -558,6 +606,7 @@
       return '<span class="stack-answer stack-matrix" data-name="' + safe + '" data-matrix-spec="' + escape(JSON.stringify(spec)) + '" role="group" aria-label="Answer ' + safe + '"></span>';
     }
     if (CHOICE_TYPES.includes(input.type)) return choiceHTMLInput(input, choices[key], safe);
+    if (input.type === 'equiv') return equivHTML(input);
     if (input.type === 'singlechar') return '<input class="stack-answer" data-name="' + safe + '" aria-label="Answer ' + safe + '" size="1" maxlength="1" autocomplete="off" spellcheck="false">';
     if (['freetext', 'textarea', 'notes', 'varmatrix'].includes(input.type)) {
       // The model answer of a variable-size matrix is a matrix (stack_varmatrix_input::adapt_to_model_answer also reads column vectors c(...),
@@ -865,6 +914,22 @@
           else admitted[input.name] = input.type === 'notes' ? {source:'true',expression:true,raw:text,canonical:'true'} : {source:studentString(text),raw:text,canonical:text};
           continue;
         }
+        if (input.type === 'equiv') {
+          // The lines of an argument (stack_equiv_input: a textarea of lines that may also be comments, `= expression`, `let name = value`):
+          // admitted by the shared admission, written from the admitted trees only (equiv-engine.js).
+          const options = input.inputoptions || {};
+          const result = equivLib().admit(this.admission, answers[input.name], {insertstars:input.insertstars, questionVariables, authorNames, forbiddenWords:input.forbiddenWords || [],
+            allowedWords:input.allowedWords || [], comments:phpTruthy(options.comments), forbidfloat:input.forbidfloat});
+          if (result.status === 'blank') {
+            // An empty answer is no answer, or, with the option allowempty, the answer EMPTYANSWER (as a text input's).
+            if (phpTruthy(options.allowempty)) admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',empty:true};
+            else { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
+          } else if (result.status === 'invalid') {
+            const verdict = equivLib().refused(result);
+            inputs[input.name] = {valid:false,latex:'',feedback:[...verdict.messages, ...verdict.lines.map(line => line.message).filter(Boolean)].join(' '),equiv:verdict};
+          } else admitted[input.name] = {source:result.source,raw:result.raw,canonical:result.canonical,equiv:result};
+          continue;
+        }
         if (input.type === 'textarea') {
           // Every non-empty line is an expression; the answer is the list of them (stack_textarea_input::response_to_contents).
           const text = String(answers[input.name] ?? ''), lines = text.split('\n').map(line => line.trim()).filter(line => line !== '');
@@ -970,6 +1035,15 @@
         const entry = admitted[input.name]; if (!entry) continue;
         if (input.type === 'parsons') { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
         if (isText(input)) { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
+        if (input.type === 'equiv') {
+          if (entry.empty) { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
+          const options = input.inputoptions || {};
+          rows.push([input.name, equivLib().validationProgram(entry.equiv, {lowestterms:input.requirelowestterms === true, checkvars:Number(options.checkvars) || 0,
+            hideequiv:phpTruthy(options.hideequiv), hidedomain:phpTruthy(options.hidedomain), firstline:phpTruthy(options.firstline), assumepos:phpTruthy(options.assume_pos),
+            assumereal:phpTruthy(options.assume_real), calculus:phpTruthy(options.calculus),
+            teacher:block(['simp:' + bool(question.simplify)], [question.native.compiled.inputTeachers?.[input.name]??input.teacher])})]);
+          continue;
+        }
         // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
         if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
         // A units input is checked by stack_validate_units (ast.container.class.php: the command of the validation methods `units` and `unitsnegpow`, run with the
@@ -1022,6 +1096,14 @@
         for (const [key, value] of Object.entries(evaluated)) {
           if (value.internal && !learner) throw fault('Internal native validation fault', 'runtime');
           delete value.internal;      // a marker for this check; a learner's response does not carry it
+          const kind = question.inputs.find(i => i.name === key);
+          if (kind?.type === 'equiv') {
+            const options = kind.inputoptions || {};
+            const verdict = equivLib().decode(admitted[key].equiv, value, {options:{hideequiv:phpTruthy(options.hideequiv), hidedomain:phpTruthy(options.hidedomain), firstline:phpTruthy(options.firstline)},
+              language:question.native.compiled.language, tidy, compiled:question.native.compiled, warnings});
+            inputs[key] = {valid:verdict.valid, latex:verdict.display, feedback:[...verdict.messages, ...verdict.lines.map(line => line.message).filter(Boolean)].join(' '), equiv:verdict};
+            continue;
+          }
           value.latex = tidy(value.latex, question.native.compiled);
           // STACK's validators send their messages as stack_trans protocol text; show the English message
           // (a key without a text is shown as it is and reported).
@@ -1223,7 +1305,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

@@ -861,6 +861,15 @@
       if (!parsons || typeof parsons !== 'object' || Array.isArray(parsons) || parsons.name !== name) return null;
       return element('span', 'stack-answer stack-parsons', {'data-name': name, 'data-parsons-spec': JSON.stringify(parsons), role: 'group'});
     }
+    if (tag === 'span' && kind === 'stack-answer stack-equiv' && type === 'equiv') {
+      // The widget's specification, rebuilt from the few things the engine writes (never taken over whole).
+      var equiv, equivText = source.getAttribute('data-equiv-spec') || '';
+      if (equivText.length > 2000) return null;
+      try { equiv = JSON.parse(equivText); } catch (error) { return null; }
+      if (!equiv || typeof equiv !== 'object' || Array.isArray(equiv) || equiv.name !== name) return null;
+      return element('span', 'stack-answer stack-equiv', {'data-name': name, role: 'group',
+        'data-equiv-spec': JSON.stringify({name: name, monospace: equiv.monospace === true, align: equiv.align === 'right' ? 'right' : 'left'})});
+    }
     if (tag === 'select' && kind === 'stack-answer stack-choice' && (choice === 'dropdown' && type === 'dropdown' || choice === 'boolean' && type === 'boolean')) {
       var select = element('select', 'stack-answer stack-choice', {'data-choice': choice, 'data-name': name});
       Array.from(source.children).forEach(function (item) {
@@ -1012,6 +1021,8 @@
   // 2 the interpretation, 3 the interpretation alone (compact). A blank input shows nothing.
   function inputValidation(card, spec, name, detail, validation) {
     var mode = spec && spec.showvalidation === false ? 0 : spec && spec.validationstyle || 1;
+    // The lines of an argument are shown, each with its own check, by the input itself: a valid answer needs no second display here.
+    if (spec && spec.type === 'equiv' && detail.valid) mode = 0;
     clearMath(validation);
     validation.dataset.state = detail.blank ? 'blank' : detail.valid ? 'valid' : 'invalid';
     validation.dataset.latex = detail.latex || '';
@@ -1210,6 +1221,8 @@
     var matrixEditors = new Map();
     // The drag-and-drop inputs (ctm-libs' shared widget): their editors by host.
     var parsonsEditors = new Map();
+    // The equivalence reasoning inputs (ctm-libs' shared widget): their editors by host.
+    var equivEditors = new Map();
     var check = card.querySelector('.stack-check');
     var validate = card.querySelector('.stack-validate');
     if (check) check.disabled = true;
@@ -1229,7 +1242,8 @@
     function readAnswers() {
       var answers = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
-        var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input);
+        var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
+        if (argued) { answers[input.dataset.name] = argued.read().text; return; }
         // STACK's JSON of the arrangement, as the editor writes it. Nothing placed is a blank answer, unless the input has the option allowempty:
         // then the arrangement is still an answer, the JSON state with an empty `used`, as STACK's widget submits it.
         if (arranged) { var state = arranged.read(); answers[input.dataset.name] = parsonsFilled(state) || parsonsAllowsEmpty(input.dataset.name) ? state.json : ''; return; }
@@ -1249,7 +1263,8 @@
     }
     function hasAnswers() {
       return Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function(input){
-        var editor=matrixEditors.get(input), arranged=parsonsEditors.get(input);
+        var editor=matrixEditors.get(input), arranged=parsonsEditors.get(input), argued=equivEditors.get(input);
+        if(argued)return argued.read().text.trim()!=='';
         if(arranged)return parsonsFilled(arranged.read());
         return editor?editor.read().raw.some(function(value){return value.trim();}):answerOf(input).trim();
       });
@@ -1257,7 +1272,7 @@
     // What can be sent to be graded: an answer, or, with an input that has allowempty, an arrangement with nothing placed (STACK accepts an empty answer then).
     function canSubmit() {
       return hasAnswers() || Array.from(card.querySelectorAll('.stack-answer[data-name]')).some(function (input) {
-        return parsonsEditors.has(input) && parsonsAllowsEmpty(input.dataset.name);
+        return (parsonsEditors.has(input) || equivEditors.has(input)) && parsonsAllowsEmpty(input.dataset.name);
       });
     }
     function parsonsAllowsEmpty(name) {
@@ -1304,6 +1319,39 @@
         }
       });
     }
+    // The TeX of a verdict is typeset by the card's own path (the same limits as every formula of the card), never as markup.
+    function equivTeX(element, tex) {
+      element.textContent = '\\(' + tex + '\\)';
+      math(element);
+    }
+    function mountEquiv() {
+      card.querySelectorAll('.stack-equiv[data-name]').forEach(function (host, index) {
+        if (equivEditors.has(host)) return;
+        if (!window.EquivInput) {
+          console.warn('CTM STACK equivalence reasoning input: the shared widget of ctm-libs is not loaded. Update CTM Assessment.');
+          parsonsNotice(host, 'equivMissing', 'The equivalence reasoning input could not load. Update CTM Assessment.');
+          return;
+        }
+        try {
+          var table = {};
+          try { table = window.CTMLocales.table('equiv', card.dataset.lang || 'en'); } catch (error) { /* the widget's own English text */ }
+          var factory = window.EquivInput.create({labels: table, renderTeX: equivTeX,
+            onChange: function () { invalidate(); if (storeHandle && !restoring) storeHandle.changed(); }});
+          var spec = JSON.parse(host.dataset.equivSpec);
+          equivEditors.set(host, factory.mount(host, spec));
+        } catch (error) {
+          console.warn('CTM STACK equivalence reasoning input:', error);
+          parsonsNotice(host, 'questionDataError', 'The question data could not be read.');
+        }
+      });
+    }
+    // The verdict of the engine for one input: the check of each line and of the answer as a whole.
+    function showEquiv(editor, detail) {
+      if (!detail) return;
+      var verdict = detail.equiv;
+      if (detail.blank || !verdict) { editor.setValidation({seq: editor.seq, state: detail.blank ? 'blank' : 'error', lines: [], messages: []}); return; }
+      editor.setValidation({seq: editor.seq, state: detail.valid ? 'valid' : 'invalid', lines: verdict.lines, messages: verdict.messages});
+    }
     function mountMatrices() {
       card.querySelectorAll('.stack-matrix[data-name]').forEach(function (host, index) {
         if (matrixEditors.has(host)) return;
@@ -1330,6 +1378,8 @@
       matrixEditors.clear();
       parsonsEditors.forEach(function (editor) { editor.destroy(); });
       parsonsEditors.clear();
+      equivEditors.forEach(function (editor) { editor.destroy(); });
+      equivEditors.clear();
     }
     function clearPresentation() {
       var output = card.querySelector('.stack-result');
@@ -1425,9 +1475,12 @@
       lastValid = {};
       if (check) check.disabled = true;
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
-        var editor = matrixEditors.get(item) || parsonsEditors.get(item);
+        var editor = matrixEditors.get(item) || parsonsEditors.get(item), argued = equivEditors.get(item);
         // A syntax hint with syntaxattribute 0 is the box's initial text.
-        if (editor) editor.reset(); else resetAnswer(item);
+        if (argued) {
+          var kept = restoring; restoring = true;
+          try { argued.write(''); argued.setValidation({seq: argued.seq, state: 'blank', lines: [], messages: []}); } finally { restoring = kept; }
+        } else if (editor) editor.reset(); else resetAnswer(item);
         item.removeAttribute('aria-invalid');
       });
       var output = card.querySelector('.stack-result');
@@ -1452,7 +1505,7 @@
         destroyMatrices();
         clearMath(prompt);
         setQuestionHTML(prompt, specOf(card), variant.display);
-        accessibility(); mountMatrices(); mountParsons(); groupChoices(card);
+        accessibility(); mountMatrices(); mountParsons(); mountEquiv(); groupChoices(card);
         math(prompt);
       }
       clear();
@@ -1529,6 +1582,7 @@
               detail.valid !== false && detail.assessment ? detail.assessment :
               {status: detail && detail.valid === false ? 'invalid' : 'empty'});
           });
+          equivEditors.forEach(function (editor, host) { showEquiv(editor, (result.inputs || {})[host.dataset.name]); });
           parsonsEditors.forEach(function (editor, host) {
             var detail = (result.inputs || {})[host.dataset.name];
             // One drag-and-drop input and no other: the mark of the question is the mark of the arrangement.
@@ -1610,13 +1664,14 @@
       var result = {answers: {}, matrices: {}};
       if (parsonsEditors.size) result.parsons = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
-        var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input);
-        if (arranged) result.parsons[input.dataset.name] = arranged.read().json;
+        var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
+        if (argued) result.answers[input.dataset.name] = argued.read().text;
+        else if (arranged) result.parsons[input.dataset.name] = arranged.read().json;
         else if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = answerOf(input);
       });
       return result;
     }
-    accessibility(); mountMatrices(); mountParsons();
+    accessibility(); mountMatrices(); mountParsons(); mountEquiv();
     if (!catalogReview && window.CTMStore && card.dataset.ctmSource) {
       storeHandle = window.CTMStore.register({component: 'ctm-stack', id: card.dataset.ctmId, element: card,
         source: card.dataset.ctmSource, save: card.dataset.ctmSave !== 'false', variant: identity,
@@ -1633,8 +1688,11 @@
               if(index>=0 && index!==selectedIndex){selectedIndex=index;renderVariant();}
             }
             card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
-              var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input);
-              if (arranged) {
+              var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
+              if (argued) {
+                var text = (value.answers || {})[input.dataset.name];
+                if (typeof text === 'string') { try { argued.write(text); } catch (error) { console.warn('CTM STACK equivalence reasoning input:', error); } }
+              } else if (arranged) {
                 // A saved arrangement that the editor does not accept (the question changed) leaves the editor as it is.
                 var saved = value.parsons && value.parsons[input.dataset.name];
                 if (typeof saved === 'string') { try { arranged.write(saved); } catch (error) { console.warn('CTM STACK drag-and-drop input:', error); } }
@@ -1671,7 +1729,7 @@
       });
     }
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.localName === 'textarea') return;
+      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.localName === 'textarea') return;
       event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
     });
     // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.
@@ -1703,11 +1761,16 @@
     var data = card.querySelector('script.ctm-stack-data');
     return !!data && /"type"\s*:\s*"parsons"/.test(data.textContent || '');
   }
+  // The same for the equivalence reasoning input.
+  function wantsEquiv(card) {
+    var data = card.querySelector('script.ctm-stack-data');
+    return !!data && /"type"\s*:\s*"equiv"/.test(data.textContent || '');
+  }
   document.querySelectorAll('.ctm-stack:not(.stack-diagnostic)').forEach(function (card) {
     var start = function () { try { initialize(card); } catch (error) { failCard(card, error); } };
     // The widget's scripts come after this one in the page and run before the document is parsed to its end, so DOMContentLoaded is the time (not the
     // load of every image and font).
-    if (!window.ParsonsInput && document.readyState === 'loading' && wantsParsons(card)) document.addEventListener('DOMContentLoaded', start, {once: true});
+    if (document.readyState === 'loading' && (!window.ParsonsInput && wantsParsons(card) || !window.EquivInput && wantsEquiv(card))) document.addEventListener('DOMContentLoaded', start, {once: true});
     else start();
   });
 })();
