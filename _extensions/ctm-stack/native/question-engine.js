@@ -280,6 +280,8 @@
   // whose answer is written on several lines (stack_textarea_input: a list of expressions, stack_varmatrix_input: a matrix).
   const TEXT_INPUTS = ['string', 'freetext', 'parsons'], LINE_INPUTS = ['textarea', 'varmatrix'];
   const isText = input => TEXT_INPUTS.includes(input.type);
+  // The inputs that read an empty answer as the name EMPTYANSWER when they have the option allowempty (the others: see the branches of `admit`).
+  const EMPTY_ANSWER_INPUTS = ['algebraic', 'numerical'];
   // The length in bytes, as PHP's strlen counts it (the page's worker has no Buffer).
   const byteLength = text => new TextEncoder().encode(text).length;
   const FREETEXT_LIMIT = 4096, LINES_LIMIT = 200, CELLS_LIMIT = 256;
@@ -926,6 +928,12 @@
           admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown)};
           continue;
         }
+        // inputbase::response_to_contents: an empty answer of an algebraic or numerical input with the option allowempty is the answer
+        // EMPTYANSWER (a name, which a response tree may test), valid and shown with no message; the text EMPTYANSWER is the same.
+        if (EMPTY_ANSWER_INPUTS.includes(input.type) && phpTruthy(input.inputoptions?.allowempty) && (raw === '' || raw === 'EMPTYANSWER')) {
+          admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',emptyAnswer:true};
+          continue;
+        }
         if (!raw) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
         // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
         // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
@@ -970,6 +978,7 @@
         const entry = admitted[input.name]; if (!entry) continue;
         if (input.type === 'parsons') { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
         if (isText(input)) { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:''}; continue; }
+        if (entry.emptyAnswer) { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
         // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
         if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
         // A units input is checked by stack_validate_units (ast.container.class.php: the command of the validation methods `units` and `unitsnegpow`, run with the

@@ -231,9 +231,9 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
             if unsafe:raise UnsupportedQuestion(question_name,'input['+item['name']+']/allowwords',
                 'the allowed word '+repr(unsafe[0])+' is not supported: it names a function or a variable that the native engine never runs')
             item['allowedWords']=[word for word in expand_forbidden_words(item['allowwords']) if not is_unsafe_word(word)]
-        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean','parsons'):
+        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean','parsons','algebraic','numerical'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
-                'the input option allowempty is supported on string, free text, notes and choice inputs only: the native engine does not yet read an empty '
+                'the input option allowempty is supported on algebraic, numerical, string, free text, notes, Parsons and choice inputs only: the native engine does not yet read an empty '
                 +item['type']+' answer as a value (STACK reads it as EMPTYANSWER)')
     if tests is not None:
         if not isinstance(tests,list) or not tests or len(tests)>100:raise ValueError('Native tests require 1–100 declarative cases')
