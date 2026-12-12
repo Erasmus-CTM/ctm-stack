@@ -901,6 +901,8 @@
           continue;
         }
         const raw = String(answers[input.name] ?? '').trim();
+        // The name EMPTYANSWER is compared as typed, with no trimming (is_blank_response): the text with a space around it is an expression like any other.
+        const typedName = String(answers[input.name] ?? '') === 'EMPTYANSWER';
         let feedback = '';
         // stack_singlechar_input::extra_validation: one character (PHP counts bytes).
         if (input.type === 'singlechar' && raw && byteLength(raw) > 1) { inputs[input.name] = {valid:false,latex:'',feedback:'You can only enter a single character here.'}; continue; }
@@ -931,12 +933,12 @@
           continue;
         }
         // inputbase::response_to_contents: an empty answer of an algebraic or numerical input with the option allowempty is the answer
-        // EMPTYANSWER (a name, which a response tree may test), valid and shown with no message; the text EMPTYANSWER is the same.
-        if (EMPTY_ANSWER_INPUTS.includes(input.type) && phpTruthy(input.inputoptions?.allowempty) && (raw === '' || raw === 'EMPTYANSWER')) {
+        // EMPTYANSWER (a name, which a response tree may test), valid and shown with no message; the text EMPTYANSWER is the same (only exactly as typed).
+        if (EMPTY_ANSWER_INPUTS.includes(input.type) && phpTruthy(input.inputoptions?.allowempty) && (raw === '' || typedName)) {
           admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',emptyAnswer:true};
           continue;
         }
-        if (!raw || (raw === 'EMPTYANSWER' && EMPTY_NAME_BLANK_INPUTS.includes(input.type))) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
+        if (!raw || (typedName && EMPTY_NAME_BLANK_INPUTS.includes(input.type))) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; continue; }
         // STACK validates a matrix input cell by cell (input/matrix/matrix.class.php:310-335), so the structure of
         // the composed matrix(...) text (its parentheses, brackets and commas) is not the student's own and
         // never counts as a forbidden operator; each cell is checked with all the forbidden words.
