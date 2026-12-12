@@ -1,0 +1,213 @@
+"""The equivalence reasoning input of a native card, in a real browser (CTM_STACK_BROWSER: chromium, firefox or webkit).
+
+A Quarto page with a STACK question that has an `equiv` input is built with the extension and the staged runtime. The tests write an argument line by line
+(the keyboard of a learner), check the card (STACK's own ATEquiv on runtime-v3) and check that:
+
+  * a chain of equivalent steps has full marks, with the argument and the signs of STACK in the feedback, and a wrong step is a valid answer that is marked down,
+    with the argument that shows where it breaks (a red arrow);
+  * lines that are not input (Lisp, an assignment) are refused with a message on the line before anything is sent to Maxima, and nothing of the answer's text is
+    ever markup on the page (the text of a line, the message of a line and a comment are set as text);
+  * the runtime comes from the page's own server and every other origin is refused (the page works offline once it is loaded);
+  * on a phone (Pixel 7, iPhone 13) and on a desktop the boxes are 16px or more with targets of 44px and the page does not scroll sideways;
+  * a page that lacks the widget shows a visible notice in place of the input, and the card stays usable otherwise.
+
+Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, QUARTO, CTM_STACK_EXTENSION, CTM_LIBS_EXTENSION and CTM_CHECKERS_EXTENSION, and the
+offline MathJax stand-ins of tex_safety_browser.py. CTM_EQUIV_SHOTS names a folder where the screenshots of the card are saved.
+"""
+import functools
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'native'))
+import ctm_parts  # noqa: E402
+from tex_safety_browser import OFFLINE, serve_mathjax  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
+EXTENSION = Path(os.environ.get('CTM_STACK_EXTENSION') or ROOT / '_extensions/ctm-stack')
+SHOTS = os.environ.get('CTM_EQUIV_SHOTS')
+pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_STACK_BROWSER')),
+                                reason='needs a staged runtime-v3 and CTM_STACK_BROWSER')
+CHAIN = ['x^2-1=0', '(x-1)*(x+1)=0', 'x=1 or x=-1']
+FIXTURE = (ROOT / 'tests/fixtures/equiv-chain.xml').read_text()
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope='module')
+def site(tmp_path_factory):
+    quarto = os.environ.get('QUARTO', 'quarto')
+    folder = tmp_path_factory.mktemp('equiv') / 'project'
+    (folder / '_extensions').mkdir(parents=True)
+    shutil.copytree(EXTENSION, folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
+    ctm_parts.install(folder, '')
+    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nwebsite:\n  title: equiv\nfilters:\n  - ctm-stack\n'
+                                        'format:\n  html:\n    html-math-method: mathjax\n')
+    (folder / 'equiv.xml').write_text(FIXTURE)
+    (folder / 'index.qmd').write_text('---\ntitle: Equivalence reasoning\nstack:\n  cas: maxima\n---\n\n'
+                                      '```{.stack-question}\n#| label: equiv\n#| file: equiv.xml\n#| question: Solve a quadratic in steps\n#| variants: 1\n```\n')
+    env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
+    result = subprocess.run([quarto, 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
+    assert result.returncode == 0, result.stdout + result.stderr
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder / '_site')))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd
+    httpd.shutdown()
+
+
+def open_page(site, device=None, width=1000, abort=None, ready='.ctm-stack .ctm-equiv .ctm-equiv-input'):
+    """A page of the built site in the browser selected by CTM_STACK_BROWSER; `device` is a Playwright device, `abort` a pattern of requests that fail."""
+    with sync_playwright() as pw:
+        options = {'executable_path': os.environ['CHROMIUM_PATH']} if os.environ.get('CHROMIUM_PATH') and os.environ['CTM_STACK_BROWSER'] == 'chromium' else {}
+        browser = getattr(pw, os.environ['CTM_STACK_BROWSER']).launch(headless=True, **options)
+        descriptor = dict(pw.devices[device]) if device else {}
+        descriptor.pop('default_browser_type', None)
+        if os.environ['CTM_STACK_BROWSER'] == 'firefox':
+            descriptor.pop('is_mobile', None)
+        descriptor.setdefault('viewport', {'width': width, 'height': 1400})
+        context = browser.new_context(service_workers='block', **descriptor)
+        page = context.new_page()
+        page.outside = []
+        origin = 'http://127.0.0.1:%d' % site.server_port
+        page.on('request', lambda request: page.outside.append(request.url) if not request.url.startswith((origin, 'data:', 'blob:')) else None)
+        if OFFLINE:
+            context.route('**/*', serve_mathjax)
+        if abort:
+            context.route(abort, lambda route: route.abort())
+        page.log = []
+        page.on('console', lambda message: page.log.append('console %s: %s' % (message.type, message.text)))
+        page.on('pageerror', lambda error: page.log.append('pageerror: %s' % error))
+        page.on('dialog', lambda dialog: (page.log.append('dialog: %s' % dialog.message), dialog.dismiss()))
+        page.goto(origin + '/index.html', wait_until='load')
+        page.wait_for_selector(ready, timeout=240000)
+        yield page
+        browser.close()
+
+
+@pytest.fixture
+def page(site):
+    yield from open_page(site)
+
+
+def write(page, lines):
+    """What a learner does: the first box is emptied, then each line is typed and Enter starts the next."""
+    while page.locator('.ctm-stack .ctm-equiv-input').count() > 1:
+        page.locator('.ctm-stack .ctm-equiv-remove').last.click()
+    box = page.locator('.ctm-stack .ctm-equiv-input').first
+    box.click()
+    box.fill('')
+    for index, text in enumerate(lines):
+        page.keyboard.type(text, delay=2)
+        if index < len(lines) - 1:
+            page.keyboard.press('Enter')
+
+
+def check(page):
+    page.wait_for_function('() => !document.querySelector(".ctm-stack .stack-check").disabled', timeout=30000)
+    page.locator('.ctm-stack .stack-check').click()
+    page.wait_for_selector('.ctm-stack .stack-result[data-state]:not([data-state="loading"])', timeout=240000)
+    # The input is verified first (STACK's mustverify): the card says so and the learner presses Check again.
+    if 'press Check again' in page.locator('.ctm-stack .stack-result').inner_text():
+        page.locator('.ctm-stack .stack-check').click()
+        page.wait_for_function('() => { const r = document.querySelector(".ctm-stack .stack-result"); return r.dataset.state && r.dataset.state !== "loading" && !/press Check again/.test(r.innerText); }', timeout=240000)
+    return page.locator('.ctm-stack .stack-result').get_attribute('data-state')
+
+
+def validate(page):
+    page.wait_for_function('() => !document.querySelector(".ctm-stack .stack-validate").disabled', timeout=30000)
+    page.locator('.ctm-stack .stack-validate').click()
+
+
+def problems(page):
+    return [line for line in page.log if line.startswith(('pageerror', 'dialog'))]
+
+
+def shot(page, name):
+    if SHOTS:
+        Path(SHOTS).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(SHOTS) / name), full_page=True)
+
+
+def test_a_chain_of_equivalent_steps_has_full_marks_with_the_argument_of_stack(page):
+    assert page.locator('.ctm-stack .stack-check').is_disabled()                          # nothing written: a blank answer
+    write(page, CHAIN)
+    assert page.locator('.ctm-stack .ctm-equiv-input').count() == 3
+    assert check(page) == 'correct'
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="valid"]', timeout=120000)
+    # STACK shows the argument of a correct answer too: every step has the green sign of an equivalence and none is red
+    page.wait_for_selector('.ctm-stack .stack-prt-feedback mjx-container mjx-mtable', timeout=120000)
+    shown = page.locator('.ctm-stack .stack-prt-feedback').first.inner_html()
+    assert 'color: green' in shown and 'color: red' not in shown
+    assert page.locator('.ctm-stack .ctm-equiv-row[data-state="valid"]').count() == 3
+    shot(page, 'card-correct-desktop.png')
+    assert not problems(page), page.log
+
+
+def test_a_wrong_step_is_a_valid_answer_that_is_marked_down_and_shows_where_it_breaks(page):
+    write(page, ['x^2-1=0', 'x=1'])
+    assert check(page) in ('retry', 'incorrect', 'wrong')
+    # the argument of STACK's test: a table of the lines with the sign of each step, typeset from TeX by MathJax; the wrong step has the red sign
+    page.wait_for_selector('.ctm-stack .stack-prt-feedback mjx-container mjx-mtable', timeout=120000)
+    argument = page.locator('.ctm-stack .stack-prt-feedback').first
+    assert 'color: red' in argument.inner_html() and 'mjx-c21D0' in argument.inner_html()          # the sign of an implication that holds one way only
+    assert argument.locator('script, img, iframe, a').count() == 0
+    shot(page, 'card-wrong-step-desktop.png')
+    assert not problems(page), page.log
+
+
+def test_lines_that_are_not_input_are_refused_with_a_message_on_the_line(page):
+    write(page, ['x^2-1=0', ':lisp (print 1)', 'x=1'])
+    validate(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="invalid"]', timeout=240000)
+    assert page.locator('.ctm-stack .ctm-equiv-row[data-state="invalid"] .ctm-equiv-message').first.text_content().strip()
+    assert page.locator('.ctm-stack .stack-result[data-state="correct"]').count() == 0
+    # the text of a line is never markup
+    write(page, ['<img src=x onerror="window.pwned=1">'])
+    validate(page)
+    page.wait_for_selector('.ctm-stack .ctm-equiv-row[data-state="invalid"]', timeout=240000)
+    assert page.locator('.ctm-stack .ctm-equiv img').count() == 0 and page.evaluate('() => window.pwned') is None
+    assert not [line for line in problems(page) if 'dialog' in line], page.log
+
+
+def test_the_runtime_comes_from_the_pages_server_and_every_other_origin_is_refused(page):
+    write(page, CHAIN)
+    assert check(page) == 'correct'
+    assert all('mathjax' in url.lower() for url in page.outside), page.outside     # only the course page's own maths renderer (served locally in the tests)
+
+
+@pytest.mark.parametrize('device,width', [('Pixel 7', None), ('iPhone 13', None), (None, 1280)])
+def test_the_boxes_fit_a_phone_and_a_desktop(site, device, width):
+    for page in open_page(site, device=device, width=width or 1000):
+        write(page, CHAIN[:2])
+        sizes = page.evaluate("""() => [...document.querySelectorAll('.ctm-stack .ctm-equiv-input, .ctm-stack .ctm-equiv-button')].map(n => {
+            const box = n.getBoundingClientRect(), style = getComputedStyle(n); return [n.className, parseFloat(style.fontSize), box.width, box.height]; })""")
+        assert sizes, 'no boxes'
+        assert all(font >= 16 and height >= 43.5 for _, font, _, height in sizes), sizes
+        assert page.evaluate('() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1'), 'sideways scroll'
+        page.locator('.ctm-stack .ctm-equiv-input').nth(1).press('End')
+        page.keyboard.press('Enter')
+        page.keyboard.type('x=1 or x=-1', delay=2)
+        assert check(page) == 'correct'
+        assert page.evaluate('() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1'), 'sideways scroll after the check'
+        shot(page, 'card-%s.png' % (device.replace(' ', '-').lower() if device else 'desktop'))
+        assert not problems(page), page.log
+
+
+def test_a_page_without_the_widget_says_so_in_place_of_the_input(site):
+    for page in open_page(site, ready='.ctm-stack .stack-parsons-missing', abort='**/ctm-equiv-input*.js'):
+        notice = page.locator('.ctm-stack .stack-parsons-missing')
+        assert notice.count() == 1 and notice.get_attribute('role') == 'alert'
+        assert 'Update CTM Assessment' in notice.text_content(), notice.text_content()
+        assert page.locator('.ctm-stack .stack-equiv').count() == 0
+        assert page.locator('.ctm-stack .stack-check').is_disabled()

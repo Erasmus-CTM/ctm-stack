@@ -92,7 +92,7 @@ jobs:
           CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
         run: |
           export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
-          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py tests/native/test_php_parity_units.py tests/native/test_learner_faults.py \
+          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py tests/native/test_php_parity_units.py tests/native/test_learner_faults.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py \
             > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
           cat "$RUNNER_TEMP/php-parity.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
@@ -109,6 +109,7 @@ jobs:
           node tests/native/question-engine.test.mjs
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
+          node tests/native/equiv-session.test.mjs
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
@@ -125,6 +126,19 @@ jobs:
               for f in ('admission.js','admission-data.json'):open(os.path.join(out,f),'wb').write(z.read('ctm_checkers/stack/'+f))
           PY
           CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission" node tests/native/learner-source.test.mjs
+      - name: The lines of an equivalence reasoning argument (equiv-engine.js against the shared admission; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+        run: |
+          python - <<'PY'
+          import json,os,zipfile
+          folder=os.environ['CTM_CHECKERS_EXTENSION'];d=json.load(open(folder+'/checkers.json'))
+          out=os.path.join(os.environ['RUNNER_TEMP'],'admission-equiv');os.makedirs(out,exist_ok=True)
+          with zipfile.ZipFile(os.path.join(folder,d['parts']['stack']['wheel'])) as z:
+              for f in ('admission.js','admission-data.json'):open(os.path.join(out,f),'wb').write(z.read('ctm_checkers/stack/'+f))
+          PY
+          python scripts/make-equiv-language.py --check
+          CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission-equiv" node tests/native/equiv-engine.test.mjs
       - name: Feedback functions end with the preparation, library names keep their definitions, e and i bind only where bound (never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3

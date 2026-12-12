@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The page side of the equivalence worker: one worker at a time, started when the first request is made (a page that never checks an argument downloads
+// nothing of the runtime), released after IDLE_MS without a request, and replaced after a failure. A failed request is never replayed. Used by
+// math-exercise's equivalence reasoning cells; the runtime is the package that this extension serves (nothing is fetched from another origin).
+(function(root){
+  'use strict';
+  // The folder that serves this script: the worker and the runtime package are beside it.
+  const HOME=root.document&&root.document.currentScript&&root.document.currentScript.src?new URL('./',root.document.currentScript.src).href:null;
+  const clients=new Map();
+  const IDLE_MS=120000,INIT_MS=180000,CALL_MS=60000;
+  const fault=(message,code='equiv-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
+  function open(config){
+    let child=null,ready=null,sequence=0,epoch=0,idle=0;
+    const pending=new Map();
+    const base=config.base||HOME,checker=config.checker||root.CTMCheckersStack;
+    function retire(reason){
+      epoch++;clearTimeout(idle);const old=child;child=null;ready=null;
+      for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
+      pending.clear();if(old)old.terminate();
+    }
+    function touch(){clearTimeout(idle);idle=setTimeout(()=>{if(pending.size)touch();else if(child)retire('Idle equivalence runtime released');},IDLE_MS);}
+    function rpc(message,timeout){
+      return new Promise((resolve,reject)=>{
+        const id=++sequence,timer=setTimeout(()=>retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'equiv-load-timeout':'equiv-call-timeout')),timeout);
+        pending.set(id,{resolve,reject,timer});
+        try{child.postMessage({...message,id});}catch(error){retire(fault(error.message||'The equivalence worker could not accept the request'));}
+      });
+    }
+    function start(){
+      if(ready)return ready;
+      if(!base||!checker?.scriptURL||!/^[a-f0-9]{64}$/.test(config.packageHash||''))throw fault('The equivalence runtime, the shared admission or the package identity is missing on this page');
+      const current=++epoch;
+      child=new Worker(new URL('equiv-worker.js',base));
+      child.onmessage=({data})=>{
+        if(current!==epoch)return;
+        if(!data||typeof data!=='object'||typeof data.ok!=='boolean'){retire(fault('Malformed equivalence worker response'));return;}
+        const item=pending.get(data.id);
+        if(!item){retire(fault('Unexpected equivalence worker response'));return;}
+        clearTimeout(item.timer);pending.delete(data.id);
+        if(data.ok===true){item.resolve(data.result);if(data.retire===true)retire('Equivalence heap replaced');return;}
+        if(!data.error||!['author','runtime'].includes(data.error.kind)||typeof data.error.message!=='string'){item.reject(fault('Malformed equivalence worker error'));retire(fault('Malformed equivalence worker error'));return;}
+        item.reject(Object.assign(new Error(data.error.message),data.error));
+        if(data.poisoned||data.retire===true)retire(Object.assign(new Error(data.error.message),data.error));
+      };
+      child.onerror=event=>{if(current===epoch)retire(fault(event.message||'The equivalence worker failed'));};
+      ready=rpc({type:'init',baseURL:new URL('runtime-v3/',base).href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS)
+        .catch(error=>{if(current===epoch)retire(error);throw error;});
+      touch();
+      return ready;
+    }
+    async function call(type,request){
+      await start();touch();
+      return rpc({type,request},CALL_MS);
+    }
+    return {
+      validate:request=>call('validate',request),
+      grade:request=>call('grade',request),
+      // The learner stops a check that takes too long: the heap is replaced at the next request.
+      stop:reason=>retire(reason||'Stopped by the learner'),
+      get running(){return !!child;}
+    };
+  }
+  // One client (one worker, one heap) per runtime package for the whole page: the cells of a page share it.
+  function shared(config){
+    const key=String(config&&config.packageHash);
+    if(!clients.has(key))clients.set(key,open(config));
+    return clients.get(key);
+  }
+  root.CTMEquivRuntime=Object.freeze({open:shared,create:open});
+})(globalThis);

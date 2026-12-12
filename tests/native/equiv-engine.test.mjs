@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The equivalence reasoning input of the native engine (equiv-engine.js), without a CAS: what the learner's lines become, what is refused before
+// anything reaches Maxima, the programs that are built from the admitted lines (the learner's text is only ever inside one quoted string), and
+// the decoding of a verdict. The shared admission is read from CTM_ADMISSION_ROOT (the folder with admission.js and admission-data.json of the
+// installed ctm-checkers), or, for a developer, from CTM_CHECKERS_SOURCE; it does not skip.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url);
+const native = '../../_extensions/ctm-stack/native/';
+const questions = require(native + 'question-engine.js');
+globalThis.CTMMaximaQuestions = questions;
+const equiv = require(native + 'equiv-engine.js');
+require(native + 'feedback.js');
+const folder = process.env.CTM_ADMISSION_ROOT || (process.env.CTM_CHECKERS_SOURCE && path.join(process.env.CTM_CHECKERS_SOURCE, 'src/ctm_checkers/stack'));
+assert.ok(folder && fs.existsSync(path.join(folder, 'admission.js')), 'needs CTM_ADMISSION_ROOT (or CTM_CHECKERS_SOURCE); it does not skip');
+const admission = require(path.join(folder, 'admission.js'))(JSON.parse(fs.readFileSync(path.join(folder, 'admission-data.json'))));
+const admit = (text, options = {}) => equiv.admit(admission, text, options);
+
+test('the lines of an argument are written from the admitted trees', () => {
+  const result = admit('x^2-1=0\n(x-1)*(x+1)=0\nx=1 or x=-1');
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.source, '[(x^2-1=0),((x-1)*(x+1)=0),((x=1) nounor (x=(-1)))]');
+  assert.equal(result.raw, 'x^2-1=0\n(x-1)*(x+1)=0\nx=1 or x=-1');
+});
+
+test('blank lines are dropped, an empty answer is blank', () => {
+  assert.equal(admit('').status, 'blank');
+  assert.equal(admit('  \n \n').status, 'blank');
+  assert.equal(admit('\n x=1 \n\n x=2 ').source, '[(x=1),(x=2)]');
+});
+
+test('a line that starts with = leaves the left side out, let gives a value, a comment is a string', () => {
+  const result = admit('x^2-1\n= (x-1)*(x+1)\nlet a=2\n"factorise"', {comments: true});
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.source, '[x^2-1,stackeq((x-1)*(x+1)),stacklet(a,2),"factorise"]');
+  assert.deepEqual(result.lines.map(line => line.kind), ['expression', 'prefixEquals', 'let', 'comment']);
+});
+
+test('plus or minus is written as the operator of the library, on these lines only', () => {
+  assert.equal(admit('x=+-2').source, '[(x=(#pm# 2))]');
+  assert.equal(admit('x=1+-2*y').source, '[(x=(1 #pm# (2*y)))]');
+  assert.equal(admit('+-x+1').source, '[(#pm# x)+1]');
+});
+
+test('comments need the option and a plain text', () => {
+  assert.match(admit('x=1\n"a comment"').lines[1].feedback, /comments/i);
+  assert.equal(admit('x=1\n"a comment"', {comments: true}).status, 'admitted');
+  assert.equal(admit('x=1\n"ä å é: (see 1+2)"', {comments: true}).status, 'admitted');
+  for (const text of ['"a\\b"', '"{x}"', '"$x$"', '"50%"', '"a_b"', '"#"', '"a^b"', '"~"', '"<b>"', '"&"', '"a"b"', '"' + 'a'.repeat(201) + '"'])
+    assert.equal(admit('x=1\n' + text, {comments: true}).status, 'invalid', text);
+});
+
+test('hostile lines are refused and give no source', () => {
+  const hostile = [':lisp (quit)', '?a', 'x=?', 'a:3', 'x=1;', 'x=y\\z', 'x=`1`', 'x=@', '$x', '(' .repeat(400) + 'x' + ')'.repeat(400),
+    'x=' + '1+'.repeat(20000) + '1', 'x=1\n:lisp (quit)', 'ev(x,simp)=1', 'x=1\u0000', 'x=1\u000b', 'x"=1'];
+  for (const text of hostile) {
+    const result = admit(text, {comments: true});
+    assert.notEqual(result.status, 'admitted', JSON.stringify(text.slice(0, 40)));
+    assert.equal(result.source, undefined);
+  }
+  assert.equal(admit('x=1\n'.repeat(201)).status, 'invalid');
+  assert.equal(admit('x'.repeat(32769)).status, 'invalid');
+});
+
+test('a float is refused when the input forbids them, on its line', () => {
+  const result = admit('x=1\nx=2.5', {forbidfloat: true});
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.lines[1].feedback, 'Floats are not allowed');
+  assert.equal(result.lines[0].status, 'admitted');
+  assert.equal(admit('x=2.5').status, 'admitted');
+});
+
+// A program is text: the learner's source may only be inside the one string that eval_string reads, and the quote of that string is escaped.
+function strings(program) {
+  const found = []; let at = 0, outside = '';
+  while (at < program.length) {
+    if (program[at] === '"') {
+      let end = at + 1;
+      while (end < program.length && program[end] !== '"') end += program[end] === '\\' ? 2 : 1;
+      found.push(program.slice(at + 1, end)); at = end + 1;
+    } else outside += program[at++];
+  }
+  return {found, outside};
+}
+
+test('the learner\'s text is inside one quoted string of the program, whatever it holds', () => {
+  const hostile = '1"); :lisp (quit); ("\\';
+  const admitted = {source: '[' + hostile + ']', lines: []};
+  for (const program of [equiv.validationProgram(admitted, {teacher: '[]'}), equiv.gradeProgram(admitted, {teacher: '[]'})]) {
+    const {found, outside} = strings(program);
+    assert.equal(found.filter(text => text.includes('quit')).length, 1, 'once');
+    assert.ok(!outside.includes('quit'), 'never outside a string');
+    assert.ok(found.find(text => text.includes('quit')).includes('\\"'), 'the quote is escaped');
+    assert.ok(!/ctm_(?:s|e):[^,]*\bquit\b/.test(outside));
+  }
+});
+
+test('the options of the input become assignments of the session, and only boolean ones', () => {
+  const admitted = {source: '[(x=1)]', lines: []};
+  const on = equiv.validationProgram(admitted, {assumepos: true, assumereal: true, calculus: true, teacher: '[]'});
+  assert.match(on, /assume_pos:true,assume_real:true,stack_calculus:true/);
+  const off = equiv.validationProgram(admitted, {assumepos: 'yes; :lisp', assumereal: 0, calculus: undefined, teacher: '[]'});
+  assert.match(off, /assume_pos:true,assume_real:false,stack_calculus:false/, 'any value is a boolean, never text of the program');
+  assert.ok(!off.includes(':lisp'));
+  const grade = equiv.gradeProgram(admitted, {assumepos: true, firstline: true, teacher: '[x=1]'});
+  assert.match(grade, /ATEquivFirst\(ctm_s,ctm_t,\[assumepos\]\)/);
+  assert.match(equiv.gradeProgram(admitted, {calculus: true, assumereal: true, teacher: '[x=1]'}), /ATEquiv\(ctm_s,ctm_t,\[assumereal,calculus\]\)/);
+  assert.match(equiv.gradeProgram(admitted, {teacher: '[x=1]'}), /ATEquiv\(ctm_s,ctm_t,\[\]\)/);
+  assert.ok(!equiv.gradeProgram(admitted, {final: false, teacher: '[x=1]'}).includes('stack_eval_equiv_arg'));
+  assert.ok(equiv.gradeProgram(admitted, {teacher: '[x=1]'}).includes('stack_eval_equiv_arg'));
+  // the number of variables to check is a whole number
+  assert.match(equiv.validationProgram(admitted, {checkvars: 2, teacher: '[]'}), /,ctm_t,2,/);
+  assert.match(equiv.validationProgram(admitted, {checkvars: '1;:lisp', teacher: '[]'}), /,ctm_t,0,/);
+});
+
+test('the answer is checked with simp:false, after the teacher is evaluated, with the options of the input local to the check', () => {
+  const program = equiv.validationProgram({source: '[(x=1)]', lines: []}, {assumepos: true, teacher: 'block([simp:true],[x=1])'});
+  assert.ok(program.indexOf('ctm_t:block([simp:true]') < program.indexOf('assume_pos:true'), 'the teacher first');
+  assert.ok(program.indexOf('assume_pos:true') < program.indexOf('simp:false'));
+  assert.ok(program.startsWith('block([') && program.includes('assume_pos,assume_real,stack_calculus'), 'the three are locals of the block');
+});
+
+const language = {schema: 1, stackRevision: require(native + 'stack-pin.js'), language: 'en', messages: {}, latexReplacements: {'!OR!': 'or', '!AND!': 'and'}};
+const admitted = admit('x^2-1=0\nx=1 or x=-1');
+const verdict = (extra = {}) => ({ok: true, lines: [['', 'x^2-1=0'], ['', 'x=1\\,{\\text{ !OR! }}\\, x=-1']], whole: '', rows: [[' ', 'x^2-1=0', ' '], ['\\color{green}{\\Leftrightarrow}', 'x=1\\,{\\text{ !OR! }}\\, x=-1', ' ']],
+  display: '\\begin{array}{lll} &x^2-1=0& \\cr \\end{array}', argument: 'true', reasoning: 'true', firstline: 'unknown', note: '', ...extra});
+const tidy = (text, compiled) => Object.entries(compiled.language.latexReplacements).reduce((out, [key, value]) => out.split(key).join(value), text);
+const decode = (value, options = {}) => equiv.decode(admitted, value, {options, language: undefined, tidy, compiled: {language}});
+
+test('a valid argument is decoded into the lines of the widget', () => {
+  const result = decode(verdict());
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.lines.map(line => line.state), ['valid', 'valid']);
+  assert.equal(result.lines[1].symbol, '\\color{green}{\\Leftrightarrow}');
+  assert.equal(result.lines[1].tex, 'x=1\\,{\\text{ or }}\\, x=-1');
+  assert.equal(result.lines[0].symbol, undefined, 'the first line has no sign');
+  assert.equal(result.lines[0].domain, undefined);
+  assert.equal(result.argument, true);
+});
+
+test('a step that is not an equivalence is shown and still valid input; mixing both kinds of reasoning is not valid', () => {
+  assert.equal(decode(verdict({argument: 'false'})).valid, true);
+  const mixed = decode(verdict({reasoning: 'false'}));
+  assert.equal(mixed.valid, false);
+  assert.equal(mixed.mixed, true);
+  assert.match(mixed.messages[0], /You appear to mix both/);
+});
+
+test('the first line is checked only when the input asks for it', () => {
+  assert.equal(decode(verdict({firstline: 'false'})).valid, true);
+  const wrong = decode(verdict({firstline: 'false'}), {firstline: true});
+  assert.equal(wrong.valid, false);
+  assert.equal(wrong.lines[0].state, 'invalid');
+  assert.match(wrong.lines[0].message, /wrong first line/);
+  assert.equal(decode(verdict({firstline: 'true'}), {firstline: true}).valid, true);
+});
+
+test('a message of a line makes the answer not valid; the messages of the protocol are read in English', () => {
+  const text = "stack_trans('Equiv_Illegal_set');!NEWLINE!";
+  const real = require(native + 'compiler-data.json');
+  const withMessages = {schema: 1, stackRevision: language.stackRevision, language: 'en', messages: real.messages, latexReplacements: {}};
+  const result = equiv.decode(admitted, verdict({ok: false, lines: [['', 'x^2-1=0'], [text, 'x']], rows: []}), {options: {}, language: withMessages, tidy, compiled: {language}});
+  assert.equal(result.valid, false);
+  assert.equal(result.lines[1].state, 'invalid');
+  assert.ok(result.lines[1].message.length > 5 && !result.lines[1].message.includes('stack_trans'));
+});
+
+test('the signs and the domain are hidden when the input says so', () => {
+  const result = decode(verdict({rows: [['x^2-1=0', ' '], ['x=1\\,{\\text{ !OR! }}\\, x=-1', ' ']]}), {hideequiv: true, hidedomain: true});
+  assert.equal(result.lines[1].symbol, undefined);
+  assert.equal(result.lines[1].tex, 'x=1\\,{\\text{ or }}\\, x=-1');
+});
+
+test('TeX that leaves the vocabulary of the card is not shown, whatever the CAS wrote', () => {
+  const hostile = ['\\input{/etc/passwd}', '\\href{javascript:alert(1)}{x}', '\\unicode{x}', '\\def\\a{b}', '\\write18{x}', 'a $ b', '\\(x\\)', '\\[x\\]', '\\csname x\\endcsname', 'x\u0000'];
+  for (const text of hostile) {
+    assert.equal(equiv.safeTeX(text), false, text);
+    const result = decode(verdict({lines: [['', text], ['', 'x']], rows: [], display: text}));
+    assert.equal(result.lines[0].tex, '', text);
+    assert.equal(result.display, '', text);
+  }
+  assert.equal(equiv.safeTeX('\\begin{array}{lll} &x& \\cr \\color{green}{\\Leftrightarrow}&y& \\cr \\end{array}'), true);
+  assert.equal(equiv.safeTeX('\\begin{align}x\\end{align}'), false);
+});
+
+test('the argument that the answer tests show is display math, and only that', () => {
+  const arrays = '\\[\\begin{array}{lll} &x^2-1=0& \\cr \\color{red}{\\Leftarrow}&x=1\\,{\\text{ !OR! }}\\, y& \\cr \\end{array}\\]';
+  const shown = equiv.argumentFeedback(arrays, tidy, {language});
+  assert.ok(shown.html.startsWith('<span class="stack-native-feedback stack-equiv-argument">\\['));
+  assert.ok(shown.html.includes('&amp;x^2-1=0&amp;') && shown.html.includes('or') && !shown.html.includes('!OR!'));
+  assert.ok(!/<[a-z]/.test(shown.html.replace(/^<span[^>]*>/, '')), 'no markup inside');
+  for (const text of ['x=1', "stack_trans('ATEquiv');!NEWLINE!", '\\[\\input{a}\\]', '\\[\\begin{array}{l}\\input{a}\\end{array}\\]', '\\[\\begin{array}{l}x\\end{array}\\]<script>', '\\[\\begin{array}{l}$x$\\end{array}\\]'])
+    assert.equal(equiv.argumentFeedback(text, tidy, {language}), null, text);
+  assert.equal(equiv.argumentFeedback('\\[\\begin{array}{l}' + 'x'.repeat(50000) + '\\end{array}\\]', tidy, {language}), null);
+});
+
+test('test inputs of an equivalence reasoning input are written as the learner writes them', () => {
+  const input = {name: 'ans1', type: 'equiv'};
+  assert.equal(questions.inputText(input, '[x^2-1=0,stackeq((x-1)*(x+1)),stacklet(a,2),"a comment",x=1 nounor x=-1]'),
+    'x^2-1=0\n= (x-1)*(x+1)\nlet a=2\n"a comment"\nx=1 or x=-1');
+  assert.equal(questions.inputText(input, 'EMPTYANSWER'), '');
+});
+
+test('the feedback module of the pin exports the vocabulary check that the verdicts go through', () => {
+  assert.equal(typeof globalThis.NativeFeedback.safeMath, 'function');
+  assert.equal(globalThis.NativeFeedback.safeMath('\\cr'), true, 'the row break of STACK\'s argument display');
+  assert.equal(globalThis.NativeFeedback.safeMath('\\input{x}'), false);
+});
+
+test('a comment is a quoted string of the program whatever it holds (a quote or a backslash cannot end it), even if an admission let one through', () => {
+  // The shared admission refuses a quote or a backslash in a comment; the engine does not rely on that: it writes the comment as a string literal itself.
+  const hostile = 'a"); system("id"); ("b\\c';
+  const fake = {admitEquiv: () => ({status: 'admitted', lines: [{index: 0, raw: '"' + hostile + '"', kind: 'comment', status: 'admitted', canonical: '"x"'}]})};
+  const result = equiv.admit(fake, 'ignored', {comments: true});
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.source, '[' + questions.studentString(hostile) + ']');
+  // the whole text is one string: no quote of it is left open or unescaped, and no backslash escapes the closing quote
+  const body = result.source.slice(2, -2);
+  assert.ok(!/(^|[^\\])(\\\\)*"/.test(body), body);
+  assert.match(equiv.validationProgram(result, {}), /eval_string\("\[\\"/);
+});
+
+test('the value of a test input with a plus/minus is written as a learner writes it, and the admission reads it', () => {
+  const input = {name: 'ans1', type: 'equiv'};
+  const text = questions.inputText(input, '[(x-a)^2 = 4,x-a = "#pm#"(2),x = a #pm# 2,y = "#pm#"(sqrt(2)+3),x-3 = +(-5),z = +(-(a+1)),x = a+2 nounor x = a-2,w = b+(-5)]');
+  assert.equal(text, '(x-a)^2 = 4\nx-a = +-(2)\nx = a +- 2\ny = +-(sqrt(2)+3)\nx-3 = +-5\nz = +-(a+1)\nx = a+2 or x = a-2\nw = b+(-5)');
+  for (const line of text.split('\n')) assert.equal(admit(line).status, 'admitted', line);
+});

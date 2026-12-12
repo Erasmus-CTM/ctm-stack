@@ -14,6 +14,16 @@ if (request.kind === 'admission') {
     const r = admission.admitExpression(c.text, {insertstars: c.mode, questionVariables: c.keys || [], authorNames: c.authors || [], forbiddenWords: c.forbidden || [], allowedWords: c.allowed || [], extended: c.extended === true, units: (c.units === true || c.type === 'units') && c.nounits !== true, xMultiplication: c.xMultiplication ?? (c.type === 'numerical' || c.type === 'units')});
     return {status: r.status, canonical: r.canonical, feedback: r.feedback, notice: r.notice ?? ''};
   })));
+} else if (request.kind === 'equiv') {
+  // The lines of an equivalence reasoning response as the shared admission reads them (admitEquiv).
+  const descriptor = JSON.parse(fs.readFileSync(request.folder + '/checkers.json', 'utf8'));
+  const context = {};
+  vm.runInNewContext(fs.readFileSync(request.folder + '/' + descriptor.parts.stack.script, 'utf8'), context, {timeout: 20000});
+  const admission = context.CTMCheckersStack.admission;
+  process.stdout.write(JSON.stringify(request.cases.map(c => {
+    const r = admission.admitEquiv(c.text, {insertstars: c.mode ?? 0, comments: c.comments === true});
+    return {status: r.status, feedback: r.feedback, lines: r.lines.map(l => ({kind: l.kind, status: l.status, canonical: l.canonical, feedback: l.feedback, raw: l.raw}))};
+  })));
 } else if (request.kind === 'callable') {
   // Which of the names can a learner call, as a call with one argument, in the native engine: the admission of the extended grammar and the
   // text that the engine writes for the answer (learnerSource) both take it.

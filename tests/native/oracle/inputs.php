@@ -20,6 +20,7 @@ require_once($stack . '/stack/cas/ast.container.silent.class.php');
 require_once($stack . '/stack/input/algebraic/algebraic.class.php');
 require_once($stack . '/stack/input/numerical/numerical.class.php');
 require_once($stack . '/stack/input/units/units.class.php');
+require_once($stack . '/stack/input/equiv/equiv.class.php');
 $request = json_decode(file_get_contents('php://stdin'), true, 512, JSON_THROW_ON_ERROR);
 $report = ['schema' => 1, 'php' => PHP_VERSION, 'cases' => []];
 
@@ -92,6 +93,55 @@ foreach ($request['cases'] as $case) {
         $inert = new class { public function get_display() { return ''; } };
         $result = $display->invoke($input, $answerstub, $lvars, [], $additional, true, [], null, $inert, [], []);
         $row = ['valid' => $result[0], 'errors' => array_map('plain_errors', $result[1])];
+    } else if ($request['kind'] === 'equiv') {
+        // stack_equiv_input: the lines of a response (response_to_contents), each parsed with the rule Equivline and the input's filters
+        // (validate_contents), and the list that caslines_to_answer writes from them. No CAS runs, so only the first part of validation.
+        $input = (new ReflectionClass('stack_equiv_input'))->newInstanceWithoutConstructor();
+        $set = function (string $name, $value) use ($input) {
+            $property = new ReflectionProperty('stack_input', $name);
+            $property->setAccessible(true);
+            $property->setValue($input, $value);
+        };
+        $extra = ['allowempty' => !empty($case['allowempty']), 'comments' => !empty($case['comments'])];
+        $set('extraoptions', $extra);
+        $set('name', 'ans1');
+        $set('parameters', ['grammarAutofixes' => stack_input_factory::convert_legacy_insert_stars((int)($case['mode'] ?? 0)),
+            'forbidWords' => '', 'allowWords' => '', 'forbidFloats' => false]);
+        $lines = new ReflectionMethod('stack_equiv_input', 'response_to_contents');
+        $lines->setAccessible(true);
+        $contents = $lines->invoke($input, ['ans1' => $case['text']]);
+        $method = new ReflectionMethod('stack_input', 'validate_contents_filters');
+        $method->setAccessible(true);
+        [$secrules, $filters] = $method->invoke($input, new stack_cas_security());
+        $out = [];
+        $params = ['checkinggroup' => true, 'qmchar' => false, 'pmchar' => 1, 'nosemicolon' => true, 'keyless' => true,
+            'dealias' => false, 'nounify' => 1, 'nontuples' => false];
+        $strings = [];
+        foreach ($contents as $line) {
+            if ($line === 'EMPTYANSWER') {
+                $out[] = ['empty' => true];
+                continue;
+            }
+            $tooLong = strlen($line) > 32768;
+            $answer = stack_ast_container::make_from_student_source($tooLong ? '' : $line, '', $secrules,
+                array_merge($filters, ['910_inert_float_for_display', '912_inert_string_for_display']), [], 'Equivline', '.');
+            $valid = $answer->get_valid();
+            // STACK's own code raises for a `let` line that holds no assignment (MP_Let::toString reads a left side that is not there).
+            try {
+                $string = $answer->ast_to_string(null, $params);
+            } catch (Throwable $error) {
+                $out[] = ['crash' => $error->getMessage(), 'valid' => false, 'errors' => '', 'string' => 'EMPTYCHAR', 'comment' => false, 'text' => $line];
+                continue;
+            }
+            $comment = $answer->is_string();
+            $errors = plain_errors($answer->get_errors(true));
+            if (!$extra['comments'] && $comment) {
+                $valid = false;
+                $errors = trim($errors . ' ' . plain_errors(stack_string('equivnocomments')));
+            }
+            $out[] = ['valid' => $valid, 'errors' => $errors, 'string' => $valid ? $string : 'EMPTYCHAR', 'comment' => $comment, 'text' => $line];
+        }
+        $row = ['lines' => $out];
     } else {
         // The filters depend on the input's parameters only; the constructor reads site settings that the oracle does not have.
         $class = ['numerical' => 'stack_numerical_input', 'algebraic' => 'stack_algebraic_input', 'units' => 'stack_units_input'][$case['type'] ?? 'algebraic'];
