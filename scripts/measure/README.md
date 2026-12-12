@@ -17,5 +17,13 @@ full-mark check pass.
    One shared Maxima session is restarted every 30 questions; a question is cut off after 150 s.
 4. `python scripts/measure/compare.py INVENTORY.json.gz OUT [BASELINE_DYN.jsonl ...]` (`AFTER_JSON` writes the summary, `AFTER_QUESTIONS` one row per question: build, run, pass, first error).
 
+What `pass` checks: the question builds, runs at seed 1, its own XML tests pass, the teacher's answer scores full marks, and no wrong answer scores full marks
+without an XML test that expects it (the build grades the answers `0` and `1` of every algebraic input, skips one that is algebraically the teacher's answer,
+and stops with the reason `overmark` for one that scores full marks, `compile-question.mjs`). What it does not check: that the other wrong answers score
+less than full marks, or that a question's tests are right. A question whose XML tests all expect full marks, or that has none, gets no test of a wrong
+answer other than the probes, and `compare.py` reports the passing questions by the evidence they have (`xml-mixed`: some XML test expects less than full marks; `xml-full-only`:
+every test expects full marks; `self-check-only`: no test). The rows of `dyn-*.jsonl` carry `evidence` (and `reason: "overmark"` for the new failure); `AFTER_QUESTIONS` rows
+have the evidence kind as a seventh field and `AFTER_JSON` has `pass_by_evidence` and `fail_overmark` as new fields. The first six fields of a row and the other keys keep their meaning.
+
 The median is about 1.6 s per question. The sources are the ctm-checkers examples, ctm-stack's native
 questions, STACK's `samplequestions` and its `tests/behat` files.

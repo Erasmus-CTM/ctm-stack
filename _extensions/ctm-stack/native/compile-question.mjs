@@ -36,6 +36,22 @@ export function unitNameWarnings(question) {
   return names.filter(name => symbols.has(name)).sort().map(name => 'the variable "' + name + '" of the question has the name of a unit, and an answer that is read with units and writes "' + name
     + '" is read as that unit; rename the variable if that is not wanted');
 }
+// What the question's own XML tests are evidence of (recorded for every seed; scripts/measure reports "pass" by it):
+//   xml-mixed      some test expects less than full marks from a response tree (the question says what a wrong answer is worth),
+//   xml-full-only  there are tests and every one of them expects full marks,
+//   self-check-only  there is no test: only the build's own check (the teacher's answer scores full marks, and the probes below) stands.
+export function testEvidence(question) {
+  const tests=question.qtests||[];
+  const below=tests.filter(t=>Object.values(t.expected||{}).some(e=>e&&typeof e.score==='number'&&e.score>=0&&e.score<1-1e-8)).length;
+  return {kind:!tests.length?'self-check-only':below?'xml-mixed':'xml-full-only',qtests:tests.length,belowFull:below};
+}
+// Whether an XML test of the question expects full marks from the inputs: every response tree of the question scores 1 for them.
+export function fullMarksTest(question,plan,inputs) {
+  const same=(a,b)=>String(a??'').replace(/\s+/g,'')===String(b??'').replace(/\s+/g,'');
+  const names=question.prts.map(p=>p.name);
+  return (question.qtests||[]).some((t,index)=>names.length&&names.every(n=>t.expected?.[n]?.score===1)
+    &&question.inputs.every(input=>same(plan.testInputs?.[index]?.[input.name],inputs[input.name])));
+}
 function validSeed(seed) { if(!Number.isInteger(seed)||seed<1||seed>2147483647) throw new Error('Native seeds must be integers from 1 to 2147483647'); }
 
 export class QuestionCompiler {
@@ -47,7 +63,7 @@ export class QuestionCompiler {
     const admission=require(path.join(request.admissionRoot,'admission.js'))(
       JSON.parse(await fs.readFile(path.join(request.admissionRoot,'admission-data.json'))));
     const sources=await Promise.all(['question-engine.js','feedback.js','parsons-answer.js','author-compiler.mjs','teacher-code.mjs','maxima-parser.cjs','castext-parser.cjs',
-      'compiler-data.json','maxima-globals.json','compiler-provenance.json','stack-pin.json','stack-pin.js','prt_compiler.py','python-checker.py','python-checker.mjs'].map(async name=>[name,sha256(await fs.readFile(new URL(name,import.meta.url)))]));
+      'compiler-data.json','maxima-globals.json','compiler-provenance.json','stack-pin.json','stack-pin.js','prt_compiler.py','python-checker.py','python-checker.mjs','compile-question.mjs'].map(async name=>[name,sha256(await fs.readFile(new URL(name,import.meta.url)))]));
     const identity={schema:1,packageHash:installed.packageHash,transportHash:await adapterHash(),
       compilerHash:sha256(JSON.stringify(sources)),checkerWheelSha256:request.checkerWheelSha256,node:process.versions.node};
     const question={...request.question};delete question.native;
@@ -77,6 +93,20 @@ export class QuestionCompiler {
       checker);
     return self;
   }
+  // Whether the answer (a number written out: 0 or 1) is algebraically the teacher's answer of the input in this variant (ATAlgEquiv in the
+  // question's own session). A probe that equals the teacher's answer is no wrong answer. When Maxima cannot decide it, it is not the same.
+  async sameAsTeacher(plan,input,answer) {
+    const teacher=this.question.native.compiled.inputTeachers?.[input.name]??input.teacher;
+    // STACK's own algebraic equivalence (ATAlgEquiv: [no error, equal, note, feedback]); not is(equal(...)) or ratsimp, which stop the runtime on an expression that they cannot decide.
+    const test='block([ctm_r],[(ctm_r:errcatch(ATAlgEquiv(ev('+teacher+',simp),'+answer+')),if ctm_r=[] or not listp(first(ctm_r)) then "no" else if second(first(ctm_r))=true then "yes" else "no")])';
+    try {
+      const rows=await this.engine.evaluateProgram(this.engine.program(this.question,plan,['simp:false',test]));
+      return Array.isArray(rows)&&rows[0]==='yes';
+    } catch(error) {
+      if(error.code!=='maxima-question'||error.kind!=='author')throw error;
+      return false;
+    }
+  }
   async plan(seed){validSeed(seed);await this.session.start();return {seed,plan:await this.engine.prepare(this.question,seed)};}
   async seed(seed,assigned) {
     validSeed(seed);
@@ -103,7 +133,7 @@ export class QuestionCompiler {
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
-    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source)])):plan.testInputs[full];
+    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source,questionEngine.questionOptions(question).complexno)])):plan.testInputs[full];
     const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
     // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
@@ -114,24 +144,37 @@ export class QuestionCompiler {
     const informationItem=!question.prts.length&&!question.checker;
     if(!informationItem&&(!graded||(Math.abs(teacher.score-1)>1e-8||shortfall.length)&&!question.qtests.length))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
     const teacherWarning=!informationItem&&(Math.abs(teacher.score-1)>1e-8||shortfall.length)?['seed='+seed+': the teacher\'s answer does not score 1 on every response tree ('+(shortfall.join(', ')||teacher.score)+'); the question\'s own tests pass']:[];
-    const probes=[],probeWarnings=[];
+    const probes=[],probeWarnings=[],evidence=testEvidence(question),overmarked=[];
     for(const input of question.inputs)if(input.type==='algebraic')for(const answer of ['0','1']) {
       if(answer===teacherInputs[input.name])continue;
-      // A probe is evidence for the author, not a gate. A response tree of the question that cannot evaluate its own arguments for the
+      // An answer that is algebraically the teacher's answer (a model answer 2/2, x-x, cos(0)) is no wrong answer: it is not asked.
+      if(await this.sameAsTeacher(plan,input,answer)){probes.push({input:input.name,answer,skipped:'algebraically the teacher answer'});continue;}
+      // A probe is evidence for the author. A response tree of the question that cannot evaluate its own arguments for the
       // answer (a function of the feedback variables that needs a list, given 0) is reported as a warning; a fault of the runtime still stops the build.
       let result;
-      try {result=await this.engine.grade(question,plan,{...teacherInputs,[input.name]:answer},{acceptValid:true,teacher:true});}
+      const given={...teacherInputs,[input.name]:answer};
+      try {result=await this.engine.grade(question,plan,given,{acceptValid:true,teacher:true});}
       catch(error) {
         if(error.code!=='maxima-question'||error.kind!=='author')throw error;
         probeWarnings.push('seed='+seed+': a response tree of the question cannot grade the answer '+answer+' to '+input.name+' ('+error.message+')');
         probes.push({input:input.name,answer,error:error.message,warning:true});
         continue;
       }
-      probes.push({input:input.name,answer,result,warning:result.score===1});
+      // A wrong answer that scores full marks is a fault of the question (over-marking), unless an XML test of the question expects those marks for it.
+      const full=result.status==='graded'&&Math.abs(result.score-1)<1e-8;
+      const expected=full&&fullMarksTest(question,plan,given);
+      if(full&&!expected)overmarked.push({input:input.name,answer});
+      probes.push({input:input.name,answer,result,warning:full&&!expected,...(expected?{expectedByTest:true}:{})});
+    }
+    if(overmarked.length) {
+      const error=new Error('seed='+seed+': overmark: '+overmarked.map(o=>'the answer '+o.answer+' to '+o.input).join(', ')+' scores full marks, and no XML test of the question expects it ('
+        +'evidence: '+evidence.kind+'); add a question test that expects it, or fix the response trees');
+      error.code='overmark';error.evidence=evidence.kind;error.overmarked=overmarked;
+      throw error;
     }
     // Messages of STACK that this build has no English text for: shown visibly on the card, reported to the build.
     const warnings=[...new Set([...teacherWarning,...unitNameWarnings(question),...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
-    const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
+    const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,evidence,wrongProbes:probes,...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
     if(filename) {
       await fs.mkdir(this.cache,{recursive:true});
       const temp=filename+'.'+process.pid+'.tmp';
