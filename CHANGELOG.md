@@ -20,7 +20,7 @@ For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` sa
   `measure-deadline.test.mjs` and two cards of `tests/native_card_php_parity.py` (in CI: `native-questions.yml` and `site.yml`). On batch 8's code 9 of the 11 tests of the first version of
   `test_php_parity_batch9.py` failed (the other 2 pin refusals that stay); on the code before the review fixes the 4 tests added by them and the strengthened define test failed, as did both card tests and the 2 cases added to
   `author-compiler.test.mjs`. Mutations of the new refusals and checks were each killed by a test, except the ones listed in `docs/native-authoring.qmd` (batch 9) as equivalent.
-  `pins.json` takes the ctm-checkers of this batch. Subset measurement (seed 1; the full measurement is the coordinator's): SUBSET
+  `pins.json` takes the ctm-checkers of this batch. Subset measurement (seed 1; the full measurement is the coordinator's): of the 133 questions that did not pass with batch 8 and that this batch touches, 20 now pass (build 55 to 78, run 23, 3 of them fail their own tests); all 150 random questions that passed with batch 8 still pass (one of them, 3.5.2.5, took 116 s of the 150 s deadline).
 - **The drag-and-drop input on a phone.** `.github/pins.json` takes ctm-libs 0.9.1 (`180256b`): the widget stacks its regions below about
   32rem of its own width, takes taps as well as drags, hides the long keyboard instructions on touch screens and shows a hint in an
   empty answer. The `parsons` input, its answers and the STACK JSON are unchanged.
