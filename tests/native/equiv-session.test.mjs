@@ -284,6 +284,52 @@ test('a line cannot be repeated to make an argument as long as minlines asks (mi
   assert.equal((await grade('(x+1)^2\n(x+1)*(x+1)\nx^2+2*x+1', {minlines: 3}, '(x+1)^2\n(x+1)*(x+1)\nx^2+2*x+1')).passed, true);
 });
 
+test('a line that is an earlier line again (not only the line just before it) does not count either (minlines=3)', async () => {
+  // the review of round 3: A, B, A, B has two lines that count, not four
+  for (const answer of ['x^2-5*x+6=0\nx=2 or x=3\nx^2-5*x+6=0\nx=2 or x=3', 'x^2-5*x+6=0\nx=2 or x=3\n0=x^2-5*x+6\nx=3 or x=2', 'x^2-5*x+6=0\nx=2 or x=3\nx^2-5*x+6=0']) {
+    const graded = await grade(answer, {minlines: 3, final: 'none'}, QUADRATIC);
+    assert.deepEqual([graded.passed, graded.score, graded.short, graded.reason, graded.minlines], [false, 0, true, 'repeat', 3], answer);
+  }
+  // and with the default check of the last line, the same argument ends at the result
+  const abab = await grade('x^2-5*x+6=0\nx=2 or x=3\nx^2-5*x+6=0\nx=2 or x=3', {minlines: 3}, QUADRATIC);
+  assert.deepEqual([abab.passed, abab.short, abab.reason], [false, true, 'repeat']);
+  // an argument that goes back to an earlier line is not refused for that: it has the lines that count, and they are enough
+  const back = await grade('x^2-5*x+6=0\n(x-2)*(x-3)=0\nx^2-5*x+6=0\n(x-2)*(x-3)=0\nx=2 or x=3', {minlines: 3}, QUADRATIC);
+  assert.deepEqual([back.passed, back.score, back.short], [true, 1, undefined]);
+  assert.equal((await grade('x^2=9\nx^2-9=0\nx^2=9\nx=3 or x=-3', {}, NINE)).passed, true, 'two lines are asked for, and there are three that count');
+  // a comment between the lines does not make a line of one that is an earlier line
+  const commented = await grade('x^2-5*x+6=0\n"a note"\nx=2 or x=3\n"another"\nx^2-5*x+6=0', {minlines: 3, comments: true, final: 'none'}, QUADRATIC);
+  assert.deepEqual([commented.passed, commented.reason], [false, 'repeat']);
+});
+
+test('the constant text symbols (space, newline, tab) are no part of a line: `space` is a text that the check of the lines refuses, the others are forbidden constants', async () => {
+  for (const answer of ['x=space', 'x=2\nx=space', 'x=newline', 'x=tab']) {
+    const checked = await validate(answer, {}, 'x=2');
+    assert.equal(checked.valid, false, answer);
+    assert.ok(checked.lines.some(line => line.state === 'invalid' && line.message), answer);
+  }
+});
+
+test('an argument that starts at its result is refused only where the last line is checked by form (final=form); with final=equiv or none it is the lines it asks for', async () => {
+  const REVERSE = '(x+1)^2\n=x^2+2*x+1';
+  // final=form (the default): the argument that starts at the model answer's last line is not an argument of the exercise
+  const reverseForm = await grade('x^2+2*x+1\n=(x+1)^2', {firstline: false}, REVERSE);
+  assert.deepEqual([reverseForm.passed, reverseForm.short, reverseForm.reason], [false, true, 'start']);
+  const nineForm = await grade('x=3 or x=-3\nx^2=9', {firstline: false}, NINE);
+  assert.deepEqual([nineForm.passed, nineForm.short, nineForm.reason], [false, true, 'start']);
+  // final=equiv: the reverse chain is the same chain read the other way, and has full marks
+  for (const final of ['equiv', 'none']) {
+    const reverse = await grade('x^2+2*x+1\n=(x+1)^2', {firstline: false, final}, REVERSE);
+    assert.deepEqual([final, reverse.status, reverse.passed, reverse.score, reverse.short], [final, 'graded', true, 1, undefined]);
+    // the line that is the result, then the equation that it solves: as good as the other direction (x^2=9 then x^2-9=0 has full marks)
+    assert.equal((await grade('x=3 or x=-3\nx^2=9', {firstline: false, final}, NINE)).passed, true, final);
+    assert.equal((await grade('x^2=9\nx^2-9=0', {firstline: false, final}, NINE)).passed, true, final);
+    // what repeats is still not a line, whatever the check of the last line says
+    const twice = await grade('x=3 or x=-3\nx=-3 or x=3', {firstline: false, final}, NINE);
+    assert.deepEqual([twice.passed, twice.reason], [false, 'repeat'], final);
+  }
+});
+
 test('the result written twice is not full marks, for each kind of cell of the examples (default cells, firstline, comments, assume_pos, any start)', async () => {
   const cells = [
     ['equiv-chain', QUADRATIC, {}, 'x=2 or x=3'],

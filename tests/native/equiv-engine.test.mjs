@@ -273,6 +273,9 @@ test('a fault of the count of the lines that count is no mark and a message too,
   const faulty = equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? {internal: true} : {valid: true, result: 'true', final: 'true'}, admission, language);
   const graded = await faulty.grade({answer: 'x=1\nx=1', teacher: 'x=1\nx=1', options: {}});
   assert.deepEqual([graded.status, graded.passed, graded.score, graded.ungraded], ['graded', false, 0, true]);
+  // the lines are counted for every cell that asks for a line (minlines 1 too): a fault of the count is not read as "the lines are as many as asked"
+  const one = await faulty.grade({answer: 'x=1', teacher: 'x=1\nx=1', options: {minlines: 1}});
+  assert.deepEqual([one.status, one.passed, one.ungraded], ['graded', false, true]);
   const reasons = [];
   for (const [form, answer, options] of [[{distinct: 1, start: 'false'}, 'x=1\nx=1', {}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: false}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: true}], [{distinct: 2, start: 'true'}, 'x=1\nx=1', {firstline: false, minlines: 1}]]) {
     const run = equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? form : {valid: true, result: 'true', final: 'true'}, admission, language);

@@ -165,20 +165,23 @@
       'if ctm_r[1]="ok" then ctm_r[2] else ' + map([['valid', 'false'], ['result', '"false"'], ['note', '""'], ['feedback', '""'], ['final', '"false"'], ['internal', 'is(ctm_r[1]="internal")']])]);
   }
 
-  // What an argument has of lines that count (the lines that are not comments): a line that has the form (FORM, ATEqualComAss) of the line just before it
-  // is the same line written again, in another order of terms or with its sides turned, and does not count, so that an argument cannot be made as long as
-  // the exercise asks by repeating a line. `distinct` is the number of lines that count; `start` is whether the first line already has the form of the last line
-  // of the model answer (an argument that starts at its result). Returns the text of a Maxima expression whose value is a stack_map.
+  // What an argument has of lines that count (the lines that are not comments): a line that has the form (FORM, ATEqualComAss) of a line before it (the line
+  // just before it or an earlier one) is that line written again, in another order of terms or with its sides turned, and does not count, so that an argument
+  // cannot be made as long as the exercise asks by repeating a line. Only the number of the lines that count is read: an argument that comes back to an
+  // earlier line is not refused, it has the lines that it has. `distinct` is the number of lines that count; `start` is whether the first line already has the
+  // form of the last line of the model answer (an argument that starts at its result). Returns the text of a Maxima expression whose value is a stack_map.
   function formProgram(admitted, options = {}) {
     const q = Q();
-    // A comparison that fails is read as "the same": a line that STACK cannot compare with the one before does not count as a step of its own.
+    // A comparison that fails is read as "the same": a line that STACK cannot compare with a line before it does not count as a step of its own.
     const same = (a, b) => '(ctm_c:errcatch(ATEqualComAss(' + a + ',' + b + ')),if ctm_c=[] then true else is(second(ctm_c[1])=true))';
-    const statements = ['ctm_ls:' + expressions('ctm_s'), 'ctm_n:0', 'ctm_prev:[]',
-      'for ctm_w in ctm_ls do (ctm_k:ctm_form(ctm_w),if ctm_prev=[] or not ' + same('first(ctm_prev)', 'ctm_k') + ' then ctm_n:ctm_n+1,ctm_prev:[ctm_k])',
+    const statements = ['ctm_ls:' + expressions('ctm_s'), 'ctm_n:0', 'ctm_seen:[]',
+      'for ctm_w in ctm_ls do (ctm_k:ctm_form(ctm_w),ctm_dup:false,'
+        + 'for ctm_o in ctm_seen do (if not ctm_dup and ' + same('ctm_o', 'ctm_k') + ' then ctm_dup:true),'
+        + 'if not ctm_dup then (ctm_n:ctm_n+1,ctm_seen:endcons(ctm_k,ctm_seen)))',
       'ctm_start:false', 'ctm_tl:' + expressions('ctm_t'),
       'if length(ctm_ls)>0 and length(ctm_tl)>0 then ctm_start:' + same('ctm_form(first(ctm_ls))', 'ctm_form(last(ctm_tl))'),
       map([['distinct', 'ctm_n'], ['start', 'string(ctm_start)']])];
-    return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_ls', 'ctm_tl', 'ctm_w', 'ctm_n', 'ctm_prev', 'ctm_k', 'ctm_c', 'ctm_start', 'ctm_form', 'assume_pos', 'assume_real', 'stack_calculus',
+    return block(['ctm_s', 'ctm_t', 'ctm_r', 'ctm_ls', 'ctm_tl', 'ctm_w', 'ctm_n', 'ctm_seen', 'ctm_dup', 'ctm_o', 'ctm_k', 'ctm_c', 'ctm_start', 'ctm_form', 'assume_pos', 'assume_real', 'stack_calculus',
       '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]'], [
       'ctm_t:' + (options.teacher || '[]'), 'assume_pos:' + bool(options.assumepos), 'assume_real:' + bool(options.assumereal), 'stack_calculus:' + bool(options.calculus),
       'ctm_s:eval_string(' + q.quote(admitted.source) + ')', 'simp:false', 'ctm_form:' + FORM,
@@ -299,8 +302,9 @@
       const checked = decode(answer, await evaluate(wrap(validationProgram(answer, {...o, lowestterms: false, teacher: ta}))), {options: o, language, tidy, compiled: {}});
       if (!checked.valid) return {status: 'invalid', passed: false, score: 0, valid: false, input: checked, argument: ''};
       // An argument has the lines that the exercise asks for (by default two when the model answer has two or more: the starting expression and what it comes to).
-      // A line that is the line before it written again (in form) is not one of them, and an argument that asks for a start of its own (firstline=false) does
-      // not start at the result: it is `reason` that says which (`few`: fewer lines than asked, `repeat`: lines that repeat, `start`: it starts at the result).
+      // A line that is a line before it written again (in form) is not one of them, and an argument that asks for a start of its own (firstline=false) and
+      // checks its last line by form (`final`: form) does not start at the result: it is `reason` that says which (`few`: fewer lines than asked, `repeat`:
+      // lines that repeat, `start`: it starts at the result). With `final=equiv` or `none` an argument may start at the result: it is the lines it asks for.
       const steps = answer.lines.filter(line => line.kind !== 'comment').length;
       const ungraded = {status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, ungraded: true, message: UNGRADED};
       const short = reason => ({status: 'graded', passed: false, score: 0, valid: true, input: checked, argument: '', note: '', steps: null, last: null, short: true, reason, minlines: o.minlines});
@@ -309,7 +313,7 @@
         const form = await evaluate(wrap(formProgram(answer, {...o, teacher: ta})));
         if (form.internal) return ungraded;
         if (!(form.distinct >= o.minlines)) return short('repeat');
-        if (!o.firstline && o.minlines >= 2 && form.start === 'true') return short('start');
+        if (o.final === 'form' && !o.firstline && o.minlines >= 2 && form.start === 'true') return short('start');
       }
       const value = await evaluate(wrap(gradeProgram(answer, {...o, teacher: ta, ignoreComments: true})));
       if (value.internal) return ungraded;
@@ -336,8 +340,8 @@
       if (graded.status === 'graded' && graded.passed === true && graded.score === 1) return {ok: true, problems: []};
       const why = graded.ungraded ? 'STACK\'s test could not grade it'
         : graded.short ? (graded.reason === 'few' ? 'it has fewer lines than the cell asks for (minlines ' + graded.minlines + ')'
-          : graded.reason === 'start' ? 'it starts with its own last line, and the cell lets an argument start anywhere (firstline=false)'
-          : 'it has lines that only repeat the line before them, so that fewer than minlines ' + graded.minlines + ' lines count')
+          : graded.reason === 'start' ? 'it starts with its own last line, and the cell lets an argument start anywhere (firstline=false) and checks the last line in form (final=form)'
+          : 'it has lines that only repeat a line before them, so that fewer than minlines ' + graded.minlines + ' lines count')
         : graded.steps === false ? 'a step does not follow from the line before it, as STACK\'s ATEquiv judges steps (the argument shown has the red arrow)'
         : graded.last === false ? 'its last line is not the last line of the model answer in form'
         : 'it is not full marks (' + graded.status + ')';

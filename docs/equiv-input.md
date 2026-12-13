@@ -81,12 +81,20 @@ An argument is more than its result, so a cell asks for one by default. When the
 * the answer must have at least two lines that are not comments (`minlines`; a shorter answer is a valid answer that gets no marks, and says so), and
 * the last line must be the model answer's last line **in form**, not only equivalent to it (`final`, below).
 
-A line that has the form of the line just before it (the same line in another order of terms or factors, with the sides of an equation turned, with the operands of
-`and`/`or` in another order) is that line written again and does not count toward `minlines`: an argument cannot be made as long as the cell asks by writing a line twice.
-With `firstline=false` (the cell lets an argument start anywhere), an argument that already starts with the form of the model answer's last line, the result, is
-not an argument of the exercise either: it gets no marks and the message says that it starts with the result. (A cell that asks for the model answer's own first line
+A line that has the form of a line before it, the line just before it or an earlier one (the same line in another order of terms or factors, with the sides of an
+equation turned, with the operands of `and`/`or` in another order, with an inequality turned the other way), is that line written again and does not count toward
+`minlines`: an argument cannot be made as long as the cell asks by writing a line again, next to itself or later (`A`, `B`, `A`, `B` has two lines that count). Only the
+lines that count are counted: an argument that comes back to an earlier line is not refused for that, and has full marks when the lines that count are as many as the
+cell asks for and every step and the last line are right. Only the exact restatements are caught, up to the order of terms and factors, the sides, the plus/minus and
+the direction of an inequality: a rewrite that changes the line in a trivial way (`+0`, `4/2` for `2`, `1*x` for `x`, `x=2 or false`) is another line, and counts as a
+step. (A cell that needs a particular step asks for it with a model answer that has the step and `firstline`, or with a test of its own.)
+With `firstline=false` (the cell lets an argument start anywhere) and `final=form` (the default), an argument that already starts with the form of the model answer's
+last line, the result, is not an argument of the exercise either: it gets no marks and the message says that it starts with the result. With `final=equiv` or
+`final=none` this check is not made: such a cell does not ask for the form of the last line, and an argument that starts at the model answer's last line and comes
+to another equivalent line (the reverse chain `x^2+2*x+1`, `=(x+1)^2` against the model answer `(x+1)^2`, `=x^2+2*x+1`; `x=3 or x=-3`, `x^2=9` against `x^2=9`,
+`x=3 or x=-3`) is graded as any other argument of equivalent lines: it has the lines that it asks for. (A cell that asks for the model answer's own first line
 with `firstline`, the default for a model answer of two lines or more, cannot start at the result.) The verdict of such an answer has `short: true` and a `reason`: `few` (fewer
-lines than `minlines`), `repeat` (lines that only repeat the line before them) or `start` (the argument starts with the result); the widget has a message for each.
+lines than `minlines`), `repeat` (lines that only repeat a line before them) or `start` (the argument starts with the result); the widget has a message for each.
 A model answer is read in the same way: a build stops for a model answer with lines that repeat, see "The model answer at the build".
 
 The check of the last line is by form because the first line of a correct argument is equivalent to its last: with every check by equivalence, an answer that
@@ -111,7 +119,7 @@ empty answer is not graded, and the build stops if a cell asks for it. A model a
 neither of these two. (A cell that did not say asked for neither before this check was added: a one-line answer, the result alone, had full marks.) The options of the
 cell are only read by the cell: a STACK question of a card has its own response tree and its own options.
 
-The lines that count are found by the program `formProgram` of the engine: it compares each line with the one before it by form, with the same normalisation as the
+The lines that count are found by the program `formProgram` of the engine: it compares each line with every line that counts before it, by form, with the same normalisation as the
 last line. A comparison that fails (the comparison of STACK raises an error for a line) is read as "the same line", so that a line that cannot be compared is not a step.
 
 If STACK's answer test itself fails on an answer that the input admitted (a fault of the test, not of the lines), the answer has no marks and the cell says
@@ -127,8 +135,9 @@ A model answer that no learner could answer in full is an author's error, and a 
 * a **cell** of math-exercise: `native/equiv-build-check.mjs`, run with node by the Lua filter once per page, starts one Maxima session and, for every cell, validates the
   model answer as the cell's input and grades it against itself (`selfCheck` of the engine, with the options of the cell): it must have full marks. The build stops with the
   name of the cell and the reason: STACK does not take the model answer as input (the line and the message), it has fewer lines that count than `minlines`, it starts with its own
-  last line under `firstline=false`, a step does not follow (STACK's `ATEquiv`), or its last line is not its own last line in form. Without node 20 or later the build stops
+  last line under `firstline=false` and `final=form`, a step does not follow (STACK's `ATEquiv`), or its last line is not its own last line in form. Without node 20 or later the build stops
   with a message that says so (`MATH_EXERCISE_NODE` names the node to use); a build that cannot check a model answer is not a build that has checked it.
+  The check costs about 15 seconds for the first cell of a page (the start of the Maxima session) and about 3 to 4 seconds for each further cell (six cells took 36 seconds).
 
 | Part | Where it comes from |
 |---|---|
