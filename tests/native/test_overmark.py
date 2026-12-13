@@ -378,3 +378,11 @@ def test_the_arguments_of_a_test_are_printed_without_being_evaluated_again(tmp_p
         assert 'error' not in record, (name, record)
         # the answers 0 and 1 of ans1 are given as the question is written, and the engine shows why: no test reads ans1
         assert [(o['input'], o['answer'], o['reason']) for o in record['tests']['overmark']['asAuthored']] == [('ans1', '0', 'input-not-read'), ('ans1', '1', 'input-not-read')], (name, record)
+
+
+def test_the_trace_is_made_while_the_tree_has_simp_off_after_a_test_that_leaves_it_off(tmp_path):
+    # The tree sets simp off before it calls a test, LowestTerms leaves it off, and the wrapper prints the arguments in that state: the trace has to be made (the stop names the test
+    # that said true) and not fail with "could not be traced". A stop is the result of every trace that fails too, so the message is what is looked at.
+    record = built(tmp_path, [input_xml('ans1', '5')], [tree('p', [node(0, 'LowestTerms', 'ans1', 'ans1', T, F)])])
+    error = record.get('error', '')
+    assert 'LowestTerms of node 0 of p returned true for it' in error and 'could not be traced' not in error, record
