@@ -28,8 +28,9 @@ concurrency:
 # job that writes them (native-question-evidence-*).
 jobs:
   # The PHP parity tests are the long block (about 46 minutes in one process);
-  # the files are spread over the shards of the matrix. Every file of the old
-  # step is in exactly one shard.
+  # the files are spread over the shards of the matrix (about 10 to 12 minutes
+  # each; a shard prints the durations of its slowest tests to balance them).
+  # Every file of the old step is in exactly one shard.
   parity:
     name: STACK PHP parity (${{ matrix.shard.name }})
     runs-on: ubuntu-24.04
@@ -38,16 +39,14 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - name: engine
-            files: tests/native/test_php_parity_engine.py
-          - name: units
-            files: tests/native/test_php_parity_units.py
-          - name: batch 3
-            files: tests/native/test_php_parity_batch3.py
-          - name: inputs
+          - name: inputs, choice, text, Parsons
             files: tests/native/test_php_parity_frontend.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py
-          - name: runtime, equivalence
-            files: tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_batch9.py tests/native/test_learner_faults.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py
+          - name: units, options, teacher code
+            files: tests/native/test_php_parity_units.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py
+          - name: engine, batch 3, learner faults
+            files: tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_learner_faults.py
+          - name: batch 9, equivalence
+            files: tests/native/test_php_parity_batch9.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py
     steps:
       - uses: actions/checkout@v4
         with:
