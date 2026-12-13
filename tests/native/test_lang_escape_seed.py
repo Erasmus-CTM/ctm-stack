@@ -3,7 +3,7 @@
 F14. STACK collects the languages that the question text writes in [[lang]] blocks, and picks one for the learner (stack_multilang::pick_lang): the learner's language
 if the text uses it, otherwise `other`, otherwise the first language used; a text with no [[lang]] block is `en`. The learner's language is the language of the page.
 F15. The build refuses a text that writes \\href, \\style, \\def, ... in a question, inside [[escape]] too (both forms).
-F16. STACK binds stack_seed to the seed of the variant right after stack_randseed. A learner may not write it.
+F16. The engine binds stack_seed to the seed of the variant right after stack_randseed. A learner may not write it.
 Needs the staged runtime (CTM_STACK_NATIVE_PACKAGE) and CTM_CHECKERS_FOLDER, like test_php_parity_engine.py."""
 import os
 from pathlib import Path
@@ -106,6 +106,21 @@ SPLIT = {
     'in-lang': r'[[lang code="en"]]\(\hr[[escape]]ef{javascript:1}{x}[[/escape]]\)[[/lang]]',
     'two-comments': r'\(\h[[comment]]a[[/comment]]r[[comment]]b[[/comment]]ef{javascript:1}{x}\)',
     'style-comment': r'\(\sty[[comment]]z[[/comment]]le{background:red}{x}\)',
+    # a block that is shown only sometimes joins the text before it and the text after it with each of its branches, and with none
+    'if-else': r'\([[if test="true"]]\hr[[else]]zz[[/if]]ef{javascript:window.__p=1}{x}\)',
+    'if-elif': r'\([[if test="true"]]\hr[[elif test="false"]]q[[/if]]ef{javascript:window.__p=1}{x}\)',
+    'if-else-branch': r'\(\hr[[if test="true"]]ef{javascript:1}{x}[[else]]zz[[/if]]\)',
+    'else-branch': r'\(\hr[[if test="true"]]zz[[else]]ef{javascript:1}{x}[[/if]]\)',
+    'elif-branch': r'\(\hr[[if test="true"]]zz[[elif test="false"]]ef{javascript:1}{x}[[else]]yy[[/if]]\)',
+    'if-without-else': r'\(\hr[[if test="true"]]zz[[/if]]ef{javascript:window.__p=1}{x}\)',
+    'comment-in-if': r'\(\hr[[if test="true"]][[comment]]c[[/comment]][[/if]]ef{javascript:window.__p=1}{x}\)',
+    'lang-split': r'\(\hr[[lang code="fi"]]x[[/lang]]ef{javascript:window.__p=1}{x}\)',
+    'lang-across': r'[[lang code="en"]]\(\hr[[/lang]][[lang code="en"]]ef{javascript:window.__p=1}{x}\)[[/lang]]',
+    # [[define]] writes nothing: the text on both sides of it is one text
+    'define-split': r'\(\hr[[define a="1"/]]ef{javascript:window.__p=1}{x}\)',
+    'define-in-if': r'\(\hr[[if test="true"]][[define a="1"/]][[/if]]ef{javascript:window.__p=1}{x}\)',
+    'hint-body': r'[[hint title="t"]]\(\hr[[comment]]x[[/comment]]ef{javascript:window.__p=1}{x}\)[[/hint]]',
+    'def-split': r'\(\d[[comment]]x[[/comment]]ef\x{1}\)',
 }
 
 
@@ -116,7 +131,8 @@ def test_a_command_written_across_the_nodes_of_a_text_is_refused_as_one_written_
 
 
 def test_a_text_that_only_looks_split_still_builds(tmp_path):
-    for number, text in enumerate((r'\(\hr[[comment]]z[[/comment]]x\)', r'\(\text{h}[[escape]]ref[[/escape]]\)', r'\(a[[todo]]q[[/todo]]b\)', r'{@x@}\hr {@x@}ef', r'\(\hr{@x@}ef\)')):
+    for number, text in enumerate((r'\(\hr[[comment]]z[[/comment]]x\)', r'\(\text{h}[[escape]]ref[[/escape]]\)', r'\(a[[todo]]q[[/todo]]b\)', r'{@x@}\hr {@x@}ef', r'\(\hr{@x@}ef\)',
+                                     r'\(\hr[[if test="true"]]x[[else]]y[[/if]]e\)', r'\(\h[[if test="true"]]a[[elif test="false"]]b[[else]]c[[/if]]r\)', r'\(\hr[[define a="1"/]]x\)', r'\(a[[if test="true"]]\hr[[/if]]{@x@}ef\)')):
         build(tmp_path / str(number), text)
 
 

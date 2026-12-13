@@ -81,9 +81,10 @@ export function languagesUsed(text){
 export function pickLanguage(languages,current){
   const learner=String(current||'en').trim().toLowerCase().replace(/-/g,'_');
   if(languages.includes(learner))return learner;
-  const base=learner.length===5&&learner[2]==='_'?learner.slice(0,2):null;
-  if(base&&languages.includes(base))return base;
-  const primary=base||learner;
+  // a tag that is not in the list loses its last subtag until one is (zh_hant_tw, zh_hant, zh)
+  const parts=learner.split('_');
+  for(let length=parts.length-1;length>=1;length--)if(languages.includes(parts.slice(0,length).join('_')))return parts.slice(0,length).join('_');
+  const primary=parts[0];
   const norwegian=primary==='no'?['nb']:['nb','nn'].includes(primary)?['no']:[];
   const alias=norwegian.find(code=>languages.includes(code));
   if(alias)return alias;
@@ -97,8 +98,8 @@ export function compileIR(question,{includes={},language='en'}={}){
   inputs.forEach(n=>teacher.state.inputs.add(n));
   // The names the question binds decide whether e and i are the constants %e and %i in this question.
   teacher.prescan([question.variables,...question.prts.map(p=>p.feedbackvariables)]);
-  // The question's option complexno decides it too (make_complexJ of the STACK library): `i` binds i to %i, and `j`, `symi` and `symj` kill i, so that i is
-  // a plain variable in the author's code as it is in a learner's answer (question-engine.js: learnerSource). `j` binds the name j to %i in the session.
+  // The question's option complexno decides it too: the engine's session runs make_complexJ(option), under which `i` is %i, and under `j`, `symi` and `symj` i is a plain
+  // variable, in the author's code as in a learner's answer (question-engine.js: learnerSource). Under `j` the name j is %i in the session.
   if(['j','symi','symj'].includes(question.options?.complexno))teacher.state.noMap.add('i');
   const variables=keyval(question.variables,'question/variables',true,'question');
   // The statements that must run before the program is read (ordergreat, orderless, stack_reset_vars), qv first.
@@ -123,25 +124,59 @@ export function compileIR(question,{includes={},language='en'}={}){
     if(typeof source!=='string'||source.length>200000)fail(where,'CASText exceeds its text bound');
     if(source==='')return '""';
     let tree;try{tree=castextParser.parse(source);}catch(error){fail(where,'unsupported CASText syntax: '+error.message);}
-    // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, or with a comment or a todo
-    // block between its letters), so the writing and defining commands are looked for in the static text of each run of siblings as it is joined. A block that writes a value
-    // when the question runs (an expression, an input, a board) stops the run: what a value writes is the page's to refuse (ctm-stack.js, CTMStackMathGuard), as tests/native_card_php_parity.py checks.
+    // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, with a comment or a todo
+    // block between its letters, or with a [[define]] block, which writes nothing), and a block that is shown only sometimes (each branch of [[if]], [[elif]] and [[else]], an [[if]]
+    // without [[else]], a [[lang]] block, a [[foreach]] that runs no or several times) decides what the text before it and the text after it are joined with. So the writing and defining
+    // commands are looked for in every way that the static text can be joined: the walk keeps the set of the texts that can have been written so far (the last 128 characters of each,
+    // white space collapsed: the commands are found by what is written before the point of the join). A block that writes a value when the question runs (an expression, an input, a board)
+    // stops the run: what a value writes is the page's to refuse (ctm-stack.js, CTMStackMathGuard), as tests/native_card_php_parity.py checks.
     const unsafeAcross=nodes=>{
-      let run='';
-      const flush=()=>{const found=UNSAFE_TEX.exec(run);run='';return found?found[0]:null;};
-      const walk=list=>{
-        for(const n of list||[]) {
-          if(n.kind==='CTPRaw'){run+=n.value;continue;}
-          if(n.kind!=='CTPBlock'){const found=flush();if(found)return found;continue;}
-          if(n.name==='comment'||n.name==='todo')continue;
-          if(n.name==='escape'){run+=n.params?.value?String(n.params.value.value):String(n.children?.[0]?.value??'');continue;}
-          if(n.name==='hint'&&n.params?.title)run+=String(n.params.title.value)+'\u0000';
-          if(['latex','raw','define','jsxgraph','parsons'].includes(n.name)){const found=flush();if(found)return found;continue;}
-          const found=walk(n.children);if(found)return found;
+      const TAIL=128,LIMIT=2048;
+      let found=null,overflow=false;
+      const join=(runs,text)=>{
+        const out=new Set();
+        for(const run of runs) {
+          const joined=(run+text).replace(/\s+/g,' ');
+          const hit=UNSAFE_TEX.exec(joined);
+          if(hit&&!found)found=hit[0];
+          out.add(joined.slice(-TAIL));
         }
-        return null;
+        return out;
       };
-      return walk(nodes)||flush();
+      const union=sets=>{const out=new Set();for(const set of sets)for(const run of set)out.add(run);if(out.size>LIMIT)overflow=true;return out;};
+      const fresh=()=>new Set(['']);
+      const walk=(list,runs)=>{
+        for(const n of list||[]) {
+          if(found||overflow)return runs;
+          if(n.kind==='CTPRaw'){runs=join(runs,n.value);continue;}
+          if(n.kind!=='CTPBlock'){runs=fresh();continue;}
+          if(['comment','todo','define'].includes(n.name))continue;
+          if(n.name==='escape'){runs=join(runs,n.params?.value?String(n.params.value.value):String(n.children?.[0]?.value??''));continue;}
+          if(['latex','raw','jsxgraph','parsons'].includes(n.name)){runs=fresh();continue;}
+          if(n.name==='hint'&&n.params?.title)runs=join(runs,String(n.params.title.value)+'\u0000');
+          if(n.name==='if') {
+            // the children of the branches are in one list; ` branch lengths` says how many belong to each (a branch for each test, and the [[else]] when there is one)
+            const lengths=Array.isArray(n.params?.[' branch lengths'])?n.params[' branch lengths']:[(n.children||[]).length];
+            const tests=Array.isArray(n.params?.test)?n.params.test.length:1;
+            const branches=[];let at=0;
+            for(const length of lengths){branches.push((n.children||[]).slice(at,at+length));at+=length;}
+            const results=branches.map(branch=>walk(branch,runs));
+            if(lengths.length<=tests)results.push(runs);
+            runs=union(results);continue;
+          }
+          if(n.name==='lang'){runs=union([runs,walk(n.children,runs)]);continue;}
+          if(n.name==='foreach') {
+            const results=[runs];let current=runs;
+            for(let round=0;round<3;round++){current=walk(n.children,current);results.push(current);}
+            runs=union(results);continue;
+          }
+          runs=walk(n.children,runs);
+        }
+        return runs;
+      };
+      walk(nodes,fresh());
+      if(overflow&&!found)fail(where,'the text can be joined in too many ways for the check of the TeX commands across blocks: split it into shorter texts');
+      return found;
     };
     const spanning=unsafeAcross(tree?.children||[]);
     if(spanning)fail(where,'the text writes the TeX command '+spanning+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');

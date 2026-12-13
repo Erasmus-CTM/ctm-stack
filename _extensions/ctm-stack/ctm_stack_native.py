@@ -98,7 +98,14 @@ class NativeBackend:
             checker_value=float(options.get('checker-value',1)),tests=tests,files_out=self.files)
         # `#| accept-overmark: [ans1=0, ans1=1]` on the card: these answers may score full marks through an answer test (a question that is a demonstration of a
         # binding and grades nothing). The question stays as written; the build records the answers. Only the answers that are named are accepted.
-        if 'accept-overmark' in options:question['accept_overmark']=accepted_overmarks(options['accept-overmark'])
+        if 'accept-overmark' in options:
+            accepted=accepted_overmarks(options['accept-overmark'])
+            # an answer of an input that the question does not have would never be probed: the option names nothing, and the card says so
+            inputs={item['name'] for item in question.get('inputs',[])}
+            unknown=sorted({item.split('=')[0] for item in accepted}-inputs)
+            if unknown:
+                raise VariantError('accept-overmark names '+', '.join(unknown)+', which '+('is not an input' if len(unknown)==1 else 'are not inputs')+' of the question (its inputs: '+(', '.join(sorted(inputs)) or 'none')+')')
+            question['accept_overmark']=accepted
         self.source_question=question
         self._open(question)
         return question

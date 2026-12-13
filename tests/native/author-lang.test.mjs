@@ -25,7 +25,12 @@ test('the language is the learner\'s if the text uses it, otherwise other, other
   assert.equal(pickLanguage(['fi', 'sv'], undefined), 'fi');
   assert.equal(pickLanguage(['en', 'fi'], undefined), 'en');
   assert.equal(pickLanguage(['fi', 'en'], 'EN'), 'en');
-  assert.equal(pickLanguage(['fi', 'sv'], 'sv_SE_x'), 'fi');          // only a five-letter locale loses its region
+  assert.equal(pickLanguage(['fi', 'sv'], 'sv_SE_x'), 'sv');          // a tag loses its last subtag until one of the languages of the text is left
+  assert.equal(pickLanguage(['zh', 'en'], 'zh-Hant-TW'), 'zh');       // zh_hant_tw, then zh_hant, then zh
+  assert.equal(pickLanguage(['zh_hant', 'zh', 'en'], 'zh-Hant-TW'), 'zh_hant');
+  assert.equal(pickLanguage(['zh', 'zh_tw', 'en'], 'zh-Hant-TW'), 'zh');
+  assert.equal(pickLanguage(['zh_hant_tw', 'zh', 'en'], 'zh-Hant-TW'), 'zh_hant_tw');
+  assert.equal(pickLanguage(['fi', 'en', 'other'], 'zh-Hant-TW'), 'other');
 });
 
 test('Moodle\'s code for Norwegian Bokmal is no: a page in nb or nn takes the no blocks, a page in no takes the nb blocks, before other', () => {
