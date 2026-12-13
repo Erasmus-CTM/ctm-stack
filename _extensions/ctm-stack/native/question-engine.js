@@ -347,7 +347,7 @@
       if (text === 'EMPTYANSWER') return '';
       return listToArray(text).map(item => {
         const line = item.trim(), prefix = /^stackeq\(([\s\S]*)\)$/.exec(line), let_ = /^stacklet\(([^,()]+),([\s\S]*)\)$/.exec(line);
-        return prefix ? '= ' + written(prefix[1].trim()) : let_ ? 'let ' + written(let_[1].trim()) + '=' + written(let_[2].trim()) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line));
+        return prefix ? '= ' + written(prefix[1].trim(), undefined, complexno) : let_ ? 'let ' + written(let_[1].trim(), undefined, complexno) + '=' + written(let_[2].trim(), undefined, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, undefined, complexno));
       }).join('\n');
     }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
@@ -935,7 +935,7 @@
           // admitted by the shared admission, written from the admitted trees only (equiv-engine.js).
           const options = input.inputoptions || {};
           const result = equivLib().admit(this.admission, answers[input.name], {insertstars:input.insertstars, questionVariables, authorNames, forbiddenWords:input.forbiddenWords || [],
-            allowedWords:input.allowedWords || [], comments:phpTruthy(options.comments), forbidfloat:input.forbidfloat});
+            allowedWords:input.allowedWords || [], comments:phpTruthy(options.comments), forbidfloat:input.forbidfloat, complexno});
           if (result.status === 'blank') {
             // An empty answer is no answer, or, with the option allowempty, the answer EMPTYANSWER (as a text input's).
             if (phpTruthy(options.allowempty)) admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',empty:true,emptyAnswer:true};

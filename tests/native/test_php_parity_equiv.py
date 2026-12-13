@@ -32,8 +32,6 @@ pytestmark = [needs_php, needs_bundle]
 MESSAGES = re.compile(r'(You seem to be missing|Illegal spaces|Forbidden)')
 # The reasons for which the native admission accepts a line that STACK refuses (the others are refused by both; docs/equiv-input.md lists them):
 NATIVE_ACCEPTS = [
-    # the one filter that the engine does not port (025_no_trig_power); the shared admission of every input has the same gap
-    ('the power of a trigonometric function', lambda text, was: 'power of a trig function' in was),
     # with the insertion of stars (insertstars 5) a word that is an operator in STACK's grammar, left without its right-hand side (`x and`), is read as a
     # name between stars (x*and); the shared admission of every input reads it so
     ('an operator word without an operand', lambda text, was: re.search(r'received "(and|or|nand|nor|xor|xnor|implies)"', was) is not None),
@@ -151,12 +149,15 @@ def unlisted_acceptances(verdict):
 
 
 def test_the_direction_check_sees_a_line_that_native_accepts_and_stack_refuses():
-    listed = ('c', 'x^2', 'Forbidden: power of a trig function sin', 'x^2', False)
-    operator = ('c', 'x and', 'Expected "(", received "and".', 'x*and', False)
+    listed = ('c', 'x and', 'Expected "(", received "and".', 'x*and', False)
+    operator = ('c', 'x or', 'Expected "(", received "or".', 'x*or', False)
+    trig = ('c', 'cos^2 x', 'Forbidden: power of a trig function cos', 'cos^2*x', False)
     unlisted = ('c', '1e10', 'Forbidden function: displaysci.', '1e10', False)
     refused_by_native = ('c', 'x+"a"', 'x+"a"', 'A text in quotes ...', True)
     assert unlisted_acceptances([listed, operator, refused_by_native]) == []
     assert unlisted_acceptances([listed, unlisted, operator]) == [('c', '1e10', 'Forbidden function: displaysci.')]
+    # the power of a trigonometric function is refused by the native admission now: a line of it that was accepted would be no listed difference
+    assert unlisted_acceptances([listed, trig]) == [('c', 'cos^2 x', 'Forbidden: power of a trig function cos')]
 
 
 def classify(verdict):

@@ -374,6 +374,6 @@ def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
     found = []
     for path in sorted(HERE.glob('test_php_parity*.py')):
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
-            if re.search(r'\b' + counter + r'\b', line) or (marker in line and ('not in expected' in line or 'continue' in line or 'limits[' in line)):
+            if re.search(r'\b' + counter + r'\b', line) or (marker in line and re.search(r'not in expected|continue|limits\[|lambda[^:]*:.*\sin\s|\bin was\b', line)):
                 found.append((path.name, number, line.strip()))
     assert not found, found
