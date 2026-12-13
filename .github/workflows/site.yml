@@ -24,6 +24,7 @@ jobs:
   dependencies:
     name: CTM Assessment commits (pins, review refs)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       ctm-checkers: ${{ steps.refs.outputs.ctm-checkers }}
     steps:
