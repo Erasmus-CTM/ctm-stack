@@ -39,9 +39,9 @@
   const calls = new Set(('sqrt sin cos tan sec csc cot sinh cosh tanh sech csch coth exp log abs ' +
     'asin acos atan asec acsc acot asinh acosh atanh asech acsch acoth gcd mod matrix').split(' '));
   const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['%i','%i']]);
-  // The name that a learner (and a teacher) writes for the imaginary unit, by the question's option complexno (make_complexJ of stackmaxima.mac):
-  // `i` binds i to %i and `j` binds j to %i and kills i (so that i is a plain variable); `symi` and `symj` kill i and bind no name: the unit is
-  // written %i, and i and j are plain variables. A name that the option does not bind is read as typed.
+  // The name that a learner (and a teacher) writes for the imaginary unit, by the question's option complexno (the session runs make_complexJ(option)):
+  // under `i` the name i is %i; under `j` the name j is %i and i is a plain variable; under `symi` and `symj` the unit is written %i, and i and j are
+  // plain variables. A name that the option does not bind is read as typed.
   const UNIT_NAME = {i: 'i', j: 'j', symi: null, symj: null};
   const unitName = complexno => { if (!Object.hasOwn(UNIT_NAME, complexno)) throw fault('Unsupported question option complexno: ' + complexno); return UNIT_NAME[complexno]; };
   // Convert native display vocabulary, preserving quoted string contents.

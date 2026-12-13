@@ -1,8 +1,8 @@
 """The question option `complexno`: how a learner's and a teacher's `i` and `j` are read, against a stock Maxima that loads the unchanged STACK library.
 
-STACK's stackmaxima.mac (`make_complexJ`, run before each CAS session with the question's option) gives the names as follows. `i` binds i to %i. `j` binds j to
-%i and kills i, so that i is a plain variable. `symi` and `symj` kill i and bind no name: the imaginary unit is written %i, and i and j are plain variables. The
-engine must read a learner's text, and write a teacher's answer and the test inputs, by the same rule: the answer R+i*w*L is not the model answer R+j*w*L when the
+The engine runs `make_complexJ(option)` of the library in its session, and reads the names as follows. Under `i` the name i is %i. Under `j` the name j is %i
+and i is a plain variable. Under `symi` and `symj` the imaginary unit is written %i, and i and j are plain variables. The oracle of this test is a stock Maxima that
+loads the library and runs the same call. The engine must read a learner's text, and write a teacher's answer and the test inputs, by the same rule: the answer R+i*w*L is not the model answer R+j*w*L when the
 question's option is j, and the preview shows i. Needs `maxima` on PATH, STACK's source (CTM_STACK_SOURCE) and the staged runtime (CTM_STACK_NATIVE_PACKAGE)."""
 import os
 from pathlib import Path

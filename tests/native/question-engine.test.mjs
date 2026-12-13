@@ -226,7 +226,7 @@ test('the message of the filter 210 stays with a number input that Maxima says i
   assert.equal(validation.inputs.n.feedback, notice + ' This input expects a number.');
 });
 
-test('the name of the imaginary unit follows the question option complexno (make_complexJ): i binds i, j binds j, symi and symj bind none', () => {
+test('the name of the imaginary unit follows the question option complexno (make_complexJ): under i the name i is the unit, under j the name j is, under symi and symj none is', () => {
   const tree = name => ({kind: 'binary', value: '*', children: [{kind: 'name', value: name, children: []}, {kind: 'name', value: 'R', children: []}]});
   // learner's (and teacher's) names: only the name that the option binds is the unit
   const wanted = {i: {i: '%i', j: 'j', '%i': '%i'}, j: {i: 'i', j: '%i', '%i': '%i'}, symi: {i: 'i', j: 'j', '%i': '%i'}, symj: {i: 'i', j: 'j', '%i': '%i'}};

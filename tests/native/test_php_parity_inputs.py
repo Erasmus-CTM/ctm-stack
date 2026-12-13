@@ -265,7 +265,8 @@ def test_every_name_that_a_learner_may_call_is_one_that_stacks_student_policy_al
 TRIG_POWER_TEXTS = ['sin^2(x)', 'sin^-2(x)', '2sin^2(x)', '3 sin^2(x)', 'sin^y(x)', 'x^sin^y(x)', 'cos^2(x)+tan^2(x)', 'cos^2(x)+cos^2(y)', 'sin^2(x)+1',
                     'sin^2(x)=1-cos^2(x)', 'sinh^2(x)', 'sec^2(x)', 'sin^2(x)/y', 'sin^2(x)^2', 'sin^2(x)*y', 'sin^(2)(x)', 'sin^2 (x)', 'sin^y(x)^2',
                     'sin^y(x)(z)', 'sin^y(x) (z)', 'sin^y(x)!', 'sin^y(x) and z', 'not sin^2(x)', 'not sin^y(x)', 'sin**2(x)', 'sin**y(x)',
-                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)', 'sin[1]^2(x)', 'sin [1]^2(x)', 'sin[x]^2(x)', 'sin[1]^y(x)']
+                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)', 'sin[1]^2(x)', 'sin [1]^2(x)', 'sin[x]^2(x)', 'sin[1]^y(x)',
+                    'sin^(cos^y(x))^2(z)']
 
 
 def test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode(tmp_path):
@@ -313,15 +314,30 @@ def python_reader(cases):
     return json.loads(out.stdout)
 
 
+# PHP admits these (text, insertstars) and the Python reader refuses them: a name followed by a bracket in the modes that split a name into letters, and the factorial.
+KNOWN_PYTHON_REFUSALS = {
+    ('3  x(sin/ h2)', 5), ('ab(pix)', 2), ('ab(pix)', 5),
+    ('not sin^y(x)', 2), ('not sin^y(x)', 5), ('sin**y(x)', 2),
+    ('sin**y(x)', 5), ('sin[1]^y(x)', 2), ('sin[1]^y(x)', 5),
+    ('sin^y(x) and z', 2), ('sin^y(x) and z', 5), ('sin^y(x)(z)', 2),
+    ('sin^y(x)(z)', 5), ('sin^y(x)**2', 2), ('sin^y(x)**2', 5),
+    ('sin^y(x)[1]', 2), ('sin^y(x)[1]', 5), ('sin^y(x)^2', 2),
+    ('sin^y(x)^2', 5), ('x2 t(abc* 2)', 5),
+    ('sin^y(x)!', 2), ('sin^y(x)!', 5), ('sin^y(x)!', 7)}
+
+
 PYTHON_EXTENDED = ['sin**2(x)', 'sin**y(x)', 'not sin^2(x)', 'not sin^y(x)', 'sin^y(x)(z)', 'sin^y(x)[1]', 'sin^y(x)^2', 'sin^y(x)**2', 'sin^y(x) and z']
 
 
 def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
     """The Python reader answers the learners of `cas: sympy` cards, so its verdict and its messages are PHP's too, over the same answers and every mode as the
-    native sweep above. Two limits are declared: a user function (`f(x)`, which STACK reads as a call and the Python grammar refuses with `Function f is not allowed`)
-    and a character that its grammar has no token for (`!`). Of the messages, the sentences about the power of a trigonometric function and the text with the stars
-    that the reader inserted (`Perhaps you meant to type ...`) are compared exactly; the other messages are not (the Python reader and the PHP CAS each give messages about forbidden names,
-    or about the brackets that follow a trigonometric function, that the other does not)."""
+    native sweep above. The verdict of every case is compared. The messages of the cases that both refuse are compared in two parts only: the sentences about the power of a
+    trigonometric function and the text with the stars that the reader inserted (`Perhaps you meant to type ...`); the other messages are not (the Python reader and the PHP CAS
+    each give messages about forbidden names, or about the brackets that follow a trigonometric function, that the other does not).
+    The one known difference of the verdict is listed below, case by case (KNOWN_PYTHON_REFUSALS): PHP admits these answers and the Python reader refuses them. In the modes that split a
+    name into letters (insertstars 2 and 5) a name followed by a bracket (`ab(pix)`, `sin^y(x)^2`: y is followed by the bracket) is read by PHP as the product of the letters and the
+    bracket, and the Python grammar reads it as the call of a function that it does not know (`Function ab is not allowed`); and the grammar has no token for `!`
+    (`sin^y(x)!`). The test fails when a case leaves the list or enters it."""
     texts = sorted(set(student_texts(300) + TRIG_POWER_TEXTS + PYTHON_EXTENDED))
     cases = [{'kind': 'x', 'text': text, 'mode': mode} for text in texts for mode in range(8)]
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
@@ -330,18 +346,24 @@ def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
     squash = lambda text: ''.join(normal(text).split())
     sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
     hints = lambda text: re.findall(r'Perhaps you meant to type (.*?)\.(?= [A-Z]|$)', normal(text))     # the text with the stars that the reader inserted
+    differences = set()
     for case, expected, (status, message) in zip(cases, reference, ours):
         assert status != 'unsupported', (case, message)
-        if status == 'invalid' and message.startswith(('Function ', 'Unexpected character')):
-            continue                                     # the declared limits
+        if expected['valid'] and status == 'invalid':
+            assert message.startswith(('Function ', 'Unexpected character')), (case, message)
+            differences.add((case['text'], case['mode']))                   # the known difference of the verdict, case by case
+            continue
         assert expected['valid'] == (status == 'admitted'), (case, expected, status, message)
         compared += 1
+        if status == 'invalid' and message.startswith(('Function ', 'Unexpected character')):
+            continue                                     # both refuse; this message of the Python reader has no counterpart in PHP's
         if status == 'admitted':
             continue
         assert sentences(expected['errors']) == sentences(message), (case, expected['errors'], message)
         refused += 'power of a trig function' in expected['errors']
         hinted += bool(hints(expected['errors']))
         assert [squash(h) for h in hints(expected['errors'])] == [squash(h) for h in hints(message)], (case, expected['errors'], message)
+    assert differences == KNOWN_PYTHON_REFUSALS, (sorted(differences - KNOWN_PYTHON_REFUSALS), sorted(KNOWN_PYTHON_REFUSALS - differences))
     assert compared > 2500 and refused > 100 and hinted > 100, (compared, refused, hinted)
 
 
