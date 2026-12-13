@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 # A newer push to a pull request supersedes the run still going for it; runs on
-# main and manual runs are never cancelled.
+# main (push, publish) are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -55,7 +55,7 @@ jobs:
 
   site:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,29 +77,102 @@ jobs:
       - run: python scripts/fetch-examples.py
       - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      # The render (Quarto with Maxima in Node, most of the time of this job) is
+      # in this step: the tests of the rendered pages run on its output.
       - run: python -m pytest -q tests
-      - run: python -m playwright install --with-deps chromium firefox webkit
-      - name: STACK browser checks in Chromium, Firefox and WebKit
-        run: |
-          for browser in chromium firefox webkit; do
-            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
-            # The PHP-parity card tests must run, not skip.
-            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/native_card_php_parity.py > "$RUNNER_TEMP/php-parity-card-$browser.txt" || { cat "$RUNNER_TEMP/php-parity-card-$browser.txt"; exit 1; }
-            cat "$RUNNER_TEMP/php-parity-card-$browser.txt"
-            if grep -q SKIPPED "$RUNNER_TEMP/php-parity-card-$browser.txt"; then echo "::error::a STACK PHP parity card test was skipped"; exit 1; fi
-          done
+      # The tested site: the publish job takes it as it is, and the browser job
+      # runs the browser files of each browser against it.
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: browser-ui-example
-          path: test-results/example.png
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: always()  # also after failed browser checks, to inspect the page; publish still needs this job to pass
+        if: always()  # also after a failed test, to inspect the pages; publish still needs every job to pass
         with:
           name: site-html
           path: _site/
           if-no-files-found: error
+
+  # The browser files of the site, in a job per browser (and in parallel), on the
+  # site that the site job rendered and tested (CTM_STACK_REUSE_SITE: the render
+  # of that project is not repeated). They also render and serve their own
+  # fixture projects.
+  browser:
+    name: STACK browser checks (${{ matrix.browser }})
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (pins, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - run: pip install -r requirements-dev.txt
+      - run: python scripts/fetch-examples.py
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      - name: The site that the site job rendered and tested
+        uses: actions/download-artifact@v4
+        with:
+          name: site-html
+          path: _site
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: STACK browser checks in ${{ matrix.browser }}
+        run: CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-ui-example-${{ matrix.browser }}
+          path: test-results/example.png
+          if-no-files-found: ignore
+
+  # The native card against PHP's parity, in each browser. It builds a one-page
+  # project of its own, so it does not wait for the site (nor use it). A test that
+  # is skipped fails the job.
+  card-php-parity:
+    name: STACK PHP parity of the native card (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (pins, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - run: pip install -r requirements-dev.txt
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: The PHP-parity card tests must run, not skip
+        run: |
+          CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -q -rs tests/native_card_php_parity.py > "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt" || { cat "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"; exit 1; }
+          cat "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"; then echo "::error::a STACK PHP parity card test was skipped"; exit 1; fi
 
   # What the text of a question can do on the page that holds it, in each browser, in a job of its own (and in parallel): the TeX of a card on a page whose
   # MathJax is the page's own, and the text against the scripts of a page that Quarto builds. A test that is skipped fails the job.
@@ -168,8 +241,8 @@ jobs:
 
   publish:
     name: Publish tested site and compliance report together
-    needs: [site, browser-safety, compliance]
-    if: github.event_name == 'push' && needs.site.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
+    needs: [site, browser, card-php-parity, browser-safety, compliance]
+    if: github.event_name == 'push' && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
