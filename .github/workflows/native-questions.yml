@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run still going for it; runs on
+# main and manual runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   questions:
     name: Native compilation, review and browser cards
