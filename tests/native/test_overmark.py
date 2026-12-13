@@ -337,7 +337,7 @@ def hidden_in_the_arguments(name):
         'options-function': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '5', '6', T, F), 'f()')], 'f():=2+ans1^2;')]),
         # a second input decides through the options of a tree that reads the first
         'options-second-input': ([input_xml('ans1', '5'), input_xml('ans2', '5')], [tree('p', [with_options(node(0, 'NumAbsolute', 'ans1', '5', T, F), '1+ans2^2')])]),
-        # the quoted input: printed as its name, evaluated again by the test
+        # the quoted input: printed as its name (not evaluated again), which the walk takes for a read of the input
         'quoted-in-a-variable': (one, [tree('p', [node(0, 'GT', 'sa', '-10', T, F)], "sa:'(ans1);")]),
         'quoted-in-a-variable-false': (one, [tree('p', [node(0, 'AlgEquiv', 'sa', '100', F, T)], "sa:'(ans1);")]),
         'quoted-in-the-node': (one, [tree('p', [node(0, 'GT', "'(ans1)", '-10', T, F)])]),
@@ -366,3 +366,15 @@ def test_an_answer_that_is_read_where_the_first_two_printed_arguments_do_not_sho
     assert 'the answer 0 to ans1' in record['error'], record
     # no answer of this question is given as the question's own: nothing is recorded as as-authored
     assert 'as-authored' not in record['error'], record
+
+
+def test_the_arguments_of_a_test_are_printed_without_being_evaluated_again(tmp_path):
+    # A quoted argument whose value is an error when it is evaluated, which only the answer test's own errcatch survives. The trace prints the argument as it is: it must not stop the
+    # build with the error of a second evaluation, and the build goes on as it did before the arguments were printed (as-authored where the engine shows that, and no stop here: the
+    # input ans1 is not read by any tree, and ans2 is only compared with the teacher's answer; the test GT of the tree p is false for the quoted argument and the false branch gives the marks).
+    two = [input_xml('ans1', '5'), input_xml('ans2', '3')]
+    for name, argument in (('quoted-error', "'(first([]))"), ('control', 'first([0])')):
+        record = built(tmp_path / name, two, [tree('p', [node(0, 'GT', argument, '0', F, T)]), tree('q', [node(0, 'AlgEquiv', 'ans2', '3', T, F)])])
+        assert 'error' not in record, (name, record)
+        # the answers 0 and 1 of ans1 are given as the question is written, and the engine shows why: no test reads ans1
+        assert [(o['input'], o['answer'], o['reason']) for o in record['tests']['overmark']['asAuthored']] == [('ans1', '0', 'input-not-read'), ('ans1', '1', 'input-not-read')], (name, record)

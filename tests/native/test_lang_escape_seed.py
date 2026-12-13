@@ -143,8 +143,12 @@ PLAIN = {
     'seven-if-elif-else': ''.join('[[if test="true"]]a[[elif test="false"]]b[[else]]c[[/if]]' for k in range(7)),
     'table-of-twelve-checks': '<tr>' + ''.join('<td>[[if test="true"]]&#10003;[[else]]&#10007;[[/if]]</td>' for k in range(12)) + '</tr>',
     'forty-ifs': ''.join(IF_ELSE % k for k in range(40)),
-    # the branches write TeX commands of their own: the part that can still join (from the last backslash) is the same few texts
+    # the branches write TeX commands of their own: the part that can still join (the last backslash and its letters, at the end) is the same few texts
     'twelve-ifs-with-commands': r'\(x' + ''.join(r'[[if test="true"]]\alpha[[else]]\beta[[/if]] ' for k in range(12)) + r'\)',
+    # a command that is closed (a backslash and a symbol, not letters) is not part of what can join: the state is empty whatever the blocks after it write
+    'after-math-if-12': r'\(x\) ' + ''.join(IF_ELSE % k for k in range(12)),
+    'after-math-checks-14': r'\(x\) ' + ''.join('[[if test="true"]]+[[else]]-[[/if]]' for k in range(14)),
+    'after-math-letters-if-14': r'\(x\alpha\) ' + ''.join('[[if test="true"]]a[[else]]b[[/if]]' for k in range(14)),
 }
 
 

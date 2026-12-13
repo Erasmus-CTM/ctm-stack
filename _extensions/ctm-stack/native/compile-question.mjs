@@ -76,9 +76,11 @@ export const OTHER_ANSWERS = ['7', '-3', '2/5', 'sqrt(2)', 'zz+1', '11'];
 export const OTHER_ANSWERS_USED = 5;
 // ctm_probe_at(ATTest, s, t, ...) is ATTest(s, t, ...) with the printed value of EVERY argument (the options of the test too) added to its result:
 // [valid, result, note, feedback, string(s), string(t), ...]. The test is called first, as the tree calls it; the arguments are printed after it, in a block that sets
-// every variable that changes how Maxima prints to its default (the author's code may have set it: the variables of the question are locals of the same block).
+// every variable that changes how Maxima prints to its default (the author's code may have set it: the variables of the question are locals of the same block). An argument is printed
+// as it is, not evaluated again (makelist over the list, not map: map would evaluate each element once more, run a side effect twice and turn a quoted input into its value), so a
+// quoted input prints as its name, and the walk takes a printed name of an input for a dependence.
 const PRINT_FLAGS = ['fpprintprec:0', 'stringdisp:false', 'lispdisp:false', 'display2d:false', 'powerdisp:false', 'pfeformat:false', 'exptdispflag:true', 'sqrtdispflag:true', '%edispflag:false'];
-const PROBE_FUNCTION = 'ctm_probe_at(ctm_f,[ctm_r]):=block([ctm_v],ctm_v:apply(ctm_f,ctm_r),if listp(ctm_v) then append(ctm_v,block([' + PRINT_FLAGS.join(',') + '],map(string,ctm_r))) else ctm_v)';
+const PROBE_FUNCTION = 'ctm_probe_at(ctm_f,[ctm_r]):=block([ctm_v],ctm_v:apply(ctm_f,ctm_r),if listp(ctm_v) then append(ctm_v,block([' + PRINT_FLAGS.join(',') + '],makelist(string(ctm_r[ctm_k]),ctm_k,1,length(ctm_r)))) else ctm_v)';
 // The question with the answer tests of every response tree called through ctm_probe_at (null when the build cannot: a Python continuation, or a tree whose text is not
 // the text of this compiler). Used by the build alone: the program of the page never sees it.
 export function tracedQuestion(question) {

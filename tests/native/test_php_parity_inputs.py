@@ -371,13 +371,16 @@ def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
 def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
     """The class must stay inside the comparison: a counter, a skip or an exemption for it in a parity test is a failure.
 
-    Two checks. The lines: a counter of the class, or a line that names its message and skips, continues, filters or exempts (a rule that says `in was`, a `.find(...)` of the
-    message). The places: the message of the class is written only in the tests that compare it with PHP's, whatever a line says, so that an exemption in any other
+    Three checks. The lines: a counter of the class, or a line that names its message and skips, continues, filters or exempts (a rule that says `in was`, a `.find(...)` of the
+    message). The filters: a pattern, a membership test or a string method with the name of sin, cos or tan in its text (a pre-filter of the generated lines). The places: the message of the class is written only in the tests that compare it with PHP's, whatever a line says, so that an exemption in any other
     syntax, in any other function or at the top of a module, is found."""
     marker = 'power of a trig' + ' function'                       # (spelled in pieces so that this test does not find itself)
     counter = 'trig_' + 'power'
     comparisons = {'test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode', 'test_the_python_reader_agrees_with_php_on_what_it_reads',
                    'test_the_direction_check_sees_a_line_that_native_accepts_and_stack_refuses'}
+    names = '(?<![A-Za-z])(' + 'sin|cos|tan' + ')'                    # (in pieces, like the marker)
+    named = re.compile(names + '(?![A-Za-z])')
+    powered = re.compile(names + r'\s*(\^|\*\*|\\\^)')
     skipping = re.compile(r'not in expected|continue|limits\[|lambda[^:]*:.*\sin\s|\bin was\b|\.find\(|\.index\(|\.count\(|\bpass\b')
     found = []
     for path in sorted(HERE.glob('test_php_parity*.py')):
@@ -390,4 +393,16 @@ def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and marker in node.value and inside.get(id(node)) not in comparisons:
                 found.append((path.name, node.lineno, 'the message of the class is written outside the tests that compare it with PHP: ' + repr(inside.get(id(node)))))
+        # a pre-filter of the generated lines by the name of the functions (`re.search(r'(sin|cos|tan)\^', text)`, `'sin^' in text`, `text.find('cos**')`), whatever the line says
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == 're':
+                values, pattern = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)], named              # a pattern with the name
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {'find', 'index', 'count', 'startswith', 'endswith', 'replace', 'split', 'partition'}:
+                values, pattern = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)], powered     # a text with the name and a power
+            elif isinstance(node, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops):
+                values, pattern = [a.value for a in [node.left, *node.comparators] if isinstance(a, ast.Constant) and isinstance(a.value, str)], powered
+            else:
+                continue
+            if any(pattern.search(re.sub(r'\\.', ' ', value)) for value in values):
+                found.append((path.name, node.lineno, 'a filter on the name of a trigonometric function'))
     assert not found, found

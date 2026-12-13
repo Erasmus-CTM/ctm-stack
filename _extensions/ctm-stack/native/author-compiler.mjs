@@ -127,16 +127,16 @@ export function compileIR(question,{includes={},language='en'}={}){
     // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, with a comment or a todo
     // block between its letters, or with a [[define]] block, which writes nothing), and a block that is shown only sometimes (each branch of [[if]], [[elif]] and [[else]], an [[if]]
     // without [[else]], a [[lang]] block, a [[foreach]] that runs no or several times) decides what the text before it and the text after it are joined with. So the writing and defining
-    // commands are looked for in every way that the static text can be joined: the walk keeps the set of the texts that can have been written so far (the part of each that begins at its last backslash, within
-    // 128 characters, white space collapsed: the commands are found by what is written before the point of the join). A block that writes a value when the question runs (an expression, an input, a board)
+    // commands are looked for in every way that the static text can be joined: the walk keeps the set of the texts that can have been written so far (of each, only the last backslash and the letters after it, when they end the text, and nothing
+    // otherwise: a command is found by what is written before the point of the join). A block that writes a value when the question runs (an expression, an input, a board)
     // stops the run: what a value writes is the page's to refuse (ctm-stack.js, CTMStackMathGuard), as tests/native_card_php_parity.py checks.
     const unsafeAcross=nodes=>{
       const TAIL=128,LIMIT=2048;
       let found=null,overflow=false;
-      // What of the text so far can still be part of a command that the text after it finishes: from the last backslash (a command is a backslash and what follows it, and holds no
-      // other backslash), when that is within the window; nothing else matters, so the texts that differ before it are the same state (the number of states stays small
-      // for any number of blocks that write plain text).
-      const rest=joined=>{const at=joined.lastIndexOf('\\');return at>=0&&joined.length-at<=TAIL?joined.slice(at):'';};
+      // What of the text so far can still be part of a command that the text after it finishes: a backslash and the letters after it, at the end of the text, or nothing. That is all that
+      // UNSAFE_TEX can still extend while DEFINING_ENVIRONMENTS is empty (every command is a backslash and letters; a `\begin{environment}` is the only pattern that is not, and it
+      // would need more: author-compiler.test.mjs fails when an environment is added, to bring this back). Texts that differ before it are one state.
+      const rest=joined=>/\\[A-Za-z]*$/.exec(joined.slice(-TAIL))?.[0]??'';
       const join=(runs,text)=>{
         const out=new Set();
         for(const run of runs) {

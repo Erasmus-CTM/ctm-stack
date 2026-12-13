@@ -207,8 +207,9 @@ test('the wrapper of the trace prints every argument in a block that sets the pr
   const traced=tracedQuestion({name:'q',prts:[{name:'p',nodes:[{name:0}]}],native:{compiled:{prts:{p:{def:'x:ctm_classified_errcatch(ATAlgEquiv(a,b));'}}}}});
   const def=traced.native.compiled.prts.p.def;
   assert.match(def,/ctm_probe_at\(ctm_f,\[ctm_r\]\):=block\(\[ctm_v\],ctm_v:apply\(ctm_f,ctm_r\),if listp\(ctm_v\) then append\(ctm_v,block\(\[fpprintprec:0,stringdisp:false,/);
-  assert.match(def,/map\(string,ctm_r\)/);
-  assert.doesNotMatch(def,/string\(ctm_r\[/);
+  // each argument is printed by its place in the list: map(string,ctm_r) would evaluate the arguments once more (a side effect twice, a quoted input turned into its value)
+  assert.match(def,/makelist\(string\(ctm_r\[ctm_k\]\),ctm_k,1,length\(ctm_r\)\)/);
+  assert.doesNotMatch(def,/map\(/);
   assert.match(def,/ctm_classified_errcatch\(ctm_probe_at\(ATAlgEquiv,a,b\)\)/);
   assert.equal(OTHER_ANSWERS.slice(0,3).join(),'7,-3,2/5');
   // a rational answer, an answer that is no rational number and one that holds a name of its own
