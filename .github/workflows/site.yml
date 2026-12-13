@@ -2,7 +2,7 @@ name: Test and publish Quarto site
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main]
     paths-ignore:
       - 'docs/audits/**'
   pull_request:
@@ -12,12 +12,21 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The commits this run builds against: .github/pins.json, or for review the
   # head commit's CTM-Review-Refs trailer.
   dependencies:
     name: CTM Assessment commits (pins, review refs)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       ctm-checkers: ${{ steps.refs.outputs.ctm-checkers }}
     steps:
@@ -49,7 +58,7 @@ jobs:
 
   site:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,29 +80,102 @@ jobs:
       - run: python scripts/fetch-examples.py
       - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      # The render (Quarto with Maxima in Node, most of the time of this job) is
+      # in this step: the tests of the rendered pages run on its output.
       - run: python -m pytest -q tests
-      - run: python -m playwright install --with-deps chromium firefox webkit
-      - name: STACK browser checks in Chromium, Firefox and WebKit
-        run: |
-          for browser in chromium firefox webkit; do
-            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py || exit 1
-            # The PHP-parity card tests must run, not skip.
-            CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="$browser" python -m pytest -q -rs tests/native_card_php_parity.py > "$RUNNER_TEMP/php-parity-card-$browser.txt" || { cat "$RUNNER_TEMP/php-parity-card-$browser.txt"; exit 1; }
-            cat "$RUNNER_TEMP/php-parity-card-$browser.txt"
-            if grep -q SKIPPED "$RUNNER_TEMP/php-parity-card-$browser.txt"; then echo "::error::a STACK PHP parity card test was skipped"; exit 1; fi
-          done
+      # The tested site: the publish job takes it as it is, and the browser job
+      # runs the browser files of each browser against it.
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: browser-ui-example
-          path: test-results/example.png
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: always()  # also after failed browser checks, to inspect the page; publish still needs this job to pass
+        if: always()  # also after a failed test, to inspect the pages; publish still needs every job to pass
         with:
           name: site-html
           path: _site/
           if-no-files-found: error
+
+  # The browser files of the site, in a job per browser (and in parallel), on the
+  # site that the site job rendered and tested (CTM_STACK_REUSE_SITE: the render
+  # of that project is not repeated). They also render and serve their own
+  # fixture projects.
+  browser:
+    name: STACK browser checks (${{ matrix.browser }})
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (pins, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - run: pip install -r requirements-dev.txt
+      - run: python scripts/fetch-examples.py
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      - name: The site that the site job rendered and tested
+        uses: actions/download-artifact@v4
+        with:
+          name: site-html
+          path: _site
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: STACK browser checks in ${{ matrix.browser }}
+        run: CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_REUSE_SITE=1 CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -q -rs tests/browser.py tests/feedback_browser.py tests/backend_browser.py tests/native_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-ui-example-${{ matrix.browser }}
+          path: test-results/example.png
+          if-no-files-found: ignore
+
+  # The native card against PHP's parity, in each browser. It builds a one-page
+  # project of its own, so it does not wait for the site (nor use it). A test that
+  # is skipped fails the job.
+  card-php-parity:
+    name: STACK PHP parity of the native card (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (pins, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - run: pip install -r requirements-dev.txt
+      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+        run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: The PHP-parity card tests must run, not skip
+        run: |
+          CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -m pytest -q -rs tests/native_card_php_parity.py > "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt" || { cat "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"; exit 1; }
+          cat "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/php-parity-card-${{ matrix.browser }}.txt"; then echo "::error::a STACK PHP parity card test was skipped"; exit 1; fi
 
   # What the text of a question can do on the page that holds it, in each browser, in a job of its own (and in parallel): the TeX of a card on a page whose
   # MathJax is the page's own, and the text against the scripts of a page that Quarto builds. A test that is skipped fails the job.
@@ -162,8 +244,12 @@ jobs:
 
   publish:
     name: Publish tested site and compliance report together
-    needs: [site, browser-safety, compliance]
-    if: github.event_name == 'push' && needs.site.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
+    needs: [site, browser, card-php-parity, browser-safety, compliance]
+    # Pushes to main publish the site. A pull request from a branch of this
+    # repository named feature/** publishes its preview (previews/<branch>), as
+    # the push run of that branch did; a pull request from a fork never publishes
+    # (its token cannot write, and the condition says so).
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'feature/'))) && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -176,15 +262,24 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const branch = context.ref.replace(/^refs\/heads\//, '');
+            // A push run publishes the commit it was started for; a pull request run
+            // publishes the preview of the head of its branch.
+            const pr = context.eventName === 'pull_request';
+            const branch = pr ? context.payload.pull_request.head.ref : context.ref.replace(/^refs\/heads\//, '');
+            const sha = pr ? context.payload.pull_request.head.sha : context.sha;
             const {data} = await github.rest.git.getRef({
               owner: context.repo.owner,
               repo: context.repo.repo,
               ref: `heads/${branch}`
             });
-            const current = data.object.sha === context.sha;
-            core.info(current ? `Publishing current commit ${context.sha}` :
-              `Skipping stale commit ${context.sha}; branch is now ${data.object.sha}`);
+            // The condition of the job compares the branch name without regard to case;
+            // a preview is only for a branch whose name starts with exactly feature/.
+            const named = !pr || branch.startsWith('feature/');
+            const current = named && data.object.sha === sha;
+            core.info(!named ? `Not publishing: the branch ${branch} does not start with feature/` :
+              !current ? `Skipping stale commit ${sha}; branch is now ${data.object.sha}` :
+              pr ? `Publishing the site built from the merge commit ${context.sha} (refs/pull/${context.payload.pull_request.number}/merge) of head ${sha}` :
+              `Publishing current commit ${sha}`);
             core.setOutput('current', String(current));
       - name: Download tested site
         if: steps.head.outputs.current == 'true'
@@ -205,14 +300,16 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./publish-site
           publish_branch: gh-pages
-          destination_dir: ${{ github.ref == 'refs/heads/main' && '.' || format('previews/{0}', github.ref_name) }}
+          destination_dir: ${{ github.ref == 'refs/heads/main' && '.' || format('previews/{0}', github.head_ref || github.ref_name) }}
           keep_files: true
       - name: Measure what GitHub Pages sends for the native runtime
         if: steps.head.outputs.current == 'true'
         continue-on-error: true
+        env:
+          PREVIEW_PATH: ${{ github.ref == 'refs/heads/main' && '' || format('previews/{0}/', github.head_ref || github.ref_name) }}
         run: |
           base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-          path="${{ github.ref == 'refs/heads/main' && '' || format('previews/{0}/', github.ref_name) }}"
+          path="$PREVIEW_PATH"
           lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-native-*' | head -1)
           echo "### Runtime files as GitHub Pages sends them" >> "$GITHUB_STEP_SUMMARY"
           echo "Base: $base/$path$lib/runtime-v3/" >> "$GITHUB_STEP_SUMMARY"

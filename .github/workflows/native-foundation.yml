@@ -13,6 +13,14 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   node:
     name: Trusted build programs (Node ${{ matrix.node }})
