@@ -9,15 +9,18 @@ on:
       - 'tools/compiler/**'
       - '.github/pins.json'
       - '.github/actions/**'
+      - 'requirements-dev.txt'
       - '.github/workflows/native-questions.yml'
 
 permissions:
   contents: read
 
-# A newer push to a pull request supersedes the run still going for it; runs on
-# main and manual runs are never cancelled.
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # One job used to run all of this in sequence (about 88 minutes). The jobs below
@@ -28,6 +31,35 @@ concurrency:
 # guards; only the job it runs in differs. Evidence files are uploaded by the
 # job that writes them (native-question-evidence-*).
 jobs:
+  # A test file that no job names would not run at all. Every
+  # tests/native/test_*.py must be named in a shard of `parity` or in a step of
+  # `compiler` (a comment does not count), and every such file that a job names
+  # must exist. The tests/native/*.test.mjs files are held to the same rule
+  # against this workflow and native-foundation.yml (which runs session.test.mjs).
+  coverage:
+    name: Every native test file is run by a job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the test files with the files the jobs name
+        run: |
+          # Files that exist and are run by no job of these workflows, on purpose
+          # (a file here needs a comment that says why): none.
+          not_run=()
+          grep -vE '^[[:space:]]*#' .github/workflows/native-questions.yml > "$RUNNER_TEMP/named.txt"
+          grep -vE '^[[:space:]]*#' .github/workflows/native-foundation.yml >> "$RUNNER_TEMP/named.txt"
+          status=0
+          for f in tests/native/test_*.py tests/native/*.test.mjs; do
+            [[ " ${not_run[*]} " == *" $f "* ]] && continue
+            grep -qF "$f" "$RUNNER_TEMP/named.txt" || { echo "::error file=$f::no job runs this file: name it in a shard of the parity job or in the compiler job of native-questions.yml"; status=1; }
+          done
+          for f in $(grep -ohE 'tests/native/(test_[A-Za-z0-9_]+\.py|[A-Za-z0-9_-]+\.test\.mjs)' "$RUNNER_TEMP/named.txt" | sort -u); do
+            [ -f "$f" ] || { echo "::error::a job names $f, which does not exist"; status=1; }
+          done
+          echo "$(ls tests/native/test_*.py tests/native/*.test.mjs | wc -l) test files checked"
+          exit $status
+
   # The PHP parity tests are the long block (about 46 minutes in one process);
   # the files are spread over the shards of the matrix (about 10 to 12 minutes
   # each; a shard prints the durations of its slowest tests to balance them).
@@ -53,8 +85,6 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
-        with:
-          github-token: ${{ github.token }}
       # Was: "STACK PHP parity (batches 1-3 and 5, the drag-and-drop input, the units input) - engine against the real runtime, answer tests against STACK's fixture table and PHP's controller, display options against a stock Maxima with STACK's library"
       - name: STACK PHP parity (${{ matrix.shard.name }}) - engine against the real runtime, answer tests against STACK's fixture table and PHP's controller, display options against a stock Maxima with STACK's library
         env:
@@ -79,8 +109,6 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
-        with:
-          github-token: ${{ github.token }}
       - name: Moodle's deployed seeds draw the same variables natively as in a stock Maxima with STACK's library
         run: python tests/native/deployed-seeds.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --stack-source .cache/stack --seeds 3 --output test-results/native-questions/deployed-seeds.json
       - uses: actions/upload-artifact@v4
@@ -102,8 +130,6 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
         id: setup
-        with:
-          github-token: ${{ github.token }}
       - name: Stage the owned runtime-v3 again from the tarball of the clone (the same bytes)
         run: |
           # --download stages from GitHub's source tarball, a `git archive`: the same bytes.
@@ -196,8 +222,6 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
-        with:
-          github-token: ${{ github.token }}
       - name: Independent Python emitter and upstream adversarial audit
         run: |
           mkdir -p test-results/native-questions
@@ -238,8 +262,6 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
-        with:
-          github-token: ${{ github.token }}
       - name: Render the actual mixed-backend Quarto card
         run: |
           python tests/native/render-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output "$RUNNER_TEMP/native-card-project"

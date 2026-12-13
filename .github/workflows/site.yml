@@ -12,10 +12,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request supersedes the run still going for it; runs on
-# main (push, publish) are never cancelled.
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -270,9 +272,14 @@ jobs:
               repo: context.repo.repo,
               ref: `heads/${branch}`
             });
-            const current = data.object.sha === sha;
-            core.info(current ? `Publishing current commit ${sha}` :
-              `Skipping stale commit ${sha}; branch is now ${data.object.sha}`);
+            // The condition of the job compares the branch name without regard to case;
+            // a preview is only for a branch whose name starts with exactly feature/.
+            const named = !pr || branch.startsWith('feature/');
+            const current = named && data.object.sha === sha;
+            core.info(!named ? `Not publishing: the branch ${branch} does not start with feature/` :
+              !current ? `Skipping stale commit ${sha}; branch is now ${data.object.sha}` :
+              pr ? `Publishing the site built from the merge commit ${context.sha} (refs/pull/${context.payload.pull_request.number}/merge) of head ${sha}` :
+              `Publishing current commit ${sha}`);
             core.setOutput('current', String(current));
       - name: Download tested site
         if: steps.head.outputs.current == 'true'

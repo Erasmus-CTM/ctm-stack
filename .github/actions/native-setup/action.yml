@@ -10,7 +10,7 @@ description: >
 inputs:
   github-token:
     description: Token for downloading the runtime-v3 release
-    required: true
+    default: ${{ github.token }}
 outputs:
   stack-revision:
     description: The owned STACK revision (_extensions/ctm-stack/native/stack-pin.json)
