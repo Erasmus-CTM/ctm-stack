@@ -44,7 +44,7 @@
     const q = Q(), visit = n => [n, ...n.children.flatMap(visit)];
     const source = tree => {
       if (options.forbidfloat && visit(tree).some(n => n.kind === 'number' && /[.eE]/.test(n.value))) { const e = new Error('Floats are not allowed'); e.kind = 'learner'; throw e; }
-      return q.learnerSource(tree);
+      return q.learnerSource(tree, false, options.complexno || 'i');
     };
     if (line.kind === 'comment') return q.studentString(line.raw.slice(1, -1));
     if (line.kind === 'prefixEquals') return 'stackeq(' + source(line.tree) + ')';
@@ -55,7 +55,8 @@
     return source(line.tree);
   }
 
-  // The answer of an equivalence reasoning input. `options`: {insertstars, questionVariables, authorNames, forbiddenWords, allowedWords, comments, forbidfloat}.
+  // The answer of an equivalence reasoning input. `options`: {insertstars, questionVariables, authorNames, forbiddenWords, allowedWords, comments, forbidfloat,
+  // complexno} (complexno: the question's option, the name that is written for the imaginary unit; i when it is left out).
   // Returns {status: 'blank'}, {status: 'invalid', feedback, lines} or {status: 'admitted', lines, source, raw, canonical}; a line is
   // {index, raw, kind, status, feedback, canonical, source}.
   function admit(admission, text, options = {}) {
