@@ -210,6 +210,43 @@ test('test inputs of an equivalence reasoning input are written as the learner w
   assert.equal(questions.inputText(input, 'EMPTYANSWER'), '');
 });
 
+test('the name of the imaginary unit in the lines of an argument follows the question option complexno, in the answer and in a test input', () => {
+  const lines = 'i^2=-1\nj^2=-1\n= j*i\nlet k=j';
+  // under i (the default, also when the option is left out) the name i is the unit and j is a plain name; under j the other way round; under symi and symj neither is
+  assert.equal(admit(lines).source, '[(%i^2=(-1)),(j^2=(-1)),stackeq(j*%i),stacklet(k,j)]');
+  assert.equal(admit(lines, {complexno: 'i'}).source, admit(lines).source);
+  assert.equal(admit(lines, {complexno: 'j'}).source, '[(i^2=(-1)),(%i^2=(-1)),stackeq(%i*i),stacklet(k,%i)]');
+  assert.equal(admit(lines, {complexno: 'symi'}).source, '[(i^2=(-1)),(j^2=(-1)),stackeq(j*i),stacklet(k,j)]');
+  assert.equal(admit(lines, {complexno: 'symj'}).source, admit(lines, {complexno: 'symi'}).source);
+  assert.throws(() => admit(lines, {complexno: 'k'}), /Unsupported question option complexno/);
+  // the model answer of the question, as the learner types it
+  const input = {name: 'ans1', type: 'equiv'}, model = '[%i^2=(-1),stackeq(%i*2),stacklet(k,%i),x=%i nounor x=2]';
+  assert.equal(questions.inputText(input, model), 'i^2=(-1)\n= i*2\nlet k=i\nx=i or x=2');
+  assert.equal(questions.inputText(input, model, 'j'), 'j^2=(-1)\n= j*2\nlet k=j\nx=j or x=2');
+  assert.equal(questions.inputText(input, model, 'symi'), '%i^2=(-1)\n= %i*2\nlet k=%i\nx=%i or x=2');
+});
+
+test('the engine hands the question option complexno to the lines of an equivalence reasoning input', () => {
+  const STACK = require(native + 'stack-pin.js'), hash = 'a'.repeat(64);
+  const variant = {schema: 1, questionHash: hash, seed: 1, env: {}};
+  const engine = new questions.Engine(async () => '', admission);
+  for (const [option, source] of [['i', '[(%i^2=(-1)),(j^2=(-1))]'], ['j', '[(i^2=(-1)),(%i^2=(-1))]'], ['symi', '[(i^2=(-1)),(j^2=(-1))]']]) {
+    const question = {name: 'q', inputs: [{name: 'ans1', type: 'equiv', insertstars: 0}], options: {complexno: option},
+      native: {schema: 1, stackRevision: STACK, questionHash: hash, feedbackNames: [], compiled: {}}};
+    const {admitted} = engine.admit(question, variant, {ans1: 'i^2=-1\nj^2=-1'});
+    assert.equal(admitted.ans1.source, source, option);
+  }
+});
+
+test('a tab inside a line is refused (an accepted difference from STACK, which reads it as white space: docs/equiv-input.md)', () => {
+  for (const text of ['x\t+1', '=\t3x', 'x\t+\t1']) for (const insertstars of [0, 5]) {
+    const result = admit(text, {insertstars});
+    assert.equal(result.status, 'invalid', JSON.stringify([text, insertstars]));
+    assert.match(result.feedback, /may not contain the following characters/);
+  }
+  assert.equal(admit('x +1', {insertstars: 5}).status, 'admitted');
+});
+
 test('the feedback module of the pin exports the vocabulary check that the verdicts go through', () => {
   assert.equal(typeof globalThis.NativeFeedback.safeMath, 'function');
   assert.equal(globalThis.NativeFeedback.safeMath('\\cr'), true, 'the row break of STACK\'s argument display');

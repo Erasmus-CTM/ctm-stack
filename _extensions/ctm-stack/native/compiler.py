@@ -470,11 +470,11 @@ def castext_includes(question, runtime_root=None, index=None, question_name=''):
     return question
 
 
-def compile_model(question, runtime_root=None):
-    """Parse with upstream JS grammar actions; emit the PRTs in Python."""
+def compile_model(question, runtime_root=None, language=None):
+    """Parse with upstream JS grammar actions; emit the PRTs in Python. `language` is the learner's language (the page's): it picks the [[lang]] blocks that are shown."""
     castext_includes(question,runtime_root)
     result=subprocess.run([os.environ.get('CTM_STACK_NODE','node'),'--max-old-space-size=256',
-        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root)}),
+        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root),**({'language':language} if language else {})}),
         capture_output=True,text=True,timeout=30)
     if result.returncode:
         raise ValueError(result.stderr[-8000:] or 'Native author parsing failed')

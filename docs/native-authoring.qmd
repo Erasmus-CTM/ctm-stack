@@ -158,7 +158,7 @@ kept for the comparison with PHP in `tests/native/test_php_parity_inputs.py` and
 `insertstars` 0 to 7 follow STACK's filters 402, 403, 406, 407, 410, 990, 991 and 999 for the mode bits (1 stars, 2 spaces,
 4 single-letter variables, 16 unknown functions), checked against PHP over about ten thousand generated strings (the same
 verdict and the same starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree
-shapes). Not ported: the trig-power filter 025, the keywords of STACK's lexer (`if`, `do`, ...) read as words in a product,
+shapes). The trig-power filter 025 is in the shared admission: `sin^2(x)`, `sin^-2(x)`, `2sin^2(x)` and `sin^y(x)` are refused with its message in every mode, and `tests/native/test_php_parity_inputs.py` compares the verdict and the message of the class with PHP without skipping any case. Not ported: the keywords of STACK's lexer (`if`, `do`, ...) read as words in a product,
 a list or a set applied like a function (`{1}(x)`) and a list with several indices (`x[1,2]`); calls of user-defined functions
 (`f(x)`) are refused in modes 0 to 5. The units input is described under "Units inputs and the Units answer tests" below.
 `ordergreat` and `orderless` may name only symbols that the runtime does not define (a symbol with a value, a function or a
@@ -250,8 +250,8 @@ and every call whose head is not a plain name are refused.
   definitions and several statements are refused, as is the bare identifier `castext` (`map(castext, ...)`, `apply(castext, ...)`).
 - *Node names and the root.* The first node of a tree is the only node that no branch leads to (`questiontype.php:380-402`), whatever
   it is named; several or none are refused. Notes are the author's, verbatim, as in the XML.
-- *Other blocks.* `[[facts:name]]` (24 sheets, from `fact_sheets.class.php` and the language file, at the pin), `[[lang]]` (English
-  shown, other codes dropped), `[[hint]]` and `[[todo]]` are static text, and `[[define key="expression"/]]` is described under "Batch 9" below. Refused with a reason when the question is compiled:
+- *Other blocks.* `[[facts:name]]` (24 sheets, from `fact_sheets.class.php` and the language file, at the pin), `[[lang]]` (one language is
+  chosen for the question: the language tag of the page (`lang:` of the page, or `stack: lang`, lower-cased with `_` for `-`: `fi-FI` is `fi_fi`, and `fi` when the text writes `fi`; the tag itself, not the language of this extension's messages, which has no Finnish) if the question text uses it, then Norwegian (a page in `nb` or `nn` takes the blocks of `no`, Moodle's code for Bokmål, and a page in `no` those of `nb`), otherwise `other`, otherwise the first language that the text uses; a text with no `[[lang]]` block is `en`; the blocks of the other languages are dropped), `[[hint]]` and `[[todo]]` are static text, and `[[define key="expression"/]]` is described under "Batch 9" below. The text of an `[[escape]]` block (both forms) goes through the same refusal of `\href`, `\style`, `\def` and the other writing and defining TeX commands as the text outside it. `stack_seed` is the seed of the variant in the question variables, the texts and the response trees; a learner's answer may not write it. Refused with a reason when the question is compiled:
   `include`, `ascii`, `extractor` and `filter` (they need the ASCII-math iframe bundle), `reveal`, `template`, `commonstring`, `textdownload`, `adapt*`, `geogebra`, `javascript`, `style`, `quid` and `foreach`.
   The `parsons` input type and the `validator`/`consolidatesubscripts` input options are refused as before.
 - *Logic operators in teacher code.* `not`, `and` and `or` are logic nouns (`nounnot`, `nounand`, `nounor`) only in the operands of an
@@ -272,9 +272,9 @@ and every call whose head is not a plain name are refused.
 - *allowwords.* An input's `allowwords` is read as `cassecurity.class.php` reads it (`list_to_map` expansion, `is_allowed_to_call`,
   `is_allowed_to_read`, `get_case_variants`, and the 402 filter leaves an allowed word whole), in the SymPy engine and the shared
   JavaScript admission. Compared with PHP over 3660 generated cases (`tests/native/test_php_parity_allowwords.py`): no verdict, message or
-  string differs, except the cases that the test counts and excludes, 390 of the 3660, in five groups: 75 where the engine's check of
+  string differs, except the cases that the test counts and excludes, 389 of the 3660, in four groups: 76 where the engine's check of
   spaces differs (the products that STACK's filters have marked invalid), 282 where an allowed word is used as a function call that the
-  engine's grammar rejects (it has no user functions), 2 with a power of a trigonometric function, 1 with a word that the engine writes in
+  engine's grammar rejects (it has no user functions), 1 with a word that the engine writes in
   its canonical spelling (`Sin(x)`), and 30 with a word that an input may not allow (below). Security: an input's allowed words never unlock a name
   that the engine refuses to run. A function that STACK's security map marks forbidden (`'f'`, 486 names) is refused even when it is allowed,
   as in `is_allowed_to_call`; and a word that is in `UNSAFE_WORDS` (the functions that apply, evaluate or build code, the state of the library
@@ -610,7 +610,7 @@ display options (`multiplicationsign`, `complexno`, `inversetrig`, `logicsymbol`
 `sqrtsign`) and runs STACK's own setters before every CAS session, as
 `stack_options::get_cas_commands` does; the TeX of `2*3` and `2*x` (unsimplified), of `%i`
 and of matrices is compared with a stock Maxima that loads the unchanged STACK library
-(`tests/native/test_options_oracle.py`). The options `decimals` (`,`) and `scientificnotation` (`E`) stop the build: the owned runtime does not apply them to the TeX of numbers as STACK does. `[[BASIC-ALGEBRA]]`, `[[BASIC-TRIG]]`, `[[BASIC-CALCULUS]]` and
+(`tests/native/test_options_oracle.py`). The option `complexno` also decides how a learner's and an author's `i` and `j` are read (the engine runs `make_complexJ` of the library in its session with the option; `tests/native/test_complexno.py` compares the marks and the preview with a stock Maxima that loads the library): with `i`, the name `i` is the imaginary unit; with `j`, the name `j` is the unit and `i` is a plain variable; with `symi` and `symj` no name is bound to the unit, which is written `%i`, and `i` and `j` are plain variables. The same names are used for the learner's answer (the lines of an equivalence reasoning input too), the model answer and the inputs of the question tests. The options `decimals` (`,`) and `scientificnotation` (`E`) stop the build: the owned runtime does not apply them to the TeX of numbers as STACK does. `[[BASIC-ALGEBRA]]`, `[[BASIC-TRIG]]`, `[[BASIC-CALCULUS]]` and
 `[[BASIC-MATRIX]]` in an input's forbidden words stand for STACK's lists, and words are exact and case
 sensitive (an operator, a function and a variable are named in the message as in STACK; the operators include `(` `)` for calls and groups, `[` `]` for lists and indexes, `{` `}` for sets and `,` for items, so forbidding `(, )` refuses `2*(x+1)` and `sin(x)`, as in `998_security.filter.php`). `syntaxhint` is
 CASText evaluated per variant and fills the box (`syntaxattribute` 0) or is its placeholder (1); a hint on a

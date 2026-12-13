@@ -172,11 +172,14 @@ have their own names) and downloads the copy that the first check uses; keep the
 * A comment is limited to the character set above (STACK sends any text to the typesetter as it is).
 * `let` needs `name = value`, also after a leading `=` (`= let x=1` is refused, as STACK refuses it); `a:3`, `?`, a string with an odd number of quotes and
   control characters are refused.
+* A tab inside a line (not the white space that is trimmed at its ends) is refused, between the parts of an expression too (`x<TAB>+1`, `=<TAB>3x`; the message is the shared admission's "CAS commands may not
+  contain the following characters: \t"). STACK reads a tab as white space: it admits `x<TAB>+1` with every `insertstars` value and `=<TAB>3x` with the values 3 to 7. This
+  is an accepted refusal (it errs on the side of refusing), and every other input of the shared admission refuses a tab in the same way. It is not changed here.
 * A text in quotes is a comment, and a comment is a line of its own: inside an expression (`x+"ab"=0`) it is refused, where STACK accepts it and cannot
   grade it. A number in scientific notation (`1e10`, `2.5E-3`) is refused with STACK's own `displaysci` message.
-* The lines that the shared admission accepts and STACK refuses, the only ones (`tests/native/test_php_parity_equiv.py` asserts the direction): the power of
-  a trigonometric function (`cos^2 x`), and, with `insertstars` 5, an operator word without its right-hand side (`x and`, read as `x*and`; the same for every
-  input of the shared admission). Everything else that STACK refuses is refused here.
+* The lines that the shared admission accepts and STACK refuses, the only ones (`tests/native/test_php_parity_equiv.py` asserts the direction): with `insertstars` 5,
+  an operator word without its right-hand side (`x and`, read as `x*and`; the same for every input of the shared admission). The power of a trigonometric
+  function (`cos^2 x`) is refused, as STACK refuses it. Everything else that STACK refuses is refused here.
 * The widget says when the lines are checked: when the learner asks for the check (a card: Validate or Check; a cell: Check), not while typing.
 * The check of the last line against the model answer in math-exercise (`final`, by form unless the cell says otherwise) has no counterpart in a STACK response tree.
 * A comment breaks the chain for STACK's own tests: `ATEquiv` gives false for an argument that has one (STACK's documentation of the input

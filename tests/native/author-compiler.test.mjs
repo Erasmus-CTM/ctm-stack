@@ -432,6 +432,16 @@ test('TeX that writes into the page, loads code or defines a macro of the page i
   assert.throws(() => compileIR(model), /writes the TeX command/);
 });
 
+test('the walk across the blocks of a text keeps only a command that is open at the end of the text, which holds while no defining environment is refused', () => {
+  // unsafeAcross (author-compiler.mjs) keeps, of the text written so far, a backslash and the letters after it, at the end. That is all that UNSAFE_TEX can still extend when it
+  // holds no `\begin{environment}` alternative. Add a defining environment (scripts/mathjax-defining-macros.mjs finds one, DEFINING_ENVIRONMENTS is not empty) and the state must hold
+  // the text from `\begin` too: revisit `rest` in unsafeAcross first, then change this test.
+  const generated = JSON.parse(readFileSync(new URL('../../scripts/mathjax-defining-macros.json', import.meta.url), 'utf8'));
+  assert.deepEqual(generated.definingEnvironments, [], 'a defining environment: revisit rest() in unsafeAcross');
+  const source = readFileSync(new URL('../../_extensions/ctm-stack/native/author-compiler.mjs', import.meta.url), 'utf8');
+  assert.match(source, /^const DEFINING_ENVIRONMENTS = "";$/m, 'a defining environment: revisit rest() in unsafeAcross');
+});
+
 test('a units question with a variable that has the name of a unit gets a warning of the build and nothing else',async()=>{
   const {unitNameWarnings}=await import('../../_extensions/ctm-stack/native/compile-question.mjs');
   const units={inputs:[{type:'units'}],prts:[],native:{compiled:{variables:{names:['m','kPa','a','ta','Hz','zz','mol','ms','x','Q']}},feedbackNames:['s','t1','K','kg']}};

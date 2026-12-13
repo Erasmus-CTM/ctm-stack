@@ -80,6 +80,12 @@ jobs:
             files: tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_learner_faults.py
           - name: batch 9, equivalence
             files: tests/native/test_php_parity_batch9.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py
+          # The classification of a trivial answer that scores full marks (about 15 minutes: each question is built once or twice).
+          - name: answer-test over-marks, measurement
+            files: tests/native/test_overmark.py tests/native/test_measure_compare.py tests/native/test_measure_oracle.py
+          # The option complexno against a stock Maxima (about 8 minutes) and the language, escape and seed of a question text.
+          - name: complexno, language, escape, seed
+            files: tests/native/test_complexno.py tests/native/test_lang_escape_seed.py
     steps:
       - uses: actions/checkout@v4
         with:
@@ -168,6 +174,16 @@ jobs:
           node tests/native/python-checker.test.mjs
           node tests/native/equiv-session.test.mjs
           node tests/native/equiv-build-check.test.mjs
+          node tests/native/author-lang.test.mjs
+          node tests/native/overmark-origin.test.mjs
+      - name: The language tag of a page chooses the [[lang]] blocks of a card (renders with Quarto, no browser; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+        run: |
+          python -m pytest -q -rs tests/native/test_lang_page.py > "$RUNNER_TEMP/lang-page.txt" || { cat "$RUNNER_TEMP/lang-page.txt"; exit 1; }
+          cat "$RUNNER_TEMP/lang-page.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/lang-page.txt"; then echo "::error::the language page test was skipped"; exit 1; fi
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3

@@ -171,7 +171,7 @@ def request(payload):
         if os.environ.get('CTM_CHECKERS_WHEEL'):
             folder = Path(os.environ['CTM_CHECKERS_WHEEL']).resolve().parent
         try:
-            backend = NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot'))
+            backend = NativeBackend(checker_folder=folder,project_root=payload.get('projectRoot'),language=payload.get('language'))
             result = resolve(payload,backend=backend)
             # Embedded question files are decoded at build time; the page's filter adds them to the site.
             files = backend.file_resources()
@@ -182,6 +182,8 @@ def request(payload):
             if hint:
                 raise ValueError(str(error) + hint) from error
             raise
+    if 'accept-overmark' in options:
+        raise ValueError('accept-overmark belongs to cas: maxima (it names answers that the Maxima build checks); this card builds with SymPy, which does not check them: remove the option or build with cas: maxima')
     return with_places(resolve(payload))
 
 # The places of a question text (its inputs, validations and feedback) are given by the build, beside the text: the page makes them itself and takes none

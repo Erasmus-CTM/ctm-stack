@@ -7,6 +7,7 @@ PHP references (commit 3338304): question.php (has_necessary_prt_inputs, get_prt
 import hashlib
 import re
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -61,12 +62,15 @@ def make(inputs,prts,**kwargs):
     return xml
 
 
-def run(tmp_path,xml,scenarios,seed=1):
+def run(tmp_path,xml,scenarios,seed=1,language=None):
     # The request is what NativeBackend sends the compiler (compile-question.mjs); scenarios run on the same engine.
     path=tmp_path/'question.xml';path.write_text(xml)
     from ctm_checkers.stack.importer import import_xml  # noqa: F401  (the frontend imports it)
     question,source=compiler.model(path,'Parity')
-    compiled=compiler.compile_model(question)
+    # The language reaches the compiler when this checkout's compile_model takes one. A checkout that does not (a build before the change that added it) compiles without it,
+    # so that a test of the language fails there for its own reason (the block that is shown), not for an argument that the function does not know.
+    takes_language='language' in inspect.signature(compiler.compile_model).parameters
+    compiled=compiler.compile_model(question,**({'language':language} if language and takes_language else {}))
     folder=Path(FOLDER).resolve()
     descriptor=json.loads((folder/'checkers.json').read_text())
     wheel,wheel_hash=compiler.checker_part(folder)

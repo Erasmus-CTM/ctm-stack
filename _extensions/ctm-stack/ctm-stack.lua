@@ -1,6 +1,6 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
 local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 2})
-local installed, sequence, feedbackRequested, documentLanguage = false, 0, false, 'en'
+local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false
 local feedbackDefault = 'auto'
 local nativePackageHash = nil
@@ -157,7 +157,7 @@ local function render(block)
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
     file=quarto.doc.input_file,label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
-    approval=ctm.variants.approval(),renderMode=mode,backend=cas,
+    approval=ctm.variants.approval(),renderMode=mode,backend=cas,language=pageLanguage,
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
@@ -257,6 +257,10 @@ local function render(block)
 end
 local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
+  -- The language that the [[lang]] blocks of a question are chosen by is the page's own tag (stack: lang, ctm-assessment: lang, then Quarto's lang), lower-cased with `_` for `-`
+  -- (fi-FI is fi_fi), not the language of this extension's own messages: documentLanguage is the catalogue that has the tag (fi has none, so it is en there).
+  pageLanguage = (tostring((ctm.locale.tag('stack','lang'))):lower():gsub('%-','_'))
+  if pageLanguage == '' then pageLanguage = 'en' end
   local wanted, explicit = false, false
   local setting, origin = ctm.settings.choice('stack','feedback',{'auto','true','false'},{default='auto'})
   feedbackDefault = setting

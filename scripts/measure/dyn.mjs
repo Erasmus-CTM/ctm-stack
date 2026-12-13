@@ -26,9 +26,16 @@ for await(const line of lines){
       const rec=await sessions.run(session=>{c.session=session;return c.seed(1);},deadline);
       res.ok=true;res.unatt=rec.tests.teacher.unattempted;res.warn=rec.warnings;res.teacher=rec.tests.teacher.score;res.qtests=rec.tests.qtests.results.length;
       res.warnings=rec.tests.wrongProbes.filter(p=>p.warning).length;
+      // What the question's own tests are evidence of (compile-question.mjs testEvidence): xml-mixed, xml-full-only or self-check-only.
+      res.evidence=rec.tests.evidence?.kind;
+      // A trivial answer that scores full marks and that no answer test called the teacher's: the question gives these marks as it is written (compile-question.mjs overmarkOrigin).
+      if(rec.tests.overmark?.asAuthored?.length)res.overmarkAsAuthored=rec.tests.overmark.asAuthored.map(o=>({input:o.input,answer:o.answer,reason:o.reason}));
     }catch(e){
       res.ok=false;
       const m=String(e&&e.message||e);
+      // A trivial answer (0 or 1) that scores full marks because an answer test returned true for it, and that no XML test expects: a distinct reason (a fault of the engine is
+      // possible), with the evidence the question has. The answers are in `overmarked`; scripts/measure/oracle.py asks stock STACK about them.
+      if(e&&e.code==='overmark-answertest'){res.reason='overmark-answertest';res.evidence=e.evidence;res.overmarked=e.overmarked;}
       res.error=m.slice(0,600);
       const j=m.indexOf('XML question tests failed: ');
       if(j>=0){

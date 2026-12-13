@@ -40,11 +40,22 @@
     arccosec:'acsc', arsinh:'asinh', arcosh:'acosh', artanh:'atanh', arsech:'asech', arcoth:'acoth', arcsch:'acsch'});
   const calls = new Set(('sqrt sin cos tan sec csc cot sinh cosh tanh sech csch coth exp log abs ' +
     'asin acos atan asec acsc acot asinh acosh atanh asech acsch acoth gcd mod matrix').split(' '));
-  const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['i','%i'],['%i','%i']]);
+  const constants = new Map([['pi','%pi'],['%pi','%pi'],['e','%e'],['%e','%e'],['%i','%i']]);
+  // The name that a learner (and a teacher) writes for the imaginary unit, by the question's option complexno (the session runs make_complexJ(option)):
+  // under `i` the name i is %i; under `j` the name j is %i and i is a plain variable; under `symi` and `symj` the unit is written %i, and i and j are
+  // plain variables. A name that the option does not bind is read as typed.
+  const UNIT_NAME = {i: 'i', j: 'j', symi: null, symj: null};
+  const unitName = complexno => { if (!Object.hasOwn(UNIT_NAME, complexno)) throw fault('Unsupported question option complexno: ' + complexno); return UNIT_NAME[complexno]; };
   // Convert native display vocabulary, preserving quoted string contents.
   // `keep`: the names of the question's variables. A constant whose name is the name of one of them stays written with its %, so that the
   // text keeps the author's variable and the constant apart.
-  const written=(text,keep)=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>token.startsWith('"')||(keep&&token[0]==='%'&&keep.has(token.slice(1)))?token:token.replace(/^%/,'').replace(/^noun/,''));
+  // `complexno`: the question's option, which says how the imaginary unit is written: %i is written as the name that the option binds to it (i, j) and stays %i
+  // when the option binds none (symi, symj) or when a variable of the question has that name.
+  const written=(text,keep,complexno='i')=>text.replace(/"(?:\\.|[^"\\])*"|%pi\b|%e\b|%i\b|\bnoun(?:and|or|not)\b/g,token=>{
+    if(token.startsWith('"'))return token;
+    if(token==='%i'){const unit=unitName(complexno);return unit===null||keep&&keep.has(unit)?token:unit;}
+    return keep&&token[0]==='%'&&keep.has(token.slice(1))?token:token.replace(/^%/,'').replace(/^noun/,'');
+  });
   // The operators that a composed matrix(...) text contributes by its own structure.
   const STRUCTURAL_OPERATORS = ['(', ')', '[', ']', '{', '}', ','];
   // The cells of a composed matrix([a,b],[c,d]) text (the card writes it, an XML test input is one), or null.
@@ -100,15 +111,16 @@
     const [mantissa, power] = raw.split('e');
     return 'displaysci(' + mantissa + ',' + dp + ',' + parseInt(power, 10) + ')';
   }
-  function learnerSource(tree, display = false) {
+  function learnerSource(tree, display = false, complexno = 'i') {
     let count = 0;
+    const unit = unitName(complexno);
     // Returns [text, precedence]; an atom has the precedence 100.
     function visit(n, depth) {
       if (!n || ++count > 700 || depth > 350 || !Array.isArray(n.children)) throw fault('Malformed admitted expression', 'runtime');
       const children = n.children.map(c => visit(c, depth + 1));
       const texts = children.map(c => c[0]);
       if (n.kind === 'number' && /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(n.value)) return [display && /[.eE]/.test(n.value) ? inertFloat(n.value) : n.value, 100];
-      if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || n.value, 100];
+      if (n.kind === 'name' && /^%?[A-Za-z_][A-Za-z_0-9]*$/.test(n.value)) return [constants.get(n.value) || (n.value === unit ? '%i' : n.value), 100];
       if (n.kind === 'boolean' && ['true','false'].includes(n.value)) return [n.value, 100];
       if (n.kind === 'unary' && ['+','-'].includes(n.value) && children.length === 1) return ['(' + n.value + (children[0][1] < 100 ? '(' + texts[0] + ')' : texts[0]) + ')', 100];
       // The plus/minus of an equivalence reasoning line (the operator #pm# of the library; only the admission of those lines yields it).
@@ -328,25 +340,25 @@
     return text.replace(/ #pm# /g, ' +- ');
   }
   // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
-  function inputText(input, source) {
+  function inputText(input, source, complexno = 'i') {
     const text = String(source).trim();
     if (input.type === 'equiv') {
       // A line is an expression, `= expression` (stackeq: the learner left out the left side), `let name = value` (stacklet), or a comment in quotes.
       if (text === 'EMPTYANSWER') return '';
       return listToArray(text).map(item => {
         const line = item.trim(), prefix = /^stackeq\(([\s\S]*)\)$/.exec(line), let_ = /^stacklet\(([^,()]+),([\s\S]*)\)$/.exec(line);
-        return prefix ? '= ' + written(prefix[1].trim()) : let_ ? 'let ' + written(let_[1].trim()) + '=' + written(let_[2].trim()) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line));
+        return prefix ? '= ' + written(prefix[1].trim(), undefined, complexno) : let_ ? 'let ' + written(let_[1].trim(), undefined, complexno) + '=' + written(let_[2].trim(), undefined, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, undefined, complexno));
       }).join('\n');
     }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
     if (input.type === 'notes') return 'Notes';
-    if (input.type === 'textarea') return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim())).join('\n');
+    if (input.type === 'textarea') return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), undefined, complexno)).join('\n');
     if (input.type === 'varmatrix') {
       const inner = /^matrix\(([\s\S]*)\)$/.exec(text);
-      if (!inner) return written(text);
-      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim()).replace(/\s+/g, '')).join(' ')).join('\n');
+      if (!inner) return written(text, undefined, complexno);
+      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim(), undefined, complexno).replace(/\s+/g, '')).join(' ')).join('\n');
     }
-    return written(text);
+    return written(text, undefined, complexno);
   }
   // stack_utils::all_substring_strings
   function substringStrings(text) {
@@ -753,7 +765,7 @@
       const engineLocals = ['simp:' + bool(question.simplify), 'assume_pos:' + bool(question.assumepositive),
         'assume_real:' + bool(question.assumereal), 'stack_calculus:false', 'sqrtdispflag:' + bool(options.sqrtsign === '1'),
         'lmxchar:' + quote(options.matrixparens), '%ERR:["stack_map"]', '%NOTES:["stack_map"]', '%FEEDBACK:["stack_map"]',
-        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', ...question.inputs.map(i => name(i.name))];
+        '%stmt:"ctm-question"', '_INPUT_STRING:["stack_map"]', 'stack_seed', ...question.inputs.map(i => name(i.name))];
       // A question variable of the name of one of the program's own locals (simp, assume_pos, ...) is that local: the
       // author's assignment changes it for the rest of the program, and it ends with the block.
       const taken = new Set(engineLocals.map(l => l.split(':')[0]));
@@ -774,8 +786,8 @@
       if (variant) {
         // Recreate native values/structure from the owned seed. Printed env
         // text is evidence for the checker, never a native state checkpoint.
-        setup.push('stack_randseed('+variant.seed+')',...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
-      } else setup.push('stack_randseed(' + question.native.seed + ')', ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
+        setup.push('stack_randseed('+variant.seed+')','stack_seed:'+variant.seed,...optionCommands(options),...unitsDeclaration,c.variables.context,c.variables.statement,...bound);
+      } else setup.push('stack_randseed(' + question.native.seed + ')', 'stack_seed:' + question.native.seed, ...optionCommands(options), ...unitsDeclaration, c.variables.context, c.variables.statement, ...bound);
       const text = block(locals, [...setup, ...Object.values(c.prts).map(p => p.def), ...expressions]);
       // ordergreat, orderless and stack_reset_vars act on the symbols that are read after them (Maxima aliases a symbol when
       // it is read), and this program runs them before everything else: the rest of the program is read afterwards.
@@ -819,7 +831,7 @@
     async prepare(question, seed) {
       if (!Number.isInteger(seed) || seed < 1 || seed > 2147483647) throw fault('Invalid native seed');
       question = {...question, native: {...question.native, seed}};
-      const c = question.native.compiled;
+      const c = question.native.compiled, complexno = questionOptions(question).complexno;
       const teacherSource=i=>c.inputTeachers?.[i.name]??i.teacher;
       const teachers = map(question.inputs.map(i => [i.name, map([['source',exact(teacherSource(i))], ['type',typeOf(teacherSource(i))],
         ['shape','if matrixp(' + teacherSource(i) + ') then matrix_size(' + teacherSource(i) + ') else []']]) ]));
@@ -842,8 +854,8 @@
         const input = question.inputs.find(i => i.name === key);
         if (input && CHOICE_TYPES.includes(input.type)) return choiceAnswer(input, choices[key], value);
         // A test input of a text or a multi-line input is the value that the test names, written as the learner writes it.
-        if (input && !raw && (isText(input) || input.type === 'notes' || LINE_INPUTS.includes(input.type))) return inputText(input, value);
-        return raw ? value : written(value, new Set(Object.keys(prepared.env)));
+        if (input && !raw && (isText(input) || input.type === 'notes' || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno);
+        return raw ? value : written(value, new Set(Object.keys(prepared.env)), complexno);
       };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
         [key,answer(index,key,value,question.qtests[index].inputs[key]?.startsWith('RAW:'))])));
@@ -872,7 +884,7 @@
     // unless the input has the option allowempty (then the empty text is the answer).
     admit(question, variant, answers, options = {}) {
       this.check(question, variant);
-      const c = question.native.compiled, admitted = {}, inputs = {}, blank = new Set();
+      const c = question.native.compiled, admitted = {}, inputs = {}, blank = new Set(), complexno = questionOptions(question).complexno;
       const questionVariables = Object.keys(variant.env), authorNames = [...questionVariables, ...question.native.feedbackNames];
       // The security of an input (inputbase::validate_student_response): a units input, and every input of a units question that does not say `nounits`, reads the units;
       // the filter 210 (x used as a multiplication sign) is applied to the number inputs and the units input (validate_contents_filters).
@@ -884,7 +896,7 @@
         const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true,units:unitsOf(input),xMultiplication:xOf(input)});
         if (result.status !== 'admitted') return {feedback:result.feedback};
         try {
-          const source = learnerSource(result.tree), visit = n => [n, ...n.children.flatMap(visit)];
+          const source = learnerSource(result.tree, false, complexno), visit = n => [n, ...n.children.flatMap(visit)];
           if (input.forbidfloat && visit(result.tree).some(n => n.kind === 'number' && /[.eE]/.test(n.value))) return {feedback:'Floats are not allowed'};
           return {source, canonical:result.canonical, tree:result.tree};
         } catch (error) { if (error.kind !== 'learner') throw error; return {feedback:error.message}; }
@@ -923,7 +935,7 @@
           // admitted by the shared admission, written from the admitted trees only (equiv-engine.js).
           const options = input.inputoptions || {};
           const result = equivLib().admit(this.admission, answers[input.name], {insertstars:input.insertstars, questionVariables, authorNames, forbiddenWords:input.forbiddenWords || [],
-            allowedWords:input.allowedWords || [], comments:phpTruthy(options.comments), forbidfloat:input.forbidfloat});
+            allowedWords:input.allowedWords || [], comments:phpTruthy(options.comments), forbidfloat:input.forbidfloat, complexno});
           if (result.status === 'blank') {
             // An empty answer is no answer, or, with the option allowempty, the answer EMPTYANSWER (as a text input's).
             if (phpTruthy(options.allowempty)) admitted[input.name] = {source:'EMPTYANSWER',expression:true,raw:'',canonical:'EMPTYANSWER',empty:true,emptyAnswer:true};
@@ -994,7 +1006,7 @@
           }
           const shown = choiceShown(checkbox ? '[' + chosen.map(item => item.value).join(',') + ']' : chosen.length ? chosen[0].value : 'EMPTYANSWER');
           const source = choiceExpression(input, model, choiceVariable(question, input), chosen);
-          admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown)};
+          admitted[input.name] = {source, expression: true, raw: shown, canonical: written(shown, undefined, complexno)};
           continue;
         }
         // inputbase::response_to_contents: an empty answer of an algebraic or numerical input with the option allowempty is the answer
@@ -1019,7 +1031,7 @@
         if (result.status !== 'admitted') feedback = result.feedback;
         else {
           try {
-            const source = learnerSource(result.tree);
+            const source = learnerSource(result.tree, false, complexno);
             const visit = n => [n, ...n.children.flatMap(visit)];
             const nodes = visit(result.tree);
             // A units input always allows floats (stack_units_input::get_parameter: forbidFloats is false).
@@ -1029,7 +1041,7 @@
               ...(result.notice ? {notice: result.notice} : {}),
               ...(input.type === 'numerical' || input.type === 'units' ? {digits: decimalDigits(result.tree), isInt: integerAnswer(result.normalized)} : {}),
               // The display of a units answer keeps the digits that were typed (9.8100).
-              ...(input.type === 'units' ? {display: learnerSource(result.tree, true)} : {})};
+              ...(input.type === 'units' ? {display: learnerSource(result.tree, true, complexno)} : {})};
           } catch (error) { if (error.kind !== 'learner') throw error; feedback = error.message; }
         }
         if (feedback) inputs[input.name] = {valid:false,latex:'',feedback};
@@ -1261,14 +1273,15 @@
         feedback:Object.values(prts).map(p => p.feedback).filter(Boolean).join(' ')};
     }
     async python(question,variant,admitted,node){
+      const complexno=questionOptions(question).complexno;
       if(typeof this.checker!=='function')throw fault('Python checker runtime is missing','runtime');
       const request={checker:question.checker||'',questionName:question.name,backend:'maxima',
         inputs:Object.fromEntries(question.inputs.filter(i=>admitted[i.name]).map(i=>[i.name,{type:i.type,raw:admitted[i.name].raw,canonical:admitted[i.name].canonical}])),
-        variables:Object.fromEntries(Object.entries(variant.env).map(([k,v])=>[k,written(v)])),
-        teacher:Object.fromEntries(Object.entries(variant.teachers).map(([k,v])=>[k,written(v.source)])),
+        variables:Object.fromEntries(Object.entries(variant.env).map(([k,v])=>[k,written(v,undefined,complexno)])),
+        teacher:Object.fromEntries(Object.entries(variant.teachers).map(([k,v])=>[k,written(v.source,undefined,complexno)])),
         assumptions:{positive:!!question.assumepositive,real:!!question.assumereal},
         variant:{n:variant.n??null,id:variant.id||'seed='+variant.seed,hash:variant.hash}};
-      if(node)request.node={...node,tans:written(node.tans)};
+      if(node)request.node={...node,tans:written(node.tans,undefined,complexno)};
       const result=await this.checker(request);
       if(!result||typeof result.valid!=='boolean'||result.valid&&(!Number.isFinite(result.score)||result.score<0||result.score>1))throw fault('Malformed Python checker result','runtime');
       return result;
@@ -1318,7 +1331,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,questionOptions,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);
