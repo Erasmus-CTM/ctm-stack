@@ -19,8 +19,8 @@ full-mark check pass.
 
 What `pass` checks: the question builds, runs at seed 1, its own XML tests pass, the teacher's answer scores full marks, and no trivial answer scores full marks through an answer
 test without an XML test that expects it. The build grades the answers `0` and `1` of every algebraic input, skips one that is algebraically the teacher's answer, and, for one that
-scores full marks, grades it again with three other answers (7, -3, 2/5) and with the answer tests traced (each test is called through a wrapper that adds the printed values of its two
-arguments to the trace; `compile-question.mjs`, `tracedQuestion` and `overmarkOrigin`). The text of the variables of the question is never read for this. The engine has to show that no answer
+scores full marks, grades it again with other sampled answers (7, -3, 2/5, sqrt(2), zz+1, 11: up to five that the question can grade; dependence on the answer is what changes for these answers) and with the answer tests traced (each test is called through a wrapper that adds the printed values of all its
+arguments, its options too, to the trace; `compile-question.mjs`, `tracedQuestion` and `overmarkOrigin`). The text of the variables of the question is never read for this. The engine has to show that no answer
 test took part in the marks, and what it does not show is an engine over-mark:
 
 - A **question over-mark** (`as-authored`): the marks and the visited nodes do not change with the answer, and every visited node whose arguments depend on the answer either compares two

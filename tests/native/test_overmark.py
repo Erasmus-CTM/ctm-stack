@@ -1,7 +1,7 @@
 """The build's own check of a question (compile-question.mjs, QuestionCompiler.seed): a trivial answer that scores full marks is classified, not always a fault.
 
 Besides the teacher's answer, the build grades the answers 0 and 1 of every algebraic input. When such an answer scores full marks, is not algebraically the
-teacher's answer and no XML test of the question expects it, the build grades it again with three other answers and with the answer tests traced, and the engine has
+teacher's answer and no XML test of the question expects it, the build grades it again with other sampled answers and with the answer tests traced, and the engine has
 to show that no answer test took part in the marks:
   - `as-authored`: the marks and the nodes that were visited do not change with the answer, and every node that was visited and depends on the answer either compares
     two expressions that print the same (an identity) or leaves the marks as they are whatever it says (additive scoring that clamps at 1). The question gives the marks
@@ -220,7 +220,7 @@ def test_an_input_that_no_tree_reads_gives_full_marks_as_authored(tmp_path):
     assert 'error' not in record, record
     assert as_authored(record) == {('ans2', '0'): 'input-not-read', ('ans2', '1'): 'input-not-read'}, record['tests']['overmark']
     assert all(p['warning'] is False for p in record['tests']['wrongProbes'] if p['input'] == 'ans1')
-    assert any('no answer test approved a trivial answer, and the question gives it full marks as written' in w and 'ans2' in w for w in record['warnings']), record['warnings']
+    assert any('no answer test approved a trivial answer among the sampled answers, and the question gives it full marks as written' in w and 'ans2' in w for w in record['warnings']), record['warnings']
     assert record['tests']['evidence']['kind'] == 'self-check-only'
 
 
@@ -316,3 +316,53 @@ def test_full_marks_from_a_false_result_that_the_marks_hang_on_are_an_answertest
     record = built(tmp_path, [input_xml('ans1', 'x+1')], [tree('p', [node(0, 'AlgEquiv', 'ans1', 'x+1', ('=', 1, 1), ('=', 1, -1)), node(1, 'AlgEquiv', 'ans1', 'x+1', ('=', 1, -1), ('=', 0, -1))])])
     assert 'overmark-answertest' in record.get('error', '') and 'returned false' in record['error'], record
 
+
+
+# ---- what the trace has to see: every printed argument of a test (its options too), the input behind a quoted name, the print variables of the author, the answers that are sampled ----
+def with_options(xml, options):
+    return xml.replace('<testoptions/>', '<testoptions>%s</testoptions>' % options)
+
+
+def hidden_in_the_arguments(name):
+    """(inputs, trees) of the shapes in which the answer is read where the first two printed arguments do not show it."""
+    one = [input_xml('ans1', '5')]
+    shapes = {
+        # the tolerance (third argument) reads the answer, and the test says true for every answer that is sampled
+        'options-true': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '5', '6', T, F), '2+ans1^2')])]),
+        # the tolerance reads the answer, the test says false, and the marks hang on that
+        'options-false': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '5', '6', F, T), 'ans1^2/1000')])]),
+        # a real comparison of the answer, written in the options: the arguments that are printed first do not change
+        'options-compare': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '0', '0', T, F), 'ans1*(ans1-1)*(ans1-5)+1/10')])]),
+        # the options are a call of the author's function that reads the answer
+        'options-function': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '5', '6', T, F), 'f()')], 'f():=2+ans1^2;')]),
+        # a second input decides through the options of a tree that reads the first
+        'options-second-input': ([input_xml('ans1', '5'), input_xml('ans2', '5')], [tree('p', [with_options(node(0, 'NumAbsolute', 'ans1', '5', T, F), '1+ans2^2')])]),
+        # the quoted input: printed as its name, evaluated again by the test
+        'quoted-in-a-variable': (one, [tree('p', [node(0, 'GT', 'sa', '-10', T, F)], "sa:'(ans1);")]),
+        'quoted-in-a-variable-false': (one, [tree('p', [node(0, 'AlgEquiv', 'sa', '100', F, T)], "sa:'(ans1);")]),
+        'quoted-in-the-node': (one, [tree('p', [node(0, 'GT', "'(ans1)", '-10', T, F)])]),
+        # the author's print variable: a float that prints as 1.0e+3 for every answer
+        'print-precision-2': (one, [tree('p', [node(0, 'GT', 'sa', '0', T, F)], 'fpprintprec:2; sa:float(ans1)+1000.0;')]),
+        'print-precision-1': (one, [tree('p', [node(0, 'GT', 'sa', '0', T, F)], 'fpprintprec:1; sa:float(ans1)+1000.0;')]),
+        'print-precision-unset': (one, [tree('p', [node(0, 'GT', 'sa', '0', T, F)], 'sa:float(ans1)+1000.0;')]),
+        # a polynomial that vanishes at 0, 1, the teacher's answer and the rational answers of the sample: only an answer that is no rational number shows it
+        'vanishes-at-the-rational-answers': (one, [tree('p', [node(0, 'AlgEquiv', 'ans1*(ans1-1)*(ans1-7)*(ans1+3)*(5*ans1-2)*(ans1-5)*(ans1-11)', '0', T, F)])]),
+        # the same, where the answers of the sample that are no integers (sqrt(2), zz+1) change nothing: the test says true for all of them and only the printed options differ
+        'options-numeric-only': (one, [tree('p', [with_options(node(0, 'NumAbsolute', '5', '6', T, F), '1+(if numberp(ans1) then ans1^2 else 0)')])]),
+        'print-precision-numeric-only': (one, [tree('p', [node(0, 'GT', 'sa', '0', T, F)], 'fpprintprec:2; sa:if numberp(ans1) then float(ans1)+1000.0 else 1005.0;')]),
+        # the plain control
+        'plain': (one, [tree('p', [node(0, 'GT', 'ans1', '-10', T, F)])]),
+    }
+    return shapes[name]
+
+
+@pytest.mark.parametrize('name', ['options-true', 'options-false', 'options-compare', 'options-function', 'options-second-input', 'quoted-in-a-variable',
+                                  'quoted-in-a-variable-false', 'quoted-in-the-node', 'print-precision-2', 'print-precision-1', 'print-precision-unset',
+                                  'options-numeric-only', 'print-precision-numeric-only', 'vanishes-at-the-rational-answers', 'plain'])
+def test_an_answer_that_is_read_where_the_first_two_printed_arguments_do_not_show_it_stops_the_build(tmp_path, name):
+    inputs, trees = hidden_in_the_arguments(name)
+    record = built(tmp_path, inputs, trees)
+    assert 'overmark-answertest' in record.get('error', ''), record
+    assert 'the answer 0 to ans1' in record['error'], record
+    # no answer of this question is given as the question's own: nothing is recorded as as-authored
+    assert 'as-authored' not in record['error'], record

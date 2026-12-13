@@ -40,4 +40,4 @@ def test_no_public_text_says_how_stack_handles_names_or_that_the_build_does_what
     assert not found, found
     # the warning of the build says what the engine observed
     source = (NATIVE / 'compile-question.mjs').read_text(encoding='utf-8')
-    assert 'no answer test approved a trivial answer, and the question gives it full marks as written' in source and 'as STACK does' not in source
+    assert 'no answer test approved a trivial answer among the sampled answers, and the question gives it full marks as written' in source and 'as STACK does' not in source

@@ -55,8 +55,9 @@ export function fullMarksTest(question,plan,inputs) {
 // What a full-marks probe says about the question (the probe is an answer, 0 or 1, that scores full marks and that no XML test of the question expects).
 // A question gives full marks as it is written (`as-authored`) only when the engine shows that no answer test took part in them; whatever the engine does not show is
 // `answertest` (a fault of the engine is possible: the build stops). The question's text is never read for this: every statement below comes from regrades.
-//   The grade is run again for the probe and for three other answers of the same input (7, -3, 2/5, 11: none of them the teacher's or the probe), with every answer test
-//   called through a wrapper (tracedQuestion) that adds the printed values of its two arguments to the trace of the node. A response tree that scores 1 for the probe is
+//   The grade is run again for the probe and for other answers of the same input, sampled (7, -3, 2/5, sqrt(2), zz+1, 11: none of them the teacher's or the probe; up to five that
+//   the question can grade; what depends on the answer is what changes for these answers only), with every answer test called through a wrapper (tracedQuestion) that adds the
+//   printed values of ALL its arguments (its options too) to the trace of the node; an argument that holds the name of an input depends on the answer too (a quoted input prints as its name). A response tree that scores 1 for the probe is
 //     answertest   - if the marks, or the nodes that were visited and their results, change with the other answers (`answer-dependent`: the input is read and the answer decides);
 //                  - if a visited node returned true, depends on the answer (its arguments change with the other answers) and is no identity (`answer-test-true`: the engine said that
 //                    the answer is the teacher's; an identity is a test of AlgEquiv kind whose two arguments print the same, and a property test such as LowestTerms is none);
@@ -69,9 +70,15 @@ export function fullMarksTest(question,plan,inputs) {
 // The nodes of the trace are found by walking the question's own branches with the results of the nodes (the root is the node that no branch leads to).
 const IDENTITY_TESTS = new Set(['AlgEquiv', 'AlgEquivNouns', 'EqualComAss', 'CasEqual', 'SubstEquiv', 'Sets', 'SameType', 'SysEquiv']);
 // The other answers: written numbers, so that every algebraic input reads them.
-export const OTHER_ANSWERS = ['7', '-3', '2/5', '11'];
-// ctm_probe_at(ATTest, s, t, ...) is ATTest(s, t, ...) with the printed arguments added to its result: [valid, result, note, feedback, string(s), string(t)].
-const PROBE_FUNCTION = 'ctm_probe_at(ctm_f,[ctm_r]):=block([ctm_v],ctm_v:apply(ctm_f,ctm_r),if listp(ctm_v) and length(ctm_r)>1 then append(ctm_v,[string(ctm_r[1]),string(ctm_r[2])]) else ctm_v)';
+// A rational answer whose digits are small, one that is no ratio of integers, and one that holds a name that no question has; the sampled answers are all that is known
+// about the dependence of the arguments on the answer. The first three that grade are read first; a candidate that the question cannot grade (it needs a number) is left out.
+export const OTHER_ANSWERS = ['7', '-3', '2/5', 'sqrt(2)', 'zz+1', '11'];
+export const OTHER_ANSWERS_USED = 5;
+// ctm_probe_at(ATTest, s, t, ...) is ATTest(s, t, ...) with the printed value of EVERY argument (the options of the test too) added to its result:
+// [valid, result, note, feedback, string(s), string(t), ...]. The test is called first, as the tree calls it; the arguments are printed after it, in a block that sets
+// every variable that changes how Maxima prints to its default (the author's code may have set it: the variables of the question are locals of the same block).
+const PRINT_FLAGS = ['fpprintprec:0', 'stringdisp:false', 'lispdisp:false', 'display2d:false', 'powerdisp:false', 'pfeformat:false', 'exptdispflag:true', 'sqrtdispflag:true', '%edispflag:false'];
+const PROBE_FUNCTION = 'ctm_probe_at(ctm_f,[ctm_r]):=block([ctm_v],ctm_v:apply(ctm_f,ctm_r),if listp(ctm_v) then append(ctm_v,block([' + PRINT_FLAGS.join(',') + '],map(string,ctm_r))) else ctm_v)';
 // The question with the answer tests of every response tree called through ctm_probe_at (null when the build cannot: a Python continuation, or a tree whose text is not
 // the text of this compiler). Used by the build alone: the program of the page never sees it.
 export function tracedQuestion(question) {
@@ -105,7 +112,7 @@ function visitedNodes(prt, run) {
   const visited = [];
   for (const entry of run?.path || []) {
     if (!current || !Array.isArray(entry) || typeof entry[1] !== 'boolean') return null;
-    visited.push({node: current, outcome: entry[1], args: typeof entry[4] === 'string' && typeof entry[5] === 'string' ? [entry[4], entry[5]] : null});
+    visited.push({node: current, outcome: entry[1], args: entry.length >= 6 && entry.slice(4).every(text => typeof text === 'string') ? entry.slice(4) : null});
     const next = (entry[1] ? current.true : current.false)?.next;
     current = next === -1 || next === undefined || next === null ? null : byName.get(String(next));
   }
@@ -137,6 +144,8 @@ export function overmarkOrigin(question, probe, others) {
   const unproven = (prt, detail) => ({class: 'answertest', prt, reason: 'unproven', detail});
   if (!probe || !Array.isArray(others) || others.length < 2 || others.some(o => !o)) return {class: 'answertest', reason: 'unproven', detail: 'the answer tests could not be traced', prts: []};
   const origins = [];
+  const names = (question.inputs || []).map(input => String(input.name).replace(/[^A-Za-z0-9_]/g, '')).filter(Boolean);
+  const mentions = names.length ? new RegExp('(?<![A-Za-z0-9_%])(?:' + names.join('|') + ')(?![A-Za-z0-9_])') : /(?!)/;
   for (const prt of question.prts || []) {
     const run = probe.prts?.[prt.name];
     if (!run || Math.abs(run.score - 1) >= 1e-8 || !(prt.value > 0)) continue;
@@ -151,8 +160,11 @@ export function overmarkOrigin(question, probe, others) {
       origins.push({class: 'answertest', prt: prt.name, node: String(where.node.name), test: where.node.test, reason: 'answer-dependent'});
       continue;
     }
-    const depends = seen.map((v, k) => around.some(w => w[k].args[0] !== v.args[0] || w[k].args[1] !== v.args[1]));
-    const identity = seen.map(v => v.outcome && v.args[0] === v.args[1] && IDENTITY_TESTS.has(v.node.test));
+    // An argument depends on the answer when it prints differently for another answer, or when it holds the name of an input (a quoted input prints as its name and the test
+    // reads the answer when it evaluates it). Every argument counts, the options of a test too.
+    const reads = v => v.args.some(text => mentions.test(text));
+    const depends = seen.map((v, k) => reads(v) || around.some(w => w[k].args.length !== v.args.length || w[k].args.some((text, i) => text !== v.args[i])));
+    const identity = seen.map(v => v.outcome && !reads(v) && v.args[0] === v.args[1] && IDENTITY_TESTS.has(v.node.test));
     const wrong = seen.findIndex((v, k) => v.outcome && !identity[k] && depends[k]);
     if (wrong >= 0) { origins.push({class: 'answertest', prt: prt.name, node: String(seen[wrong].node.name), test: seen[wrong].node.test, reason: 'answer-test-true'}); continue; }
     const open = seen.map((v, k) => !v.outcome && depends[k]);
@@ -223,7 +235,7 @@ export class QuestionCompiler {
       return false;
     }
   }
-  // The classification of a full-marks probe (overmarkOrigin): the probe and three other answers are graded again with the answer tests traced. What cannot be traced or graded is not proven.
+  // The classification of a full-marks probe (overmarkOrigin): the probe and some other sampled answers are graded again with the answer tests traced. What cannot be traced or graded is not proven.
   async traceOrigin(question,plan,teacherInputs,input,answer,result) {
     if(question.checker)return overmarkOrigin(question);
     const traced=tracedQuestion(question);
@@ -242,11 +254,13 @@ export class QuestionCompiler {
     const same=probe&&question.prts.every(p=>probe.prts?.[p.name]?.score===result.prts?.[p.name]?.score&&JSON.stringify((probe.prts?.[p.name]?.path||[]).map(e=>e[1]))===JSON.stringify((result.prts?.[p.name]?.path||[]).map(e=>e[1])));
     const others=[];
     for(const value of OTHER_ANSWERS) {
-      if(others.length===3)break;
+      if(others.filter(Boolean).length===OTHER_ANSWERS_USED)break;
       if(value===answer||value===teacherInputs[input])continue;
       others.push(await grade(value));
     }
-    return overmarkOrigin(question,same?probe:null,others);
+    // an answer that the question cannot grade says nothing about the dependence: it is left out when three others are there
+    const graded=others.filter(Boolean);
+    return overmarkOrigin(question,same?probe:null,graded.length>=3?graded:others);
   }
   async plan(seed){validSeed(seed);await this.session.start();return {seed,plan:await this.engine.prepare(this.question,seed)};}
   async seed(seed,assigned) {
@@ -323,7 +337,7 @@ export class QuestionCompiler {
     }
     const asAuthored=overmarked.filter(o=>o.class==='as-authored'),answerTest=overmarked.filter(o=>o.class==='answertest');
     const named=list=>list.map(o=>'the answer '+o.answer+' to '+o.input).join(', ');
-    if(asAuthored.length)probeWarnings.push('seed='+seed+': no answer test approved a trivial answer, and the question gives it full marks as written ('+asAuthored.map(o=>'the answer '+o.answer+' to '+o.input+': '+o.reason).join(', ')+'; evidence: '+evidence.kind+')');
+    if(asAuthored.length)probeWarnings.push('seed='+seed+': no answer test approved a trivial answer among the sampled answers, and the question gives it full marks as written ('+asAuthored.map(o=>'the answer '+o.answer+' to '+o.input+': '+o.reason).join(', ')+'; evidence: '+evidence.kind+')');
     const accepted=answerTest.filter(o=>(question.accept_overmark||[]).includes(o.input+'='+o.answer)),refused=answerTest.filter(o=>!accepted.includes(o));
     if(accepted.length)probeWarnings.push('seed='+seed+': '+named(accepted)+' scores full marks through an answer test (accepted by the card option accept-overmark; evidence: '+evidence.kind+')');
     if(refused.length) {

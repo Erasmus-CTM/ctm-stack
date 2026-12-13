@@ -238,6 +238,15 @@ test('the engine hands the question option complexno to the lines of an equivale
   }
 });
 
+test('a tab inside a line is refused (an accepted difference from STACK, which reads it as white space: docs/equiv-input.md)', () => {
+  for (const text of ['x\t+1', '=\t3x', 'x\t+\t1']) for (const insertstars of [0, 5]) {
+    const result = admit(text, {insertstars});
+    assert.equal(result.status, 'invalid', JSON.stringify([text, insertstars]));
+    assert.match(result.feedback, /may not contain the following characters/);
+  }
+  assert.equal(admit('x +1', {insertstars: 5}).status, 'admitted');
+});
+
 test('the feedback module of the pin exports the vocabulary check that the verdicts go through', () => {
   assert.equal(typeof globalThis.NativeFeedback.safeMath, 'function');
   assert.equal(globalThis.NativeFeedback.safeMath('\\cr'), true, 'the row break of STACK\'s argument display');

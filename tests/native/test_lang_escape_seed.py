@@ -136,6 +136,37 @@ def test_a_text_that_only_looks_split_still_builds(tmp_path):
         build(tmp_path / str(number), text)
 
 
+IF_ELSE = '[[if test="true"]]A%d[[else]]B[[/if]]'
+PLAIN = {
+    # plausible templates: many blocks that are shown only sometimes and write plain text (no backslash joins them with what follows)
+    'twelve-if-else': ''.join(IF_ELSE % k for k in range(12)),
+    'seven-if-elif-else': ''.join('[[if test="true"]]a[[elif test="false"]]b[[else]]c[[/if]]' for k in range(7)),
+    'table-of-twelve-checks': '<tr>' + ''.join('<td>[[if test="true"]]&#10003;[[else]]&#10007;[[/if]]</td>' for k in range(12)) + '</tr>',
+    'forty-ifs': ''.join(IF_ELSE % k for k in range(40)),
+    # the branches write TeX commands of their own: the part that can still join (from the last backslash) is the same few texts
+    'twelve-ifs-with-commands': r'\(x' + ''.join(r'[[if test="true"]]\alpha[[else]]\beta[[/if]] ' for k in range(12)) + r'\)',
+}
+
+
+@pytest.mark.parametrize('name', sorted(PLAIN))
+def test_many_blocks_that_are_shown_only_sometimes_build_when_nothing_can_join_into_a_command(tmp_path, name):
+    build(tmp_path, PLAIN[name])
+
+
+def test_a_command_is_found_after_many_blocks_that_are_shown_only_sometimes(tmp_path):
+    text = ''.join(IF_ELSE % k for k in range(12)) + r'\(\hr[[if test="true"]]zz[[/if]]ef{javascript:1}{x}\)' + ''.join(IF_ELSE % k for k in range(12))
+    with pytest.raises(ValueError, match=r'TeX command'):
+        build(tmp_path, text)
+
+
+def test_a_text_that_can_be_joined_in_too_many_ways_is_still_refused_with_the_same_message(tmp_path):
+    # every combination of the branches is another text that follows a backslash: more than the check keeps
+    text = r'\(x' + '\\' + ''.join('[[if test="true"]]a[[else]]b[[/if]]' for k in range(12)) + r'\)'
+    with pytest.raises(ValueError, match='too many ways'):
+        build(tmp_path, text)
+    build(tmp_path / 'fewer', r'\(x' + '\\' + ''.join('[[if test="true"]]a[[else]]b[[/if]]' for k in range(8)) + r'\)')
+
+
 # F16 --------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def seed_question():

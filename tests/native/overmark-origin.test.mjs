@@ -1,15 +1,15 @@
 // Where a full-marks probe comes from (compile-question.mjs overmarkOrigin, tracedQuestion): no runtime needed. The traces of the grades are built by hand
-// (an entry is [valid, result, note, feedback, printed sans, printed tans], as the traced answer tests return them), so that an answer test that is forced to
+// (an entry is [valid, result, note, feedback, printed sans, printed tans, printed options...], as the traced answer tests return them), so that an answer test that is forced to
 // return true (an engine fault that no real question shows) is stopped. tests/native/test_overmark.py builds real questions of these shapes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {overmarkOrigin,tracedQuestion} from '../../_extensions/ctm-stack/native/compile-question.mjs';
+import {overmarkOrigin,tracedQuestion,OTHER_ANSWERS} from '../../_extensions/ctm-stack/native/compile-question.mjs';
 
 const side=(next,score=1,mode='=')=>({mode,score,next});
 const node=(name,t,f,test='AlgEquiv')=>({name,test,student:'s',teacher:'t',options:'',true:t,false:f});
 const prt=(nodes,name='p',value=1)=>({name,value,nodes});
 // entries: [outcome, sans, tans] per visited node
-const grade=(entries,score=1,name='p')=>({prts:{[name]:{score,path:entries.map(([outcome,s,t])=>[true,outcome,'','',s,t])}}});
+const grade=(entries,score=1,name='p')=>({prts:{[name]:{score,path:entries.map(([outcome,s,t,...more])=>[true,outcome,'','',s,t,...more])}}});
 // the probe and three other answers: `entries` for each
 const origin=(question,probe,...others)=>overmarkOrigin(question,probe,others.length?others:[probe,probe,probe]);
 const one=prt([node(0,side(-1),side(-1,0))]);
@@ -164,4 +164,53 @@ test('a node that does not depend on the answer keeps its result when the others
   const trace=a=>grade([[true,'x','x+1'],[false,a,'y']]);
   const result=origin({prts:[prt(nodes)]},trace('0'),trace('7'),trace('-3'),trace('2/5'));
   assert.equal(result.class,'as-authored');assert.equal(result.reason,'full-marks-without-a-true-test');
+});
+
+test('an argument after the second (the options of the test) that depends on the answer makes the node depend on it', () => {
+  const question={prts:[one],inputs:[{name:'ans1'}]};
+  // the first two arguments are the same for every answer, the options are not: a true result is then the engine's say on the answer
+  const result=origin(question,grade([[true,'5','6','2']]),grade([[true,'5','6','51']]),grade([[true,'5','6','7']]),grade([[true,'5','6','-3']]));
+  assert.equal(result.class,'answertest');assert.equal(result.reason,'answer-test-true');assert.equal(result.test,'AlgEquiv');
+  // the options print the same for every answer: the answer is not read
+  assert.equal(origin(question,grade([[true,'5','6','2']]),grade([[true,'5','6','2']]),grade([[true,'5','6','2']])).reason,'input-not-read');
+  // a different number of arguments is a different trace
+  assert.equal(origin(question,grade([[true,'5','6','2']]),grade([[true,'5','6']]),grade([[true,'5','6']])).class,'answertest');
+  // a false result on options that depend on the answer is open as any other
+  const hang=prt([node(0,side(-1,0),side(-1,1))]);
+  const stopped=origin({prts:[hang],inputs:[{name:'ans1'}]},grade([[false,'5','6','2']]),grade([[false,'5','6','51']]),grade([[false,'5','6','7']]));
+  assert.equal(stopped.class,'answertest');assert.equal(stopped.reason,'answer-test-false');
+});
+
+test('an entry with fewer than two printed arguments is no trace of the test', () => {
+  const question={prts:[one],inputs:[{name:'ans1'}]};
+  const short=text=>({prts:{p:{score:1,path:[[true,true,'','',text]]}}});
+  const result=origin(question,short('0'),short('7'),short('-3'));
+  assert.equal(result.class,'answertest');assert.equal(result.reason,'unproven');
+});
+
+test('an argument that holds the name of an input depends on the answer, a quoted input too, and it is no identity', () => {
+  const question={prts:[one],inputs:[{name:'ans1'},{name:'ans2'}]};
+  for(const printed of ['ans1',"'ans1",'f(ans1)+1','2*ans2','(ans1)']) {
+    const result=origin(question,grade([[true,printed,'-10']]),grade([[true,printed,'-10']]),grade([[true,printed,'-10']]));
+    assert.equal(result.class,'answertest',printed);assert.equal(result.reason,'answer-test-true',printed);
+  }
+  // the same text on both sides is no comparison of the answer with itself, when it is the name of the input that the test evaluates
+  assert.equal(origin(question,grade([[true,'ans1','ans1']]),grade([[true,'ans1','ans1']]),grade([[true,'ans1','ans1']])).class,'answertest');
+  // a name that holds the name of an input is another name: no dependence
+  for(const printed of ['ans10','xans1','ans1x','my_ans1','%ans1','sans1'])
+    assert.equal(origin(question,grade([[true,printed,'-10']]),grade([[true,printed,'-10']]),grade([[true,printed,'-10']])).reason,'input-not-read',printed);
+  // without a list of inputs (a question of the older shape) the names are not looked for
+  assert.equal(origin({prts:[one]},grade([[true,'ans1','-10']]),grade([[true,'ans1','-10']]),grade([[true,'ans1','-10']])).reason,'input-not-read');
+});
+
+test('the wrapper of the trace prints every argument in a block that sets the print variables, after the test has run', () => {
+  const traced=tracedQuestion({name:'q',prts:[{name:'p',nodes:[{name:0}]}],native:{compiled:{prts:{p:{def:'x:ctm_classified_errcatch(ATAlgEquiv(a,b));'}}}}});
+  const def=traced.native.compiled.prts.p.def;
+  assert.match(def,/ctm_probe_at\(ctm_f,\[ctm_r\]\):=block\(\[ctm_v\],ctm_v:apply\(ctm_f,ctm_r\),if listp\(ctm_v\) then append\(ctm_v,block\(\[fpprintprec:0,stringdisp:false,/);
+  assert.match(def,/map\(string,ctm_r\)/);
+  assert.doesNotMatch(def,/string\(ctm_r\[/);
+  assert.match(def,/ctm_classified_errcatch\(ctm_probe_at\(ATAlgEquiv,a,b\)\)/);
+  assert.equal(OTHER_ANSWERS.slice(0,3).join(),'7,-3,2/5');
+  // a rational answer, an answer that is no rational number and one that holds a name of its own
+  assert.ok(OTHER_ANSWERS.includes('sqrt(2)')&&OTHER_ANSWERS.some(answer=>/[a-z]/.test(answer)&&!answer.startsWith('sqrt')));
 });

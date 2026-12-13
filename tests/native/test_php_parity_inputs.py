@@ -7,6 +7,7 @@ skips the products marked invalid), stack/maximaparser/ (the stars and the fixed
 stack/cas/ast.container.silent.class.php (get_decimal_digits, is_int). The PHP side runs the unmodified classes
 (tests/native/oracle/inputs.php, no CAS); the native side is the admission of the browser bundle of ctm-checkers
 (oracle/inputs-js.mjs) and question-engine.js."""
+import ast
 import json
 import os
 from pathlib import Path
@@ -368,12 +369,25 @@ def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
 
 
 def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
-    """The class must stay inside the comparison: a counter, a skip or an exemption for it in a parity test is a failure."""
+    """The class must stay inside the comparison: a counter, a skip or an exemption for it in a parity test is a failure.
+
+    Two checks. The lines: a counter of the class, or a line that names its message and skips, continues, filters or exempts (a rule that says `in was`, a `.find(...)` of the
+    message). The places: the message of the class is written only in the tests that compare it with PHP's, whatever a line says, so that an exemption in any other
+    syntax, in any other function or at the top of a module, is found."""
     marker = 'power of a trig' + ' function'                       # (spelled in pieces so that this test does not find itself)
     counter = 'trig_' + 'power'
+    comparisons = {'test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode', 'test_the_python_reader_agrees_with_php_on_what_it_reads',
+                   'test_the_direction_check_sees_a_line_that_native_accepts_and_stack_refuses'}
+    skipping = re.compile(r'not in expected|continue|limits\[|lambda[^:]*:.*\sin\s|\bin was\b|\.find\(|\.index\(|\.count\(|\bpass\b')
     found = []
     for path in sorted(HERE.glob('test_php_parity*.py')):
-        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
-            if re.search(r'\b' + counter + r'\b', line) or (marker in line and re.search(r'not in expected|continue|limits\[|lambda[^:]*:.*\sin\s|\bin was\b', line)):
+        source = path.read_text(encoding='utf-8')
+        for number, line in enumerate(source.splitlines(), 1):
+            if re.search(r'\b' + counter + r'\b', line) or (marker in line and skipping.search(line)):
                 found.append((path.name, number, line.strip()))
+        tree = ast.parse(source)
+        inside = {id(node): function.name for function in ast.walk(tree) if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in ast.walk(function)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and marker in node.value and inside.get(id(node)) not in comparisons:
+                found.append((path.name, node.lineno, 'the message of the class is written outside the tests that compare it with PHP: ' + repr(inside.get(id(node)))))
     assert not found, found
