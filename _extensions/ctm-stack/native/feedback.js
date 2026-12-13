@@ -19,18 +19,33 @@
     'le leq ge geq ne neq equiv approx sim simeq propto to rightarrow leftarrow ' +
     'longrightarrow longleftarrow Rightarrow Leftarrow Leftrightarrow iff mapsto ' +
     'in notin ni subset supset subseteq supseteq cup cap emptyset varnothing ' +
-    'land lor lnot neg wedge vee forall exists top bot ' +
+    'land lor lnot neg not wedge vee forall exists top bot checkmark ' +
     'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu ' +
     'xi omicron pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega ' +
     'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ' +
     'mathrm mathit mathbf mathsf mathtt mathcal mathbb operatorname mathop mathbin mathrel ' +
-    'text textrm mbox rm bf it displaystyle textstyle scriptstyle scriptscriptstyle ' +
+    'text textrm mbox rm bf it cr displaystyle textstyle scriptstyle scriptscriptstyle ' +
     'limits nolimits quad qquad enspace hspace vphantom phantom ' +
     'langle rangle lbrace rbrace lvert rvert vert Vert lfloor rfloor lceil rceil ' +
     'big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr').split(/\s+/));
 
+  // A backslash takes the next character (`\{`, `\\`, `\,`, a command's first letter) and a brace opens or closes a group: a text that ends in a lone
+  // backslash, or whose braces do not match, is not a formula (typeset after other text it would take the next character or close its group: ascii(92) is
+  // a backslash, ascii(123) an opening brace).
+  function balanced(text) {
+    let depth = 0;
+    for (let at = 0; at < text.length; at++) {
+      const c = text[at];
+      if (c === '\\') { if (++at >= text.length) return false; }
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth < 0) return false;
+    }
+    return depth === 0;
+  }
+
   function safeMath(text) {
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) return false;
+    if (!balanced(text)) return false;
     for (const match of text.matchAll(/\\([A-Za-z]+|[^A-Za-z])/g)) {
       if (/^[A-Za-z]/.test(match[1]) && !TEX_COMMANDS.has(match[1])) return false;
     }
@@ -120,5 +135,5 @@
     }
   }
 
-  scope.NativeFeedback = Object.freeze({format:raw => describe(raw).html,describe});
+  scope.NativeFeedback = Object.freeze({format:raw => describe(raw).html,describe,safeMath});
 })(globalThis);

@@ -219,3 +219,11 @@ def test_the_units_file_is_read_as_nine_list_assignments_and_nothing_else_by_bot
     for text in BAD_UNITS:
         with pytest.raises(SystemExit, match="nine list assignments"):
             unit_statements(text)
+
+
+def test_a_runtime_asset_path_is_judged_as_text_whatever_the_system():
+    unsafe = runpy.run_path(str(TOOL))["unsafe_asset_path"]
+    # a nested path of the manifest is fine (a Windows runner writes it with backslashes once it is a Path; the text is what counts)
+    assert not unsafe("lib/maxima/share/x.wasm")
+    for raw in ("/etc/passwd", "../x", "a/../../x", "a\\b", "C:\\x", "a/..", 7):
+        assert unsafe(raw), raw
