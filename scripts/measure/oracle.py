@@ -1,13 +1,14 @@
-"""What stock STACK does with the trivial answers that the engine's build stopped on (reason overmark-answertest).
+"""What stock STACK does with the trivial answers that score full marks in the engine's build: the ones that stopped it (reason overmark-answertest) and the ones that it
+let through as the question's own (`overmarkAsAuthored`: the question gives them as written).
 
 usage: python scripts/measure/oracle.py STACK_CLONE FILES.json MEASURE_DIR
 
 Needs `php`, `maxima` (stock, with the libraries of the STACK clone), and a clone of STACK (the pin of this repository: `.cache/stack` in CI). For every row of
-MEASURE_DIR/dyn-*.jsonl with `reason: overmark-answertest` the question is compiled with STACK's own PHP classes (oracle.php, no CAS) and its variables, teacher's
-answers and response trees run in stock Maxima at seed 1, once with the teacher's answers and once for every answer that the engine's build named (the other inputs keep the
-teacher's answers). The row written to MEASURE_DIR/oracle.jsonl says
+MEASURE_DIR/dyn-*.jsonl with `reason: overmark-answertest` or with `overmarkAsAuthored` the question is compiled with STACK's own PHP classes (oracle.php, no CAS) and its
+variables, teacher's answers and response trees run in stock Maxima at seed 1, once with the teacher's answers and once for every answer that the engine's build named (the other
+inputs keep the teacher's answers). The row written to MEASURE_DIR/oracle.jsonl has the key, the class of the build (`answertest` or `as-authored`) and the status
   stack-agrees   every named answer scores full marks in stock STACK too (the engine is not at fault; the question gives them),
-  engine-only    some named answer scores less than full marks in stock STACK (a fault of the engine to look into),
+  engine-only    some named answer scores less than full marks in stock STACK (a fault of the engine to look into, also for an answer that the build called as-authored),
   unconfirmed    the oracle could not decide (no tool, a question that STACK's compile or Maxima rejects, an error): nothing is claimed.
 compare.py reads the file."""
 import json
@@ -97,7 +98,8 @@ def main(stack, files, measure):
             continue
         for line in open(Path(measure) / name):
             row = json.loads(line)
-            if row.get('reason') != 'overmark-answertest':
+            named, kind = (row.get('overmarked'), 'answertest') if row.get('reason') == 'overmark-answertest' else (row.get('overmarkAsAuthored'), 'as-authored')
+            if not named:
                 continue
             key = row['key']
             status, detail = 'unconfirmed', ''
@@ -105,12 +107,12 @@ def main(stack, files, measure):
                 with tempfile.TemporaryDirectory(prefix='oracle-') as temporary:
                     work = Path(temporary)
                     compiled = compile_question(stack, paths[key[0]], key[1], work)
-                    probes = [(o['input'], o['answer']) for o in row.get('overmarked', [])]
+                    probes = [(o['input'], o['answer']) for o in named]
                     scores = stack_scores(stack, work, compiled, probes)
                     status, detail = verdict([1] * len(probes), scores), scores
             except Exception as error:
                 detail = str(error)[:200]
-            out.write(json.dumps({'key': key, 'status': status, 'stackScores': detail}) + '\n')
+            out.write(json.dumps({'key': key, 'class': kind, 'status': status, 'stackScores': detail}) + '\n')
     out.close()
 
 

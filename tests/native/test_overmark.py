@@ -1,11 +1,14 @@
 """The build's own check of a question (compile-question.mjs, QuestionCompiler.seed): a trivial answer that scores full marks is classified, not always a fault.
 
 Besides the teacher's answer, the build grades the answers 0 and 1 of every algebraic input. When such an answer scores full marks, is not algebraically the
-teacher's answer and no XML test of the question expects it, the trace of the grade says why:
-  - `as-authored`: no answer test said that the answer is the teacher's (no tree reads the input, a test compares the input with itself, or the marks come through
-    false branches with additive scoring that clamps at 1). The question gives the marks as it is written; the build continues and records a warning;
-  - `overmark-answertest`: an answer test returned true for the input against something other than itself. A fault of the engine is possible: the build stops,
-    unless an XML test expects the marks or the card names the answer in `accept-overmark`.
+teacher's answer and no XML test of the question expects it, the build grades it again with three other answers and with the answer tests traced, and the engine has
+to show that no answer test took part in the marks:
+  - `as-authored`: the marks and the nodes that were visited do not change with the answer, and every node that was visited and depends on the answer either compares
+    two expressions that print the same (an identity) or leaves the marks as they are whatever it says (additive scoring that clamps at 1). The question gives the marks
+    as it is written; the build continues and records a warning;
+  - `overmark-answertest`: everything else (an answer test returned true for the input against something other than itself, the marks change with the answer, a property
+    test such as LowestTerms said true, the marks hang on a false result, the build could not trace it). A fault of the engine is possible: the build stops,
+    unless an XML test expects the marks or the card names the answer in `accept-overmark`. The text of the question's variables is never read for this.
 The record of a seed names the evidence that the question's XML tests give: `xml-mixed` (some test expects less than full marks), `xml-full-only` (every test
 expects full marks) and `self-check-only` (no test). Needs the staged runtime (CTM_STACK_NATIVE_PACKAGE) and CTM_CHECKERS_FOLDER, like test_php_parity_engine.py."""
 import os
@@ -102,9 +105,9 @@ def test_a_probe_with_partial_marks_is_not_over_marking(tmp_path):
 
 
 def two_inputs(tmp_path, tests):
-    """ans1 and ans2 are both 1 for the teacher; the tree p is satisfied when each of them is 0 or 1."""
+    """ans1 and ans2 are both 1 for the teacher; the tree p is satisfied when each of them is 0 or 1 (a sum: with a product, the other answer would make it 0)."""
     tmp_path.mkdir(parents=True, exist_ok=True)
-    prt = prt_xml('p', 'ans1*(ans1-1)*ans2*(ans2-1)', '0')
+    prt = prt_xml('p', 'ans1*(ans1-1)+ans2*(ans2-1)', '0')
     return run(tmp_path, make([input_xml('ans1', '1'), input_xml('ans2', '1')], [prt], qtests=tests), [{'op': 'seed'}])['results'][0]
 
 
@@ -173,12 +176,19 @@ def test_accept_overmark_that_names_nothing_that_can_be_probed_is_refused(tmp_pa
             backend_record(tmp_path / ('v%d' % len(value)), {'accept-overmark': value})
 
 
+def test_accept_overmark_that_names_an_input_the_question_does_not_have_is_refused(tmp_path):
+    """An answer of an input that does not exist is never probed: the option would accept nothing, and a misspelt name would look as if it had worked."""
+    for number, value in enumerate(('[ans2=0]', '[ans1=0, ans2=1]', '[Ans1=0]')):
+        with pytest.raises(Exception, match=r'accept-overmark names .*(is not an input|are not inputs) of the question \(its inputs: ans1\)'):
+            backend_record(tmp_path / ('n%d' % number), {'accept-overmark': value})
+
+
 def test_accept_overmark_does_not_turn_an_as_authored_question_into_anything_else(tmp_path):
     record = backend_record(tmp_path, {}, 'x+1', 'ans1', 'ans1')
     assert [o['reason'] for o in record['tests']['overmark']['asAuthored']] == ['self-comparison'] * 2, record['tests'].get('overmark')
 
 
-# ---- the shapes of the F05 sample: the question gives the marks as it is written (STACK gives them too) ----
+# ---- the shapes of the F05 sample: the question gives the marks as it is written ----
 
 def node(name, test, sans, tans, true, false):
     """One node; true and false are (mode, score, next node or -1)."""
@@ -210,7 +220,7 @@ def test_an_input_that_no_tree_reads_gives_full_marks_as_authored(tmp_path):
     assert 'error' not in record, record
     assert as_authored(record) == {('ans2', '0'): 'input-not-read', ('ans2', '1'): 'input-not-read'}, record['tests']['overmark']
     assert all(p['warning'] is False for p in record['tests']['wrongProbes'] if p['input'] == 'ans1')
-    assert any('gives full marks to a trivial answer, as STACK does' in w and 'ans2' in w for w in record['warnings']), record['warnings']
+    assert any('no answer test approved a trivial answer, and the question gives it full marks as written' in w and 'ans2' in w for w in record['warnings']), record['warnings']
     assert record['tests']['evidence']['kind'] == 'self-check-only'
 
 
@@ -237,7 +247,7 @@ def test_additive_scoring_that_clamps_gives_full_marks_through_false_branches_as
 def test_a_true_answer_test_on_the_input_in_another_tree_is_an_answertest_overmark(tmp_path):
     # p ignores ans1 (as authored), q says that ans1*(ans1-1) is 0: the stop names the tree that did
     record = built(tmp_path, [input_xml('ans1', '1')], [prt_xml('p', 'x', 'x'), prt_xml('q', 'ans1*(ans1-1)', '0')])
-    assert 'overmark-answertest' in record['error'] and 'of node 0 of q' in record['error'], record
+    assert 'overmark-answertest' in record['error'] and 'the marks of q change with the answer' in record['error'], record
 
 
 def test_one_answer_test_overmark_stops_the_build_among_as_authored_ones(tmp_path):
@@ -260,3 +270,49 @@ def test_a_sympy_card_refuses_accept_overmark_and_a_maxima_card_does_not(tmp_pat
         module.request({'source': source, 'projectRoot': str(tmp_path)})
     with pytest.raises(ValueError, match='accept-overmark belongs to cas: maxima'):
         module.request({'source': '#| accept-overmark: [ans1=0]\n#| file: question.xml\n', 'backend': 'sympy', 'projectRoot': str(tmp_path)})
+
+
+# ---- shapes that hide the answer from a reader of the text of the variables: the engine's trace is what decides ----
+T = ('=', 1, -1)
+F = ('=', 0, -1)
+HIDDEN = {
+    'chain7': ('a1:ans1*(ans1-1); a2:a1; a3:a2; a4:a3; a5:a4; a6:a5; a7:a6;', 'a7', '0', 'AlgEquiv'),
+    'comment': ('/* the answer */ sa:ans1*(ans1-1);', 'sa', '0', 'AlgEquiv'),
+    'newline': ('sa:ans1*(ans1-1)\nsb:sa', 'sb', '0', 'AlgEquiv'),
+    'list-assignment': ('[sa,sb]:[ans1*(ans1-1),1];', 'sa', '0', 'AlgEquiv'),
+    'redefinition': ('sa:ans1; sa:sa*(sa-1);', 'sa', '0', 'AlgEquiv'),
+    'substitution': ('fv:ans1*(ans1-1);', 'fv', '0', 'SubstEquiv'),
+    'property-test': ('', 'ans1', 'ans1', 'LowestTerms'),
+}
+
+
+@pytest.mark.parametrize('name', sorted(HIDDEN))
+def test_an_answer_test_overmark_that_the_text_of_the_variables_hides_stops_the_build(tmp_path, name):
+    variables, sans, tans, test = HIDDEN[name]
+    record = built(tmp_path, [input_xml('ans1', '1')], [tree('p', [node(0, test, sans, tans, T, F)], variables)])
+    assert 'overmark-answertest' in record.get('error', ''), record
+    assert 'the answer 0 to ans1' in record['error'], record
+
+
+def test_a_guard_node_before_the_node_that_reads_the_answer_does_not_hide_it(tmp_path):
+    record = built(tmp_path, [input_xml('ans1', '1')], [tree('p', [node(0, 'AlgEquiv', '1', '1', ('=', 0, 1), F), node(1, 'AlgEquiv', 'ans1*(ans1-1)', '0', T, F)])])
+    assert 'overmark-answertest' in record.get('error', ''), record
+
+
+def test_one_tree_that_compares_the_answer_with_itself_does_not_hide_another_tree_that_reads_it(tmp_path):
+    record = built(tmp_path, [input_xml('ans1', '1')], [tree('p', [node(0, 'AlgEquiv', 'ans1', 'ans1', T, F)]),
+                                                      tree('q', [node(0, 'AlgEquiv', 'g', '0', T, F)], '/**/g:ans1*(ans1-1);')])
+    assert 'overmark-answertest' in record.get('error', '') and 'q' in record['error'], record
+
+
+def test_the_same_verdict_of_a_property_test_is_an_answertest_with_the_teacher_answer_as_the_second_argument_too(tmp_path):
+    for number, tans in enumerate(('ans1', '1')):
+        record = built(tmp_path / str(number), [input_xml('ans1', '1')], [tree('p', [node(0, 'LowestTerms', 'ans1', tans, T, F)])])
+        assert 'overmark-answertest' in record.get('error', '') and 'LowestTerms' in record['error'], record
+
+
+def test_full_marks_from_a_false_result_that_the_marks_hang_on_are_an_answertest_overmark(tmp_path):
+    # the first node's false result gives full marks, and a true result of it would lead to a node that gives none to this answer: the marks hang on what the engine says
+    record = built(tmp_path, [input_xml('ans1', 'x+1')], [tree('p', [node(0, 'AlgEquiv', 'ans1', 'x+1', ('=', 1, 1), ('=', 1, -1)), node(1, 'AlgEquiv', 'ans1', 'x+1', ('=', 1, -1), ('=', 0, -1))])])
+    assert 'overmark-answertest' in record.get('error', '') and 'returned false' in record['error'], record
+

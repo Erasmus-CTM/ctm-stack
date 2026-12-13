@@ -15,7 +15,7 @@ The question variants shown here are proposals. Nobody has approved them for tea
 
 ### 2. Binding: a point sets the input
 
-Drag the point named Bound. The input follows it. The first check on the page starts the Maxima runtime. This question only demonstrates the binding: its response tree gives full marks to every answer, as in STACK. The build records that (no answer test of the tree says that an answer is the teacher's) as a warning and continues.
+Drag the point named Bound. The input follows it. The first check on the page starts the Maxima runtime. This question only demonstrates the binding: its response tree gives full marks to every answer. The build records that (it graded other answers too, and no answer test of the tree took part in the marks) as a warning and continues.
 
 ```{.stack-question}
 #| label: jsx-binding

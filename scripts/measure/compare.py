@@ -8,7 +8,7 @@ answer (0 or 1) scores full marks because an answer test returned true for it, w
 engine over-mark that is possible). A trivial answer that scores full marks without any such test is a question over-mark: the question gives those marks as it is
 written, the state stays pass, and the question is counted in pass_question_overmark (the rows say which answers and why). Pass is also reported by evidence kind
 (what the question's XML tests are evidence of: xml-mixed, xml-full-only, self-check-only).
-An optional file MEASURE_DIR/oracle.jsonl (scripts/measure/oracle.py: one row {key, status} per fail-overmark-answertest question, status stack-agrees,
+An optional file MEASURE_DIR/oracle.jsonl (scripts/measure/oracle.py: one row {key, class, status} per fail-overmark-answertest question and per question over-mark (`overmarkAsAuthored`), status stack-agrees,
 engine-only or unconfirmed) says what stock STACK does with those answers; without it every one is unconfirmed.
 Prints the counts, newly built/passing questions grouped by the first gap the inventory recorded for them, and every
 question that passed in a baseline file and does not pass now.
@@ -39,13 +39,14 @@ oracle={}
 if os.path.exists(os.path.join(mdir,'oracle.jsonl')):
     for l in open(os.path.join(mdir,'oracle.jsonl')):
         if l.strip():r=json.loads(l);oracle[tuple(r['key'])]=r['status']
-def oracle_status(k):return oracle.get(k,'unconfirmed') if state(k)=='fail-overmark-answertest' else ''
-oracles=collections.Counter(oracle_status(k) for k in req if state(k)=='fail-overmark-answertest')
 question_overmarks=[k for k in req if state(k)=='pass' and dyn[k].get('overmarkAsAuthored')]
+def oracle_status(k):return oracle.get(k,'unconfirmed') if state(k)=='fail-overmark-answertest' or k in question_overmarks else ''
+oracles=collections.Counter(oracle_status(k) for k in req if state(k)=='fail-overmark-answertest')
+question_oracles=collections.Counter(oracle_status(k) for k in question_overmarks)
 reasons=collections.Counter(o['reason'] for k in question_overmarks for o in dyn[k]['overmarkAsAuthored'])
 evidence=collections.Counter((dyn[k].get('evidence') or 'unknown') for k in req if state(k)=='pass')
 print('questions',len(req),'build',built,'run (seeded, own-test failure or over-marking)',ran,'pass own tests',c['pass'],dict(c))
-print('question over-marks (the question gives full marks to a trivial answer as it is written; still pass):',len(question_overmarks),'questions, by reason',dict(reasons),
+print('question over-marks (the engine showed that no answer test took part in the full marks of a trivial answer; still pass):',len(question_overmarks),'questions, by reason',dict(reasons),'by stock STACK',dict(question_oracles),
       '| engine over-marks possible (an answer test returned true for a trivial answer; stop):',c['fail-overmark-answertest'],'by stock STACK',dict(oracles))
 print('pass by evidence (xml-mixed: some test expects less than full marks; xml-full-only: every test expects full marks; self-check-only: no test; unknown: a row of an earlier measurement):',dict(evidence))
 gaps=collections.Counter()
@@ -74,7 +75,7 @@ for g,t in sorted(anyg.items(),key=lambda x:-x[1][0])[:25]:print(' ',*t,g)
 summary={'method':'runtime-v3 seed=1 (QuestionCompiler.seed), scripts/measure; build = a compile request exists; run = seeded or only an own test failed; pass = own XML tests and teacher check pass and no wrong answer (0 or 1) scores full marks without an XML test that expects it (state fail-overmark); pass_by_evidence says what the XML tests of the passing questions are evidence of',
   'counts':{'questions':len(req),'build':built,'run':ran,'pass':c['pass'],'fail_test':c['fail-test'],'fail_run':c['fail-run'],'fail_overmark_answertest':c['fail-overmark-answertest'],'pass_question_overmark':len(question_overmarks)},
   'pass_by_evidence':dict(evidence),
-  'question_overmark_reasons':dict(reasons),'engine_overmark_by_oracle':dict(oracles),
+  'question_overmark_reasons':dict(reasons),'engine_overmark_by_oracle':dict(oracles),'question_overmark_by_oracle':dict(question_oracles),
   'unblocked_by_any_gap':{g:dict(zip(('blocked','built','ran','passed'),t)) for g,t in anyg.items() if t[1]},
   'unblocked_by_first_gap':{g:{'blocked':t[0],'built':t[1],'ran':t[2],'passed':t[3]} for g,t in table.items() if t[1]}}
 if os.environ.get('AFTER_JSON'):json.dump(summary,open(os.environ['AFTER_JSON'],'w'),indent=1)

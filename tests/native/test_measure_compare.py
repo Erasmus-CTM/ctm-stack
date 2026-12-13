@@ -20,7 +20,8 @@ def measure(tmp_path):
             {'key': keys[5], 'ok': False, 'error': 'seed=1: XML question tests failed: {}', 'failedTests': [{}]},
             {'key': keys[7], 'ok': True, 'evidence': 'self-check-only', 'overmarkAsAuthored': [{'input': 'ans1', 'answer': '0', 'reason': 'self-comparison'}]},
             {'key': keys[8], 'ok': False, 'reason': 'overmark', 'evidence': 'xml-full-only', 'error': 'seed=1: overmark: ...'}]   # the reason of the first version of the gate
-    (tmp_path / 'oracle.jsonl').write_text(json.dumps({'key': keys[3], 'status': 'stack-agrees'}) + '\n')
+    (tmp_path / 'oracle.jsonl').write_text(json.dumps({'key': keys[3], 'class': 'answertest', 'status': 'stack-agrees'}) + '\n'
+                                           + json.dumps({'key': keys[7], 'class': 'as-authored', 'status': 'engine-only'}) + '\n')
     (tmp_path / 'dyn-0.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
     return inventory
 
@@ -34,11 +35,12 @@ def test_overmarking_is_no_pass_and_pass_is_counted_by_evidence(tmp_path):
     assert summary['pass_by_evidence'] == {'self-check-only': 2, 'xml-mixed': 1, 'xml-full-only': 1, 'unknown': 1}
     assert summary['question_overmark_reasons'] == {'self-comparison': 1}
     assert summary['engine_overmark_by_oracle'] == {'stack-agrees': 1, 'unconfirmed': 1}
+    assert summary['question_overmark_by_oracle'] == {'engine-only': 1}           # the oracle covers the question over-marks too
     assert 'pass by evidence' in out.stdout
     rows = {row[1]: row for row in json.loads((tmp_path / 'questions.json').read_text())}
     assert rows['over'][:5] == ['f.xml', 'over', True, True, False] and rows['over'][5].startswith('seed=1: overmark-answertest') and rows['over'][6:] == ['self-check-only', 'engine-possible', 'stack-agrees']
     assert rows['sound'][:5] == ['f.xml', 'sound', True, True, True] and rows['sound'][6] == 'self-check-only'
-    assert rows['over2'][7:] == ['engine-possible', 'unconfirmed'] and rows['qover'][4] is True and rows['qover'][7:] == ['question', '']
+    assert rows['over2'][7:] == ['engine-possible', 'unconfirmed'] and rows['qover'][4] is True and rows['qover'][7:] == ['question', 'engine-only']
     assert rows['sound'][7:] == ['', '']
     assert rows['oldrow'][6] == '' and rows['nobuild'][:5] == ['f.xml', 'nobuild', False, False, False]
     # a baseline that passed and now over-marks is reported as lost

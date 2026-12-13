@@ -64,4 +64,24 @@ def test_the_oracle_writes_one_row_per_engine_overmark_for_compare_py(tmp_path):
     (measure / 'dyn-0.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
     oracle.main(str(STACK), str(files), str(measure))
     written = [json.loads(line) for line in (measure / 'oracle.jsonl').read_text().splitlines()]
-    assert [(r['key'], r['status']) for r in written] == [(['q.xml', 'Parity'], 'stack-agrees')], written
+    assert [(r['key'], r['class'], r['status']) for r in written] == [(['q.xml', 'Parity'], 'answertest', 'stack-agrees')], written
+
+
+@needs
+def test_the_oracle_checks_the_question_over_marks_too_and_says_where_the_engine_is_alone(tmp_path):
+    """A row that the build let through as the question's own (`overmarkAsAuthored`) is asked as well: stock STACK agrees where the tree compares the answer with itself, and the row is
+    `engine-only` where STACK marks the answer down (a classification that the engine got wrong)."""
+    import json
+    measure = tmp_path / 'm'
+    measure.mkdir()
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'b').mkdir()
+    paths = {'self.xml': question(tmp_path / 'a', 'ans1', 'ans1'), 'down.xml': question(tmp_path / 'b', 'ans1', 'x+1', 'x+1')}
+    files = tmp_path / 'files.json'
+    files.write_text(json.dumps([{'rel': name, 'path': str(path), 'group': 'g'} for name, path in paths.items()]))
+    claimed = [{'input': 'ans1', 'answer': '0', 'reason': 'self-comparison'}]
+    rows = [{'key': [name, 'Parity'], 'ok': True, 'overmarkAsAuthored': claimed} for name in paths] + [{'key': ['plain.xml', 'Parity'], 'ok': True}]
+    (measure / 'dyn-0.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+    oracle.main(str(STACK), str(files), str(measure))
+    written = {r['key'][0]: (r['class'], r['status']) for r in map(json.loads, (measure / 'oracle.jsonl').read_text().splitlines())}
+    assert written == {'self.xml': ('as-authored', 'stack-agrees'), 'down.xml': ('as-authored', 'engine-only')}, written
