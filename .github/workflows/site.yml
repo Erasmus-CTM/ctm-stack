@@ -2,7 +2,7 @@ name: Test and publish Quarto site
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main]
     paths-ignore:
       - 'docs/audits/**'
   pull_request:
