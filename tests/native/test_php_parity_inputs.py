@@ -13,6 +13,7 @@ from pathlib import Path
 import random
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -264,7 +265,7 @@ def test_every_name_that_a_learner_may_call_is_one_that_stacks_student_policy_al
 TRIG_POWER_TEXTS = ['sin^2(x)', 'sin^-2(x)', '2sin^2(x)', '3 sin^2(x)', 'sin^y(x)', 'x^sin^y(x)', 'cos^2(x)+tan^2(x)', 'cos^2(x)+cos^2(y)', 'sin^2(x)+1',
                     'sin^2(x)=1-cos^2(x)', 'sinh^2(x)', 'sec^2(x)', 'sin^2(x)/y', 'sin^2(x)^2', 'sin^2(x)*y', 'sin^(2)(x)', 'sin^2 (x)', 'sin^y(x)^2',
                     'sin^y(x)(z)', 'sin^y(x) (z)', 'sin^y(x)!', 'sin^y(x) and z', 'not sin^2(x)', 'not sin^y(x)', 'sin**2(x)', 'sin**y(x)',
-                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)']
+                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)', 'sin[1]^2(x)', 'sin [1]^2(x)', 'sin[x]^2(x)', 'sin[1]^y(x)']
 
 
 def test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode(tmp_path):
@@ -282,9 +283,66 @@ def test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode(tmp
             # The sentences about the trigonometric functions, in their order, are PHP's (the other messages are compared by the sweep above).
             sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
             assert sentences(expected['errors']) == sentences(got['feedback']), (case, expected['errors'], got['feedback'])
-            assert normal(expected['errors']).split('You cannot take a power')[1:] == normal(got['feedback']).split('You cannot take a power')[1:] or \
-                '=' in case['text'], (case, expected['errors'], got['feedback'])
+            assert normal(expected['errors']).split('You cannot take a power')[1:] == normal(got['feedback']).split('You cannot take a power')[1:], (case, expected['errors'], got['feedback'])
     assert refused > 100
+
+
+PYTHON_READER = r"""
+import json, sys
+sys.path[:0] = sys.argv[1:]                              # the wheels of the build under test, before any copy of ctm_checkers that the interpreter has
+from ctm_checkers.stack import engine, expressions
+out = []
+for case in json.load(sys.stdin):
+    try:
+        engine._parse_answer({'insertstars': case['mode'], 'allowwords': []}, case['text'], {}, {'prts': []})
+        out.append(['admitted', ''])
+    except expressions.InvalidAnswer as error:
+        out.append(['invalid', str(error)])
+    except expressions.Unsupported as error:
+        out.append(['unsupported', str(error)])
+print(json.dumps(out))
+"""
+
+
+def python_reader(cases):
+    """The verdict and the message of the Python reader (ctm_checkers.stack.engine._parse_answer, which answers a learner of a `cas: sympy` card) for each case."""
+    descriptor = json.loads((Path(FOLDER) / 'checkers.json').read_text())
+    wheels = [str(Path(FOLDER) / descriptor['wheel']), str(Path(FOLDER) / descriptor['parts']['stack']['wheel'])]
+    out = subprocess.run([sys.executable, '-I', '-c', PYTHON_READER, *wheels], input=json.dumps(cases), capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr[-3000:]
+    return json.loads(out.stdout)
+
+
+PYTHON_EXTENDED = ['sin**2(x)', 'sin**y(x)', 'not sin^2(x)', 'not sin^y(x)', 'sin^y(x)(z)', 'sin^y(x)[1]', 'sin^y(x)^2', 'sin^y(x)**2', 'sin^y(x) and z']
+
+
+def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
+    """The Python reader answers the learners of `cas: sympy` cards, so its verdict and its messages are PHP's too, over the same answers and every mode as the
+    native sweep above. Two limits are declared: a user function (`f(x)`, which STACK reads as a call and the Python grammar refuses with `Function f is not allowed`)
+    and a character that its grammar has no token for (`!`). Of the messages, the sentences about the power of a trigonometric function and the text with the stars
+    that the reader inserted (`Perhaps you meant to type ...`) are compared exactly; the other messages are not (the Python reader and the PHP CAS each give messages about forbidden names,
+    or about the brackets that follow a trigonometric function, that the other does not)."""
+    texts = sorted(set(student_texts(300) + TRIG_POWER_TEXTS + PYTHON_EXTENDED))
+    cases = [{'kind': 'x', 'text': text, 'mode': mode} for text in texts for mode in range(8)]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = python_reader(cases)
+    compared = refused = hinted = 0
+    squash = lambda text: ''.join(normal(text).split())
+    sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
+    hints = lambda text: re.findall(r'Perhaps you meant to type (.*?)\.(?= [A-Z]|$)', normal(text))     # the text with the stars that the reader inserted
+    for case, expected, (status, message) in zip(cases, reference, ours):
+        assert status != 'unsupported', (case, message)
+        if status == 'invalid' and message.startswith(('Function ', 'Unexpected character')):
+            continue                                     # the declared limits
+        assert expected['valid'] == (status == 'admitted'), (case, expected, status, message)
+        compared += 1
+        if status == 'admitted':
+            continue
+        assert sentences(expected['errors']) == sentences(message), (case, expected['errors'], message)
+        refused += 'power of a trig function' in expected['errors']
+        hinted += bool(hints(expected['errors']))
+        assert [squash(h) for h in hints(expected['errors'])] == [squash(h) for h in hints(message)], (case, expected['errors'], message)
+    assert compared > 2500 and refused > 100 and hinted > 100, (compared, refused, hinted)
 
 
 def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
