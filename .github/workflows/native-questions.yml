@@ -110,7 +110,6 @@ jobs:
           node tests/native/question-engine.test.mjs
           node tests/native/author-lang.test.mjs
           node tests/native/overmark-origin.test.mjs
-          node tests/native/shown-tex.test.mjs
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)

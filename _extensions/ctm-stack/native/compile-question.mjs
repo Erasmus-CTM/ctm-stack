@@ -8,7 +8,6 @@ import readline from 'node:readline';
 import './feedback.js';
 import './parsons-answer.js';
 import questionEngine from './question-engine.js';
-import {UNSAFE_TEX} from './author-compiler.mjs';
 import {loadPackage,sha256} from './node-runtime.mjs';
 import {NodeMaximaSession} from './node-session.mjs';
 import {adapterHash} from './build-runner.mjs';
@@ -36,18 +35,6 @@ export function unitNameWarnings(question) {
   const symbols = unitSymbols();
   return names.filter(name => symbols.has(name)).sort().map(name => 'the variable "' + name + '" of the question has the name of a unit, and an answer that is read with units and writes "' + name
     + '" is read as that unit; rename the variable if that is not wanted');
-}
-// The text that the page typesets, as the learner sees it (the tags and the comments of the shown HTML are not text): a writing or defining TeX command that the question's own text
-// does not write, but that its values do (a string that an expression returns, texts that join), is found in the text of the question as it is shown.
-export function unsafeShownTex(html) {
-  const text=String(html??'').replace(/<!--[\s\S]*?-->/g,'').replace(/<[^>]*>/g,'');
-  return UNSAFE_TEX.exec(text)?.[0]??null;
-}
-function checkShown(seed,fields) {
-  for(const [name,html] of Object.entries(fields)) {
-    const command=unsafeShownTex(html);
-    if(command)throw Object.assign(new Error('seed='+seed+': the '+name+' as it is shown writes the TeX command '+command+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page'),{code:'unsafe-tex',field:name});
-  }
 }
 // What the question's own XML tests are evidence of (recorded for every seed; scripts/measure reports "pass" by it):
 //   xml-mixed      some test expects less than full marks from a response tree (the question says what a wrong answer is worth),
@@ -187,14 +174,12 @@ export class QuestionCompiler {
     await this.session.start();
     const plan=await this.engine.prepare(question,seed);
     if(assigned)Object.assign(plan,assigned);
-    checkShown(seed,{'question text':plan.question_html,'general feedback':plan.generalfeedback_html,'specific feedback':plan.specificfeedback_html,'question note':plan.questionnote_html});
     const tests=await this.engine.tests(question,plan);
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
     const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source,questionEngine.questionOptions(question).complexno)])):plan.testInputs[full];
     const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
-    checkShown(seed,Object.fromEntries(Object.entries(teacher.prts||{}).map(([name,p])=>['feedback of '+name,p.feedback])));
     // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
     // is how some questions are written), the shortfall is reported with the build's warnings and the question runs as written.

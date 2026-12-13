@@ -62,7 +62,7 @@ const WRITING_TEX = "bbox|class|csname|cssId|data|href|html[A-Za-z]*|mmlToken|re
 const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDelimiterX|DeclarePairedDelimiterXPP|DeclarePairedDelimiters|DeclarePairedDelimitersX|DeclarePairedDelimitersXPP|Newextarrow|Require|begingroup|begingroupSandbox|colorlet|def|definecolor|definecolorset|edef|endgroup|futurelet|gdef|global|let|mathtoolsset|newcolumntype|newcommand|newenvironment|newgathered|newtagform|providecommand|renewcommand|renewenvironment|renewgathered|renewtagform|require|setOptions|usetagform|xdef";
 const DEFINING_ENVIRONMENTS = "";
 // END generated-macros
-export const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
+const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
 // The language codes that the [[lang]] blocks of a CASText write, in the order of their first use (lang/multilang.php languages_used for [[lang]] text:
 // the codes of every block, lower case, `-` as `_`). A text that does not parse has none: casttext reports its error.
 export function languagesUsed(text){
@@ -125,7 +125,7 @@ export function compileIR(question,{includes={},language='en'}={}){
     let tree;try{tree=castextParser.parse(source);}catch(error){fail(where,'unsupported CASText syntax: '+error.message);}
     // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, or with a comment or a todo
     // block between its letters), so the writing and defining commands are looked for in the static text of each run of siblings as it is joined. A block that writes a value
-    // when the question runs (an expression, an input, a board) stops the run; the text of the question as it is shown is checked again by the build (compile-question.mjs).
+    // when the question runs (an expression, an input, a board) stops the run: what a value writes is the page's to refuse (ctm-stack.js, CTMStackMathGuard), as tests/native_card_php_parity.py checks.
     const unsafeAcross=nodes=>{
       let run='';
       const flush=()=>{const found=UNSAFE_TEX.exec(run);run='';return found?found[0]:null;};

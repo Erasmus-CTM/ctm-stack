@@ -120,23 +120,6 @@ def test_a_text_that_only_looks_split_still_builds(tmp_path):
         build(tmp_path / str(number), text)
 
 
-def test_a_command_that_the_values_of_the_question_write_is_refused_where_the_question_is_shown(tmp_path):
-    """A string that an expression returns is text that the page typesets; only the text as it is shown can tell (the build checks it at every seed)."""
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    xml = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"\\\\href{javascript:1}{x}";', text=r'\({#s#}\)')
-    result = run(tmp_path, xml, [{'op': 'seed'}])['results'][0]
-    assert 'error' in result and r'writes the TeX command \href' in result['error'] and 'question text as it is shown' in result['error'], result
-    clean = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"x^2";', text=r'\({#s#}\)')
-    # the feedback that a response tree shows for the model answer is checked too
-    feedback = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"\\\\href{javascript:1}{x}";')
-    feedback = feedback.replace('<truefeedback format="html"><text/></truefeedback>', '<truefeedback format="html"><text>\\(@@@\\)</text></truefeedback>'.replace('@@@', '{#s#}'))
-    (tmp_path / 'feedback').mkdir()
-    shown_feedback = run(tmp_path / 'feedback', feedback, [{'op': 'seed'}])['results'][0]
-    assert 'error' in shown_feedback and 'feedback of p as it is shown writes the TeX command' in shown_feedback['error'], shown_feedback
-    (tmp_path / 'clean').mkdir()
-    assert 'error' not in run(tmp_path / 'clean', clean, [{'op': 'seed'}])['results'][0]
-
-
 # F16 --------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def seed_question():
