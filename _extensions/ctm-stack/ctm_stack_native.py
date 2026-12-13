@@ -27,6 +27,17 @@ spec=importlib.util.spec_from_file_location('_ctm_owned_maxima_compiler',HERE/'n
 compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
 
 
+def accepted_overmarks(value):
+    """The answers that a card accepts to score full marks through an answer test: `[ans1=0, ans1=1]` (the answers that the build probes are 0 and 1)."""
+    text=str(value).strip()
+    if text.lower()=='false':return []
+    items=[item.strip() for item in (text[1:-1] if text.startswith('[') and text.endswith(']') else text).split(',') if item.strip()]
+    if not items or not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*=[01]',item) for item in items):
+        raise VariantError('accept-overmark names the answers that may score full marks: a list of input=answer with the answer 0 or 1, e.g. `accept-overmark: [ans1=0, ans1=1]`'
+            +(' (the value true accepts nothing in particular: name the answers)' if text.lower()=='true' else ''))
+    return sorted(set(items))
+
+
 class NativeBackend:
     id='maxima'
     supports_authored_tests=True
@@ -85,9 +96,9 @@ class NativeBackend:
         self.files={}
         question,self.source_hash=compiler.model(source,question_name,checker=options.get('checker'),
             checker_value=float(options.get('checker-value',1)),tests=tests,files_out=self.files)
-        # `#| accept-overmark: true` on the card: the answers 0 and 1 that score full marks are reported as warnings, not as a failure (a question that is
-        # a demonstration of a binding and grades nothing). The question stays as written; the build records the answers.
-        if str(options.get('accept-overmark','')).strip().lower()=='true':question['accept_overmark']=True
+        # `#| accept-overmark: [ans1=0, ans1=1]` on the card: these answers may score full marks through an answer test (a question that is a demonstration of a
+        # binding and grades nothing). The question stays as written; the build records the answers. Only the answers that are named are accepted.
+        if 'accept-overmark' in options:question['accept_overmark']=accepted_overmarks(options['accept-overmark'])
         self.source_question=question
         self._open(question)
         return question

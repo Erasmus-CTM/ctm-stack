@@ -97,13 +97,13 @@ Algebra Refresher / 02 Factorisation of whole numbers · 1 answer field · 2 aut
 
 Algebra Refresher / 02 Factorisation of whole numbers · 1 answer field · 2 author tests.
 
-**An authoring defect in this original.** Its scoring tree gives full marks to answers that it should refuse (the answers 0 and 1 score full marks), as the README of this repository says of AlgMap-2.5. The build stops on such a question unless its card says `accept-overmark: true`, as this one does; the answers are then reported as warnings.
+**An authoring defect in this original.** Its scoring tree gives full marks to answers that it should refuse (the answers 0 and 1 score full marks), as the README of this repository says of AlgMap-2.5. The first node of its tree is a LowestTerms test that returns true for those answers, so the build stops on them (an answer test said that they are the model answer); stock STACK gives them full marks too (`scripts/measure/oracle.py`), so the card names them in `accept-overmark: [ans=0, ans=1]`, and the build reports them as warnings.
 
 ```{.stack-question}
 #| file: ../questions/corpus/AlgMap-2-5.xml
 #| question: AlgMap-2.5
 #| label: native-corpus-algmap-2-5
-#| accept-overmark: true
+#| accept-overmark: [ans=0, ans=1]
 #| variants: 1
 #| review: true
 ```

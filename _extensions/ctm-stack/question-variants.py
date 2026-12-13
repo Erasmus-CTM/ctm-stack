@@ -182,6 +182,8 @@ def request(payload):
             if hint:
                 raise ValueError(str(error) + hint) from error
             raise
+    if 'accept-overmark' in options:
+        raise ValueError('accept-overmark belongs to cas: maxima (it names answers that the Maxima build checks); this card builds with SymPy, which does not check them: remove the option or build with cas: maxima')
     return with_places(resolve(payload))
 
 # The places of a question text (its inputs, validations and feedback) are given by the build, beside the text: the page makes them itself and takes none

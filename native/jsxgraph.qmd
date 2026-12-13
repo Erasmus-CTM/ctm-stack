@@ -15,11 +15,10 @@ The question variants shown here are proposals. Nobody has approved them for tea
 
 ### 2. Binding: a point sets the input
 
-Drag the point named Bound. The input follows it. The first check on the page starts the Maxima runtime. This question only demonstrates the binding: its response tree gives full marks to every answer, and the card says so with `accept-overmark: true` (a build without that option stops on such a question).
+Drag the point named Bound. The input follows it. The first check on the page starts the Maxima runtime. This question only demonstrates the binding: its response tree gives full marks to every answer, as in STACK. The build records that (no answer test of the tree says that an answer is the teacher's) as a warning and continues.
 
 ```{.stack-question}
 #| label: jsx-binding
-#| accept-overmark: true
 #| file: ../native-questions/jsxgraph/2_Binding_what_does_it_mean.xml
 #| question: 2. "Binding", what does it mean?
 #| variants: 1
@@ -34,7 +33,6 @@ Type new coordinates in the input and the point moves. Drag the point and the in
 
 ```{.stack-question}
 #| label: jsx-two-way
-#| accept-overmark: true
 #| file: ../native-questions/jsxgraph/3_Two-way_binding_what_does_that_mean.xml
 #| question: 3. "Two-way binding", what does that mean?
 #| variants: 1

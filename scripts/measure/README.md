@@ -17,13 +17,24 @@ full-mark check pass.
    One shared Maxima session is restarted every 30 questions; a question is cut off after 150 s.
 4. `python scripts/measure/compare.py INVENTORY.json.gz OUT [BASELINE_DYN.jsonl ...]` (`AFTER_JSON` writes the summary, `AFTER_QUESTIONS` one row per question: build, run, pass, first error).
 
-What `pass` checks: the question builds, runs at seed 1, its own XML tests pass, the teacher's answer scores full marks, and no wrong answer scores full marks
-without an XML test that expects it (the build grades the answers `0` and `1` of every algebraic input, skips one that is algebraically the teacher's answer,
-and stops with the reason `overmark` for one that scores full marks, `compile-question.mjs`). What it does not check: that the other wrong answers score
-less than full marks, or that a question's tests are right. A question whose XML tests all expect full marks, or that has none, gets no test of a wrong
-answer other than the probes, and `compare.py` reports the passing questions by the evidence they have (`xml-mixed`: some XML test expects less than full marks; `xml-full-only`:
-every test expects full marks; `self-check-only`: no test). The rows of `dyn-*.jsonl` carry `evidence` (and `reason: "overmark"` for the new failure); `AFTER_QUESTIONS` rows
-have the evidence kind as a seventh field and `AFTER_JSON` has `pass_by_evidence` and `fail_overmark` as new fields. The first six fields of a row and the other keys keep their meaning.
+What `pass` checks: the question builds, runs at seed 1, its own XML tests pass, the teacher's answer scores full marks, and no trivial answer scores full marks through an answer
+test without an XML test that expects it. The build grades the answers `0` and `1` of every algebraic input, skips one that is algebraically the teacher's answer, and, for one that
+scores full marks, reads the trace of the grade (`compile-question.mjs`, `overmarkOrigin`). Two classes are kept apart:
+
+- A **question over-mark** (`as-authored`): no answer test said that the answer is the teacher's. No response tree reads the input (`input-not-read`), a test compares the input with itself
+  (`self-comparison`), or the marks come through false branches with additive scoring that clamps at 1 (`full-marks-without-a-true-test`). Stock STACK gives the same marks to the same answers.
+  The question stays `pass`; the row carries `overmarkAsAuthored` (input, answer, reason) and `compare.py` counts it in `pass_question_overmark` and `question_overmark_reasons`.
+- An **engine over-mark** (`overmark-answertest`): an answer test returned true for the input against an expression other than itself. A fault of the engine is possible, so the build stops
+  with the reason `overmark-answertest` (state `fail-overmark-answertest`, counted in `fail_overmark_answertest`). `python scripts/measure/oracle.py STACK_CLONE FILES.json OUT` asks stock STACK
+  (the PHP compile of the question with STACK's own classes, and stock Maxima; `php` and `maxima` on PATH) about every stopped answer and writes `OUT/oracle.jsonl`:
+  `stack-agrees` (STACK gives full marks too: the question is the cause), `engine-only` (STACK gives less: look into the engine) or `unconfirmed` (the oracle could not decide, or was not run);
+  `compare.py` reads it (`engine_overmark_by_oracle`).
+
+What `pass` does not check: that the other wrong answers score less than full marks, or that a question's tests are right. A question whose XML tests all expect full marks, or that has none,
+gets no test of a wrong answer other than the probes, and `compare.py` reports the passing questions by the evidence they have (`xml-mixed`: some XML test expects less than full marks; `xml-full-only`:
+every test expects full marks; `self-check-only`: no test). The rows of `dyn-*.jsonl` carry `evidence` (and `reason: "overmark-answertest"` for the stop); `AFTER_QUESTIONS` rows
+have the evidence kind as a seventh field, the over-mark class (`question`, `engine-possible` or empty) as an eighth and the stock-STACK status as a ninth; `AFTER_JSON` has `pass_by_evidence`,
+`pass_question_overmark` and `fail_overmark_answertest` as new fields. The first six fields of a row and the other keys keep their meaning.
 
 The median is about 1.6 s per question. The sources are the ctm-checkers examples, ctm-stack's native
 questions, STACK's `samplequestions` and its `tests/behat` files.
