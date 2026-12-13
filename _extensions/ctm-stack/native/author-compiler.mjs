@@ -62,7 +62,7 @@ const WRITING_TEX = "bbox|class|csname|cssId|data|href|html[A-Za-z]*|mmlToken|re
 const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDelimiterX|DeclarePairedDelimiterXPP|DeclarePairedDelimiters|DeclarePairedDelimitersX|DeclarePairedDelimitersXPP|Newextarrow|Require|begingroup|begingroupSandbox|colorlet|def|definecolor|definecolorset|edef|endgroup|futurelet|gdef|global|let|mathtoolsset|newcolumntype|newcommand|newenvironment|newgathered|newtagform|providecommand|renewcommand|renewenvironment|renewgathered|renewtagform|require|setOptions|usetagform|xdef";
 const DEFINING_ENVIRONMENTS = "";
 // END generated-macros
-const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
+export const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
 // The language codes that the [[lang]] blocks of a CASText write, in the order of their first use (lang/multilang.php languages_used for [[lang]] text:
 // the codes of every block, lower case, `-` as `_`). A text that does not parse has none: casttext reports its error.
 export function languagesUsed(text){
@@ -76,12 +76,17 @@ export function languagesUsed(text){
   return [...found];
 }
 // stack_multilang::pick_lang: the learner's language if the text uses it (or its first two letters, for a locale such as nb_NO), otherwise `other`,
-// otherwise the first language used. The learner's language is the language of the page.
+// otherwise the first language used. The learner's language is the language of the page. Moodle writes Norwegian Bokmal `no`: a page in `nb` or `nn` also
+// takes the blocks of `no`, and a page in `no` takes those of `nb`, before `other` (a block that names its own variety, `nn` on an `nn` page, wins first).
 export function pickLanguage(languages,current){
   const learner=String(current||'en').trim().toLowerCase().replace(/-/g,'_');
   if(languages.includes(learner))return learner;
   const base=learner.length===5&&learner[2]==='_'?learner.slice(0,2):null;
   if(base&&languages.includes(base))return base;
+  const primary=base||learner;
+  const norwegian=primary==='no'?['nb']:['nb','nn'].includes(primary)?['no']:[];
+  const alias=norwegian.find(code=>languages.includes(code));
+  if(alias)return alias;
   if(languages.includes('other'))return 'other';
   return languages[0];
 }
@@ -118,6 +123,28 @@ export function compileIR(question,{includes={},language='en'}={}){
     if(typeof source!=='string'||source.length>200000)fail(where,'CASText exceeds its text bound');
     if(source==='')return '""';
     let tree;try{tree=castextParser.parse(source);}catch(error){fail(where,'unsupported CASText syntax: '+error.message);}
+    // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, or with a comment or a todo
+    // block between its letters), so the writing and defining commands are looked for in the static text of each run of siblings as it is joined. A block that writes a value
+    // when the question runs (an expression, an input, a board) stops the run; the text of the question as it is shown is checked again by the build (compile-question.mjs).
+    const unsafeAcross=nodes=>{
+      let run='';
+      const flush=()=>{const found=UNSAFE_TEX.exec(run);run='';return found?found[0]:null;};
+      const walk=list=>{
+        for(const n of list||[]) {
+          if(n.kind==='CTPRaw'){run+=n.value;continue;}
+          if(n.kind!=='CTPBlock'){const found=flush();if(found)return found;continue;}
+          if(n.name==='comment'||n.name==='todo')continue;
+          if(n.name==='escape'){run+=n.params?.value?String(n.params.value.value):String(n.children?.[0]?.value??'');continue;}
+          if(n.name==='hint'&&n.params?.title)run+=String(n.params.title.value)+'\u0000';
+          if(['latex','raw','define','jsxgraph','parsons'].includes(n.name)){const found=flush();if(found)return found;continue;}
+          const found=walk(n.children);if(found)return found;
+        }
+        return null;
+      };
+      return walk(nodes)||flush();
+    };
+    const spanning=unsafeAcross(tree?.children||[]);
+    if(spanning)fail(where,'the text writes the TeX command '+spanning+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
     let count=0;
     // The names that [[define]] blocks of this text give a value: local to the evaluation of the text (the value they had is back when it ends).
     const defined=new Set();

@@ -27,3 +27,16 @@ test('the language is the learner\'s if the text uses it, otherwise other, other
   assert.equal(pickLanguage(['fi', 'en'], 'EN'), 'en');
   assert.equal(pickLanguage(['fi', 'sv'], 'sv_SE_x'), 'fi');          // only a five-letter locale loses its region
 });
+
+test('Moodle\'s code for Norwegian Bokmal is no: a page in nb or nn takes the no blocks, a page in no takes the nb blocks, before other', () => {
+  assert.equal(pickLanguage(['fi', 'no', 'other'], 'nb'), 'no');
+  assert.equal(pickLanguage(['fi', 'no', 'other'], 'nb_no'), 'no');
+  assert.equal(pickLanguage(['fi', 'no', 'other'], 'nn'), 'no');
+  assert.equal(pickLanguage(['fi', 'nb', 'other'], 'no'), 'nb');
+  assert.equal(pickLanguage(['fi', 'nb', 'other'], 'no_no'), 'nb');
+  assert.equal(pickLanguage(['no', 'nn'], 'nn'), 'nn');              // the page's own variety first
+  assert.equal(pickLanguage(['no', 'nb'], 'nb'), 'nb');
+  assert.equal(pickLanguage(['fi', 'nn', 'other'], 'nb'), 'other');  // nn is not nb: no alias between the two
+  assert.equal(pickLanguage(['fi', 'sv', 'no'], 'sv'), 'sv');
+  assert.equal(pickLanguage(['fi', 'sv', 'no'], 'de'), 'fi');
+});

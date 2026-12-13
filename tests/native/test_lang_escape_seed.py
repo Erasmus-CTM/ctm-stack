@@ -98,6 +98,45 @@ def test_an_escape_without_such_a_command_still_builds(tmp_path):
         build(tmp_path / str(abs(hash(text))), text)
 
 
+SPLIT = {
+    'escape-block': r'\(\hr[[escape]]ef{javascript:window.__p=1}{x}[[/escape]]\)',
+    'comment': r'\(\hr[[comment]]z[[/comment]]ef{javascript:window.__p=1}{x}\)',
+    'escape-value': r'\(\hr[[escape value="ef{javascript:window.__p=1}{x}"/]]\)',
+    'todo': r'\(\hr[[todo]]q[[/todo]]ef{javascript:1}{x}\)',
+    'in-lang': r'[[lang code="en"]]\(\hr[[escape]]ef{javascript:1}{x}[[/escape]]\)[[/lang]]',
+    'two-comments': r'\(\h[[comment]]a[[/comment]]r[[comment]]b[[/comment]]ef{javascript:1}{x}\)',
+    'style-comment': r'\(\sty[[comment]]z[[/comment]]le{background:red}{x}\)',
+}
+
+
+@pytest.mark.parametrize('name', sorted(SPLIT))
+def test_a_command_written_across_the_nodes_of_a_text_is_refused_as_one_written_in_a_node(tmp_path, name):
+    with pytest.raises(ValueError, match=r'TeX command'):
+        build(tmp_path, SPLIT[name])
+
+
+def test_a_text_that_only_looks_split_still_builds(tmp_path):
+    for number, text in enumerate((r'\(\hr[[comment]]z[[/comment]]x\)', r'\(\text{h}[[escape]]ref[[/escape]]\)', r'\(a[[todo]]q[[/todo]]b\)', r'{@x@}\hr {@x@}ef', r'\(\hr{@x@}ef\)')):
+        build(tmp_path / str(number), text)
+
+
+def test_a_command_that_the_values_of_the_question_write_is_refused_where_the_question_is_shown(tmp_path):
+    """A string that an expression returns is text that the page typesets; only the text as it is shown can tell (the build checks it at every seed)."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    xml = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"\\\\href{javascript:1}{x}";', text=r'\({#s#}\)')
+    result = run(tmp_path, xml, [{'op': 'seed'}])['results'][0]
+    assert 'error' in result and r'writes the TeX command \href' in result['error'] and 'question text as it is shown' in result['error'], result
+    clean = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"x^2";', text=r'\({#s#}\)')
+    # the feedback that a response tree shows for the model answer is checked too
+    feedback = make([input_xml('ans1', '2*x')], [prt_xml('p', 'ans1', '2*x')], variables='s:"\\\\href{javascript:1}{x}";')
+    feedback = feedback.replace('<truefeedback format="html"><text/></truefeedback>', '<truefeedback format="html"><text>\\(@@@\\)</text></truefeedback>'.replace('@@@', '{#s#}'))
+    (tmp_path / 'feedback').mkdir()
+    shown_feedback = run(tmp_path / 'feedback', feedback, [{'op': 'seed'}])['results'][0]
+    assert 'error' in shown_feedback and 'feedback of p as it is shown writes the TeX command' in shown_feedback['error'], shown_feedback
+    (tmp_path / 'clean').mkdir()
+    assert 'error' not in run(tmp_path / 'clean', clean, [{'op': 'seed'}])['results'][0]
+
+
 # F16 --------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def seed_question():

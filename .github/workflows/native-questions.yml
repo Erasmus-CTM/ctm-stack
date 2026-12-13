@@ -92,7 +92,7 @@ jobs:
           CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
         run: |
           export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
-          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py tests/native/test_php_parity_units.py tests/native/test_php_parity_batch9.py tests/native/test_learner_faults.py tests/native/test_complexno.py tests/native/test_overmark.py tests/native/test_measure_compare.py tests/native/test_lang_escape_seed.py \
+          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py tests/native/test_php_parity_units.py tests/native/test_php_parity_batch9.py tests/native/test_learner_faults.py tests/native/test_complexno.py tests/native/test_overmark.py tests/native/test_measure_compare.py tests/native/test_measure_oracle.py tests/native/test_lang_escape_seed.py \
             > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
           cat "$RUNNER_TEMP/php-parity.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
@@ -109,6 +109,8 @@ jobs:
           node tests/native/card-adapter.test.mjs
           node tests/native/question-engine.test.mjs
           node tests/native/author-lang.test.mjs
+          node tests/native/overmark-origin.test.mjs
+          node tests/native/shown-tex.test.mjs
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
@@ -163,6 +165,14 @@ jobs:
           python tests/native/render-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output "$RUNNER_TEMP/native-card-project"
           python tests/native/render-python-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --output "$RUNNER_TEMP/native-python-card-project"
           python -m playwright install --with-deps chromium firefox webkit
+      - name: The language tag of a page chooses the [[lang]] blocks of a card (never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+        run: |
+          python -m pytest -q -rs tests/native/test_lang_page.py > "$RUNNER_TEMP/lang-page.txt" || { cat "$RUNNER_TEMP/lang-page.txt"; exit 1; }
+          cat "$RUNNER_TEMP/lang-page.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/lang-page.txt"; then echo "::error::the language page test was skipped"; exit 1; fi
       - name: Real native card validation, grading, XML tests and fresh variant heaps
         run: |
           for browser in chromium firefox webkit; do
