@@ -8,6 +8,7 @@ on:
       - 'tests/native/**'
       - 'tools/compiler/**'
       - '.github/pins.json'
+      - '.github/actions/**'
       - '.github/workflows/native-questions.yml'
 
 permissions:
