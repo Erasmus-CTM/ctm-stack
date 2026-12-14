@@ -936,6 +936,34 @@ grading, as in STACK, where all trees of a question share one CAS session (`ques
 the next grading (the program declares `assume_pos`, `assume_real` and `stack_calculus` as its own locals). The oracle
 therefore runs each `Equiv` and `EquivFirst` row as a question of its own.
 
+### How long a learner's page waits for Maxima {#learner-limits}
+
+A learner's page stops one Maxima call that runs too long, retires the worker and shows "Maxima calculation timed out" instead of a grade.
+The limit depends on the path (`_extensions/ctm-stack/native/learner-limits.json`; `tests/native/learner-limits.test.mjs` keeps it equal to the code):
+
+| path | one Maxima call may take |
+|---|---|
+| a STACK card: grade, validation (`backends/maxima.js`) | 30 s |
+| an equivalence reasoning input: validation (`native/equiv-client.js`) | 30 s |
+| an equivalence reasoning input: grade (`native/equiv-client.js`) | 60 s |
+
+An answer test that is a node of a response tree is graded on a card, so it has the 30 s of the card, however the author's machine copes with it.
+A few answer tests are slow: an `Equiv` or `EquivFirst` node with `[assumepos]` over a `sqrt` expression (the row `Equiv [assumepos] [x^2 = a^2-b, x = sqrt(a^2-b)]`
+of STACK's table) takes about 28 to 38 s of Maxima on an idle machine of the size of a CI runner, which is over the limit of a card.
+
+- **The build warns.** When one Maxima call that grades the question's teacher answer, one of its probe answers or one of its own tests takes more than half of
+  the card's limit (15 s), the build adds a warning to the question's warnings. It names the question, the response tree (and the node when the tree has one),
+  the answer that was graded and the time, for example `grading the teacher's answer took 17.4 s (response tree prt1, node 0); a learner's card stops a grade after 30 s`.
+  The question still builds: the warning says that a slower or busier machine than the author's can time out on it. Shorten the expression, use a cheaper answer test,
+  or split the node.
+- **The answer-test parity reports the rows over the limit.** The grader that runs STACK's table (`tests/native/answertest_oracle.py`) records the longest Maxima call
+  of every row. CI's parity job writes `answertest-timing.md` and `.json` (the job summary and the artifact `answertest-timing-<shard>`). The report lists every row
+  whose call took longer than the limit of its path (30 s for a card) as "over the learner's limit", with its time, and states the limit of each path. A row over the limit
+  does not fail the run, because whether a row takes 28 or 32 s depends on the machine.
+- **CI lets the grader run 120 s per call** (`CTM_ANSWERTEST_CALL_TIMEOUT_S: 120` in the parity job of `native-questions.yml`; the grader's default is 30 s). The slow `Equiv` rows
+  timed out at random on loaded runners at 30 s, which made the run fail by chance. The value stops that and changes no assertion; the report above is what keeps
+  the gap to the learner's 30 s in view.
+
 ## Compiler and audit
 
 The PRT compiler is a clean Python implementation with typed IR and a single

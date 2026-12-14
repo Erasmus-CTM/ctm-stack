@@ -79,7 +79,7 @@ jobs:
           - name: engine, batch 3, learner faults
             files: tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_learner_faults.py
           - name: batch 9, equivalence
-            files: tests/native/test_php_parity_batch9.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py tests/native/test_answertest_deadline.py
+            files: tests/native/test_php_parity_batch9.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py tests/native/test_answertest_deadline.py tests/native/test_answertest_timing.py
           # The classification of a trivial answer that scores full marks (about 15 minutes: each question is built once or twice).
           - name: answer-test over-marks, measurement
             files: tests/native/test_overmark.py tests/native/test_measure_compare.py tests/native/test_measure_oracle.py
@@ -100,7 +100,10 @@ jobs:
           PARITY_FILES: ${{ matrix.shard.files }}
           # One Maxima call of the answer-test grader is cut off after 30 s by default. The Equiv row [assumepos] [x^2 = a^2-b, x = sqrt(a^2-b)]
           # takes about 40 s on an idle 2-core machine (it timed out on loaded runners); 120 s stops the flake and leaves the assertion as it is.
+          # A learner's card stops one Maxima call after 30 s (native/learner-limits.json), so a row that is slower than that passes here: the report
+          # answertest-timing.md (job summary and artifact) lists every such row with its time, and says why this run uses 120 s.
           CTM_ANSWERTEST_CALL_TIMEOUT_S: '120'
+          CTM_ANSWERTEST_TIMING_DIR: ${{ github.workspace }}/test-results/answertest-timing
         run: |
           export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
           # The files of the shard, word-split on purpose.
@@ -108,6 +111,16 @@ jobs:
             > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
           cat "$RUNNER_TEMP/php-parity.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
+      - name: Answer-test rows over the learner's limit (listed, not failed)
+        if: always()
+        run: |
+          if [ -f test-results/answertest-timing/answertest-timing.md ]; then cat test-results/answertest-timing/answertest-timing.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answertest-timing-${{ strategy.job-index }}
+          path: test-results/answertest-timing/
+          if-no-files-found: ignore
 
   deployed-seeds:
     name: Moodle's deployed seeds
@@ -170,6 +183,8 @@ jobs:
           python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_include_resolver.py tests/native/test_host_sympy.py tests/native/test_deployed_seeds.py
           node tests/native/author-compiler.test.mjs
           node tests/native/measure-deadline.test.mjs
+          node tests/native/slow-grade-warning.test.mjs
+          node tests/native/learner-limits.test.mjs
           node tests/native/pin.test.mjs
           node tests/native/card-adapter.test.mjs
           node tests/native/question-engine.test.mjs
