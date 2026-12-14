@@ -246,6 +246,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#batch9" id="toc-batch9" class="nav-link" data-scroll-target="#batch9">Batch 9: information items, <code>allowempty</code>, <code>[[define]]</code>, linear algebra</a></li>
   <li><a href="#jsxgraph-boards" id="toc-jsxgraph-boards" class="nav-link" data-scroll-target="#jsxgraph-boards">JSXGraph boards</a></li>
   <li><a href="#answer-test-oracle" id="toc-answer-test-oracle" class="nav-link" data-scroll-target="#answer-test-oracle">Answer-test oracle</a></li>
+  <li><a href="#learner-limits" id="toc-learner-limits" class="nav-link" data-scroll-target="#learner-limits">How long a learner’s page waits for Maxima</a></li>
   </ul></li>
   <li><a href="#compiler-and-audit" id="toc-compiler-and-audit" class="nav-link" data-scroll-target="#compiler-and-audit">Compiler and audit</a></li>
   <li><a href="#pythonchecker-continuations-m4d" id="toc-pythonchecker-continuations-m4d" class="nav-link" data-scroll-target="#pythonchecker-continuations-m4d">PythonChecker continuations (M4d)</a></li>
@@ -443,6 +444,42 @@ _variants/&lt;label&gt;.yml has approved variants only for SymPy, and this card 
 <h3 class="anchored" data-anchor-id="answer-test-oracle">Answer-test oracle</h3>
 <p>STACK’s own test suite keeps a table of expected results for every answer test (<code>tests/fixtures/answertestfixtures.class.php</code> and <code>equivfixtures.class.php</code>: name, options, student answer, teacher answer, expected score, expected answer note; 2480 rows at the pin, dumped to <code>tests/native/answertest-php-fixtures.json.gz</code>). <code>tests/native/answertest_oracle.py</code> makes each row a node of a generated question, grades it on runtime-v4 and compares as <code>stack_answertest_test_data::run_test</code> does (<code>answertestfixtures.class.php:3350-3430</code>): a score of 0 or 1 equals the result, -2 and -3 are known maths failures, -1 is a test that must fail (here: invalid result, or a question that does not build), and the answer note is equal. A test that reads the raw text of the answer gets an input of its own (<code>sans</code> must name an input: <code>stackmap_get_ifexists(_INPUT_STRING, ...)</code> gives <code>und</code> for another name, in STACK too). The table drives the old controller (<code>stack_ans_test_controller</code>), a response tree does not, so three kinds of rows have no counterpart in a tree and are reported as <code>na</code>: a test run with default options (<code>NumRelative</code> and <code>NumAbsolute</code> with empty options: STACK’s compile of <code>ev(,simp)</code> fails) and the strings that the controller’s <code>preprepare</code> builds for <code>String</code>, <code>StringSloppy</code>, <code>SRegExp</code> and <code>Levenshtein</code> from texts that are not strings. The note of a -1 row that the controller’s wrapper writes before the test runs (<code>TEST_FAILED-Empty TA.</code>, <code>STACKERROR_OPTION.</code>) is not compared.</p>
 <p>Of the 2471 rows of the tests that run (<code>Validator</code> is left out; the 186 rows of the six units tests are in since batch 8), 2395 agree, 2 differ (<code>UnitsAbsolute</code> with units in the option, <code>KNOWN_DIFFERENCES</code> in <code>tests/native/test_php_parity_batch3.py</code>: the fixture is the table of the answer-test controller, which gives the option to the test as it is written, and a response tree of a question runs the test with <code>simp:false</code> and the option simplified (<code>ev(&lt;option&gt;,simp)</code>, <code>prt.class.php</code>), which orders its units differently from the teacher’s answer; the native engine follows the response tree, so the verdict <code>wrong_units</code> is the one of a question), 36 are <code>na</code> (27 as below, and 9 whose student answer the units input refuses, <code>520*mamu</code> and <code>36*Kj/mol</code>: a tree is not reached), 34 are refused at build time (the text uses <code>assume</code>, <code>declare</code>, <code>f(x):=...</code>, <code>ev</code> flags such as <code>radexpand:all</code>, a dynamic call such as <code>"+"(a,b,c)</code> or a name such as <code>i</code>: the author-side subset of this guide) and 4 stop in runtime-v4 with “incomplete result” (<code>int(f(x)*%e^(-i*x*xi), x, -inf, inf)</code> as a noun in <code>AlgEquiv</code>; a stock Maxima with the same library answers at once: <code>KNOWN_DIFFERENCES</code> in <code>tests/native/test_php_parity_batch3.py</code>). CI runs a fixed subset of about every eighth row and the first row of each test that must fail (<code>test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them</code>); the whole table is <code>python tests/native/answertest_oracle.py OUT.json</code> with <code>CTM_CHECKERS_FOLDER</code> and <code>CTM_STACK_NATIVE_PACKAGE</code> set. A global that a test sets (<code>assume_real</code> by <code>ATEquiv</code> with the option <code>assumereal</code>) reaches the later trees of the same grading, as in STACK, where all trees of a question share one CAS session (<code>question.php:1416-1503</code>); it never reaches the next grading (the program declares <code>assume_pos</code>, <code>assume_real</code> and <code>stack_calculus</code> as its own locals). The oracle therefore runs each <code>Equiv</code> and <code>EquivFirst</code> row as a question of its own.</p>
+</section>
+<section id="learner-limits" class="level3">
+<h3 class="anchored" data-anchor-id="learner-limits">How long a learner’s page waits for Maxima</h3>
+<p>A learner’s page stops one Maxima call that runs too long, retires the worker and shows “Maxima calculation timed out” instead of a grade. The limit depends on the path (<code>_extensions/ctm-stack/native/learner-limits.json</code>; <code>tests/native/learner-limits.test.mjs</code> keeps it equal to the code):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>path</th>
+<th>one Maxima call may take</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>a STACK card: grade, validation (<code>backends/maxima.js</code>)</td>
+<td>30 s</td>
+</tr>
+<tr class="even">
+<td>an equivalence reasoning input: validation (<code>native/equiv-client.js</code>)</td>
+<td>30 s</td>
+</tr>
+<tr class="odd">
+<td>an equivalence reasoning input: grade (<code>native/equiv-client.js</code>)</td>
+<td>60 s</td>
+</tr>
+</tbody>
+</table>
+<p>An answer test that is a node of a response tree is graded on a card, so it has the 30 s of the card, however the author’s machine copes with it. A few answer tests are slow: an <code>Equiv</code> or <code>EquivFirst</code> node with <code>[assumepos]</code> over a <code>sqrt</code> expression (the row <code>Equiv [assumepos] [x^2 = a^2-b, x = sqrt(a^2-b)]</code> of STACK’s table) takes about 28 to 38 s of Maxima on an idle machine of the size of a CI runner, which is over the limit of a card.</p>
+<ul>
+<li><strong>The build warns.</strong> When one Maxima call that grades the question’s teacher answer, one of its probe answers or one of its own tests takes more than half of the card’s limit (15 s), the build adds a warning to the question’s warnings. It names the question, the response tree (and the node when the tree has one), the answer that was graded and the time, for example <code>grading the teacher's answer took 17.4 s (response tree prt1, node 0); a learner's card stops a grade after 30 s</code>. The question still builds: the warning says that a slower or busier machine than the author’s can time out on it. Shorten the expression, use a cheaper answer test, or split the node.</li>
+<li><strong>The answer-test parity reports the rows over the limit.</strong> The grader that runs STACK’s table (<code>tests/native/answertest_oracle.py</code>) records the longest Maxima call of every row. CI’s parity job writes <code>answertest-timing.md</code> and <code>.json</code> (the job summary and the artifact <code>answertest-timing-&lt;shard&gt;</code>). The report lists every row whose call took longer than the limit of its path (30 s for a card) as “over the learner’s limit”, with its time, and states the limit of each path. A row over the limit does not fail the run, because whether a row takes 28 or 32 s depends on the machine.</li>
+<li><strong>CI lets the grader run 120 s per call</strong> (<code>CTM_ANSWERTEST_CALL_TIMEOUT_S: 120</code> in the parity job of <code>native-questions.yml</code>; the grader’s default is 30 s). The slow <code>Equiv</code> rows timed out at random on loaded runners at 30 s, which made the run fail by chance. The value stops that and changes no assertion; the report above is what keeps the gap to the learner’s 30 s in view.</li>
+</ul>
 </section>
 </section>
 <section id="compiler-and-audit" class="level2">
