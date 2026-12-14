@@ -72,6 +72,11 @@ def question(rows, names):
     return engine.make(inputs, nodes), answers
 
 
+def batch_deadline(environ=None):
+    """Seconds a batch may take: 120, or 90 more than one Maxima call may take where CI sets CTM_ANSWERTEST_CALL_TIMEOUT_S."""
+    return max(120, float((environ if environ is not None else os.environ).get('CTM_ANSWERTEST_CALL_TIMEOUT_S') or 0) + 90)
+
+
 class Server:
     """One node process that grades many questions on one runtime session (answertest-server.mjs)."""
 
@@ -80,8 +85,10 @@ class Server:
         self.child = subprocess.Popen([os.environ.get('CTM_STACK_NODE', 'node'), str(HERE / 'answertest-server.mjs')],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
-    def ask(self, request, scenarios, deadline=120):
+    def ask(self, request, scenarios, deadline=None):
         import select
+        # The call limit is read by answertest-server.mjs; the batch is cut off later, so a slow call ends as its own error first.
+        deadline = deadline or batch_deadline()
         self.child.stdin.write(json.dumps(dict(request=request, seed=1, scenarios=scenarios)) + '\n')
         self.child.stdin.flush()
         if not select.select([self.child.stdout], [], [], deadline)[0]:
