@@ -154,8 +154,8 @@ that file against the hash the page was built with. Nothing is fetched from anot
 
 | | |
 |---|---|
-| staged package | about 43 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
-| `maxima.wasm` | 20.6 MB, about 3.6 MB gzipped |
+| staged package | about 47 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
+| `maxima.wasm` | 21.6 MB, about 3.7 MB gzipped |
 | what a page downloads at the first check | about 26 MB uncompressed (the runtime files that the page serves), about 4 MB when the server compresses (gzip or brotli) |
 | start of a Maxima heap | about 13 s in Node on a development machine; a browser is of the same order the first time and faster from the cache |
 

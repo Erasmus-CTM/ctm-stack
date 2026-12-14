@@ -58,8 +58,8 @@ python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-nati
 Use the path of the installed extension; when no package is staged, the build
 stops with this command for the project. It downloads `maxima-runtime-v4.json`
 and `maxima-runtime-v4.tar.gz` from the owned runtime-v4 GitHub Release (about
-7 MB) and STACK's source tarball at the pinned revision (about 52 MB), and
-prints the staged folder (about 44 MB). The build uses the package
+7.5 MB) and STACK's source tarball at the pinned revision (about 52 MB), and
+prints the staged folder (about 47 MB). The build uses the package
 `CTM_STACK_NATIVE_PACKAGE` names when it is set, which wins over
 `_ctm-stack-native/` in the project. Quarto neither
 renders nor publishes that folder; a page copies only the runtime files it

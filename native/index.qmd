@@ -46,13 +46,13 @@ The [corpus page](corpus.qmd) shows what that means for 35 real questions, and t
 | Runtime | [`runtime-v4`](https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4) of `Erasmus-CTM/stack-wasm-maxima`: Maxima 5.50 (a development build, 5.50.0_88_g81ab11aba) and ECL 26.5.5 compiled to WebAssembly |
 | STACK | 4.14.0, revision [`33383047af39c204bf4442802a058f8b918b2b1b`](https://github.com/maths/moodle-qtype_stack/commit/33383047af39c204bf4442802a058f8b918b2b1b), loaded from source |
 | Staged by | `python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native`. Every downloaded byte is checked against the pinned hashes |
-| Release record SHA-256 | `c508649d6b6bea2f4df8de9632525ebaa0e4b1504a9782ddf6b10b14d165692c` |
-| Runtime manifest SHA-256 | `e9cc27652a8e0329b060ada882f34682cd1f1b6d2b81fd7d813ee834a1f914cb` |
+| Release record SHA-256 | `e01cbe0cf66a327164539b35cc0ff9a99721a0a4c7cc5035f4ae3fd0b920450f` |
+| Runtime manifest SHA-256 | `c7d76770f2b29e4991b1f1819b4a4d1093e7ff809003818b13c0eaf7a078c63d` |
 | In the browser | The worker fetches `package.json`, checks its hash, then fetches and hash-checks every runtime and STACK file |
 
 ### Start-up cost
 
-The runtime is 156 files (79 runtime files and 77 STACK source files), 44.7 MB as stored: the WebAssembly module is 20.6 MB, and the rest is ECL, Maxima libraries and the STACK source files. Gzip would bring that to about 7.2 MB; whether GitHub Pages compresses each file type is recorded by the publish job (see the [measurement](#what-github-pages-sends)).
+The runtime is 156 files (79 runtime files and 77 STACK source files), 47.4 MB as stored: the WebAssembly module is 21.6 MB, and the rest is ECL, Maxima libraries and the STACK source files. Gzip would bring that to about 7.6 MB; whether GitHub Pages compresses each file type is recorded by the publish job (see the [measurement](#what-github-pages-sends)).
 
 | Step | Time (Chromium, local server) |
 |---|---|

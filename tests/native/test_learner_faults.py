@@ -2,7 +2,7 @@
 
 1. The text may print (printpois, ...) and may print text shaped like a result: nothing it prints is a result, and it does not poison the session
    (direct-runtime.js: the result travels on a channel that the program cannot print to; tests/native/result-channel.test.mjs does the same for trusted programs).
-2. The text may make the runtime raise a condition that is not a Maxima error (`gramschmidt(m, "error")`): STACK shows an invalid answer, or a tree with an
+2. The text may make the runtime raise a condition that is not a Maxima error (`invert(1)`): STACK shows an invalid answer, or a tree with an
    error and no mark; the engine does the same and replaces the worker, so that nothing a condition left behind reaches the next answer. The author's own
    inputs (the question tests, the teacher's vector: `acceptValid`) keep the fault, which stops the build.
 3. A statement of the feedback variables that ends in such a condition stops the tree (it is not passed over as a Maxima error is).

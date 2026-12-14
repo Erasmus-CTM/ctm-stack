@@ -279,7 +279,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
         (package / pin['record']).write_bytes(encoded)
         (package / 'release-manifest.json').write_bytes(manifest_bytes)
         (package / 'SOURCE-OFFER.txt').write_text(
-            'Runtime-v3 source archives, exact build recipe and licence notices:\n'
+            'Runtime-v4 source archives, exact build recipe and licence notices:\n'
             'https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4\n'
             'Source archive: maxima-runtime-v4-sources.tar.gz\n'
             'SHA-256: ' + record['files']['maxima-runtime-v4-sources.tar.gz']['sha256'] + '\n'
