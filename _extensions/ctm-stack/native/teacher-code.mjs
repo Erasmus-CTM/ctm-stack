@@ -104,7 +104,7 @@ for(const name of [...globals.stack,...globals.runtime,...globals.options])if(na
 // Names of functions that an author may not define: every function of the pinned security map (built-in or not), the pure
 // functions of this compiler, and the functions that the run-time checks call.
 const PROTECTED_FUNCTIONS=new Set(globals.protectedFunctions);
-// Names that the runtime already defines as a function, macro or array (libraryNames, dumped from runtime-v3 with the STACK library
+// Names that the runtime already defines as a function, macro or array (libraryNames, dumped from runtime-v4 with the STACK library
 // loaded), the functions of the security map and the compiler's helper functions, and the variables Maxima, the library and the
 // options bind. A question may not give such a name an array (b[i]:x, b[n]:=...) or an ordering: the array or the ordering would sit
 // on a symbol of the library, and the end of the program could not tell it from the library's own definition.

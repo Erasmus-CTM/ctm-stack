@@ -1,7 +1,7 @@
 """The equivalence reasoning input of a native card, in a real browser (CTM_STACK_BROWSER: chromium, firefox or webkit).
 
 A Quarto page with a STACK question that has an `equiv` input is built with the extension and the staged runtime. The tests write an argument line by line
-(the keyboard of a learner), check the card (STACK's own ATEquiv on runtime-v3) and check that:
+(the keyboard of a learner), check the card (STACK's own ATEquiv on runtime-v4) and check that:
 
   * a chain of equivalent steps has full marks, with the argument and the signs of STACK in the feedback, and a wrong step is a valid answer that is marked down,
     with the argument that shows where it breaks (a red arrow);
@@ -11,7 +11,7 @@ A Quarto page with a STACK question that has an `equiv` input is built with the 
   * on a phone (Pixel 7, iPhone 13) and on a desktop the boxes are 16px or more with targets of 44px and the page does not scroll sideways;
   * a page that lacks the widget shows a visible notice in place of the input, and the card stays usable otherwise.
 
-Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, QUARTO, CTM_STACK_EXTENSION, CTM_LIBS_EXTENSION and CTM_CHECKERS_EXTENSION, and the
+Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v4), CTM_STACK_BROWSER, QUARTO, CTM_STACK_EXTENSION, CTM_LIBS_EXTENSION and CTM_CHECKERS_EXTENSION, and the
 offline MathJax stand-ins of tex_safety_browser.py. CTM_EQUIV_SHOTS names a folder where the screenshots of the card are saved.
 """
 import functools
@@ -35,7 +35,7 @@ PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 EXTENSION = Path(os.environ.get('CTM_STACK_EXTENSION') or ROOT / '_extensions/ctm-stack')
 SHOTS = os.environ.get('CTM_EQUIV_SHOTS')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_STACK_BROWSER')),
-                                reason='needs a staged runtime-v3 and CTM_STACK_BROWSER')
+                                reason='needs a staged runtime-v4 and CTM_STACK_BROWSER')
 CHAIN = ['x^2-1=0', '(x-1)*(x+1)=0', 'x=1 or x=-1']
 FIXTURE = (ROOT / 'tests/fixtures/equiv-chain.xml').read_text()
 

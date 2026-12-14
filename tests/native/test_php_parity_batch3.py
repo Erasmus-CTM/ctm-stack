@@ -4,7 +4,7 @@ PHP references (commit 3338304): stack/answertest/controller.class.php (the tabl
 simplification and raw-argument rules, :38-130), stack/prt.class.php:603-637 (the call built for a node), :641-648 (the
 protected option names), :705-730 and :803-830 (the penalty of a branch), stack/prt.evaluatable.class.php:158-164 (the
 PRT's penalty). The PHP side runs the unmodified classes of the pinned STACK (tests/native/oracle/answertests.php, no
-CAS); the native side is the real frontend and, where it grades, runtime-v3 with STACK's Maxima library. The fixtures of
+CAS); the native side is the real frontend and, where it grades, runtime-v4 with STACK's Maxima library. The fixtures of
 STACK's own answer-test suite (tests/fixtures/answertestfixtures.class.php) are graded by the native engine in
 `test_the_answer_test_fixtures_of_stack_...`."""
 import importlib.util
@@ -26,7 +26,7 @@ STACK = Path(os.environ.get('CTM_STACK_SOURCE', ROOT / '.cache/stack'))
 # staged runtime sees the skips.
 needs_php = pytest.mark.skipif(not (STACK / 'stack/answertest/controller.class.php').is_file(), reason='needs the STACK source (CTM_STACK_SOURCE)')
 needs_runtime = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and FOLDER),
-                                   reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+                                   reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 if FOLDER:
     _descriptor = json.loads((Path(FOLDER) / 'checkers.json').read_text())
     sys.path[:0] = [str(Path(FOLDER) / _descriptor['wheel']), str(Path(FOLDER) / _descriptor['parts']['stack']['wheel'])]
@@ -195,7 +195,7 @@ SUBSET_OK_FLOOR = 293   # rows of the CI subset (299) that agree with PHP or hav
 # Rows of the PHP table on which the native engine differs from PHP, with the reason (see docs/native-authoring.qmd).
 # (name, options, student answer, teacher answer) of a row.
 KNOWN_DIFFERENCES = {
-    # runtime-v3 returns "an incomplete result" for these noun integrals with infinite limits; a stock Maxima with the same
+    # runtime-v4 returns "an incomplete result" for these noun integrals with infinite limits; a stock Maxima with the same
     # library answers at once (expected scores 0, 1 and -3).
     ('AlgEquiv', '', 'F(xi)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),
     ('AlgEquiv', '', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)', 'int(f(x)*%e^(-i*x*xi), x, -inf, inf)'),

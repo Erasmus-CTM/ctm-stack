@@ -78,7 +78,7 @@ jobs:
         uses: ./.github/actions/ctm-dependencies
       - run: pip install -r requirements-dev.txt
       - run: python scripts/fetch-examples.py
-      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+      - name: Stage the owned runtime-v4 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       # The render (Quarto with Maxima in Node, most of the time of this job) is
       # in this step: the tests of the rendered pages run on its output.
@@ -123,7 +123,7 @@ jobs:
         uses: ./.github/actions/ctm-dependencies
       - run: pip install -r requirements-dev.txt
       - run: python scripts/fetch-examples.py
-      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+      - name: Stage the owned runtime-v4 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       - name: The site that the site job rendered and tested
         uses: actions/download-artifact@v4
@@ -168,7 +168,7 @@ jobs:
       - name: Install ctm-libs and ctm-checkers (pins, review refs)
         uses: ./.github/actions/ctm-dependencies
       - run: pip install -r requirements-dev.txt
-      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+      - name: Stage the owned runtime-v4 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - name: The PHP-parity card tests must run, not skip
@@ -205,7 +205,7 @@ jobs:
       - name: Install ctm-libs and ctm-checkers (pins, review refs)
         uses: ./.github/actions/ctm-dependencies
       - run: pip install -r requirements-dev.txt
-      - name: Stage the owned runtime-v3 and the pinned STACK source (hash-checked)
+      - name: Stage the owned runtime-v4 and the pinned STACK source (hash-checked)
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - name: The commands of MathJax that define or write (the list in ctm-stack.js and author-compiler.mjs is the one the generator wrote)
@@ -312,16 +312,16 @@ jobs:
           path="$PREVIEW_PATH"
           lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-native-*' | head -1)
           echo "### Runtime files as GitHub Pages sends them" >> "$GITHUB_STEP_SUMMARY"
-          echo "Base: $base/$path$lib/runtime-v3/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Base: $base/$path$lib/runtime-v4/" >> "$GITHUB_STEP_SUMMARY"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$path$lib/runtime-v3/package.json" || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$path$lib/runtime-v4/package.json" || true)
             [ "$code" = 200 ] && break; sleep 20
           done
           echo '| File | Status | Content-Encoding | Content-Type | Bytes sent | Cache-Control |' >> "$GITHUB_STEP_SUMMARY"
           echo '|---|---|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
           total=0
           for f in package.json runtime/maxima.wasm runtime/maxima.js runtime/libecl.so runtime/maxima-slatec.fas runtime/share_files.js stack/stack/maxima/stackstrings.mac; do
-            url="$base/$path$lib/runtime-v3/$f"
+            url="$base/$path$lib/runtime-v4/$f"
             out=$(curl -s -D - -o /tmp/body -H 'Accept-Encoding: gzip, br' -w 'SIZE %{size_download}\n' "$url" || true)
             status=$(echo "$out" | head -1 | tr -d '\r')
             enc=$(echo "$out" | grep -i '^content-encoding:' | cut -d' ' -f2- | tr -d '\r')
@@ -330,5 +330,5 @@ jobs:
             size=$(echo "$out" | grep '^SIZE' | cut -d' ' -f2)
             echo "| $f | $status | ${enc:-none} | $typ | $size | $cc |" >> "$GITHUB_STEP_SUMMARY"
           done
-          echo "Pages measurement: $base/$path$lib/runtime-v3/"
+          echo "Pages measurement: $base/$path$lib/runtime-v4/"
           cat "$GITHUB_STEP_SUMMARY" | tail -12

@@ -48,7 +48,7 @@ return function(spec)
     if type(name) ~= 'string' or name:sub(1, 1) == '/' or name:find('\\', 1, true) or name:find('..', 1, true) or name:find('//', 1, true) then
       fail('unsafe runtime file path')
     end
-    resources[#resources + 1] = {name = 'runtime-v3/' .. name, path = pandoc.path.join({runtime.root, name})}
+    resources[#resources + 1] = {name = 'runtime-v4/' .. name, path = pandoc.path.join({runtime.root, name})}
   end
   quarto.doc.add_html_dependency({name = 'ctm-stack-equiv', version = extensionVersion(folder) or spec.version or '0',
     scripts = {{path = pandoc.path.join({folder, 'native', 'equiv-client.js'}), afterBody = true}},

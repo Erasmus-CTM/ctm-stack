@@ -3,7 +3,7 @@ title: "STACK backend contract"
 ---
 
 CTM STACK builds one card shell in Lua. `cas: maxima`, the default, uses the
-owned runtime-v3 package for preparation and grading; `cas: sympy` selects the
+owned runtime-v4 package for preparation and grading; `cas: sympy` selects the
 SymPy backend. A native author build needs Node and a staged package; missing
 resources stop the build, and the default never falls back to SymPy. A mixed-backend
 page is noted once at build time. Each backend generates its own variants:

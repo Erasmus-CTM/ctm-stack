@@ -23,7 +23,7 @@ RELEASE = ROOT / ".cache/release"
 
 def test_downloads_follow_redirects_only_to_github_over_https():
     handler = runpy.run_path(str(TOOL))["GitHubRedirects"]()
-    request = urllib.request.Request("https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/download/runtime-v3/x")
+    request = urllib.request.Request("https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/download/runtime-v4/x")
     for url in ("https://release-assets.githubusercontent.com/x", "https://objects.githubusercontent.com/x",
                 "https://codeload.github.com/x"):
         assert handler.redirect_request(request, None, 302, "Found", {}, url) is not None
@@ -43,7 +43,7 @@ def test_a_tarfile_without_extraction_filters_stops_naming_the_patch_levels(tmp_
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.skipif(not (RELEASE / "maxima-runtime-v3.tar.gz").is_file(), reason="needs the runtime-v3 release files in .cache/release")
+@pytest.mark.skipif(not (RELEASE / "maxima-runtime-v4.tar.gz").is_file(), reason="needs the runtime-v4 release files in .cache/release")
 def test_failed_staging_leaves_no_folder_and_an_existing_one_is_never_used(tmp_path):
     broken = tmp_path / "stack.tar.gz"
     broken.write_bytes(b"not a tarball")

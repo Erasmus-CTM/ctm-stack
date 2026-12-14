@@ -300,7 +300,7 @@ class Review:
                     url=url_prefix + "/" + language + "/index.html?ctm-review="
                         + digest([record["id"], record["hash"]])))
         files = list(destination.rglob("*"))
-        # A native page carries runtime-v3, whose maxima.wasm is about 21 MB.
+        # A native page carries runtime-v4, whose maxima.wasm is about 22 MB.
         total = 0
         count = 0
         for path in files:

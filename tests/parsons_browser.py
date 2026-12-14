@@ -1,7 +1,7 @@
 """The drag-and-drop input of a native card, in a real browser (CTM_STACK_BROWSER: chromium, firefox or webkit).
 
 A Quarto page with a STACK question that has a [[parsons]] block is built with the extension and the staged runtime. The test puts the steps in order with the keyboard
-and with the pointer (Sortable's own drag), checks the card (the grading is STACK's proof.mac on runtime-v3), and checks that:
+and with the pointer (Sortable's own drag), checks the card (the grading is STACK's proof.mac on runtime-v4), and checks that:
 
   * the item text is typeset (MathJax) and is the author's text cleaned, never a script (a hostile step has none of its markup on the page);
   * a wrong arrangement is not full marks, the right one is, and Reset puts the items back;
@@ -12,7 +12,7 @@ and with the pointer (Sortable's own drag), checks the card (the grading is STAC
   * an input with allowempty grades the emptied arrangement (the JSON state with nothing placed) and does not treat it as blank;
   * a page that lacks the widget shows a visible, translated notice in place of the input, and the card stays usable otherwise.
 
-Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, CTM_STACK_QUARTO_BINARIES or QUARTO, CTM_STACK_EXTENSION, and the offline MathJax
+Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v4), CTM_STACK_BROWSER, CTM_STACK_QUARTO_BINARIES or QUARTO, CTM_STACK_EXTENSION, and the offline MathJax
 stand-ins of tex_safety_browser.py.
 """
 import functools
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 EXTENSION = Path(os.environ.get('CTM_STACK_EXTENSION') or ROOT / '_extensions/ctm-stack')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_STACK_BROWSER')),
-                                reason='needs a staged runtime-v3 and CTM_STACK_BROWSER')
+                                reason='needs a staged runtime-v4 and CTM_STACK_BROWSER')
 ORDER = ['assume', 'write', 'add', 'conc']
 
 

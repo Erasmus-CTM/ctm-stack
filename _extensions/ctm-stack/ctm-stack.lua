@@ -76,7 +76,7 @@ local function nativeResources(runtime)
   for _, name in ipairs(runtime.files) do
     if type(name) ~= 'string' or name:sub(1,1) == '/' or name:find('\\',1,true)
         or name:find('..',1,true) or name:find('//',1,true) then fail('unsafe native resource path') end
-    resources[#resources+1] = {name='runtime-v3/' .. name,path=pandoc.path.join({runtime.root,name})}
+    resources[#resources+1] = {name='runtime-v4/' .. name,path=pandoc.path.join({runtime.root,name})}
   end
   nativePackageHash = runtime.packageHash
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),

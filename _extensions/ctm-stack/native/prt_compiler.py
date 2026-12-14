@@ -2,7 +2,7 @@
 """Compile a checked PRT intermediate representation into scoped Maxima.
 
 This is a compiler, not a Python response-tree interpreter. Native tests run
-in runtime-v3. The IR distinguishes Python checker calls so a later explicit
+in runtime-v4. The IR distinguishes Python checker calls so a later explicit
 continuation implementation can reuse the existing H1 checker contract.
 
 Semantics are tested independently and compared with pinned STACK; upstream

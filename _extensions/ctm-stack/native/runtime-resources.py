@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The files of the owned Maxima runtime package (runtime-v3) that a page serves, for a consumer that is not a STACK card (math-exercise's equivalence
+"""The files of the owned Maxima runtime package (runtime-v4) that a page serves, for a consumer that is not a STACK card (math-exercise's equivalence
 reasoning cell). Standard library only: no checker wheel, no producer. Prints {root, packageHash, files} as JSON, the same record that ctm_stack_native.py's
 NativeBackend.runtime_resources() gives a card (the runtime that the page loads is the one whose package.json has that hash).
 
   python runtime-resources.py PROJECT_FOLDER
 
-The package is CTM_STACK_NATIVE_PACKAGE, else PROJECT_FOLDER/_ctm-stack-native, else native/runtime-v3 beside this file."""
+The package is CTM_STACK_NATIVE_PACKAGE, else PROJECT_FOLDER/_ctm-stack-native, else native/runtime-v4 beside this file."""
 import hashlib
 import json
 import os
@@ -18,11 +18,11 @@ PROJECT_PACKAGE = '_ctm-stack-native'
 
 def locate(project):
     named = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
-    candidates = [Path(named)] if named else [Path(project) / PROJECT_PACKAGE, HERE / 'runtime-v3']
+    candidates = [Path(named)] if named else [Path(project) / PROJECT_PACKAGE, HERE / 'runtime-v4']
     for candidate in candidates:
         if (candidate / 'package.json').is_file():
             return candidate.resolve()
-    sys.exit('Stage the owned runtime-v3 package for the equivalence reasoning input: run `python %s --download --output %s` in the project folder, '
+    sys.exit('Stage the owned runtime-v4 package for the equivalence reasoning input: run `python %s --download --output %s` in the project folder, '
              'or set CTM_STACK_NATIVE_PACKAGE to a staged package%s' % (
                  (HERE.parent / 'stage-native.py').as_posix(), PROJECT_PACKAGE, ' (it names %s, which holds none)' % named if named else ''))
 

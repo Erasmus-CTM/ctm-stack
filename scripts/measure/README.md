@@ -2,7 +2,7 @@
 
 These scripts reproduce the numbers in `reports/native/2026-12-06-php-gap-inventory.*`
 (`after_batch1`, `after_batch2`, and so on up to `after_batch8`): for every question of a list of Moodle XML files, does the native
-frontend build it, does it run on runtime-v3 at seed 1, and do its own XML tests and the teacher
+frontend build it, does it run on runtime-v4 at seed 1, and do its own XML tests and the teacher
 full-mark check pass.
 
 1. `python tools/build.py` in ctm-checkers (folder `_extensions/ctm-checkers`), and stage the native

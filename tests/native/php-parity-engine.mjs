@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Runs scenarios against the real native engine (Maxima runtime-v3) for tests/native/test_php_parity_engine.py.
+// Runs scenarios against the real native engine (Maxima runtime-v4) for tests/native/test_php_parity_engine.py.
 // stdin: {request, seed, scenarios:[{op:'validate'|'grade'|'tests', answers, options}]}; stdout: JSON results.
 // A scenario {op:'probe', expression} evaluates one Maxima expression in the session after the programs before it (state that outlives a program).
 import {QuestionCompiler} from '../../_extensions/ctm-stack/native/compile-question.mjs';

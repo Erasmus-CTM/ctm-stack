@@ -5,7 +5,7 @@ STACK starts a variant with `stack_randseed(seed)` and then evaluates the questi
 variables. For the XML questions' `<deployedseed>` entries (Moodle's own seeds), this
 evaluates the question variables twice and compares every variable's value:
 
-* native: `ctm_stack_native.NativeBackend` (runtime-v3, Maxima 5.49 on ECL) with the seed,
+* native: `ctm_stack_native.NativeBackend` (runtime-v4, Maxima 5.50 on ECL) with the seed,
   the same `prepare-seed` step that proposals use;
 * reference: a stock `maxima` binary (any Lisp) that loads the unchanged STACK
   library at the pinned revision, calls `stack_randseed(seed)` and evaluates the same

@@ -30,7 +30,7 @@ At most 200 lines, 32768 characters in all, no control characters. A comment is 
 learner's lines
   -> shared admission (ctm-checkers, admission.js: admitEquiv)          the same file in every consumer; refuses what is not an expression
   -> equiv-engine.js: lineSource() from the admitted tree, one Maxima list, one quoted string (eval_string)
-  -> Maxima (runtime-v3 with STACK's own library)
+  -> Maxima (runtime-v4 with STACK's own library)
         per line   stack_validate_typeless([line], ..., Equiv = true)    one message list per line
         the list   stack_validate_typeless([list], ..., Equiv = false)
         argument   stack_eval_equiv_arg(list, showlogic, showdomain)     signs and domains, as TeX rows
@@ -145,7 +145,7 @@ A model answer that no learner could answer in full is an author's error, and a 
 | line admission | ctm-checkers (`ctm-checkers-stack.js`) |
 | engine, worker, client (`equiv-engine.js`, `equiv-worker.js`, `equiv-client.js`), English messages of STACK (`equiv-language.json`) | this extension, files of `native/`; the Lua filter of math-exercise registers them with `native/equiv-assets.lua` (which also returns the folder of the runtime package for the build check) |
 | the check of the model answers at the build | this extension, `native/equiv-build-check.mjs` (node, `NodeMaximaSession`) |
-| runtime package | the staged runtime-v3: `CTM_STACK_NATIVE_PACKAGE`, else `_ctm-stack-native` in the project, else `native/runtime-v3` of this extension (`stage-native.py --download --output _ctm-stack-native`); `native/runtime-resources.py` lists its files and hash |
+| runtime package | the staged runtime-v4: `CTM_STACK_NATIVE_PACKAGE`, else `_ctm-stack-native` in the project, else `native/runtime-v4` of this extension (`stage-native.py --download --output _ctm-stack-native`); `native/runtime-resources.py` lists its files and hash |
 
 The page serves the runtime from its own folder (`site_libs`); the worker checks every file against the hash in `package.json` and
 that file against the hash the page was built with. Nothing is fetched from another origin, so the page works offline once it is loaded.
@@ -154,8 +154,8 @@ that file against the hash the page was built with. Nothing is fetched from anot
 
 | | |
 |---|---|
-| staged package | about 43 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
-| `maxima.wasm` | 20.6 MB, about 3.6 MB gzipped |
+| staged package | about 47 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
+| `maxima.wasm` | 21.6 MB, about 3.7 MB gzipped |
 | what a page downloads at the first check | about 26 MB uncompressed (the runtime files that the page serves), about 4 MB when the server compresses (gzip or brotli) |
 | start of a Maxima heap | about 13 s in Node on a development machine; a browser is of the same order the first time and faster from the cache |
 

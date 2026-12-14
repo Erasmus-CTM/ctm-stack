@@ -83,7 +83,7 @@
         }
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
-      const native=rpc({type:'init',baseURL:new URL('runtime-v3/',base).href,packageHash:descriptor.runtimeHash,
+      const native=rpc({type:'init',baseURL:new URL('runtime-v4/',base).href,packageHash:descriptor.runtimeHash,
         checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000);
       const checked=async()=>{
         if(!request.question.native.python)return;
@@ -133,7 +133,7 @@
       }
       const signal=stopper?{signal:stopper.signal}:{};
       prefetching=(async()=>{
-        const dir=new URL('runtime-v3/',base);
+        const dir=new URL('runtime-v4/',base);
         const response=await fetch(new URL('package.json',dir),signal);
         if(!response.ok)throw new Error('prefetch');
         const spec=await response.json();

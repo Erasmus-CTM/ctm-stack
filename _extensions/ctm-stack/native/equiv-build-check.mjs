@@ -3,7 +3,7 @@
 // STACK's own validation of each model answer (its lines, the kind of reasoning) and the model answer graded against itself, which must have full marks
 // (equiv-engine.js `selfCheck`). A model answer that fails either could never be answered in full, so the build stops. One Maxima session for all the cells.
 //
-// Standard input: {"runtimeRoot": <the staged runtime-v3 package>, "bundle": <path of ctm-checkers-stack.js, the shared admission>, "cells": [{"name",
+// Standard input: {"runtimeRoot": <the staged runtime-v4 package>, "bundle": <path of ctm-checkers-stack.js, the shared admission>, "cells": [{"name",
 // "options": {the options of the cell}, "answer": [the lines of the model answer]}]}. Standard output: {"problems": [{"name", "message"}]}; a fault of the
 // runtime itself is {"error": <message>} and a non-zero status.
 import fs from 'node:fs';

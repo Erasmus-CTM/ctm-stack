@@ -1,8 +1,8 @@
-"""STACK PHP parity (batch 9): small features that blocked questions from building or running, on the real native engine (runtime-v3).
+"""STACK PHP parity (batch 9): small features that blocked questions from building or running, on the real native engine (runtime-v4).
 
 PHP references (the pinned source): stack/input/inputbase.class.php (response_to_contents: an empty answer of an input with the option
 allowempty is EMPTYANSWER, validate_student_response: that state is valid and shows nothing), question.php (a question without input and
-response tree is an information item). The tests need a staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts,
+response tree is an information item). The tests need a staged runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts,
 like the other native integration tests."""
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from test_php_parity_batch3 import php, STACK
 
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_CHECKERS_FOLDER')),
-                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 
 
 def test_an_information_item_builds_and_runs_without_inputs_and_trees(tmp_path):

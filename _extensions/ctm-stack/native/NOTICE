@@ -9,7 +9,7 @@ Our adaptations and Python compiler are AGPL-3.0-or-later; combined derived
 files carry AGPL-3.0-or-later AND GPL-3.0-or-later SPDX notices.
 compiler-data.json is generated STACK-derived metadata under GPL-3.0-or-later.
 
-Maxima and ECL in the native runtime (runtime-v3) are built from M. Gerbershagen's Emscripten port, pinned in
+Maxima and ECL in the native runtime (runtime-v4) are built from M. Gerbershagen's Emscripten port, pinned in
 stack-wasm-maxima runtime/build/pins.json, plus a declared ECL overlay. The STACK Maxima library that the runtime loads is
 unchanged at the STACK pin (compiler-provenance.json, stack-pin.json). This notice makes no claim about how the port differs
 from the official Maxima and ECL releases.

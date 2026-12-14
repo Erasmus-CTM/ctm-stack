@@ -1,7 +1,7 @@
 """The answer tests Equiv and EquivFirst on the native engine, against the table of STACK's own answer-test suite (batch 9b).
 
 The table is tests/native/answertest-php-fixtures.json.gz (the fixtures of stack/tests/fixtures/answertestfixtures.class.php with the
-score and the answer note that PHP gave): every one of its rows for the two tests is graded by the real native engine (Maxima runtime-v3
+score and the answer note that PHP gave): every one of its rows for the two tests is graded by the real native engine (Maxima runtime-v4
 and STACK's own atequiv.mac) and compared with the table, not only the every-eighth-row subset that test_php_parity_batch3.py runs. A row
 that differs is listed in DIFFERENT with the reason; the build refuses a row whose answer uses stackeq (the author-side subset), and that
 row is listed in answertest-expected-refusals.json."""

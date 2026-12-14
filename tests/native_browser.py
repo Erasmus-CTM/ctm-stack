@@ -5,7 +5,7 @@ Run after the site is built (`quarto render`), once per browser:
     CTM_STACK_BROWSER=chromium python -m pytest -q tests/native_browser.py
 
 It serves `_site` (or the folder in CTM_STACK_SITE) and uses the real Maxima
-runtime-v3 in the page. The graph frame has an opaque origin, so everything
+runtime-v4 in the page. The graph frame has an opaque origin, so everything
 about it is observed from the page and, for the sandbox, from inside the frame.
 """
 import functools

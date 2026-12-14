@@ -5,11 +5,11 @@ description: >
   ctm-checkers (.github/actions/ctm-dependencies), the pinned STACK source
   under .cache/stack, the test-only dependencies (Python, the compiler's npm
   packages, the generated grammar checked against that source, PHP and
-  Maxima), and the owned runtime-v3 staged under .cache/native-v3. Requires
+  Maxima), and the owned runtime-v4 staged under .cache/native-v4. Requires
   the repository checked out with the head commit (fetch-depth 2).
 inputs:
   github-token:
-    description: Token for downloading the runtime-v3 release
+    description: Token for downloading the runtime-v4 release
     default: ${{ github.token }}
 outputs:
   stack-revision:
@@ -55,10 +55,10 @@ runs:
         apt-get --print-uris download libflite1 | tee "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
         grep -Fq 'https://archive.ubuntu.com/ubuntu/' "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
         sudo apt-get install -y php-cli php-intl php-mbstring maxima maxima-share
-    - name: Stage the unchanged owned runtime-v3
+    - name: Stage the unchanged owned runtime-v4
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
       run: |
-        gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-        python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+        gh release download runtime-v4 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v4.json --pattern maxima-runtime-v4.tar.gz
+        python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v4

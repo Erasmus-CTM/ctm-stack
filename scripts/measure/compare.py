@@ -72,7 +72,7 @@ for k in req:
         t=anyg[g];t[0]+=1;t[1]+=st!='no-build';t[2]+=st in('pass','fail-test','fail-overmark-answertest');t[3]+=st=='pass'
 print('by any recorded gap (a question counts under each of its gaps): blocked, built, ran, passed')
 for g,t in sorted(anyg.items(),key=lambda x:-x[1][0])[:25]:print(' ',*t,g)
-summary={'method':'runtime-v3 seed=1 (QuestionCompiler.seed), scripts/measure; build = a compile request exists; run = seeded or only an own test failed; pass = own XML tests and teacher check pass and no wrong answer (0 or 1) scores full marks without an XML test that expects it (state fail-overmark); pass_by_evidence says what the XML tests of the passing questions are evidence of',
+summary={'method':'runtime-v4 seed=1 (QuestionCompiler.seed), scripts/measure; build = a compile request exists; run = seeded or only an own test failed; pass = own XML tests and teacher check pass and no wrong answer (0 or 1) scores full marks without an XML test that expects it (state fail-overmark); pass_by_evidence says what the XML tests of the passing questions are evidence of',
   'counts':{'questions':len(req),'build':built,'run':ran,'pass':c['pass'],'fail_test':c['fail-test'],'fail_run':c['fail-run'],'fail_overmark_answertest':c['fail-overmark-answertest'],'pass_question_overmark':len(question_overmarks)},
   'pass_by_evidence':dict(evidence),
   'question_overmark_reasons':dict(reasons),'engine_overmark_by_oracle':dict(oracles),'question_overmark_by_oracle':dict(question_oracles),
