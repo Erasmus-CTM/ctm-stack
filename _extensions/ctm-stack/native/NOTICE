@@ -37,7 +37,7 @@ COPYING-STACK.txt is STACK's own licence text, as shipped by STACK, and keeps th
 The Maxima and ECL of the native runtime (runtime-v4) are M. Gerbershagen's Emscripten port (https://gitlab.com/mgerbershagen/maxima and
 https://gitlab.com/mgerbershagen/ecl), pinned in stack-wasm-maxima runtime/build/pins.json: Maxima 5.50.0_88_g81ab11aba (commit
 81ab11abad30e2888be76083c4c533f71a7d0752; GNU GPL version 2) and ECL 26.5.5 (commit b32625bd4044b14eb73ddd32b01dd05359163f25; LGPL-2.1-or-later,
-with the bundled GMP 4.2.1 and Boehm GC 8.2.8 under their own licences), built with Emscripten 4.0.10. One declared ECL source change, the
+with the bundled GMP 4.2.1 and Boehm GC 8.2.8 under their own licences), built with Emscripten 4.0.10. One declared ECL overlay (a source change), the
 backport of upstream ECL's fix for issue 860 (the upstream commits d834d6a9 and 5953cb05, src/c/alloc_2.d), is applied; ECL's original notices and
 licence apply to it. The STACK Maxima library that the runtime loads is unchanged at the STACK pin (compiler-provenance.json, stack-pin.json).
 This notice makes no claim about how the port differs from the official Maxima and ECL releases. The licence texts, versions and exact upstream sources
