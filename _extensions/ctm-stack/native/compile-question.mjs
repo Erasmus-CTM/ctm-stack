@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Trusted author-build stdin only. Every computed value/test comes from v3.
 import fs from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +20,21 @@ function canonical(value) {
   if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
   if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
   return JSON.stringify(value);
+}
+// The limits a learner's page puts on one Maxima call (learner-limits.json; tests/native/learner-limits.test.mjs keeps it equal to the numbers
+// in backends/maxima.js and native/equiv-client.js). The build warns when one grading call of a question takes more than buildWarnFraction of
+// the card's limit: a grade that slow can time out on a slower or busier machine than the author's.
+export const LEARNER_LIMITS=JSON.parse(readFileSync(new URL('./learner-limits.json',import.meta.url),'utf8'));
+export const GRADE_WARN_MS=LEARNER_LIMITS.card.callSeconds*LEARNER_LIMITS.buildWarnFraction*1000;
+const seconds=ms=>(ms/1000).toFixed(1);
+// One warning per kind of call (the slowest of them): [{phase, ms}] of the Maxima calls that graded the question's teacher answer, probes and tests.
+export function slowGradeWarnings(question,seed,calls) {
+  const slowest=new Map();
+  for(const {phase,ms} of calls)if(ms>GRADE_WARN_MS&&(slowest.get(phase)||0)<ms)slowest.set(phase,ms);
+  const trees=(question.prts||[]).map(p=>p.name);
+  const where=trees.length===1?' (response tree '+trees[0]+(question.prts[0].nodes?.length===1?', node '+question.prts[0].nodes[0].name:'')+')':trees.length?' (response trees '+trees.join(', ')+')':'';
+  return [...slowest].map(([phase,ms])=>'seed='+seed+': question "'+(question.name||'')+'": grading '+phase+' took '+seconds(ms)+' s'+where
+    +'; a learner\'s card stops a grade after '+LEARNER_LIMITS.card.callSeconds+' s, so a slower or busier machine can time out on it (this build warns above '+seconds(GRADE_WARN_MS)+' s)');
 }
 // The symbols of the units that the answers of a units question read (startup.mjs: the lists of the units file): the SI units with and without a prefix, and the others.
 function unitSymbols() {
@@ -185,7 +201,8 @@ export function overmarkOrigin(question, probe, others) {
 function validSeed(seed) { if(!Number.isInteger(seed)||seed<1||seed>2147483647) throw new Error('Native seeds must be integers from 1 to 2147483647'); }
 
 export class QuestionCompiler {
-  static async open(request) {
+  // `clock` (milliseconds, monotonic) is injectable so that a test measures a slow grade without waiting for one.
+  static async open(request,{clock=()=>performance.now()}={}) {
     if (!request || request.schema!==1 || !/^[a-f0-9]{64}$/.test(request.checkerWheelSha256)
         || !/^[a-f0-9]{64}$/.test(request.sourceSha256)) throw new Error('Expected an installed STACK wheel hash and XML source hash');
     const installed=await loadPackage(request.runtimeRoot);
@@ -193,7 +210,7 @@ export class QuestionCompiler {
     const admission=require(path.join(request.admissionRoot,'admission.js'))(
       JSON.parse(await fs.readFile(path.join(request.admissionRoot,'admission-data.json'))));
     const sources=await Promise.all(['question-engine.js','equiv-engine.js','feedback.js','parsons-answer.js','author-compiler.mjs','teacher-code.mjs','maxima-parser.cjs','castext-parser.cjs',
-      'compiler-data.json','maxima-globals.json','compiler-provenance.json','stack-pin.json','stack-pin.js','prt_compiler.py','python-checker.py','python-checker.mjs','compile-question.mjs'].map(async name=>[name,sha256(await fs.readFile(new URL(name,import.meta.url)))]));
+      'compiler-data.json','learner-limits.json','maxima-globals.json','compiler-provenance.json','stack-pin.json','stack-pin.js','prt_compiler.py','python-checker.py','python-checker.mjs','compile-question.mjs'].map(async name=>[name,sha256(await fs.readFile(new URL(name,import.meta.url)))]));
     const identity={schema:1,packageHash:installed.packageHash,transportHash:await adapterHash(),
       compilerHash:sha256(JSON.stringify(sources)),checkerWheelSha256:request.checkerWheelSha256,node:process.versions.node};
     const question={...request.question};delete question.native;
@@ -217,11 +234,23 @@ export class QuestionCompiler {
       python:usesPython,pythonGrading:!!question.checker||Object.values(compiled.prts).some(p=>p.continuations),
       pythonBaseWheelSha256:identity.python?.baseWheelSha256,pythonIdentity:identity.python};
     const self=new QuestionCompiler();
-    Object.assign(self,{question,identity,checker,cache:request.cache});
+    Object.assign(self,{question,identity,checker,cache:request.cache,clock,phase:null,slowCalls:[]});
     self.session=new NodeMaximaSession(request.runtimeRoot);
-    self.engine=new questionEngine.Engine(expression=>self.session.evaluate(expression),admission,
+    self.engine=new questionEngine.Engine(expression=>self.timed(expression),admission,
       checker);
     return self;
+  }
+  // Every Maxima call of the engine goes through here. A call made while `phase` names what it grades (during()) is timed; the slow ones are reported by slowGradeWarnings.
+  async timed(expression) {
+    const phase=this.phase;
+    if(!phase)return this.session.evaluate(expression);
+    const start=this.clock();
+    try {return await this.session.evaluate(expression);}
+    finally {const ms=this.clock()-start;if(ms>GRADE_WARN_MS)this.slowCalls.push({phase,ms});}
+  }
+  async during(phase,run) {
+    const before=this.phase;this.phase=phase;
+    try {return await run();} finally {this.phase=before;}
   }
   // Whether the answer (a number written out: 0 or 1) is algebraically the teacher's answer of the input in this variant (ATAlgEquiv in the
   // question's own session). A probe that equals the teacher's answer is no wrong answer. When Maxima cannot decide it, it is not the same.
@@ -284,9 +313,10 @@ export class QuestionCompiler {
       } catch(error) { if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error; }
     }
     await this.session.start();
+    this.slowCalls.length=0;
     const plan=await this.engine.prepare(question,seed);
     if(assigned)Object.assign(plan,assigned);
-    const tests=await this.engine.tests(question,plan);
+    const tests=await this.during('the question\'s own tests',()=>this.engine.tests(question,plan));
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
     const names=new Set(question.prts.map(p=>p.name));
     const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
@@ -303,7 +333,7 @@ export class QuestionCompiler {
           +' (STACK says: '+(String(detail?.feedback||'').trim()||'no verdict')+')');
       }
     }
-    const teacher=await this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true});
+    const teacher=await this.during('the teacher\'s answer',()=>this.engine.grade(question,plan,teacherInputs,{acceptValid:true,teacher:true}));
     // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
     // is how some questions are written), the shortfall is reported with the build's warnings and the question runs as written.
@@ -322,7 +352,7 @@ export class QuestionCompiler {
       // answer (a function of the feedback variables that needs a list, given 0) is reported as a warning; a fault of the runtime still stops the build.
       let result;
       const given={...teacherInputs,[input.name]:answer};
-      try {result=await this.engine.grade(question,plan,given,{acceptValid:true,teacher:true});}
+      try {result=await this.during('the answer '+answer+' to '+input.name,()=>this.engine.grade(question,plan,given,{acceptValid:true,teacher:true}));}
       catch(error) {
         if(error.code!=='maxima-question'||error.kind!=='author')throw error;
         probeWarnings.push('seed='+seed+': a response tree of the question cannot grade the answer '+answer+' to '+input.name+' ('+error.message+')');
@@ -354,7 +384,7 @@ export class QuestionCompiler {
       throw error;
     }
     // Messages of STACK that this build has no English text for: shown visibly on the card, reported to the build.
-    const warnings=[...new Set([...teacherWarning,...unitNameWarnings(question),...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
+    const warnings=[...new Set([...teacherWarning,...slowGradeWarnings(question,seed,this.slowCalls),...unitNameWarnings(question),...probeWarnings,...(plan.warnings||[]),...tests.results.flatMap(r=>r.actual?.warnings||[]),...(teacher.warnings||[]),...probes.flatMap(p=>p.result?.warnings||[])])];
     const record={seed,plan,teacherInputs,...(warnings.length?{warnings}:{}),tests:{passed:true,qtests:tests,teacher,evidence,wrongProbes:probes,...(overmarked.length?{overmark:{asAuthored,answerTest:accepted}}:{}),...(this.checker?{checkerProcess:this.checker.stats()}:{} )}};
     if(filename) {
       await fs.mkdir(this.cache,{recursive:true});

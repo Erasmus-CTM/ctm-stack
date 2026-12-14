@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A learner's time limit is visible to the author and in the parity report** (no change to grading). A STACK card stops one Maxima call after 30 s and an equivalence reasoning
+  input after 30 s (validate) or 60 s (grade); the parity job of CI lets the answer-test grader run 120 s per call, so a row such as `Equiv [assumepos] [x^2 = a^2-b, x = sqrt(a^2-b)]`
+  (about 28 to 38 s of Maxima) passed there and could time out for a learner. (1) The build of a question warns when one Maxima call that grades the teacher's answer, a probe or
+  one of the question's own tests takes more than half of the card limit (15 s): the warning names the question, the response tree (and node), the answer and the time
+  (`slowGradeWarnings` in `compile-question.mjs`; the clock is injectable, `tests/native/slow-grade-warning.test.mjs`). (2) The answer-test grader records the longest Maxima call of
+  every row, and the parity job writes `answertest-timing.md` and `.json` (job summary and artifact): the rows over the learner's limit, listed with their time and not failed,
+  and the limit of each path with the reason for CI's 120 s (`tests/native/test_answertest_timing.py`). The 120 s stays. (3) The limits are in
+  `_extensions/ctm-stack/native/learner-limits.json`, which `tests/native/learner-limits.test.mjs` keeps equal to the numbers in `backends/maxima.js` and `native/equiv-client.js`, and
+  `docs/native-authoring.qmd` ("How long a learner's page waits for Maxima") describes them and the CI exception.
 - **NOTICE states STACK's licence as STACK states it** (no behaviour change). `_extensions/ctm-stack/native/NOTICE` called STACK
   "GPL-3.0-or-later". It now names the pinned commit and quotes what STACK's own texts say: COPYING.txt and the Readme (version 3), the
   PHP headers ("either version 3 of the License, or (at your option) any later version") and the headers of the Maxima library files

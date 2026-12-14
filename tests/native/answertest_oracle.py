@@ -12,7 +12,11 @@ stops with an error, or the note names a failed test).
 
 Rows are run in batches of one question with one tree per row; a batch that does not build or run is split until the
 failing row is alone. The module is used by `test_answertest_oracle.py` (a fixed subset in CI) and runs the whole table
-as `python answertest_oracle.py OUTPUT.json [TEST ...]`."""
+as `python answertest_oracle.py OUTPUT.json [TEST ...]`.
+
+Every row is also timed (the longest single Maxima call of its grade, as answertest-server.mjs measures it). The report that CI uploads
+(`answertest-timing.md` and `.json` in CTM_ANSWERTEST_TIMING_DIR, see `timing_report`) lists the rows over the limit that a learner's page puts
+on one Maxima call (native/learner-limits.json: 30 s for a card). Such a row does not fail the run, because CI lets a call run 120 s."""
 import gzip
 import json
 import os
@@ -31,6 +35,7 @@ if _folder:  # the installed checker parts, as the other native tests find them
 import test_php_parity_engine as engine  # noqa: E402
 
 FIXTURES = HERE / 'answertest-php-fixtures.json.gz'
+LEARNER_LIMITS = HERE.parents[1] / '_extensions/ctm-stack/native/learner-limits.json'
 # What the native engine does not run (see docs/native-authoring.qmd): `Validator` applies a function that the teacher names
 # (`apply(SO,[SA])`, stackmaxima.mac:1810) and is not supported natively. The Units tests run: a question with a Units node declares the units.
 SKIPPED = {'Validator'}
@@ -38,6 +43,20 @@ SKIPPED = {'Validator'}
 
 def load():
     return json.loads(gzip.open(FIXTURES).read())
+
+
+def learner_limits():
+    return json.loads(LEARNER_LIMITS.read_text())
+
+
+def learner_path(row):
+    """The path a learner's grade of this row takes. Every row of the table becomes a node of a response tree that a STACK card grades
+    (backends/maxima.js: one Maxima call stops after the card limit); the equivalence input's own limits do not apply to an answer test."""
+    return 'card'
+
+
+def limit_seconds(row, limits=None):
+    return (limits or learner_limits())[learner_path(row)]['callSeconds']
 
 
 RAW_TESTS = {'SigFigsStrict', 'NumSigFigs', 'NumDecPlaces', 'Units', 'UnitsStrict'}
@@ -101,7 +120,7 @@ class Server:
         if not line:
             SERVER.clear()
             raise RuntimeError('the grader process ended')
-        return json.loads(line)
+        return json.loads(line)  # {results, timings: [{longestCallMs, totalMs}] per scenario}, or {error}
 
     def close(self):
         self.child.stdin.close()
@@ -130,10 +149,81 @@ def request_for(tmp, xml):
 
 
 SERVER = []
+RECORDS = []  # {row, ms, batch (rows in the Maxima program), group (its number)} of every row graded in this process
+_BATCHES = __import__('itertools').count(1)
+
+
+def over_limit(records, limits=None):
+    """(rows alone in their batch whose longest Maxima call is over their learner limit, batches of several rows over it), slowest first."""
+    limits = limits or learner_limits()
+    alone, shared = [], {}
+    for record in records:
+        if record['ms'] is None or record['ms'] <= limit_seconds(record['row'], limits) * 1000:
+            continue
+        if record['batch'] == 1:
+            alone.append(record)
+        else:
+            shared.setdefault(record['group'], []).append(record)
+    return (sorted(alone, key=lambda r: -r['ms']), sorted(shared.values(), key=lambda rows: -rows[0]['ms']))
+
+
+def timing_report(records, environ=None, limits=None):
+    """(markdown, data) of the Maxima time of the rows graded: which rows are over the learner's limit, and the slowest rows."""
+    limits = limits or learner_limits()
+    environ = os.environ if environ is None else environ
+    ci_limit = environ.get('CTM_ANSWERTEST_CALL_TIMEOUT_S') or ''
+    alone, shared = over_limit(records, limits)
+    timed = [r for r in records if r['ms'] is not None]
+    card, equiv = limits['card']['callSeconds'], limits['equivalenceInput']
+
+    def cell(value):
+        return str(value).replace('|', '\\|').replace('\n', ' ')
+
+    def line(record):
+        row = record['row']
+        more = '' if record['batch'] == 1 else ' (batch of %d)' % record['batch']
+        return '| %s | %s | %s | %s | %.1f s%s |' % (cell(row['name']), cell(row['options']), cell(row['sans']), cell(row['tans']), record['ms'] / 1000, more)
+    head = ['| test | options | student answer | teacher answer | longest Maxima call |', '|---|---|---|---|---|']
+    ci_text = ('%s s' % ci_limit) if ci_limit else ('the default of %d s (CTM_ANSWERTEST_CALL_TIMEOUT_S is not set for this run)' % card)
+    text = [
+        '# Answer-test timing', '',
+        'The longest single Maxima call of the grade of each row of the answer-test table, on the runtime that this run staged.', '',
+        "What a learner's page allows one Maxima call: **%d s** for a STACK card (a grade or a validation, `backends/maxima.js`); **%d s** to validate and **%d s** to grade "
+        'for an equivalence reasoning input (`native/equiv-client.js`). Every row of this table is a node of a response tree that a card grades, so the card limit is the one used '
+        'here (`native/learner-limits.json`).' % (card, equiv['validateSeconds'], equiv['gradeSeconds']), '',
+        'This run lets the grader spend %s on one Maxima call. CI sets 120 s (`CTM_ANSWERTEST_CALL_TIMEOUT_S`) because a few `Equiv` rows with `[assumepos]` take about 28 to 38 s '
+        'on an idle machine of CI\'s size and timed out at random on a loaded runner; a lower limit would make the run fail by chance. The assertion of each row is unchanged. A row over the '
+        "learner's limit therefore passes the run and is listed below instead: it can time out for a learner on a slower or busier machine." % ci_text, '',
+        '%d rows timed; the slowest took %s.' % (len(timed), ('%.1f s' % (max(r['ms'] for r in timed) / 1000)) if timed else 'none'), '',
+        "## Rows over the learner's limit (%d s for a card)" % card, '']
+    text += (head + [line(r) for r in alone]) if alone else ['None.']
+    if shared:
+        text += ['', "## Batches over the learner's limit (several rows were graded in one Maxima program)", '',
+                 'The time is the batch\'s, so which of its rows is slow is not known; the first row of each batch is shown. Run its rows alone to find out.', '']
+        text += head + [line(rows[0]) for rows in shared]
+    slowest = sorted(timed, key=lambda r: -r['ms'])[:10]
+    text += ['', '## The ten slowest rows', ''] + (head + [line(r) for r in slowest] if slowest else ['None.'])
+    data = {'schema': 1, 'limits': limits, 'ciCallLimitSeconds': float(ci_limit) if ci_limit else None, 'rowsTimed': len(timed),
+            'overLearnerLimit': [{'name': r['row']['name'], 'options': r['row']['options'], 'sans': r['row']['sans'], 'tans': r['row']['tans'],
+                                  'ms': r['ms'], 'limitSeconds': limit_seconds(r['row'], limits)} for r in alone],
+            'batchesOverLearnerLimit': [{'ms': rows[0]['ms'], 'rows': len(rows), 'first': {'name': rows[0]['row']['name'], 'sans': rows[0]['row']['sans']}} for rows in shared]}
+    return '\n'.join(text) + '\n', data
+
+
+def write_timing_report(folder=None, records=None):
+    """Writes answertest-timing.md and .json into `folder` (default: CTM_ANSWERTEST_TIMING_DIR; nothing when neither is given)."""
+    folder = folder or os.environ.get('CTM_ANSWERTEST_TIMING_DIR')
+    if not folder:
+        return None
+    markdown, data = timing_report(RECORDS if records is None else records)
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    (Path(folder) / 'answertest-timing.md').write_text(markdown)
+    (Path(folder) / 'answertest-timing.json').write_text(json.dumps(data, indent=1) + '\n')
+    return markdown
 
 
 def grade(tmp, rows):
-    """The path entries [valid, result, note, feedback] of each row, or an Exception for the batch."""
+    """(the path entries [valid, result, note, feedback] of each row, the timing of the batch {longestCallMs, totalMs}), or an Exception for the batch."""
     names = ['t%d' % i for i in range(len(rows))]
     xml, answers = question(rows, names)
     request = request_for(tmp, xml)
@@ -143,6 +233,7 @@ def grade(tmp, rows):
     if 'error' in reply:
         raise RuntimeError(reply['error'])
     result = reply['results'][0]
+    timing = (reply.get('timings') or [{}])[0]
     if 'error' in result:
         raise RuntimeError(result['error'])
     # A tree is reached when the inputs that it reads are valid. A row whose student answer the input refuses (a unit that the units reader does
@@ -158,7 +249,7 @@ def grade(tmp, rows):
             out.append({'refused': refusal['feedback']})
         else:
             raise KeyError(n)
-    return out
+    return out, timing
 
 
 def run_rows(rows, work=None, size=16):
@@ -173,7 +264,10 @@ def run_rows(rows, work=None, size=16):
         if not group:
             return []
         try:
-            return [{'path': p} for p in grade(folder, group)]
+            paths, timing = grade(folder, group)
+            # The grade of a batch is one Maxima program: its time is the batch's. A row that is alone in its batch (every Equiv and EquivFirst row) has a time of its own.
+            batch = next(_BATCHES)
+            return [{'path': p, 'ms': timing.get('longestCallMs'), 'batch': len(group), 'group': batch} for p in paths]
         except Exception as error:  # noqa: BLE001 - any build or run failure splits the batch
             text = (type(error).__name__ + ': ' + str(error))[-600:]
             if len(group) == 1:
@@ -204,6 +298,8 @@ def run_rows(rows, work=None, size=16):
         for index, outcome in zip(group, attempt([rows[i] for i in group])):
             results[index] = outcome
     outcomes = results
+    RECORDS.extend({'row': row, 'ms': outcome.get('ms'), 'batch': outcome.get('batch'), 'group': outcome.get('group')} for row, outcome in zip(rows, outcomes) if 'ms' in outcome)
+    write_timing_report()
     return outcomes
 
 

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "note": "How long a learner's page lets one Maxima call run before it stops the calculation. card: a STACK card's grade or validate (backends/maxima.js). equivalenceInput: the equivalence reasoning input's validate and grade (native/equiv-client.js). The build warns when one grading call of a question takes more than buildWarnFraction of the card limit (compile-question.mjs). tests/native/learner-limits.test.mjs keeps these numbers equal to the ones in the two files.",
+  "card": {"callSeconds": 30},
+  "equivalenceInput": {"validateSeconds": 30, "gradeSeconds": 60},
+  "buildWarnFraction": 0.5
+}
