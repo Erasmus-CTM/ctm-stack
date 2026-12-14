@@ -43,7 +43,7 @@ The [corpus page](corpus.qmd) shows what that means for 35 real questions, and t
 
 | | |
 |---|---|
-| Runtime | [`runtime-v3`](https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v3) of `Erasmus-CTM/stack-wasm-maxima`: Maxima 5.49 and ECL compiled to WebAssembly |
+| Runtime | [`runtime-v4`](https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4) of `Erasmus-CTM/stack-wasm-maxima`: Maxima 5.50 (a development build, 5.50.0_88_g81ab11aba) and ECL 26.5.5 compiled to WebAssembly |
 | STACK | 4.14.0, revision [`33383047af39c204bf4442802a058f8b918b2b1b`](https://github.com/maths/moodle-qtype_stack/commit/33383047af39c204bf4442802a058f8b918b2b1b), loaded from source |
 | Staged by | `python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native`. Every downloaded byte is checked against the pinned hashes |
 | Release record SHA-256 | `c508649d6b6bea2f4df8de9632525ebaa0e4b1504a9782ddf6b10b14d165692c` |

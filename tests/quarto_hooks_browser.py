@@ -13,7 +13,7 @@ a cross-origin resource and a page whose content runs script), and checks that:
     and that matches something in the card's text matches only a tag (a link, a code, a table), never a class, a role, an attribute or an id of the author;
   * with ctm-stack.js blocked, nothing of the text is on the page, there is nothing to press, and the notice is in the language of the page.
 
-Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v3), CTM_STACK_BROWSER, CTM_STACK_QUARTO_BINARIES (`label=/path/to/quarto,label=/path`; the default is the
+Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v4), CTM_STACK_BROWSER, CTM_STACK_QUARTO_BINARIES (`label=/path/to/quarto,label=/path`; the default is the
 `quarto` of the path, or $QUARTO), CTM_STACK_EXTENSION (the ctm-stack extension folder to build with: the repository's by default), CTM_STACK_MATHJAX_DIR /
 CTM_STACK_MATHJAX4_DIR / CTM_STACK_MATHJAX4_FONT_DIR (offline stand-ins for the MathJax CDN, as in tex_safety_browser.py).
 """
@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 EXTENSION = Path(os.environ.get('CTM_STACK_EXTENSION') or ROOT / '_extensions/ctm-stack')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_STACK_BROWSER')),
-                                reason='needs a staged runtime-v3 and CTM_STACK_BROWSER')
+                                reason='needs a staged runtime-v4 and CTM_STACK_BROWSER')
 
 
 def binaries():

@@ -4,7 +4,7 @@
 `stack_ans_test_controller` (tests/fixtures/answertestfixtures.class.php and equivfixtures.class.php at the pinned
 commit, dumped by PHP 8.3: name, options, student answer, teacher answer, expected score, expected answer note).
 Each row becomes a response-tree node of a generated question; the native engine (author compiler, PRT compiler,
-runtime-v3 with STACK's Maxima library) grades it and the node's result `[valid, result, note, feedback]` is
+runtime-v4 with STACK's Maxima library) grades it and the node's result `[valid, result, note, feedback]` is
 compared with the fixture exactly as `stack_answertest_test_data::run_test` does (answertestfixtures.class.php:3350-3430):
 a score of 0 or 1 must equal the result, and the answer note must be equal; -2 and -3 are known maths failures (the
 result is true, resp. false); -1 means the test must fail (here: the question does not build, or the response tree

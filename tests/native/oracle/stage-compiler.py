@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the pinned upstream PHP compiler independently of runtime-v3 bytes."""
+"""Stage the pinned upstream PHP compiler independently of runtime-v4 bytes."""
 import argparse
 import hashlib
 import json

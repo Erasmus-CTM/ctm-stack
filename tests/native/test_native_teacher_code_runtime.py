@@ -1,10 +1,10 @@
-"""Teacher code and learner answers on the real native engine (Maxima runtime-v3).
+"""Teacher code and learner answers on the real native engine (Maxima runtime-v4).
 
 Four faults that showed in the measurement of questions that build but do not run: a function defined by the question or
 feedback variables (Maxima accepts one local(...) call per block), a feedback variable that needs the value of an input (the
 review snapshot runs with the inputs unassigned), the form of a learner's answer (a product or a sum of more than two terms is
 one product or one sum, as typed) and a numerical input (constants are numbers, variables are not). The tests need a staged
-runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
+runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
 import os
 from pathlib import Path
 import pytest
@@ -12,7 +12,7 @@ from test_php_parity_engine import make,input_xml,prt_xml,run
 
 PACKAGE=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 pytestmark=pytest.mark.skipif(not(PACKAGE and (Path(PACKAGE)/'package.json').is_file() and os.environ.get('CTM_CHECKERS_FOLDER')),
-    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 
 
 def with_feedback_variables(prt,text):

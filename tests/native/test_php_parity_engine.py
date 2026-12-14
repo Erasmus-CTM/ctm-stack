@@ -1,8 +1,8 @@
-"""STACK PHP parity (batch 1) against the real native engine (Maxima runtime-v3).
+"""STACK PHP parity (batch 1) against the real native engine (Maxima runtime-v4).
 
 PHP references (commit 3338304): question.php (has_necessary_prt_inputs, get_prt_result), stack/options.class.php
 (get_cas_commands), stack/input/inputbase.class.php (blank, mustverify, syntax hint), stack/cas/cassecurity.class.php
-(forbidden words), stack/questiontestresult.php (test comparison). The tests need a staged runtime-v3
+(forbidden words), stack/questiontestresult.php (test comparison). The tests need a staged runtime-v4
 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
 import hashlib
 import re
@@ -22,7 +22,7 @@ NATIVE=ROOT/'_extensions/ctm-stack/native'
 PACKAGE=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 FOLDER=os.environ.get('CTM_CHECKERS_FOLDER')
 pytestmark=pytest.mark.skipif(not(PACKAGE and (Path(PACKAGE)/'package.json').is_file() and FOLDER),
-    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 spec=importlib.util.spec_from_file_location('native_php_parity_engine',NATIVE/'compiler.py')
 compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
 

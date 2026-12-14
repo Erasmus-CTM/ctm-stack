@@ -19,7 +19,8 @@ export class NodeMaximaSession {
     if (requested !== this.epoch) throw fault('Maxima startup superseded');
     const epoch = ++this.epoch;
     const child = this.child = new this.WorkerClass(new URL('./node-worker.mjs', import.meta.url), {
-      workerData: {root: this.root, gcFreeSpaceDivisor: this.gcFreeSpaceDivisor}, execArgv: process.execArgv.filter(value => !value.startsWith('--input-type'))});
+      workerData: {root: this.root, gcFreeSpaceDivisor: this.gcFreeSpaceDivisor}, execArgv: process.execArgv.filter(value => !value.startsWith('--input-type')), stdout: true, stderr: true});
+    child.stdout?.pipe(process.stderr, {end: false}); child.stderr?.pipe(process.stderr, {end: false});
     this.ready = new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.stop('Maxima loading timed out', 'maxima-load-timeout'), this.loadTimeout);
       this.starting = {reject, timer};

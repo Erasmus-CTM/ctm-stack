@@ -31,7 +31,7 @@ from test_php_parity_engine import input_xml, prt_xml, make  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 MATHJAX_DIR = os.environ.get('CTM_STACK_MATHJAX_DIR')
-pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file()), reason='needs a staged runtime-v3')
+pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file()), reason='needs a staged runtime-v4')
 
 
 def png():

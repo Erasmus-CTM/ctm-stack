@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage runtime-v3: the extension's _extensions/ctm-stack/stage-native.py."""
+"""Stage runtime-v4: the extension's _extensions/ctm-stack/stage-native.py."""
 from pathlib import Path
 import runpy
 

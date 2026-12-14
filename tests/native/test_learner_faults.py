@@ -8,7 +8,7 @@
 3. A statement of the feedback variables that ends in such a condition stops the tree (it is not passed over as a Maxima error is).
 4. A learner who types `SB`, `TA` or `SA` gets the same marks as a stock Maxima that loads the unchanged STACK library gives the same answers (the
    reference).
-Needs the staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests; the comparison with
+Needs the staged runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests; the comparison with
 STACK's library also needs `maxima` and the STACK source (CTM_STACK_SOURCE)."""
 import os
 from pathlib import Path
@@ -19,7 +19,7 @@ import pytest
 from test_php_parity_engine import make, input_xml, prt_xml, run, PACKAGE, FOLDER
 
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and FOLDER),
-    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+    reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 FAKE = '"CTMSTACK-RESULT|[\\"ok\\",1]"'
 LEARNER = {}                      # a learner's request: no acceptValid, no teacher
 AUTHOR = {'acceptValid': True}    # the author's inputs
@@ -52,7 +52,7 @@ def test_what_a_learner_prints_is_no_result_and_does_not_poison_the_session(tmp_
 
 def test_a_condition_of_the_runtime_that_a_learners_text_causes_is_an_invalid_answer(tmp_path):
     xml = make([input_xml('ans', 'x', mustverify='0')], [prt_xml('p', 'ans', 'x')])
-    bad = 'gramschmidt(matrix([1,0],[0,1]),"error")'
+    bad = 'invert(1)'
     out = run(tmp_path, xml, scenarios([bad, 'x', bad, 'x+0'], LEARNER))['results']
     badv, badg, okv, okg, badv2, badg2, okv2, okg2 = out
     for result in (badv, badv2):
@@ -131,6 +131,6 @@ def test_a_maxima_error_in_a_feedback_variable_is_passed_over_and_a_condition_of
     passed = run(tmp_path, feedback_variables('sb:first(ans);sc:2;'), [{'op': 'grade', 'answers': {'ans': 'x'}, 'options': AUTHOR}])['results'][0]
     assert passed['status'] == 'graded' and passed['score'] == 1 and '{2}' in passed['prts']['p']['feedback'], passed
     # A condition that is not a Maxima error: the statement must not be passed over, whatever follows it.
-    for variables in ('sb:gramschmidt(matrix([1,0],[0,1]),"error");sc:1;', 'sc:1;sb:gramschmidt(matrix([1,0],[0,1]),"error");'):
+    for variables in ('sb:invert(1);sc:1;', 'sc:1;sb:invert(1);'):
         stopped = run(tmp_path, feedback_variables(variables), [{'op': 'grade', 'answers': {'ans': 'x'}, 'options': AUTHOR}])['results'][0]
         assert stopped.get('error', '').startswith('Native response tree failed: feedback variables'), (variables, stopped)

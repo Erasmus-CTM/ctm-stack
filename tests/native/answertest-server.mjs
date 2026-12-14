@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A long-lived grader for tests/native/answertest_oracle.py: reads one JSON request per line on stdin
 // ({request, seed, scenarios}, as php-parity-engine.mjs reads them) and writes one JSON result per line, all on one
-// shared runtime-v3 session that is restarted every 20 requests and after a failure.
+// shared runtime-v4 session that is restarted every 20 requests and after a failure.
 import readline from 'node:readline';
 import {QuestionCompiler} from '../../_extensions/ctm-stack/native/compile-question.mjs';
 import {NodeMaximaSession} from '../../_extensions/ctm-stack/native/node-session.mjs';

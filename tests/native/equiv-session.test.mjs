@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The checks of a page without a STACK question (equiv-engine.js `create`, what equiv-worker.js runs) on the real runtime-v3: validation, grading,
+// The checks of a page without a STACK question (equiv-engine.js `create`, what equiv-worker.js runs) on the real runtime-v4: validation, grading,
 // the options, the model answer, hostile text, and that one answer leaves nothing for the next. One session for all the cases.
-// Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_ADMISSION_ROOT (the folder with admission.js and admission-data.json); it does not skip.
+// Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_ADMISSION_ROOT (the folder with admission.js and admission-data.json); it does not skip.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

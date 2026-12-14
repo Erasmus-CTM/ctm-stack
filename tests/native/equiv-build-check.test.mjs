@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The check that a build makes of the model answers of equivalence reasoning cells (native/equiv-build-check.mjs, which math-exercise runs with node): STACK's validation of
-// each model answer and the model answer graded against itself. The real runtime-v3, the real admission bundle of ctm-checkers; it does not skip.
-// Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER (the built _extensions/ctm-checkers folder).
+// each model answer and the model answer graded against itself. The real runtime-v4, the real admission bundle of ctm-checkers; it does not skip.
+// Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER (the built _extensions/ctm-checkers folder).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

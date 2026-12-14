@@ -1,9 +1,9 @@
-"""The equivalence reasoning (equiv) input on the real native engine (Maxima runtime-v3), batch 9b.
+"""The equivalence reasoning (equiv) input on the real native engine (Maxima runtime-v4), batch 9b.
 
 STACK's own Maxima library does the work (stack_validate_typeless per line, stack_eval_equiv_arg for the argument that is shown, stack_eval_arg_validationp for
 the kind of reasoning, ATEquiv and ATEquivFirst for the grade); these tests check what the engine makes of the learner's lines around it: that a line is checked as
 an equivalence line, that the argument is decoded for the widget, the options of the input (comments, firstline, hideequiv, hidedomain, assume_pos, assume_real,
-calculus, allowempty), that hostile text never reaches Maxima, and that nothing one answer sets is seen by the next one. Needs a staged runtime-v3
+calculus, allowempty), that hostile text never reaches Maxima, and that nothing one answer sets is seen by the next one. Needs a staged runtime-v4
 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
 import json
 

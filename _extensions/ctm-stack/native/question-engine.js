@@ -94,7 +94,7 @@
   const ARITHMETIC = {'+':10,'-':10,'*':20,'/':20,'^':30,'**':30};
   const RELATIONS = ['<', '>', '<=', '>=', '#'];
   // The names of at most two characters that the runtime itself defines (a function, a macro, an alias or a function of the Maxima language: `apropos("")` on
-  // runtime-v3). STACK lets a student call any name of at most two characters (`In` apart), so a call of one of them would run the runtime's function. The engine
+  // runtime-v4). STACK lets a student call any name of at most two characters (`In` apart), so a call of one of them would run the runtime's function. The engine
   // refuses the ones of UNVETTED_SHORT_CALLS (`at` and `ev` apply bindings or evaluate, `is` and `go` are language forms, `ed`, `cv`, `dv` and `mi` are not
   // functions that a question uses) and applies the others as typed. tests/native/learner-source.test.mjs lists the runtime's names again and fails when this list is not that list.
   const RUNTIME_SHORT_NAMES = ['JF', 'at', 'cf', 'cv', 'dv', 'ed', 'ev', 'gd', 'go', 'is', 'km', 'lg', 'ln', 'mi', 'op', 'pi'];

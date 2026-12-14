@@ -3,7 +3,7 @@ title: "Native STACK preparation and cards"
 ---
 
 `cas: maxima` is the default for online builds: a STACK block without `cas:`
-is prepared and graded natively. Native questions use the owned **runtime-v3**,
+is prepared and graded natively. Native questions use the owned **runtime-v4**,
 with source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
 author preparation and learner grading. SymPy remains selectable: `cas: sympy`
 in a block, or `stack: cas: sympy` in the project or page settings. STACK cards
@@ -42,11 +42,11 @@ questions need no SymPy. PythonCheckers use the shared checker library (and
 SymPy for checker value decoding/execution); mathematical question preparation
 remains in Maxima.
 
-## Stage runtime-v3
+## Stage runtime-v4
 
 A native build needs Node 22 or 24 (`node`, or the one `CTM_STACK_NODE`
 names), the build's Python with CTM Assessment's checker wheels (CI uses
-Python 3.12) and a staged runtime-v3 package. Staging needs Python 3.9.17,
+Python 3.12) and a staged runtime-v4 package. Staging needs Python 3.9.17,
 3.10.12, 3.11.4 or 3.12+, whose `tarfile` has extraction filters; it stops on
 an older patch level. Stage it once per project, in
 the project folder:
@@ -56,8 +56,8 @@ python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-nati
 ```
 
 Use the path of the installed extension; when no package is staged, the build
-stops with this command for the project. It downloads `maxima-runtime-v3.json`
-and `maxima-runtime-v3.tar.gz` from the owned runtime-v3 GitHub Release (about
+stops with this command for the project. It downloads `maxima-runtime-v4.json`
+and `maxima-runtime-v4.tar.gz` from the owned runtime-v4 GitHub Release (about
 7 MB) and STACK's source tarball at the pinned revision (about 52 MB), and
 prints the staged folder (about 44 MB). The build uses the package
 `CTM_STACK_NATIVE_PACKAGE` names when it is set, which wins over
@@ -814,7 +814,7 @@ same checks and the same two relaxations as `stack_include_contrib`).
 - **Measurement harness.** `scripts/measure/dyn.mjs` stops and replaces the shared Maxima session after a driver deadline (`CTM_MEASURE_DEADLINE_MS`, default
   150 s; `scripts/measure/deadline.mjs`), so that a question that does not finish no longer holds the shard; the next question gets a fresh session.
   `tests/native/measure-deadline.test.mjs` runs it on a stub worker.
-- Tests: `tests/native/test_php_parity_batch9.py` (the engine, on runtime-v3), the batch 9 cases of `tests/native/author-compiler.test.mjs` and
+- Tests: `tests/native/test_php_parity_batch9.py` (the engine, on runtime-v4), the batch 9 cases of `tests/native/author-compiler.test.mjs` and
   `tests/native/author-safety.test.mjs` (the contributed files compile and run). Each test fails on the code of batch 8. Mutations of the compiler rules (the
   argument of `stack_linear_algebra_declare`, the nested-definition rule, the trusted `texput` lambda, the narrowed `rand` rule, the ordering check, the
   names of `[[define]]`, the scope of its names, the empty-answer admission) were each killed by a test, with three that no test can kill because another check refuses the same text (the list of input types in the engine's admission of an empty answer, which the compiler's own list already limits): the check of the right side of a
@@ -909,7 +909,7 @@ do not load the native runtime package.
 STACK's own test suite keeps a table of expected results for every answer test (`tests/fixtures/answertestfixtures.class.php`
 and `equivfixtures.class.php`: name, options, student answer, teacher answer, expected score, expected answer note;
 2480 rows at the pin, dumped to `tests/native/answertest-php-fixtures.json.gz`). `tests/native/answertest_oracle.py` makes
-each row a node of a generated question, grades it on runtime-v3 and compares as
+each row a node of a generated question, grades it on runtime-v4 and compares as
 `stack_answertest_test_data::run_test` does (`answertestfixtures.class.php:3350-3430`): a score of 0 or 1 equals the result,
 -2 and -3 are known maths failures, -1 is a test that must fail (here: invalid result, or a question that does not
 build), and the answer note is equal. A test that reads the raw text of the answer gets an input of its own (`sans`
@@ -926,7 +926,7 @@ option to the test as it is written, and a response tree of a question runs the 
 which orders its units differently from the teacher's answer; the native engine follows the response tree, so the verdict `wrong_units` is the one of a question),
 36 are `na` (27 as below, and 9 whose student answer the units input refuses, `520*mamu` and `36*Kj/mol`: a tree is not reached), 34 are refused at build time (the text uses `assume`, `declare`, `f(x):=...`, `ev` flags such as
 `radexpand:all`, a dynamic call such as `"+"(a,b,c)` or a name such as `i`: the author-side subset of
-this guide) and 4 stop in runtime-v3 with "incomplete result" (`int(f(x)*%e^(-i*x*xi), x, -inf, inf)` as a noun in
+this guide) and 4 stop in runtime-v4 with "incomplete result" (`int(f(x)*%e^(-i*x*xi), x, -inf, inf)` as a noun in
 `AlgEquiv`; a stock Maxima with the same library answers at once: `KNOWN_DIFFERENCES` in
 `tests/native/test_php_parity_batch3.py`). CI runs a fixed subset of about every eighth row and the first row of each test
 that must fail (`test_the_answer_test_fixtures_of_stack_grade_on_the_native_engine_as_php_graded_them`); the whole table is

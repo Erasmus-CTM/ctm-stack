@@ -44,7 +44,7 @@
         if(data.poisoned||data.retire===true)retire(Object.assign(new Error(data.error.message),data.error));
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'The equivalence worker failed'));};
-      ready=rpc({type:'init',baseURL:new URL('runtime-v3/',base).href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS)
+      ready=rpc({type:'init',baseURL:new URL('runtime-v4/',base).href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS)
         .catch(error=>{if(current===epoch)retire(error);throw error;});
       touch();
       return ready;

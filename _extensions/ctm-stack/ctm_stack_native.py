@@ -20,7 +20,7 @@ import sys
 from ctm_variants.model import candidate, snapshot, classify, digest, VariantError
 
 HERE=Path(__file__).resolve().parent
-# A project's staged runtime-v3 (stage-native.py --download --output ...).
+# A project's staged runtime-v4 (stage-native.py --download --output ...).
 # Quarto neither renders nor copies a folder whose name starts with _.
 PROJECT_PACKAGE='_ctm-stack-native'
 spec=importlib.util.spec_from_file_location('_ctm_owned_maxima_compiler',HERE/'native/compiler.py')
@@ -47,7 +47,7 @@ class NativeBackend:
         self.project_root=Path(project_root or os.getcwd()).resolve()
         runtime_root=runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE')
         if not runtime_root:
-            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v3']
+            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v4']
             runtime_root=next((p for p in candidates if (p/'package.json').is_file()),candidates[0])
         self.runtime_root=Path(runtime_root).resolve()
         self.checker_folder=Path(checker_folder or os.environ.get('CTM_CHECKERS_FOLDER',HERE.parent/'ctm-checkers')).resolve()
@@ -82,7 +82,7 @@ class NativeBackend:
             return path.as_posix() if relative.startswith('..') else Path(relative).as_posix()
         command=f'python {shown(HERE/"stage-native.py")} --download --output {PROJECT_PACKAGE}'
         named=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
-        raise VariantError('Stage the owned runtime-v3 package for cas: maxima'
+        raise VariantError('Stage the owned runtime-v4 package for cas: maxima'
             +(f' (CTM_STACK_NATIVE_PACKAGE names {named}, which holds none)' if named else '')
             +f': run `{command}` in the project folder, or set CTM_STACK_NATIVE_PACKAGE to a staged package;'
             ' or build with SymPy: `stack: cas: sympy` in the project or page settings (`#| cas: sympy` for one card)')
@@ -228,7 +228,7 @@ class NativeBackend:
         if notes and ('{@' not in question['questionnote'] and '{#' not in question['questionnote'] and '[[' not in question['questionnote']):
             return {'records':[],'skipped':[],'nextSeed':start}
         # The XML's deployed seeds (Moodle's own) come first, in XML order: `stack_randseed(seed)` is
-        # the step STACK itself takes, and runtime-v3 draws the same variant for it (tests/native/deployed-seeds.py).
+        # the step STACK itself takes, and runtime-v4 draws the same variant for it (tests/native/deployed-seeds.py).
         # The owned sequence 1, 2, 3, ... follows, and carries on from the largest owned seed retained: the
         # caller's `start` follows the largest retained seed of any kind, which would jump to a deployed one.
         deployed=[]

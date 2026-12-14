@@ -2,7 +2,7 @@
 
 This directory provides a shared direct
 ECL call core, worker lifetime/deadline controls, and an internal Node build
-runner against the **runtime-v3** release. Source-loaded STACK stays
+runner against the **runtime-v4** release. Source-loaded STACK stays
 the default. It now includes the Python PRT compiler, grammar frontend,
 supervised native producer and sealed card worker for the initial `cas: maxima`
 subset. See the [native authoring guide](../../../docs/native-authoring.qmd)
@@ -30,14 +30,14 @@ Use Python 3.12 and Node 22.16 or 24.19. Obtain the release files and an exact
 STACK checkout, then stage locally:
 
 ```sh
-gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
+gh release download runtime-v4 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v4.json --pattern maxima-runtime-v4.tar.gz
 git clone https://github.com/maths/moodle-qtype_stack.git .cache/stack
 git -C .cache/stack checkout --detach 33383047af39c204bf4442802a058f8b918b2b1b
-python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v4
 mkdir -p test-results/native
 gzip -dc tests/native/accepted-programs.json.gz > test-results/native/programs.json
 node tests/native/session.test.mjs
-node tests/native/integration.mjs .cache/native-v3 test-results/native/programs.json test-results/native/node.json
+node tests/native/integration.mjs .cache/native-v4 test-results/native/programs.json test-results/native/node.json
 ```
 
 The stage tool checks the release record against the committed v3 pin, the
@@ -55,7 +55,7 @@ The internal build protocol is schema 1:
 ```
 
 ```sh
-node scripts/native-build.mjs --runtime .cache/native-v3 --input build-programs.json --output build-results.json --cache .cache/native-plans
+node scripts/native-build.mjs --runtime .cache/native-v4 --input build-programs.json --output build-results.json --cache .cache/native-plans
 ```
 
 Only compiler-generated **trusted** Maxima programs belong here. Neither this

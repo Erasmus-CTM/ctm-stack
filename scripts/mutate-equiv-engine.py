@@ -4,7 +4,7 @@ variables of a check, the form of the last line, the lines that count, the check
 of the same batch in feedback.js (safeMath), compile-question.mjs (the model answer of a card) and equiv-build-check.mjs (the model answer of a cell).
 Each mutant is one change of one guard; the tests must fail on it.
 
-  CTM_STACK_NATIVE_PACKAGE=<staged runtime-v3> CTM_ADMISSION_ROOT=<folder with admission.js> python scripts/mutate-equiv-engine.py [NAME ...]
+  CTM_STACK_NATIVE_PACKAGE=<staged runtime-v4> CTM_ADMISSION_ROOT=<folder with admission.js> python scripts/mutate-equiv-engine.py [NAME ...]
 
 The file is restored after every mutant (and at the end, whatever happens). A mutant that no test notices is reported as a survivor, with the reason
 why it is equivalent or what test is missing. Exit status 1 when a survivor is not listed in EQUIVALENT."""

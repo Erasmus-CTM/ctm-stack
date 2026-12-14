@@ -1,4 +1,4 @@
-"""Native question build frontend: structural XML + Node compiler + runtime-v3.
+"""Native question build frontend: structural XML + Node compiler + runtime-v4.
 
 No SymPy expression evaluation, browser or authored grading fallback runs here.
 The caller supplies installed checker wheels and staged, verified owned assets.
@@ -207,7 +207,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     from ctm_checkers.stack.unsafe_words import is_unsafe_word
     # texput_decimal and texput_scientificnotation change STACK's TeX of floats through a Lisp-level hook
     # (?texnumformat). A stock Maxima that loads the STACK library writes 1{,}5 for decimals ',', the owned
-    # runtime-v3 still writes 1.5 (tests/native/test_options_oracle.py), so these two options would differ silently.
+    # runtime-v4 still writes 1.5 (tests/native/test_options_oracle.py), so these two options would differ silently.
     for option in ('decimals','scientificnotation'):
         if option in question.get('options',{}):
             raise UnsupportedQuestion(question_name,'question/'+option,
