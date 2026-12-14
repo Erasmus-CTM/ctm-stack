@@ -7,7 +7,10 @@ import {QuestionCompiler} from '../../_extensions/ctm-stack/native/compile-quest
 import {NodeMaximaSession} from '../../_extensions/ctm-stack/native/node-session.mjs';
 const root=process.env.CTM_STACK_NATIVE_PACKAGE;
 if(!root)throw new Error('set CTM_STACK_NATIVE_PACKAGE to the native runtime package folder');
-let shared=new NodeMaximaSession(root),served=0;
+// One Maxima call is cut off after the session's default (30 s). A loaded CI runner needs longer for a few Equiv rows (the one with
+// [assumepos] and x^2 = a^2-b took about a minute there); CTM_ANSWERTEST_CALL_TIMEOUT_S raises the limit for the run that sets it.
+const callSeconds=Number(process.env.CTM_ANSWERTEST_CALL_TIMEOUT_S||0);
+let shared=new NodeMaximaSession(root,callSeconds>0?{callTimeout:callSeconds*1000}:{}),served=0;
 for await(const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})){
   if(!line.trim())continue;
   const {request,seed,scenarios}=JSON.parse(line);
