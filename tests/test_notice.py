@@ -35,7 +35,7 @@ def test_every_native_file_of_ours_is_marked_agpl_and_the_derived_ones_name_the_
     # keeps STACK's own text. No file combines two licences any more.
     pin = json.loads((NATIVE / "stack-pin.json").read_text())["revision"][:12]
     derived = ("author-compiler.mjs", "teacher-code.mjs", "question-engine.js", "prt_compiler.py", "feedback.js",
-               "maxima-parser.cjs", "castext-parser.cjs", "units-maximalocal.mac")
+               "maxima-parser.cjs", "castext-parser.cjs", "units-maximalocal.mac", "equiv-engine.js")
     sources = [path for path in sorted(NATIVE.iterdir()) if path.suffix in (".mjs", ".js", ".cjs", ".py", ".lua", ".mac")]
     assert {"equiv-engine.js", "runtime-resources.py", "units-maximalocal.mac", "equiv-assets.lua"} <= {path.name for path in sources}
     for path in sources:
@@ -75,3 +75,10 @@ def test_the_extension_folder_ships_the_agpl_licence_of_the_repository():
     assert "GNU AFFERO GENERAL PUBLIC LICENSE" in folder and "Version 3, 19 November 2007" in folder
     assert folder == (NATIVE.parents[2] / "LICENSE").read_text(encoding="utf-8")
     assert "_extensions/ctm-stack/LICENSE" in squashed("NOTICE")
+
+
+def test_the_notice_names_the_equiv_engine_and_the_language_data_that_carry_stack_text():
+    notice = squashed("NOTICE")
+    assert "equiv-engine.js" in notice and "equivfirstline" in notice and "equivmixedreasoning" in notice
+    assert "equiv-language.json" in notice
+    assert "the line before it)" not in (NATIVE / "equiv-engine.js").read_text(encoding="utf-8")

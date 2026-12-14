@@ -5,7 +5,9 @@ STACK (https://github.com/maths/moodle-qtype_stack, commit
 stack-pin.json) supplies the grammar, compiler/controller conventions,
 answer-test metadata and language data used by:
   author-compiler.mjs, teacher-code.mjs, question-engine.js, prt_compiler.py, feedback.js,
-  maxima-parser.cjs, castext-parser.cjs, compiler-data.json, units-maximalocal.mac.
+  maxima-parser.cjs, castext-parser.cjs, compiler-data.json, units-maximalocal.mac, equiv-engine.js (two messages of
+  lang/en/qtype_stack.php, equivfirstline and equivmixedreasoning, carried verbatim), equiv-language.json (the English messages
+  of STACK's language file and its LaTeX replacements, as the equivalence input shows them).
 See compiler-provenance.json for the upstream files and their source hashes.
 
 What STACK's own texts say about its licence (the pinned revision, quoted as written):
@@ -31,7 +33,8 @@ from STACK included, is licensed AGPL-3.0-or-later (LICENSE, the same text as _e
 compiler-data.json) a line naming the pin and STACK's copyright holders. Three kinds of file have no such line:
 classified-errcatch.lisp, which is loaded verbatim as one Lisp form; the JSON data files (compiler-data.json
 says its licence in its "licence" field); and this NOTICE, COPYING-STACK.txt and README.md.
-compiler-data.json is generated from the STACK files listed in compiler-provenance.json.
+compiler-data.json is generated from the STACK files listed in compiler-provenance.json; equiv-language.json holds STACK's English
+messages (data, no header; it is AGPL-3.0-or-later as ours, with STACK's copyright holders named above).
 COPYING-STACK.txt is STACK's own licence text, as shipped by STACK, and keeps that licence.
 
 The Maxima and ECL of the native runtime (runtime-v4) are M. Gerbershagen's Emscripten port (https://gitlab.com/mgerbershagen/maxima and

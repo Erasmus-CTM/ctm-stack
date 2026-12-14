@@ -34,7 +34,7 @@ for(const [kind,name] of [['maxima','stack/maximaparser/autogen/parser-grammar.p
   // only those annotations; grammar productions/actions remain unchanged.
   grammar=grammar.replace(/\b(let\s+\w+)\s*:\s*MPNode\s*=/g,'$1 =').replace(/\((\w+) as MP(?:Operation|PrefixOp|PostfixOp)\)/g,'$1');
   const parser=peg.generate(grammar,{output:'source',format:'bare',cache:true,allowedStartRules:['Root']});
-  await write(kind+'-parser.cjs','// Generated from the pinned STACK grammar (commit 33383047af39; files in compiler-provenance.json; copyright the\n// University of Edinburgh and STACK\'s other contributors; STACK states GPL version 3 or later). See NOTICE.\n'+nodes+'\nmodule.exports = '+parser+';\n');
+  await write(kind+'-parser.cjs','// Generated from the pinned STACK grammar (commit 33383047af39; files in compiler-provenance.json; copyright the\n// University of Edinburgh and STACK\'s other contributors; STACK\'s Readme says GPL Version 3; the grammar files have no header). See NOTICE.\n'+nodes+'\nmodule.exports = '+parser+';\n');
 }
 const security=JSON.parse(await blob('stack/cas/security-map.json'));
 const symbols=JSON.parse(await blob('stack/maximaparser/unicode/symbols-stack.json'));

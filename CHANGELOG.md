@@ -12,6 +12,11 @@
   agrees); `compiler.py`, `python-checker.py` and `stack-pin.js` gained the line. The files derived from STACK keep a line naming the pin and
   STACK's copyright holders, and `NOTICE` no longer speaks of combined files. `COPYING-STACK.txt` and the vendored `stack-board` files keep
   their own licences. No behaviour change.
+- **Notices, second review fixes** (no behaviour change). `native/equiv-engine.js` carries two messages of STACK's `lang/en/qtype_stack.php` verbatim:
+  its header now says it derives from STACK (pin, copyright holders, See NOTICE), `NOTICE` lists it and `equiv-language.json` (STACK's English
+  messages), and `tests/test_notice.py` checks the header. The generated parsers no longer say that STACK "states GPL version 3 or later" (the grammar
+  files have no header): they quote STACK's Readme (`tools/compiler/generate.mjs`, regenerated, `--check` agrees). A comment in `equiv-engine.js` says
+  "a line before it".
 - **Notices, review fixes** (no behaviour change). The URL in the header of `prt_compiler.py` is spelled right (it said `https:#github.com`).
   `NOTICE` said that every file carries the SPDX line and the derived ones the pin; that is now true of every source file (`.js`, `.mjs`,
   `.cjs`, `.py`, `.lua`, `.mac`: `units-maximalocal.mac` gained the SPDX line, the pin and STACK's copyright holders in its leading comment,
