@@ -89,3 +89,10 @@ def test_the_grader_times_each_row_it_grades(tmp_path):
             oracle.SERVER.clear()
     assert all(isinstance(o.get('ms'), int) and o['ms'] > 0 and o['batch'] == 3 for o in outcomes), outcomes
     assert len(oracle.RECORDS) == before + 3
+
+
+def test_the_slowest_rows_show_a_batch_once():
+    rows = [record(9000, batch=3, group=1) for _ in range(3)] + [record(5000, batch=1, group=2)]
+    markdown, _ = oracle.timing_report(rows, {}, LIMITS)
+    slowest = markdown.split('## The ten slowest rows')[1]
+    assert slowest.count('(batch of 3)') == 1 and slowest.count('5.0 s') == 1

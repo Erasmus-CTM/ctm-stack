@@ -201,8 +201,14 @@ def timing_report(records, environ=None, limits=None):
         text += ['', "## Batches over the learner's limit (several rows were graded in one Maxima program)", '',
                  'The time is the batch\'s, so which of its rows is slow is not known; the first row of each batch is shown. Run its rows alone to find out.', '']
         text += head + [line(rows[0]) for rows in shared]
-    slowest = sorted(timed, key=lambda r: -r['ms'])[:10]
-    text += ['', '## The ten slowest rows', ''] + (head + [line(r) for r in slowest] if slowest else ['None.'])
+    # The rows of one batch share a time: the first row of each batch stands for it.
+    seen, slowest = set(), []
+    for r in sorted(timed, key=lambda r: -r['ms']):
+        if r['batch'] == 1 or r['group'] not in seen:
+            slowest.append(r)
+        seen.add(r['group'])
+    slowest = slowest[:10]
+    text += ['', '## The ten slowest rows (a batch of several rows is shown by its first row)', ''] + (head + [line(r) for r in slowest] if slowest else ['None.'])
     data = {'schema': 1, 'limits': limits, 'ciCallLimitSeconds': float(ci_limit) if ci_limit else None, 'rowsTimed': len(timed),
             'overLearnerLimit': [{'name': r['row']['name'], 'options': r['row']['options'], 'sans': r['row']['sans'], 'tans': r['row']['tans'],
                                   'ms': r['ms'], 'limitSeconds': limit_seconds(r['row'], limits)} for r in alone],
