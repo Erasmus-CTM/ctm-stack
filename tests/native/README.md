@@ -10,7 +10,8 @@ and `test-results/milestone-three/browser.json` in its build artifact. Only
 in that order. The decompressed fixture SHA-256 is
 `d8221715e88e284f22f5ab62ac7dd7511c3b22d0a81947b55d2f0ab233eaff61`.
 Compression uses gzip with mtime zero. Generated programs and the source
-controller are AGPL-3.0-or-later; the pinned STACK library is GPL-3.0-or-later.
+controller are AGPL-3.0-or-later; the pinned STACK library keeps the licence STACK states
+(see `_extensions/ctm-stack/native/NOTICE`).
 
 Both new transports must reproduce every complete JSON result exactly. The
 earlier build already checked these programs against independent Maxima and

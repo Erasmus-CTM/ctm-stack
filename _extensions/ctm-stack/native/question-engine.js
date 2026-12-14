@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Derived from STACK (https://github.com/maths/moodle-qtype_stack, commit 33383047af39; copyright the University
+// of Edinburgh, Aalto University and STACK's other contributors; STACK states GPL version 3 or later). See NOTICE.
 // Shared Node/browser execution of native compiled PRT and CASText programs.
 // No SymPy preparation, independent response-tree walker or grading fallback.
 (function (root) {

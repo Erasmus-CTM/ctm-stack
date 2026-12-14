@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **NOTICE states STACK's licence as STACK states it** (no behaviour change). `_extensions/ctm-stack/native/NOTICE` called STACK
+  "GPL-3.0-or-later". It now names the pinned commit and quotes what STACK's own texts say: COPYING.txt and the Readme (version 3), the
+  PHP headers ("either version 3 of the License, or (at your option) any later version") and the headers of the Maxima library files
+  ("the GNU General Public License version two"), with the copyright lines of those headers. `units-maximalocal.mac` is listed among the
+  STACK-derived files. `native/README.md` points to it. `tests/test_notice.py` keeps this in step.
+- **Every file of ours in `native/` is `AGPL-3.0-or-later`** (decision of AC). The SPDX lines `AGPL-3.0-or-later AND GPL-3.0-or-later` are
+  now `AGPL-3.0-or-later` (also in the generated parsers and `compiler-data.json`, whose generator `tools/compiler/generate.mjs --check`
+  agrees); `compiler.py`, `python-checker.py` and `stack-pin.js` gained the line. The files derived from STACK keep a line naming the pin and
+  STACK's copyright holders, and `NOTICE` no longer speaks of combined files. `COPYING-STACK.txt` and the vendored `stack-board` files keep
+  their own licences. No behaviour change.
+- **Notices, second review fixes** (no behaviour change). `native/equiv-engine.js` carries two messages of STACK's `lang/en/qtype_stack.php` verbatim:
+  its header now says it derives from STACK (pin, copyright holders, See NOTICE), `NOTICE` lists it and `equiv-language.json` (STACK's English
+  messages), and `tests/test_notice.py` checks the header. The generated parsers no longer say that STACK "states GPL version 3 or later" (the grammar
+  files have no header): they quote STACK's Readme (`tools/compiler/generate.mjs`, regenerated, `--check` agrees). A comment in `equiv-engine.js` says
+  "a line before it".
+- **Notices, review fixes** (no behaviour change). The URL in the header of `prt_compiler.py` is spelled right (it said `https:#github.com`).
+  `NOTICE` said that every file carries the SPDX line and the derived ones the pin; that is now true of every source file (`.js`, `.mjs`,
+  `.cjs`, `.py`, `.lua`, `.mac`: `units-maximalocal.mac` gained the SPDX line, the pin and STACK's copyright holders in its leading comment,
+  which the two stagers strip before they read the nine list assignments; `runtime-resources.py` gained the SPDX line; `equiv-engine.js` says
+  `AGPL-3.0-or-later` only, it is our code), and the three kinds of file without a line are named (`classified-errcatch.lisp`, loaded verbatim as
+  one Lisp form; the JSON data files; the NOTICE, COPYING-STACK.txt and README.md). Every line of `NOTICE` and `README.md` that names the runtime says
+  runtime-v4 (Maxima 5.50.0_88_g81ab11aba, ECL 26.5.5 with the backported upstream ECL fix for issue 860), as THIRD-PARTY-NOTICES.md and
+  `site/licenses.qmd` of stack-wasm-maxima do. `_extensions/ctm-stack/LICENSE` carries the AGPL text that `NOTICE` refers to (`quarto add` copies only
+  that folder). `tests/test_notice.py` checks all of it.
 For CTM Assessment 1.0.0; the release step sets the version (`_extension.yml` says 0.4.0).
 
 - **Native runtime moves to `runtime-v4`** (Maxima 5.50.0_88_g81ab11aba, ECL 26.5.5; release verification run 49211769270). `native/release.json`, the staging script, the loaders, the page backend and the workflows name `runtime-v4`; the staged package is `.cache/native-v4`. The worker's output streams are forwarded to the parent's standard error (the runtime writes one `;;; Loading` line to its process output while it starts, which would otherwise precede the first protocol reply). The tests that need a call which raises a Lisp condition use `invert(1)` (`gramschmidt(..., "error")` no longer raises on Maxima 5.50). `native/maxima-globals.json` is regenerated from the symbols of both runtimes: 23 library functions (the permutation functions, `sinc`, `has_key`, `at_difference`) and 2 variables (`ask_hide_prompt`, `file_search_ignore_dirs`) are added, none removed.

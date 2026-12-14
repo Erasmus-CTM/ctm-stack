@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Derived from STACK (https://github.com/maths/moodle-qtype_stack, commit 33383047af39; copyright the University of Edinburgh, Aalto University and
+// STACK's other contributors): two messages of lang/en/qtype_stack.php are carried verbatim (equivfirstline, equivmixedreasoning). See NOTICE.
 // The equivalence reasoning input of STACK (stack_equiv_input) for the native engine: the learner's lines are admitted by the shared admission
 // (ctm-checkers, admitEquiv), written as one Maxima list from the admitted trees only, checked line by line and as an argument by STACK's own
 // Maxima library (stack_validate_typeless, stack_eval_equiv_arg, stack_eval_arg_validationp, ATEquiv, ATEquivFirst), and the verdict is decoded
@@ -132,7 +134,7 @@
   // `false` is 'none' and `true` is 'form'; a value that is none of these is 'form' (the strict one).
   function finalOf(value) { return value === 'equiv' || value === 'none' || value === 'form' ? value : value === false ? 'none' : 'form'; }
 
-  // The form of a line, for the comparison by form (the last line against the model answer's, a line against the line before it): without the mark that
+  // The form of a line, for the comparison by form (the last line against the model answer's, a line against a line before it): without the mark that
   // the line was written as `= expression`; with the plus/minus written out as `or` (STACK's pm_replace: `x=+-2` is `x=2 or x=-2`), the unary plus that
   // that leaves (+2) taken away; and every inequality turned the same way (`2<x` is `x>2`, `2<=x` is `x>=2`, also inside `and` and `or`). What
   // remains different is a difference of form that is not a difference of notation, 0.5 and 1/2, 2^(1/2) and sqrt(2) (docs/equiv-input.md).

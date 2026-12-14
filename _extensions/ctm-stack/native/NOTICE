@@ -1,15 +1,47 @@
 STACK-derived native compiler files
 
-STACK (maths/moodle-qtype_stack), GPL-3.0-or-later, supplies the grammar,
-compiler/controller conventions, answer-test metadata and language data used by:
+STACK (https://github.com/maths/moodle-qtype_stack, commit
+33383047af39c204bf4442802a058f8b918b2b1b; compiler-provenance.json and
+stack-pin.json) supplies the grammar, compiler/controller conventions,
+answer-test metadata and language data used by:
   author-compiler.mjs, teacher-code.mjs, question-engine.js, prt_compiler.py, feedback.js,
-  maxima-parser.cjs, castext-parser.cjs, compiler-data.json.
-See compiler-provenance.json for exact upstream revision and source hashes.
-Our adaptations and Python compiler are AGPL-3.0-or-later; combined derived
-files carry AGPL-3.0-or-later AND GPL-3.0-or-later SPDX notices.
-compiler-data.json is generated STACK-derived metadata under GPL-3.0-or-later.
+  maxima-parser.cjs, castext-parser.cjs, compiler-data.json, units-maximalocal.mac, equiv-engine.js (two messages of
+  lang/en/qtype_stack.php, equivfirstline and equivmixedreasoning, carried verbatim), equiv-language.json (the English messages
+  of STACK's language file and its LaTeX replacements, as the equivalence input shows them).
+See compiler-provenance.json for the upstream files and their source hashes.
 
-Maxima and ECL in the native runtime (runtime-v4) are built from M. Gerbershagen's Emscripten port, pinned in
-stack-wasm-maxima runtime/build/pins.json, plus a declared ECL overlay. The STACK Maxima library that the runtime loads is
-unchanged at the STACK pin (compiler-provenance.json, stack-pin.json). This notice makes no claim about how the port differs
-from the official Maxima and ECL releases.
+What STACK's own texts say about its licence (the pinned revision, quoted as written):
+  COPYING.txt (shipped here as COPYING-STACK.txt): "GNU GENERAL PUBLIC LICENSE
+    Version 3, 29 June 2007". Readme.md: "The STACK source code is Licensed under
+    the GNU General Public, License Version 3".
+  The header of STACK's PHP files (for example stack/cas/casstring.units.class.php,
+    lang/en/qtype_stack.php): "either version 3 of the License, or (at your option)
+    any later version", with "This file is part of Stack" and, in the docblock,
+    the file's "@copyright" line (for example "@copyright 2012 The Open University"
+    in lang/en/qtype_stack.php).
+  The header of STACK's Maxima library files (stack/maxima/*.mac, including the files
+    that the runtime loads): "This program is free software: you can redistribute it
+    or modify it under the terms of the GNU General Public License version two.",
+    with "Copyright (C)" lines such as "Copyright (C) 2014 Chris Sangwin" (stackmaxima.mac).
+  The JSON files read by the compiler (stack/cas/security-map.json and the two
+    unicode tables) carry no header.
+  STACK's copyright holders are named in doc/en/About/Credits.md.
+
+Every file of ctm-stack's native directory that is ours, the files listed above that derive
+from STACK included, is licensed AGPL-3.0-or-later (LICENSE, the same text as _extensions/ctm-stack/LICENSE). Each source file (.js, .mjs, .cjs, .py, .lua,
+.mac) carries the SPDX line "AGPL-3.0-or-later", and the derived ones (the files listed above except
+compiler-data.json) a line naming the pin and STACK's copyright holders. Three kinds of file have no such line:
+classified-errcatch.lisp, which is loaded verbatim as one Lisp form; the JSON data files (compiler-data.json
+says its licence in its "licence" field); and this NOTICE, COPYING-STACK.txt and README.md.
+compiler-data.json is generated from the STACK files listed in compiler-provenance.json; equiv-language.json holds STACK's English
+messages (data, no header; it is AGPL-3.0-or-later as ours, with STACK's copyright holders named above).
+COPYING-STACK.txt is STACK's own licence text, as shipped by STACK, and keeps that licence.
+
+The Maxima and ECL of the native runtime (runtime-v4) are M. Gerbershagen's Emscripten port (https://gitlab.com/mgerbershagen/maxima and
+https://gitlab.com/mgerbershagen/ecl), pinned in stack-wasm-maxima runtime/build/pins.json: Maxima 5.50.0_88_g81ab11aba (commit
+81ab11abad30e2888be76083c4c533f71a7d0752; GNU GPL version 2) and ECL 26.5.5 (commit b32625bd4044b14eb73ddd32b01dd05359163f25; LGPL-2.1-or-later,
+with the bundled GMP 4.2.1 and Boehm GC 8.2.8 under their own licences), built with Emscripten 4.0.10. One declared ECL overlay (a source change), the
+backport of upstream ECL's fix for issue 860 (the upstream commits d834d6a9 and 5953cb05, src/c/alloc_2.d), is applied; ECL's original notices and
+licence apply to it. The STACK Maxima library that the runtime loads is unchanged at the STACK pin (compiler-provenance.json, stack-pin.json).
+This notice makes no claim about how the port differs from the official Maxima and ECL releases. The licence texts, versions and exact upstream sources
+of the runtime are in THIRD-PARTY-NOTICES.md and site/licenses.qmd of https://github.com/Erasmus-CTM/stack-wasm-maxima.

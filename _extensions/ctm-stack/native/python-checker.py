@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Question-owned host CPython checker service (trusted, unsandboxed H1 code).
 
 Only written values cross this boundary. Each H1 invocation creates its own

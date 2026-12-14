@@ -17,12 +17,13 @@ for v3. Source references:
 - [direct-call research worker](https://github.com/Erasmus-CTM/stack-wasm-maxima/blob/0ad2986/prototype/runtime-callentry/worker.js);
 - [classified condition boundary](https://github.com/Erasmus-CTM/stack-wasm-maxima/blob/0ad2986/prototype/native/classified-errcatch.lisp).
 
-These adapters are AGPL-3.0-or-later. STACK remains GPL-3.0-or-later; the
-runtime's original notices and source offer are retained by the staging tool.
-The STACK Maxima library is loaded unchanged at the STACK pin. Maxima and ECL in the runtime are built from M. Gerbershagen's
-Emscripten port, pinned in stack-wasm-maxima `runtime/build/pins.json`, plus a declared ECL overlay (the runtime repository's build
-files list both). This repository does not modify the runtime's binary, generated JS or Wasm module, or the STACK library, as it stages
-them; it makes no claim about how the port differs from the official Maxima and ECL releases.
+These adapters are AGPL-3.0-or-later. STACK's licence statements (GPL version 3 in its
+COPYING.txt and PHP headers, "version two" in the headers of its Maxima files) are quoted in
+[NOTICE](NOTICE); the runtime's original notices and source offer are retained by the staging tool.
+The STACK Maxima library is loaded unchanged at the STACK pin. Maxima and ECL in the runtime (runtime-v4: Maxima 5.50.0_88_g81ab11aba, ECL 26.5.5
+with the backported upstream ECL fix for issue 860) are built from M. Gerbershagen's Emscripten port, pinned in stack-wasm-maxima `runtime/build/pins.json`
+(the runtime repository's build files list the pins and the declared ECL overlay). This repository does not modify the runtime's binary, generated JS
+or Wasm module, or the STACK library, as it stages them; it makes no claim about how the port differs from the official Maxima and ECL releases.
 
 ## Reproduce without a browser
 
@@ -40,7 +41,7 @@ node tests/native/session.test.mjs
 node tests/native/integration.mjs .cache/native-v4 test-results/native/programs.json test-results/native/node.json
 ```
 
-The stage tool checks the release record against the committed v3 pin, the
+The stage tool checks the release record against the committed runtime-v4 pin, the
 archive/manifest/assets against that record, and the full STACK library
 against the committed source inventory. It reads committed Git blobs and
 cannot silently consume edited worktree sources; a source tarball (its

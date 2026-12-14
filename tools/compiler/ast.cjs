@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Data nodes for the JavaScript actions in STACK's pinned PEG grammars.
 // Node fields preserve structure/positions; author source is never reprinted
 // through JavaScript floating point numbers.

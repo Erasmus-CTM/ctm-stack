@@ -283,7 +283,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
             'https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4\n'
             'Source archive: maxima-runtime-v4-sources.tar.gz\n'
             'SHA-256: ' + record['files']['maxima-runtime-v4-sources.tar.gz']['sha256'] + '\n'
-            'STACK source revision (GPL-3.0-or-later): ' + STACK + '\n'
+            'STACK source revision (STACK states GPL version 3 or later): ' + STACK + '\n'
             'https://github.com/maths/moodle-qtype_stack/tree/' + STACK + '\n')
         # Into the claimed folder; package.json, which marks a staged package, last.
         for entry in sorted(package.iterdir(), key=lambda path: path.name == 'package.json'):

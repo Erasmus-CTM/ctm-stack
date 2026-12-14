@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The files of the owned Maxima runtime package (runtime-v4) that a page serves, for a consumer that is not a STACK card (math-exercise's equivalence
 reasoning cell). Standard library only: no checker wheel, no producer. Prints {root, packageHash, files} as JSON, the same record that ctm_stack_native.py's
 NativeBackend.runtime_resources() gives a card (the runtime that the page loads is the one whose package.json has that hash).
