@@ -24,6 +24,6 @@ test-results/
 .native-stack-image/
 /.cache/
 /tools/compiler/node_modules/
-/_extensions/ctm-stack/native/runtime-v3/
-# A project-local runtime-v3 (stage-native.py --download --output _ctm-stack-native).
+/_extensions/ctm-stack/native/runtime-v4/
+# A project-local runtime-v4 (stage-native.py --download --output _ctm-stack-native).
 /_ctm-stack-native/

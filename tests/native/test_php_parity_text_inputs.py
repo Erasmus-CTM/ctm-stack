@@ -1,9 +1,9 @@
-"""STACK PHP parity (batch 7): the text and list inputs on the real native engine (Maxima runtime-v3).
+"""STACK PHP parity (batch 7): the text and list inputs on the real native engine (Maxima runtime-v4).
 
 PHP references (the pinned source): stack/input/freetext (4096 characters, the value is a Maxima string), singlechar (one character,
 `You can only enter a single character here.`), textarea (one expression on each non-empty line, the value is a list), notes (always
 valid, never assessed, `(This input is not assessed automatically by STACK.)`) and varmatrix (a row on each line, the entries of a row
-separated by spaces, a comma is refused). The tests need a staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers
+separated by spaces, a comma is refused). The tests need a staged runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers
 parts, like the other native integration tests."""
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from test_php_parity_engine import make, input_xml, prt_xml, run
 
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_CHECKERS_FOLDER')),
-                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 
 
 def one(tmp_path, kind, teacher, test, answers, *, sans='ans', tans=None, variables='', options='', ops=('validate',)):

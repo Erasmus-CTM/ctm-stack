@@ -3,7 +3,7 @@
 PHP references (commit 3338304): stack/input/dropdown/dropdown.class.php (adapt_to_model_answer, key_order, render, response_to_contents,
 get_input_ddl_value/key), checkbox/checkbox.class.php (contents_to_maxima, response_to_contents), radio/radio.class.php,
 boolean/boolean.class.php, inputbase.class.php (blank responses, extra options), questiontest.php (compute_response). The tests need a
-staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
+staged runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests."""
 import json
 import re
 

@@ -1,9 +1,9 @@
-"""STACK PHP parity: the Parsons (drag-and-drop) input on the real native engine (Maxima runtime-v3).
+"""STACK PHP parity: the Parsons (drag-and-drop) input on the real native engine (Maxima runtime-v4).
 
 PHP references (the pinned source): stack/input/parsons/parsons.class.php (a JSON input: the state of the browser is `[[{"used": ..., "available": ...}, time]]`,
 the teacher answer is `[ta, steps]` for an ordering, three elements for a grouping and four for matching or a grid, the message `Invalid state for Parson's input.`),
 stack/maxima/proof.mac (parsons_decode, parsons_answer, group_answer, match_answer) and contrib/prooflib.mac and matchlib.mac (stack_include_contrib). The tests need a
-staged runtime-v3 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests; the STACK samples are read from
+staged runtime-v4 (CTM_STACK_NATIVE_PACKAGE) and the installed ctm-checkers parts, like the other native integration tests; the STACK samples are read from
 CTM_STACK_SOURCE (a checkout of the pinned source) and skipped without it."""
 import base64
 import json
@@ -16,7 +16,7 @@ from test_php_parity_engine import run
 PACKAGE = os.environ.get('CTM_STACK_NATIVE_PACKAGE')
 SOURCE = os.environ.get('CTM_STACK_SOURCE')
 pytestmark = pytest.mark.skipif(not (PACKAGE and (Path(PACKAGE) / 'package.json').is_file() and os.environ.get('CTM_CHECKERS_FOLDER')),
-                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_CHECKERS_FOLDER')
+                                reason='needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_CHECKERS_FOLDER')
 FIXTURE = Path(__file__).resolve().parents[1] / 'fixtures/parsons-order.xml'
 STEPS = ['assume', 'write', 'add', 'conc', 'bad']
 

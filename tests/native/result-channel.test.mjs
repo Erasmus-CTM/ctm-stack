@@ -5,7 +5,7 @@
 // could have supplied the result.
 // Part 1 (worker): trusted programs that print fake records in every way the output allows, with the real result an ok value, a Maxima error and a runtime condition.
 // Part 2: a condition of the runtime that a classified errcatch returns ("internal") makes the Node session replace its worker before the next program.
-// Runs on the staged runtime-v3 and never skips.
+// Runs on the staged runtime-v4 and never skips.
 import assert from 'node:assert/strict';
 import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';
 const root = process.env.CTM_STACK_NATIVE_PACKAGE;
@@ -45,7 +45,7 @@ if (isMainThread) {
     const first = (await session.start(), session.child.threadId);
     assert.equal(await session.evaluate('1+2'), 3);
     assert.equal(session.child.threadId, first, 'a program that raised no condition must keep its worker');
-    const kinds = await session.evaluate('block([r],r:ctm_classified_errcatch(gramschmidt(matrix([1,0],[0,1]),"error")),string(r))');
+    const kinds = await session.evaluate('block([r],r:ctm_classified_errcatch(invert(1)),string(r))');
     assert.equal(kinds, '["internal"]');
     assert.equal(await session.evaluate('2+2'), 4);
     assert.notEqual(session.child.threadId, first, 'a caught condition of the runtime must retire the worker');
@@ -78,7 +78,7 @@ if (isMainThread) {
     ['a short one after a long one that holds non-ASCII', '"c"'],
     ['a control program after the large outputs', '1+2'],
     // The Lisp condition ends the program with a runtime fault, which retires this session: it is the last program that runs here.
-    ['fake ok record, the program ends in a Lisp condition', 'block([],' + print(FAKE) + ',gramschmidt(matrix([1,0],[0,1]),"error"))'],
+    ['fake ok record, the program ends in a Lisp condition', 'block([],' + print(FAKE) + ',invert(1))'],
   ];
   const cases = [];
   let stats = null;

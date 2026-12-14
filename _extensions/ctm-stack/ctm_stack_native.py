@@ -20,22 +20,34 @@ import sys
 from ctm_variants.model import candidate, snapshot, classify, digest, VariantError
 
 HERE=Path(__file__).resolve().parent
-# A project's staged runtime-v3 (stage-native.py --download --output ...).
+# A project's staged runtime-v4 (stage-native.py --download --output ...).
 # Quarto neither renders nor copies a folder whose name starts with _.
 PROJECT_PACKAGE='_ctm-stack-native'
 spec=importlib.util.spec_from_file_location('_ctm_owned_maxima_compiler',HERE/'native/compiler.py')
 compiler=importlib.util.module_from_spec(spec);spec.loader.exec_module(compiler)
 
 
+def accepted_overmarks(value):
+    """The answers that a card accepts to score full marks through an answer test: `[ans1=0, ans1=1]` (the answers that the build probes are 0 and 1)."""
+    text=str(value).strip()
+    if text.lower()=='false':return []
+    items=[item.strip() for item in (text[1:-1] if text.startswith('[') and text.endswith(']') else text).split(',') if item.strip()]
+    if not items or not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*=[01]',item) for item in items):
+        raise VariantError('accept-overmark names the answers that may score full marks: a list of input=answer with the answer 0 or 1, e.g. `accept-overmark: [ans1=0, ans1=1]`'
+            +(' (the value true accepts nothing in particular: name the answers)' if text.lower()=='true' else ''))
+    return sorted(set(items))
+
+
 class NativeBackend:
     id='maxima'
     supports_authored_tests=True
 
-    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None):
+    def __init__(self, *, runtime_root=None, checker_folder=None, cache=None, project_root=None, language=None):
+        self.language=language
         self.project_root=Path(project_root or os.getcwd()).resolve()
         runtime_root=runtime_root or os.environ.get('CTM_STACK_NATIVE_PACKAGE')
         if not runtime_root:
-            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v3']
+            candidates=[self.project_root/PROJECT_PACKAGE,HERE/'native/runtime-v4']
             runtime_root=next((p for p in candidates if (p/'package.json').is_file()),candidates[0])
         self.runtime_root=Path(runtime_root).resolve()
         self.checker_folder=Path(checker_folder or os.environ.get('CTM_CHECKERS_FOLDER',HERE.parent/'ctm-checkers')).resolve()
@@ -70,7 +82,7 @@ class NativeBackend:
             return path.as_posix() if relative.startswith('..') else Path(relative).as_posix()
         command=f'python {shown(HERE/"stage-native.py")} --download --output {PROJECT_PACKAGE}'
         named=os.environ.get('CTM_STACK_NATIVE_PACKAGE')
-        raise VariantError('Stage the owned runtime-v3 package for cas: maxima'
+        raise VariantError('Stage the owned runtime-v4 package for cas: maxima'
             +(f' (CTM_STACK_NATIVE_PACKAGE names {named}, which holds none)' if named else '')
             +f': run `{command}` in the project folder, or set CTM_STACK_NATIVE_PACKAGE to a staged package;'
             ' or build with SymPy: `stack: cas: sympy` in the project or page settings (`#| cas: sympy` for one card)')
@@ -84,6 +96,16 @@ class NativeBackend:
         self.files={}
         question,self.source_hash=compiler.model(source,question_name,checker=options.get('checker'),
             checker_value=float(options.get('checker-value',1)),tests=tests,files_out=self.files)
+        # `#| accept-overmark: [ans1=0, ans1=1]` on the card: these answers may score full marks through an answer test (a question that is a demonstration of a
+        # binding and grades nothing). The question stays as written; the build records the answers. Only the answers that are named are accepted.
+        if 'accept-overmark' in options:
+            accepted=accepted_overmarks(options['accept-overmark'])
+            # an answer of an input that the question does not have would never be probed: the option names nothing, and the card says so
+            inputs={item['name'] for item in question.get('inputs',[])}
+            unknown=sorted({item.split('=')[0] for item in accepted}-inputs)
+            if unknown:
+                raise VariantError('accept-overmark names '+', '.join(unknown)+', which '+('is not an input' if len(unknown)==1 else 'are not inputs')+' of the question (its inputs: '+(', '.join(sorted(inputs)) or 'none')+')')
+            question['accept_overmark']=accepted
         self.source_question=question
         self._open(question)
         return question
@@ -115,7 +137,7 @@ class NativeBackend:
                 if not line or len(line)>16*1024*1024:
                     return
         self.reader=threading.Thread(target=read,daemon=True);self.reader.start()
-        compiled=compiler.compile_model(question,self.runtime_root)
+        compiled=compiler.compile_model(question,self.runtime_root,language=self.language)
         descriptor=json.loads((self.checker_folder/'checkers.json').read_text())
         base=(self.checker_folder/descriptor['wheel']).resolve()
         if not base.is_relative_to(self.checker_folder) or compiler.sha(base.read_bytes())!=descriptor['sha256']:
@@ -175,7 +197,7 @@ class NativeBackend:
     def _candidate(self,question,row):
         seed=row['seed'];plan=row['plan']
         grading={k:copy.deepcopy(v) for k,v in question.items() if k not in {
-            'name','variables','questiontext','generalfeedback','specificfeedback','questionnote','deployedseeds','inputs','prts','qtests','authored_tests','native_test_inputs'}}
+            'name','variables','questiontext','generalfeedback','specificfeedback','questionnote','deployedseeds','inputs','prts','qtests','authored_tests','native_test_inputs','accept_overmark'}}
         grading.update(component='ctm-stack',backend='maxima',stackRevision=self.prepared_question['native']['stackRevision'],
             runtimeHash=self.identity['packageHash'],compilerHash=self.identity['compilerHash'],admissionWheelHash=self.identity['checkerWheelSha256'])
         if self.prepared_question['native']['pythonGrading']:grading['python']=self.identity['python']
@@ -206,7 +228,7 @@ class NativeBackend:
         if notes and ('{@' not in question['questionnote'] and '{#' not in question['questionnote'] and '[[' not in question['questionnote']):
             return {'records':[],'skipped':[],'nextSeed':start}
         # The XML's deployed seeds (Moodle's own) come first, in XML order: `stack_randseed(seed)` is
-        # the step STACK itself takes, and runtime-v3 draws the same variant for it (tests/native/deployed-seeds.py).
+        # the step STACK itself takes, and runtime-v4 draws the same variant for it (tests/native/deployed-seeds.py).
         # The owned sequence 1, 2, 3, ... follows, and carries on from the largest owned seed retained: the
         # caller's `start` follows the largest retained seed of any kind, which would jump to a deployed one.
         deployed=[]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a verified local runtime-v3 release and exact source-loaded STACK.
+"""Stage a verified local runtime-v4 release and exact source-loaded STACK.
 
 The release files come from stack-wasm-maxima's GitHub Release and STACK from
 the pinned revision, as a Git checkout or a GitHub source tarball. Hashes are
@@ -72,6 +72,15 @@ def unit_statements(text):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def unsafe_asset_path(raw):
+    """A path of a runtime asset in the manifest is written with '/', relative, and stays inside the runtime folder; read as text, so that
+    a Windows runner (whose Path writes '\\') reads it as every other system does."""
+    if not isinstance(raw, str):
+        return True
+    path = PurePosixPath(raw)
+    return path.is_absolute() or '..' in path.parts or '\\' in raw
 
 
 def git_files(stack):
@@ -157,7 +166,7 @@ def fetch(work, release, stack):
     if release is None:
         release = work / 'release'; release.mkdir()
         base = 'https://github.com/' + pin['repository'] + '/releases/download/' + pin['tag'] + '/'
-        for name in (pin['record'], 'maxima-runtime-v3.tar.gz'):
+        for name in (pin['record'], 'maxima-runtime-v4.tar.gz'):
             print('Downloading ' + base + name, file=sys.stderr)
             download(base + name, release / name, deadline)
     if stack is None:
@@ -173,9 +182,9 @@ def stage(release, stack, output):
     if digest(encoded) != pin['recordSha256']:
         raise ValueError('Runtime release record differs from the v3 pin')
     record = json.loads(encoded)
-    if record['tag'] != 'runtime-v3' or record['compilerProfile'] != 'ecl-oz-maxima-oz':
+    if record['tag'] != 'runtime-v4' or record['compilerProfile'] != 'ecl-oz-maxima-oz':
         raise ValueError('Wrong runtime release or compiler profile')
-    archive = release / 'maxima-runtime-v3.tar.gz'
+    archive = release / 'maxima-runtime-v4.tar.gz'
     # Extract the verified bytes themselves, never the file a second time.
     archive_bytes = archive.read_bytes()
     if record['files'][archive.name] != {'sha256': digest(archive_bytes), 'bytes': len(archive_bytes)}:
@@ -229,9 +238,9 @@ def build(stack, output, pin, encoded, record, archive_bytes):
         package.mkdir()
         shutil.copytree(unpacked / 'runtime', package / 'runtime')
         for item in manifest['runtimeAssets']:
-            p = Path(item['path'])
-            if p.is_absolute() or '..' in p.parts or '\\' in str(p):
+            if unsafe_asset_path(item['path']):
                 raise ValueError('Unsafe runtime asset path')
+            p = Path(item['path'])
             body = (package / 'runtime' / p).read_bytes()
             if len(body) != item['bytes'] or digest(body) != item['sha256']:
                 raise ValueError('Runtime asset differs from its manifest: ' + str(p))
@@ -270,10 +279,10 @@ def build(stack, output, pin, encoded, record, archive_bytes):
         (package / pin['record']).write_bytes(encoded)
         (package / 'release-manifest.json').write_bytes(manifest_bytes)
         (package / 'SOURCE-OFFER.txt').write_text(
-            'Runtime-v3 source archives, exact build recipe and licence notices:\n'
-            'https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v3\n'
-            'Source archive: maxima-runtime-v3-sources.tar.gz\n'
-            'SHA-256: ' + record['files']['maxima-runtime-v3-sources.tar.gz']['sha256'] + '\n'
+            'Runtime-v4 source archives, exact build recipe and licence notices:\n'
+            'https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4\n'
+            'Source archive: maxima-runtime-v4-sources.tar.gz\n'
+            'SHA-256: ' + record['files']['maxima-runtime-v4-sources.tar.gz']['sha256'] + '\n'
             'STACK source revision (STACK states GPL version 3 or later): ' + STACK + '\n'
             'https://github.com/maths/moodle-qtype_stack/tree/' + STACK + '\n')
         # Into the claimed folder; package.json, which marks a staged package, last.
@@ -283,7 +292,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--release', type=Path, help='folder with maxima-runtime-v3.json and maxima-runtime-v3.tar.gz')
+    parser.add_argument('--release', type=Path, help='folder with maxima-runtime-v4.json and maxima-runtime-v4.tar.gz')
     parser.add_argument('--stack-source', type=Path, help='STACK Git checkout or source tarball at the pinned revision')
     parser.add_argument('--download', action='store_true', help='download the release files and STACK source not given')
     parser.add_argument('--output', type=Path, required=True, help='a new folder for the staged package')

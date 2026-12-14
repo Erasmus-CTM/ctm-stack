@@ -5,7 +5,7 @@
 // declarations, the option setters, stack_reset_vars) by a call, by a name written first and applied later, or by a string, leaves nothing behind.
 // Third part (mode 'general'): what a question can leave in a symbol that the two mechanisms above do not know about (the properties that declare gives
 // a symbol, a library list changed in place through a variable, the value, function, array and properties of a symbol that a program interned).
-// Runs on the staged runtime-v3 and never skips.
+// Runs on the staged runtime-v4 and never skips.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {Worker, isMainThread, workerData, parentPort} from 'node:worker_threads';

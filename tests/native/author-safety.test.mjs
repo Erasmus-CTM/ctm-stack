@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Author text must not reach a forbidden function through a function-valued argument, a bound name, a symbol built
-// from a string or a quoted symbol. Every case is compiled; a case that compiles is run on runtime-v3 with STACK's
+// from a string or a quoted symbol. Every case is compiled; a case that compiles is run on runtime-v4 with STACK's
 // library and must not print, change global state or forge a grade. A refused case passes. This test never skips:
 // without the staged runtime it fails.
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ if (isMainThread) {
     const {execFileSync} = await import('node:child_process');
     execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/native-unsafe-symbols.mjs', import.meta.url)), '--check'], {stdio: 'inherit'});
   }
-  assert.ok(root && fs.existsSync(root + '/package.json'), 'author-safety needs CTM_STACK_NATIVE_PACKAGE (the staged runtime-v3); it does not skip');
+  assert.ok(root && fs.existsSync(root + '/package.json'), 'author-safety needs CTM_STACK_NATIVE_PACKAGE (the staged runtime-v4); it does not skip');
   const {compileIR} = await import('../../_extensions/ctm-stack/native/author-compiler.mjs');
   const q = (variables, fv = '', text = '{@a@}') => ({variables, inputs: [{name: 'ans', type: 'algebraic', teacher: '1'}],
     prts: [{name: 'prt1', autosimplify: true, feedbackvariables: fv, nodes: [{name: '0', test: 'AlgEquiv', student: 'ans', teacher: '1', options: '', true: {}, false: {}}]}],

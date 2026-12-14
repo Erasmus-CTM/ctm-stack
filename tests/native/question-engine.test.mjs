@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-const {Engine,inputText,isText,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
+const {Engine,inputText,isText,testAnswerNote,answerNoteMatches,prtOutcome,fixToContinuedFraction,phpRound,casttext,boardHTML,maximaString,matrixCells,learnerSource,written}=createRequire(import.meta.url)('../../_extensions/ctm-stack/native/question-engine.js');
 
 test('question test notes use ordered subsequences with explicit anchoring',()=>{
   for(const [expected,actual,passed] of [
@@ -224,4 +224,44 @@ test('the message of the filter 210 stays with a number input that Maxima says i
   const validation = await engine.validate(question, {env: {}}, {n: '3'}, {});
   assert.equal(validation.inputs.n.valid, false);
   assert.equal(validation.inputs.n.feedback, notice + ' This input expects a number.');
+});
+
+test('the name of the imaginary unit follows the question option complexno (make_complexJ): under i the name i is the unit, under j the name j is, under symi and symj none is', () => {
+  const tree = name => ({kind: 'binary', value: '*', children: [{kind: 'name', value: name, children: []}, {kind: 'name', value: 'R', children: []}]});
+  // learner's (and teacher's) names: only the name that the option binds is the unit
+  const wanted = {i: {i: '%i', j: 'j', '%i': '%i'}, j: {i: 'i', j: '%i', '%i': '%i'}, symi: {i: 'i', j: 'j', '%i': '%i'}, symj: {i: 'i', j: 'j', '%i': '%i'}};
+  for (const [option, names] of Object.entries(wanted)) for (const [name, source] of Object.entries(names))
+    assert.equal(learnerSource(tree(name), false, option), source + '*R', option + ' ' + name);
+  assert.equal(learnerSource(tree('i')), '%i*R');                       // the default is the option i
+  assert.throws(() => learnerSource(tree('i'), false, 'k'), /Unsupported question option complexno/);
+  // the text that is read back for a value of Maxima: %i is written as the name that the option binds, and stays %i when it binds none
+  assert.equal(written('R+%i*w', undefined, 'i'), 'R+i*w');
+  assert.equal(written('R+%i*w', undefined, 'j'), 'R+j*w');
+  assert.equal(written('R+%i*w', undefined, 'symi'), 'R+%i*w');
+  assert.equal(written('R+%i*w', undefined, 'symj'), 'R+%i*w');
+  assert.equal(written('R+%i*w', new Set(['j']), 'j'), 'R+%i*w');         // a variable of the question has that name
+  assert.equal(inputText({type: 'algebraic'}, 'R+%i*w', 'j'), 'R+j*w');
+});
+
+test('the Python checker is given the variables, the model answers and the node answer written by the question option complexno', async () => {
+  for (const [option, unit] of [['i', 'i'], ['j', 'j'], ['symi', '%i'], ['symj', '%i']]) {
+    let seen;
+    const engine = new Engine(async () => '', {stackCommit: 'x'}, async request => { seen = request; return {valid: true, score: 1}; });
+    const question = {name: 'q', checker: 'check', inputs: [{name: 'ans1', type: 'algebraic'}], options: {complexno: option}};
+    const variant = {env: {z: '1+%i'}, teachers: {ans1: {source: 'R+%i*w'}}, seed: 1, hash: 'h'};
+    await engine.python(question, variant, {ans1: {raw: 'R+w', canonical: 'R+w'}}, {name: 'n', tans: '2*%i'});
+    assert.equal(seen.variables.z, '1+' + unit, option);
+    assert.equal(seen.teacher.ans1, 'R+' + unit + '*w', option);
+    assert.equal(seen.node.tans, '2*' + unit, option);
+  }
+});
+
+test('the canonical form of the option that a learner chose in a drop-down is written by the question option complexno', () => {
+  const STACK = createRequire(import.meta.url)('../../_extensions/ctm-stack/native/stack-pin.js'), hash = 'a'.repeat(64);
+  const variant = {schema: 1, questionHash: hash, seed: 1, env: {}, choices: {ans1: {errors: [], options: [{key: '1', value: 'R+%i*w', index: 1, correct: true}], mode: 'casstring'}}};
+  const engine = new Engine(async () => '', {stackCommit: STACK});
+  for (const [option, canonical] of [['i', 'R+i*w'], ['j', 'R+j*w'], ['symi', 'R+%i*w'], ['symj', 'R+%i*w']]) {
+    const question = {name: 'q', inputs: [{name: 'ans1', type: 'dropdown'}], options: {complexno: option}, native: {schema: 1, stackRevision: STACK, questionHash: hash, feedbackNames: [], compiled: {}}};
+    assert.equal(engine.admit(question, variant, {ans1: '1'}).admitted.ans1.canonical, canonical, option);
+  }
 });

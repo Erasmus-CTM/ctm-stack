@@ -10,7 +10,7 @@ stack/maxima/stackunits.mac (stack_validate_units, run unchanged), tests/input_u
 The admission of an answer is compared with the unmodified PHP classes (tests/native/oracle/inputs.php, no CAS). The tests of
 tests/input_units_test.php are read out of that file by tests/native/oracle/units-expectations.php, which runs the test methods against recording
 stand-ins (no Moodle, no CAS) and keeps every assertion about the state of the input: status, interpreted answer, displayed answer, errors and
-variables. The native engine (runtime-v3 with STACK's Maxima library, run unchanged) is asked the same questions."""
+variables. The native engine (runtime-v4 with STACK's Maxima library, run unchanged) is asked the same questions."""
 import gzip
 import json
 import os

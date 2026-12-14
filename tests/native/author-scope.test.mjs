@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Scope checks on the real runtime (runtime-v3), never skipped:
+// Scope checks on the real runtime (runtime-v4), never skipped:
 //  * a function that the feedback variables of a response tree define ends with the preparation of the question;
 //  * a hashed array that sits on the name of a library function is removed again without removing the function (the compiler
 //    refuses such names; this checks the reset itself with a program that bypasses the compiler);

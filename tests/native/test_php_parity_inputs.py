@@ -7,12 +7,14 @@ skips the products marked invalid), stack/maximaparser/ (the stars and the fixed
 stack/cas/ast.container.silent.class.php (get_decimal_digits, is_int). The PHP side runs the unmodified classes
 (tests/native/oracle/inputs.php, no CAS); the native side is the admission of the browser bundle of ctm-checkers
 (oracle/inputs-js.mjs) and question-engine.js."""
+import ast
 import json
 import os
 from pathlib import Path
 import random
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -70,15 +72,13 @@ def test_every_mode_of_insertstars_agrees_with_php(tmp_path):
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
     ours = native('admission', cases)
     assert len(cases) > 10000
-    verdict, string, message, user_function, trig_power = [], [], [], 0, 0
+    verdict, string, message, user_function = [], [], [], 0
     for case, expected, got in zip(cases, reference, ours):
         admitted = got['status'] == 'admitted'
         if expected['valid'] != admitted:
-            # The engine has no user functions (the grammar refuses f(x) as a call: its answer is "Function f is not allowed"), and
-            # does not port the filter that refuses a power of a trigonometric function (025_no_trig_power).
-            if not expected['valid'] and 'power of a trig function' in expected['errors']:
-                trig_power += 1
-            elif expected['valid'] and got['feedback'].startswith('Function '):
+            # The engine has no user functions (the grammar refuses f(x) as a call: its answer is "Function f is not allowed"). Nothing else
+            # is skipped: the answers that PHP refuses as the power of a trigonometric function (025_no_trig_power) must be refused too.
+            if expected['valid'] and got['feedback'].startswith('Function '):
                 user_function += 1
             else:
                 verdict.append((case, expected.get('string') or expected['errors'], got['canonical'] or got['feedback']))
@@ -86,10 +86,10 @@ def test_every_mode_of_insertstars_agrees_with_php(tmp_path):
             strip = lambda text: ''.join(c for c in text if c not in '%() ')
             if strip(expected['string']) != strip(got['canonical']):
                 string.append((case, expected['string'], got['canonical']))
-        elif normal(expected['errors']) != normal(got['feedback']) and 'power of a trig function' not in expected['errors']:
+        elif normal(expected['errors']) != normal(got['feedback']):
             message.append((case, expected['errors'], got['feedback']))
-    report = 'verdict %d, string %d, message %d of %d (user functions %d, trig power %d)' % (
-        len(verdict), len(string), len(message), len(cases), user_function, trig_power)
+    report = 'verdict %d, string %d, message %d of %d (user functions %d)' % (
+        len(verdict), len(string), len(message), len(cases), user_function)
     print(report)
     assert not verdict, (report, verdict[:5])
     assert not string, (report, string[:5])
@@ -261,3 +261,148 @@ def test_every_name_that_a_learner_may_call_is_one_that_stacks_student_policy_al
     # the names of the security map's function:'s' that the engine does not run are the unsafe words and the unvetted short calls
     assert engine >= {'sin', 'cos', 'log', 'sqrt', 'abs', 'gcd', 'matrix'}
     assert not engine & {'In', 'gramschmidt_unsafe', 'at', 'ev', 'go', 'cv', 'dv', 'ed', 'mi', 'is'}
+
+
+TRIG_POWER_TEXTS = ['sin^2(x)', 'sin^-2(x)', '2sin^2(x)', '3 sin^2(x)', 'sin^y(x)', 'x^sin^y(x)', 'cos^2(x)+tan^2(x)', 'cos^2(x)+cos^2(y)', 'sin^2(x)+1',
+                    'sin^2(x)=1-cos^2(x)', 'sinh^2(x)', 'sec^2(x)', 'sin^2(x)/y', 'sin^2(x)^2', 'sin^2(x)*y', 'sin^(2)(x)', 'sin^2 (x)', 'sin^y(x)^2',
+                    'sin^y(x)(z)', 'sin^y(x) (z)', 'sin^y(x)!', 'sin^y(x) and z', 'not sin^2(x)', 'not sin^y(x)', 'sin**2(x)', 'sin**y(x)',
+                    'a^sin^2(x)', 'a^b^sin^2(x)', '(a+sin)^2(x)', 'sin(x)^2', 'sin^y+1', 'sin^y*(x)', '2(x)', 'sin^2(x)+cos x', 'cos x+sin^2(x)', 'sin[1]^2(x)', 'sin [1]^2(x)', 'sin[x]^2(x)', 'sin[1]^y(x)',
+                    'sin^(cos^y(x))^2(z)']
+
+
+def test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode(tmp_path):
+    """The filter 025_no_trig_power: the verdict and the message of every text and every mode are PHP's (nothing is skipped)."""
+    cases = [{'kind': 'x', 'text': text, 'mode': mode, 'extended': True} for text in TRIG_POWER_TEXTS for mode in range(8)]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = native('admission', cases)
+    refused = 0
+    for case, expected, got in zip(cases, reference, ours):
+        if expected['valid'] and got['feedback'].startswith('Function '):
+            continue                                # the one known limit of the sweep above: the grammar has no user functions
+        assert expected['valid'] == (got['status'] == 'admitted'), (case, expected, got['status'], got['feedback'])
+        if not expected['valid'] and 'power of a trig function' in expected['errors']:
+            refused += 1
+            # The sentences about the trigonometric functions, in their order, are PHP's (the other messages are compared by the sweep above).
+            sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
+            assert sentences(expected['errors']) == sentences(got['feedback']), (case, expected['errors'], got['feedback'])
+            assert normal(expected['errors']).split('You cannot take a power')[1:] == normal(got['feedback']).split('You cannot take a power')[1:], (case, expected['errors'], got['feedback'])
+    assert refused > 100
+
+
+PYTHON_READER = r"""
+import json, sys
+sys.path[:0] = sys.argv[1:]                              # the wheels of the build under test, before any copy of ctm_checkers that the interpreter has
+from ctm_checkers.stack import engine, expressions
+out = []
+for case in json.load(sys.stdin):
+    try:
+        engine._parse_answer({'insertstars': case['mode'], 'allowwords': []}, case['text'], {}, {'prts': []})
+        out.append(['admitted', ''])
+    except expressions.InvalidAnswer as error:
+        out.append(['invalid', str(error)])
+    except expressions.Unsupported as error:
+        out.append(['unsupported', str(error)])
+print(json.dumps(out))
+"""
+
+
+def python_reader(cases):
+    """The verdict and the message of the Python reader (ctm_checkers.stack.engine._parse_answer, which answers a learner of a `cas: sympy` card) for each case."""
+    descriptor = json.loads((Path(FOLDER) / 'checkers.json').read_text())
+    wheels = [str(Path(FOLDER) / descriptor['wheel']), str(Path(FOLDER) / descriptor['parts']['stack']['wheel'])]
+    out = subprocess.run([sys.executable, '-I', '-c', PYTHON_READER, *wheels], input=json.dumps(cases), capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr[-3000:]
+    return json.loads(out.stdout)
+
+
+# PHP admits these (text, insertstars) and the Python reader refuses them: a name followed by a bracket in the modes that split a name into letters, and the factorial.
+KNOWN_PYTHON_REFUSALS = {
+    ('3  x(sin/ h2)', 5), ('ab(pix)', 2), ('ab(pix)', 5),
+    ('not sin^y(x)', 2), ('not sin^y(x)', 5), ('sin**y(x)', 2),
+    ('sin**y(x)', 5), ('sin[1]^y(x)', 2), ('sin[1]^y(x)', 5),
+    ('sin^y(x) and z', 2), ('sin^y(x) and z', 5), ('sin^y(x)(z)', 2),
+    ('sin^y(x)(z)', 5), ('sin^y(x)**2', 2), ('sin^y(x)**2', 5),
+    ('sin^y(x)[1]', 2), ('sin^y(x)[1]', 5), ('sin^y(x)^2', 2),
+    ('sin^y(x)^2', 5), ('x2 t(abc* 2)', 5),
+    ('sin^y(x)!', 2), ('sin^y(x)!', 5), ('sin^y(x)!', 7)}
+
+
+PYTHON_EXTENDED = ['sin**2(x)', 'sin**y(x)', 'not sin^2(x)', 'not sin^y(x)', 'sin^y(x)(z)', 'sin^y(x)[1]', 'sin^y(x)^2', 'sin^y(x)**2', 'sin^y(x) and z']
+
+
+def test_the_python_reader_agrees_with_php_on_what_it_reads(tmp_path):
+    """The Python reader answers the learners of `cas: sympy` cards, so its verdict and its messages are PHP's too, over the same answers and every mode as the
+    native sweep above. The verdict of every case is compared. The messages of the cases that both refuse are compared in two parts only: the sentences about the power of a
+    trigonometric function and the text with the stars that the reader inserted (`Perhaps you meant to type ...`); the other messages are not (the Python reader and the PHP CAS
+    each give messages about forbidden names, or about the brackets that follow a trigonometric function, that the other does not).
+    The one known difference of the verdict is listed below, case by case (KNOWN_PYTHON_REFUSALS): PHP admits these answers and the Python reader refuses them. In the modes that split a
+    name into letters (insertstars 2 and 5) a name followed by a bracket (`ab(pix)`, `sin^y(x)^2`: y is followed by the bracket) is read by PHP as the product of the letters and the
+    bracket, and the Python grammar reads it as the call of a function that it does not know (`Function ab is not allowed`); and the grammar has no token for `!`
+    (`sin^y(x)!`). The test fails when a case leaves the list or enters it."""
+    texts = sorted(set(student_texts(300) + TRIG_POWER_TEXTS + PYTHON_EXTENDED))
+    cases = [{'kind': 'x', 'text': text, 'mode': mode} for text in texts for mode in range(8)]
+    reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': cases})['cases']
+    ours = python_reader(cases)
+    compared = refused = hinted = 0
+    squash = lambda text: ''.join(normal(text).split())
+    sentences = lambda text: re.findall(r'You cannot take a power of a trig function by writing \w+\^\.', normal(text))
+    hints = lambda text: re.findall(r'Perhaps you meant to type (.*?)\.(?= [A-Z]|$)', normal(text))     # the text with the stars that the reader inserted
+    differences = set()
+    for case, expected, (status, message) in zip(cases, reference, ours):
+        assert status != 'unsupported', (case, message)
+        if expected['valid'] and status == 'invalid':
+            assert message.startswith(('Function ', 'Unexpected character')), (case, message)
+            differences.add((case['text'], case['mode']))                   # the known difference of the verdict, case by case
+            continue
+        assert expected['valid'] == (status == 'admitted'), (case, expected, status, message)
+        compared += 1
+        if status == 'invalid' and message.startswith(('Function ', 'Unexpected character')):
+            continue                                     # both refuse; this message of the Python reader has no counterpart in PHP's
+        if status == 'admitted':
+            continue
+        assert sentences(expected['errors']) == sentences(message), (case, expected['errors'], message)
+        refused += 'power of a trig function' in expected['errors']
+        hinted += bool(hints(expected['errors']))
+        assert [squash(h) for h in hints(expected['errors'])] == [squash(h) for h in hints(message)], (case, expected['errors'], message)
+    assert differences == KNOWN_PYTHON_REFUSALS, (sorted(differences - KNOWN_PYTHON_REFUSALS), sorted(KNOWN_PYTHON_REFUSALS - differences))
+    assert compared > 2500 and refused > 100 and hinted > 100, (compared, refused, hinted)
+
+
+def test_no_php_parity_test_skips_the_power_of_a_trigonometric_function():
+    """The class must stay inside the comparison: a counter, a skip or an exemption for it in a parity test is a failure.
+
+    Three checks. The lines: a counter of the class, or a line that names its message and skips, continues, filters or exempts (a rule that says `in was`, a `.find(...)` of the
+    message). The filters: a pattern, a membership test or a string method with the name of sin, cos or tan in its text (a pre-filter of the generated lines). The places: the message of the class is written only in the tests that compare it with PHP's, whatever a line says, so that an exemption in any other
+    syntax, in any other function or at the top of a module, is found."""
+    marker = 'power of a trig' + ' function'                       # (spelled in pieces so that this test does not find itself)
+    counter = 'trig_' + 'power'
+    comparisons = {'test_the_power_of_a_trigonometric_function_agrees_with_php_in_every_mode', 'test_the_python_reader_agrees_with_php_on_what_it_reads',
+                   'test_the_direction_check_sees_a_line_that_native_accepts_and_stack_refuses'}
+    names = '(?<![A-Za-z])(' + 'sin|cos|tan' + ')'                    # (in pieces, like the marker)
+    named = re.compile(names + '(?![A-Za-z])')
+    powered = re.compile(names + r'\s*(\^|\*\*|\\\^)')
+    skipping = re.compile(r'not in expected|continue|limits\[|lambda[^:]*:.*\sin\s|\bin was\b|\.find\(|\.index\(|\.count\(|\bpass\b')
+    found = []
+    for path in sorted(HERE.glob('test_php_parity*.py')):
+        source = path.read_text(encoding='utf-8')
+        for number, line in enumerate(source.splitlines(), 1):
+            if re.search(r'\b' + counter + r'\b', line) or (marker in line and skipping.search(line)):
+                found.append((path.name, number, line.strip()))
+        tree = ast.parse(source)
+        inside = {id(node): function.name for function in ast.walk(tree) if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in ast.walk(function)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and marker in node.value and inside.get(id(node)) not in comparisons:
+                found.append((path.name, node.lineno, 'the message of the class is written outside the tests that compare it with PHP: ' + repr(inside.get(id(node)))))
+        # a pre-filter of the generated lines by the name of the functions (`re.search(r'(sin|cos|tan)\^', text)`, `'sin^' in text`, `text.find('cos**')`), whatever the line says
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == 're':
+                values, pattern = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)], named              # a pattern with the name
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {'find', 'index', 'count', 'startswith', 'endswith', 'replace', 'split', 'partition'}:
+                values, pattern = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)], powered     # a text with the name and a power
+            elif isinstance(node, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops):
+                values, pattern = [a.value for a in [node.left, *node.comparators] if isinstance(a, ast.Constant) and isinstance(a.value, str)], powered
+            else:
+                continue
+            if any(pattern.search(re.sub(r'\\.', ' ', value)) for value in values):
+                found.append((path.name, node.lineno, 'a filter on the name of a trigonometric function'))
+    assert not found, found

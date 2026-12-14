@@ -43,7 +43,15 @@ CAVEATS = {
         "The seeds tried on Maxima happen not to draw such a variant, so it passes here. A variant that draws one fails on "
         "Maxima too (the [SymPy corpus page](../corpus.qmd#algmap-8-10) has the diagnosis)."
     ),
+    "algmap-2-5": (
+        "**An authoring defect in this original.** Its scoring tree gives full marks to answers that it should refuse (the answers 0 and 1 "
+        "score full marks), as the README of this repository says of AlgMap-2.5. The first node of its tree is a LowestTerms test that returns true for those answers, "
+        "so the build stops on them (an answer test said that they are the model answer); stock STACK gives them full marks too (`scripts/measure/oracle.py`), so the card names them in "
+        "`accept-overmark: [ans=0, ans=1]`, and the build reports them as warnings."
+    ),
 }
+# The questions whose card names the answers that over-mark through an answer test (`accept-overmark`): they show the defect above.
+OVERMARK = {"algmap-2-5": "[ans=0, ans=1]"}
 
 
 def maxima_state(row: dict) -> tuple[bool, str]:
@@ -140,6 +148,7 @@ def generate() -> tuple[str, int]:
             f"#| file: ../questions/corpus/{entry['file']}",
             f"#| question: {entry['question_name']}",
             f"#| label: native-corpus-{entry['id']}",
+            *([f"#| accept-overmark: {OVERMARK[entry['id']]}"] if entry["id"] in OVERMARK else []),
             "#| variants: 1",
             "#| review: true",
             "```",

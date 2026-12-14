@@ -15,8 +15,8 @@ matrix condition or positive definiteness, see [Python answer tests](python-chec
 
 CTM STACK is a part of CTM Assessment. Install CTM Assessment in your Quarto project and SymPy in the Python environment that Quarto uses. CTM Assessment brings the STACK engine (ctm-checkers) and the guided
 hints (AI feedback). Cards use native Maxima by default, so also stage its
-runtime-v3 once in the project folder (Node 22 or 24 builds the cards; see the
-[runtime-v3 authoring guide](native-authoring.qmd#stage-runtime-v3)):
+runtime-v4 once in the project folder (Node 22 or 24 builds the cards; see the
+[runtime-v4 authoring guide](native-authoring.qmd#stage-runtime-v4)):
 
 ```bash
 quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz
@@ -63,7 +63,7 @@ card and its review history. `variants` is a proposal batch size, default 25.
 SymPy generates its own seeds starting at 1; Moodle's deployed seeds do not
 carry over. Equal question notes produce one proposal. Maxima, the default
 backend, owns its own seed generation; its native producer is described in the
-[runtime-v3 authoring guide](native-authoring.qmd) and uses the same review and
+[runtime-v4 authoring guide](native-authoring.qmd) and uses the same review and
 approval workflow.
 
 Generate candidates from the current source, then inspect their live student
@@ -174,7 +174,7 @@ python -m http.server --directory _site 8000
 
 Serve the page over HTTP, including locally. Opening an HTML file directly is
 not a reliable way to run browser workers. A native card loads the page's
-runtime-v3 files; a SymPy card (and a native card with Python checks) downloads
+runtime-v4 files; a SymPy card (and a native card with Python checks) downloads
 Pyodide and SymPy on the first answer check, so learners need network access. Grading then runs in the
 browser. The page does not provide Moodle's attempt history or persistence.
 
@@ -212,11 +212,12 @@ block. File paths are relative to the containing `.qmd` page.
 | `context` | `auto` | Nearby prose, `none`, or comma-separated context IDs. |
 | `feedback-language` | Document `lang` | Language for AI explanations. |
 | `feedback-policy` | Inherited policy | Name of a policy loaded by CTM Assessment's AI feedback. |
-| `cas` | `maxima`; `stack: cas:` in the settings | Backend: native Maxima (runtime-v3) or `sympy`. |
+| `cas` | `maxima`; `stack: cas:` in the settings | Backend: native Maxima (runtime-v4) or `sympy`. |
 | `label` | Required, unique on the page | Stable exercise key for variant history, saved answers and policy overrides. |
 | `checker` | Omitted | Trusted `check(response, symbols)` source; see the [checker API](python-checker-api.qmd). |
 | `checker-value` | `1` | Positive weight of the implicit `checker` response tree. |
 | `tests` | Omitted | Declarative answers and expected verdicts, run for every variant at build time. |
+| `accept-overmark` | none | Native Maxima only (`cas: sympy` refuses it: SymPy builds do not run the check). The build grades the answers `0` and `1` of every algebraic input. When one scores full marks and no XML test of the question expects it, the build grades it again with other sampled answers (rational, irrational and with a name of its own: what depends on the answer is what changes for these answers) and with the answer tests traced (every argument of every test, its options too), and the engine has to show that no answer test took part in the marks (the marks and the visited nodes do not change with the answer, and every visited node that depends on the answer compares two expressions that print the same or leaves the marks as they are whatever it says, as additive scoring that clamps at 1 does, or no node depends on the answer): the question then gives those marks as it is written, and the build continues with a warning that says so. Whatever the engine does not show (an answer test returned true for the answer against another expression, a property test such as `LowestTerms` said true, the marks change with the answer or hang on a false result) may be a fault of the engine, and the build stops (`overmark-answertest`). A card whose question really grades that way, a demonstration, names the answers that it accepts: `accept-overmark: [ans1=0, ans1=1]` (the input, `=`, `0` or `1`); only those answers are reported as warnings instead; the input must be an input of the question. |
 
 The extension requires CTM Assessment (with ctm-checkers 0.2.0 or later;
 0.3.0 or later forbids learners the names of question and feedback variables,
@@ -225,7 +226,7 @@ The extension requires CTM Assessment (with ctm-checkers 0.2.0 or later;
 `checkanswertype` to answers that are not numbers or not of the teacher's type, and
 treats an answer a test cannot decide as false, below),
 Python 3.9+, SymPy 1.13.3, Quarto 1.8.27+ and HTML output with JavaScript;
-native Maxima cards also need Node 22 or 24 and a staged runtime-v3.
+native Maxima cards also need Node 22 or 24 and a staged runtime-v4.
 Set `STACK_SYMPY_PYTHON` to the Python interpreter to use
 when Quarto's default interpreter is not the required environment.
 

@@ -54,7 +54,7 @@ website:
           - href: docs/matrix-input.qmd
             text: Matrix input and grading
           - href: docs/native-authoring.qmd
-            text: Native runtime-v3 authoring
+            text: Native runtime-v4 authoring
           - href: docs/python-checker-api.qmd#symmetric-positive-definite-matrices
             text: Positive-definiteness checks
           - href: docs/authoring.qmd#for-developers
@@ -92,7 +92,7 @@ ai-feedback:
     stack: course-mathematics
 
 # The worked examples and the corpus show the SymPy engine's subset. The
-# pages under native/ select Maxima (runtime-v3, staged by CI) in their own
+# pages under native/ select Maxima (runtime-v4, staged by CI) in their own
 # front matter; docs/native-authoring.qmd describes it.
 stack:
   cas: sympy

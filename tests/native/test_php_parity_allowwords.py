@@ -82,15 +82,12 @@ def compare(tmp_path, rows):
     reference = php(tmp_path, 'inputs.php', {'kind': 'student', 'cases': rows})['cases']
     ours = native('admission', [{**r, 'authors': []} for r in rows])
     verdict, message, string = [], [], []
-    limits.update(spaces=0, user_function=0, trig_power=0, function_case=0, security=0)
+    limits.update(spaces=0, user_function=0, function_case=0, security=0)
     for row, expected, got in zip(rows, reference, ours):
         admitted = got['status'] == 'admitted'
         if expected['valid'] != admitted:
-            # The grammar of the engine has no user functions (f(x) is "Function f is not allowed") and no filter for a power of a
-            # trigonometric function (025); these are the known limits of the engine, not of the allowed words.
-            if not expected['valid'] and 'power of a trig function' in expected['errors']:
-                limits['trig_power'] += 1
-                continue
+            # The grammar of the engine has no user functions (f(x) is "Function f is not allowed"); this is a known limit of the engine, not of the
+            # allowed words. A power of a trigonometric function (025) is refused by the engine as it is by PHP: nothing is skipped for it.
             if expected['valid'] and got['feedback'].startswith('Function '):
                 limits['user_function'] += 1
                 continue
@@ -107,7 +104,7 @@ def compare(tmp_path, rows):
                     limits['function_case'] += 1
                 else:
                     string.append((row, expected['string'], got['canonical']))
-        elif normal(expected['errors']) != normal(got['feedback']) and 'power of a trig function' not in expected['errors']:
+        elif normal(expected['errors']) != normal(got['feedback']):
             # Both refuse the answer; the engine also names the allowed word that it ignores (the same words as above).
             if uses_unsafe_word(row):
                 limits['security'] += 1

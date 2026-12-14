@@ -1,5 +1,5 @@
 // The text that the engine writes for an admitted learner answer (learnerSource) must be read by Maxima, with simp:false, as the
-// same expression tree as the answer the learner typed. Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v3) and CTM_ADMISSION_ROOT
+// same expression tree as the answer the learner typed. Needs CTM_STACK_NATIVE_PACKAGE (staged runtime-v4) and CTM_ADMISSION_ROOT
 // (the folder with admission.js and admission-data.json of the installed ctm-checkers); it does not skip.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

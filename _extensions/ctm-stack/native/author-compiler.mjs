@@ -65,17 +65,50 @@ const DEFINING_TEX = "DeclareMathOperator|DeclarePairedDelimiter|DeclarePairedDe
 const DEFINING_ENVIRONMENTS = "";
 // END generated-macros
 const UNSAFE_TEX=new RegExp('\\\\(?:(?:'+WRITING_TEX+'|'+DEFINING_TEX+')(?![A-Za-z])'+(DEFINING_ENVIRONMENTS?'|begin\\s*\\{\\s*(?:'+DEFINING_ENVIRONMENTS+')\\s*\\}':'')+')');
-export function compileIR(question,{includes={}}={}){
+// The language codes that the [[lang]] blocks of a CASText write, in the order of their first use (lang/multilang.php languages_used for [[lang]] text:
+// the codes of every block, lower case, `-` as `_`). A text that does not parse has none: casttext reports its error.
+export function languagesUsed(text){
+  const found=new Set();
+  const walk=nodes=>{for(const n of nodes||[]){
+    if(n?.kind==='CTPBlock'&&n.name==='lang'&&n.params?.code)for(const code of String(n.params.code.value).split(',')){const c=code.trim().toLowerCase().replace(/-/g,'_').trim();if(c)found.add(c);}
+    if(Array.isArray(n?.children))walk(n.children);
+  }};
+  let tree;try{tree=castextParser.parse(String(text??''));}catch(error){return [];}
+  walk(tree?.children||[]);
+  return [...found];
+}
+// stack_multilang::pick_lang: the learner's language if the text uses it (or its first two letters, for a locale such as nb_NO), otherwise `other`,
+// otherwise the first language used. The learner's language is the language of the page. Moodle writes Norwegian Bokmal `no`: a page in `nb` or `nn` also
+// takes the blocks of `no`, and a page in `no` takes those of `nb`, before `other` (a block that names its own variety, `nn` on an `nn` page, wins first).
+export function pickLanguage(languages,current){
+  const learner=String(current||'en').trim().toLowerCase().replace(/-/g,'_');
+  if(languages.includes(learner))return learner;
+  // a tag that is not in the list loses its last subtag until one is (zh_hant_tw, zh_hant, zh)
+  const parts=learner.split('_');
+  for(let length=parts.length-1;length>=1;length--)if(languages.includes(parts.slice(0,length).join('_')))return parts.slice(0,length).join('_');
+  const primary=parts[0];
+  const norwegian=primary==='no'?['nb']:['nb','nn'].includes(primary)?['no']:[];
+  const alias=norwegian.find(code=>languages.includes(code));
+  if(alias)return alias;
+  if(languages.includes('other'))return 'other';
+  return languages[0];
+}
+export function compileIR(question,{includes={},language='en'}={}){
   const teacher=createTeacherCode({texCheck:text=>UNSAFE_TEX.exec(text)?.[0]??null,includes});
   const {keyval,operand,castextOperand,safeName}=teacher;
   const inputs=question.inputs.map(i=>safeName(i.name,'input'));
   inputs.forEach(n=>teacher.state.inputs.add(n));
   // The names the question binds decide whether e and i are the constants %e and %i in this question.
   teacher.prescan([question.variables,...question.prts.map(p=>p.feedbackvariables)]);
+  // The question's option complexno decides it too: the engine's session runs make_complexJ(option), under which `i` is %i, and under `j`, `symi` and `symj` i is a plain
+  // variable, in the author's code as in a learner's answer (question-engine.js: learnerSource). Under `j` the name j is %i in the session.
+  if(['j','symi','symj'].includes(question.options?.complexno))teacher.state.noMap.add('i');
   const variables=keyval(question.variables,'question/variables',true,'question');
   // The statements that must run before the program is read (ordergreat, orderless, stack_reset_vars), qv first.
   const preamble=[...variables.preamble];
-    const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
+  // The language of the question (%_STACK_LANG): STACK collects the languages of the question text and picks one for the learner's language.
+  const usedLanguages=languagesUsed(question.questiontext),selectedLanguage=usedLanguages.length?pickLanguage(usedLanguages,language):'en';
+  const statics={},math=[],feedbackNames=new Set(),grading={},prts={};
   let staticIndex=0,boards=0;
   const parsonsBlocks=new Set();
   const sourceText=JSON.stringify(question);
@@ -93,6 +126,66 @@ export function compileIR(question,{includes={}}={}){
     if(typeof source!=='string'||source.length>200000)fail(where,'CASText exceeds its text bound');
     if(source==='')return '""';
     let tree;try{tree=castextParser.parse(source);}catch(error){fail(where,'unsupported CASText syntax: '+error.message);}
+    // The page typesets the text that the nodes write one after the other: a command can be written across nodes (`\hr[[escape]]ef{...}[[/escape]]`, with a comment or a todo
+    // block between its letters, or with a [[define]] block, which writes nothing), and a block that is shown only sometimes (each branch of [[if]], [[elif]] and [[else]], an [[if]]
+    // without [[else]], a [[lang]] block, a [[foreach]] that runs no or several times) decides what the text before it and the text after it are joined with. So the writing and defining
+    // commands are looked for in every way that the static text can be joined: the walk keeps the set of the texts that can have been written so far (of each, only the last backslash and the letters after it, when they end the text, and nothing
+    // otherwise: a command is found by what is written before the point of the join). A block that writes a value when the question runs (an expression, an input, a board)
+    // stops the run: what a value writes is the page's to refuse (ctm-stack.js, CTMStackMathGuard), as tests/native_card_php_parity.py checks.
+    const unsafeAcross=nodes=>{
+      const TAIL=128,LIMIT=2048;
+      let found=null,overflow=false;
+      // What of the text so far can still be part of a command that the text after it finishes: a backslash and the letters after it, at the end of the text, or nothing. That is all that
+      // UNSAFE_TEX can still extend while DEFINING_ENVIRONMENTS is empty (every command is a backslash and letters; a `\begin{environment}` is the only pattern that is not, and it
+      // would need more: author-compiler.test.mjs fails when an environment is added, to bring this back). Texts that differ before it are one state.
+      const rest=joined=>/\\[A-Za-z]*$/.exec(joined.slice(-TAIL))?.[0]??'';
+      const join=(runs,text)=>{
+        const out=new Set();
+        for(const run of runs) {
+          const joined=(run+text).replace(/\s+/g,' ');
+          const hit=UNSAFE_TEX.exec(joined);
+          if(hit&&!found)found=hit[0];
+          out.add(rest(joined));
+        }
+        return out;
+      };
+      const union=sets=>{const out=new Set();for(const set of sets)for(const run of set)out.add(run);if(out.size>LIMIT)overflow=true;return out;};
+      const fresh=()=>new Set(['']);
+      const walk=(list,runs)=>{
+        for(const n of list||[]) {
+          if(found||overflow)return runs;
+          if(n.kind==='CTPRaw'){runs=join(runs,n.value);continue;}
+          if(n.kind!=='CTPBlock'){runs=fresh();continue;}
+          if(['comment','todo','define'].includes(n.name))continue;
+          if(n.name==='escape'){runs=join(runs,n.params?.value?String(n.params.value.value):String(n.children?.[0]?.value??''));continue;}
+          if(['latex','raw','jsxgraph','parsons'].includes(n.name)){runs=fresh();continue;}
+          if(n.name==='hint'&&n.params?.title)runs=join(runs,String(n.params.title.value)+'\u0000');
+          if(n.name==='if') {
+            // the children of the branches are in one list; ` branch lengths` says how many belong to each (a branch for each test, and the [[else]] when there is one)
+            const lengths=Array.isArray(n.params?.[' branch lengths'])?n.params[' branch lengths']:[(n.children||[]).length];
+            const tests=Array.isArray(n.params?.test)?n.params.test.length:1;
+            const branches=[];let at=0;
+            for(const length of lengths){branches.push((n.children||[]).slice(at,at+length));at+=length;}
+            const results=branches.map(branch=>walk(branch,runs));
+            if(lengths.length<=tests)results.push(runs);
+            runs=union(results);continue;
+          }
+          if(n.name==='lang'){runs=union([runs,walk(n.children,runs)]);continue;}
+          if(n.name==='foreach') {
+            const results=[runs];let current=runs;
+            for(let round=0;round<3;round++){current=walk(n.children,current);results.push(current);}
+            runs=union(results);continue;
+          }
+          runs=walk(n.children,runs);
+        }
+        return runs;
+      };
+      walk(nodes,fresh());
+      if(overflow&&!found)fail(where,'the text can be joined in too many ways for the check of the TeX commands across blocks: split it into shorter texts');
+      return found;
+    };
+    const spanning=unsafeAcross(tree?.children||[]);
+    if(spanning)fail(where,'the text writes the TeX command '+spanning+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
     let count=0;
     // The names that [[define]] blocks of this text give a value: local to the evaluation of the text (the value they had is back when it ends).
     const defined=new Set();
@@ -122,8 +215,11 @@ export function compileIR(question,{includes={}}={}){
       if(n.name==='comment')return '""';
       if(n.name==='escape'){
         // Literal text: the old value attribute or the block's own content.
-        const value=n.params?.value;
-        return literal(value?String(value.value):String(n.children[0]?.value??''));
+        const value=n.params?.value,text=value?String(value.value):String(n.children[0]?.value??'');
+        // The same refusal as for the text outside the block: the page typesets this text too.
+        const unsafe=UNSAFE_TEX.exec(text);
+        if(unsafe)fail(where,'the text writes the TeX command '+unsafe[0]+', which MathJax would turn into a link, an id, a class, a style, a loaded extension or a macro of the page');
+        return literal(text);
       }
       if(n.name==='jsxgraph')return board(n,where);
       if(n.name==='parsons')return parsonsBlock(n,where);
@@ -145,12 +241,13 @@ export function compileIR(question,{includes={}}={}){
       // castext2/blocks/todo.block.php: a comment that the page does not show.
       if(n.name==='todo')return literal('<!--- stack_todo --->');
       // castext2/blocks/lang.block.php: the body is shown when is_lang(code) holds for one of the codes (stackmaxima.mac:3566,
-      // %_STACK_LANG = code). This build renders in English, as the language data of the compiled question says.
+      // %_STACK_LANG = code). The language is chosen once for the question (pickLanguage, of the languages that the question text uses and the
+      // language of the page); a question text that uses none renders as `en`.
       if(n.name==='lang'){
         const code=n.params?.code;
         if(!code)fail(where,'The "lang"-block needs a code atribute with a singular code or a comma separated list of alternatives.');
         const wanted=String(code.value).split(',').map(c=>c.trim().toLowerCase().replace(/-/g,'_'));
-        return wanted.includes('en')?list(n.children):'""';
+        return wanted.includes(selectedLanguage)?list(n.children):'""';
       }
       // castext2/blocks/hint.block.php: a details element that the learner opens.
       if(n.name==='hint'){
@@ -394,5 +491,5 @@ export function compileIR(question,{includes={}}={}){
   for(const input of question.inputs)if(input.type==='parsons'&&!parsonsBlocks.has(input.name))
     fail('question/questiontext','the input '+input.name+' is of the type parsons and the question text has no [[parsons input="'+input.name+'"]] block');
   return {schema:1,...(boards?{boards}:{}),...(parsonsBlocks.size?{parsonsInputs:[...parsonsBlocks]}:{}),variables,prts,texts,statics,inputTeachers,answerTests:data.answerTests,feedbackNames:[...feedbackNames],math:'flatten(['+math.join(',')+'])',grading:map(grading),testInputs,
-    authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',messages:data.messages,latexReplacements:latexReplacements()}};
+    authoredInputs,language:{schema:1,stackRevision:data.stackRevision,language:'en',...(usedLanguages.length?{selected:selectedLanguage,used:usedLanguages}:{}),messages:data.messages,latexReplacements:latexReplacements()}};
 }

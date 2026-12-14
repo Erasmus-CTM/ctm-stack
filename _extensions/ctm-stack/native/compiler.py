@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Native question build frontend: structural XML + Node compiler + runtime-v3.
+"""Native question build frontend: structural XML + Node compiler + runtime-v4.
 
 No SymPy expression evaluation, browser or authored grading fallback runs here.
 The caller supplies installed checker wheels and staged, verified owned assets.
@@ -208,7 +208,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
     from ctm_checkers.stack.unsafe_words import is_unsafe_word
     # texput_decimal and texput_scientificnotation change STACK's TeX of floats through a Lisp-level hook
     # (?texnumformat). A stock Maxima that loads the STACK library writes 1{,}5 for decimals ',', the owned
-    # runtime-v3 still writes 1.5 (tests/native/test_options_oracle.py), so these two options would differ silently.
+    # runtime-v4 still writes 1.5 (tests/native/test_options_oracle.py), so these two options would differ silently.
     for option in ('decimals','scientificnotation'):
         if option in question.get('options',{}):
             raise UnsupportedQuestion(question_name,'question/'+option,
@@ -232,7 +232,7 @@ def model(source, question_name, *, checker=None, checker_value=1, tests=None, f
             if unsafe:raise UnsupportedQuestion(question_name,'input['+item['name']+']/allowwords',
                 'the allowed word '+repr(unsafe[0])+' is not supported: it names a function or a variable that the native engine never runs')
             item['allowedWords']=[word for word in expand_forbidden_words(item['allowwords']) if not is_unsafe_word(word)]
-        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean','parsons','algebraic','numerical'):
+        if item.get('inputoptions',{}).get('allowempty') and item['type'] not in ('string','freetext','notes','dropdown','checkbox','radio','boolean','parsons','equiv','algebraic','numerical'):
             raise UnsupportedQuestion(question_name,'input['+item['name']+']/options',
                 'the input option allowempty is supported on algebraic, numerical, string, free text, notes, Parsons and choice inputs only: the native engine does not yet read an empty '
                 +item['type']+' answer as a value (STACK reads it as EMPTYANSWER)')
@@ -471,11 +471,11 @@ def castext_includes(question, runtime_root=None, index=None, question_name=''):
     return question
 
 
-def compile_model(question, runtime_root=None):
-    """Parse with upstream JS grammar actions; emit the PRTs in Python."""
+def compile_model(question, runtime_root=None, language=None):
+    """Parse with upstream JS grammar actions; emit the PRTs in Python. `language` is the learner's language (the page's): it picks the [[lang]] blocks that are shown."""
     castext_includes(question,runtime_root)
     result=subprocess.run([os.environ.get('CTM_STACK_NODE','node'),'--max-old-space-size=256',
-        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root)}),
+        str(HERE/'compile-question.mjs'),'--compile-ir'],input=json.dumps({'question':question,'includes':contrib_files(question,runtime_root),**({'language':language} if language else {})}),
         capture_output=True,text=True,timeout=30)
     if result.returncode:
         raise ValueError(result.stderr[-8000:] or 'Native author parsing failed')

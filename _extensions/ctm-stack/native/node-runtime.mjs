@@ -27,7 +27,7 @@ export async function loadPackage(root) {
   const filename = path.join(root, 'package.json');
   const descriptor = await fs.readFile(filename);
   const spec = JSON.parse(descriptor);
-  if (spec.schema !== 1 || spec.runtimeTag !== 'runtime-v3' || !Array.isArray(spec.runtimeAssets) || !Array.isArray(spec.stackFiles)) {
+  if (spec.schema !== 1 || spec.runtimeTag !== 'runtime-v4' || !Array.isArray(spec.runtimeAssets) || !Array.isArray(spec.stackFiles)) {
     throw new Error('Invalid native runtime package');
   }
   const pin = JSON.parse(await fs.readFile(new URL('./release.json', import.meta.url)));

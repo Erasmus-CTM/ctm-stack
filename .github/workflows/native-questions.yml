@@ -8,73 +8,148 @@ on:
       - 'tests/native/**'
       - 'tools/compiler/**'
       - '.github/pins.json'
+      - '.github/actions/**'
+      - 'requirements-dev.txt'
       - '.github/workflows/native-questions.yml'
 
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# One job used to run all of this in sequence (about 88 minutes). The jobs below
+# run in parallel, each on a runner of its own and each starting with the same
+# setup (.github/actions/native-setup: ctm-libs and ctm-checkers at their pins,
+# the STACK clone at its pin, PHP, Maxima, the staged runtime-v4). Every step
+# is the step that was in the one job, unchanged, with its "never skipped"
+# guards; only the job it runs in differs. Evidence files are uploaded by the
+# job that writes them (native-question-evidence-*).
 jobs:
-  questions:
-    name: Native compilation, review and browser cards
+  # A test file that no job names would not run at all. Every
+  # tests/native/test_*.py must be named in a shard of `parity` or in a step of
+  # `compiler` (a comment does not count), and every such file that a job names
+  # must exist. The tests/native/*.test.mjs files are held to the same rule
+  # against this workflow and native-foundation.yml (which runs session.test.mjs).
+  coverage:
+    name: Every native test file is run by a job
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the test files with the files the jobs name
+        run: |
+          # Files that exist and are run by no job of these workflows, on purpose
+          # (a file here needs a comment that says why): none.
+          not_run=()
+          grep -vE '^[[:space:]]*#' .github/workflows/native-questions.yml > "$RUNNER_TEMP/named.txt"
+          grep -vE '^[[:space:]]*#' .github/workflows/native-foundation.yml >> "$RUNNER_TEMP/named.txt"
+          status=0
+          for f in tests/native/test_*.py tests/native/*.test.mjs; do
+            [[ " ${not_run[*]} " == *" $f "* ]] && continue
+            grep -qF "$f" "$RUNNER_TEMP/named.txt" || { echo "::error file=$f::no job runs this file: name it in a shard of the parity job or in the compiler job of native-questions.yml"; status=1; }
+          done
+          for f in $(grep -ohE 'tests/native/(test_[A-Za-z0-9_]+\.py|[A-Za-z0-9_-]+\.test\.mjs)' "$RUNNER_TEMP/named.txt" | sort -u); do
+            [ -f "$f" ] || { echo "::error::a job names $f, which does not exist"; status=1; }
+          done
+          echo "$(ls tests/native/test_*.py tests/native/*.test.mjs | wc -l) test files checked"
+          exit $status
+
+  # The PHP parity tests are the long block (about 46 minutes in one process);
+  # the files are spread over the shards of the matrix (about 10 to 12 minutes
+  # each; a shard prints the durations of its slowest tests to balance them).
+  # Every file of the old step is in exactly one shard.
+  parity:
+    name: STACK PHP parity (${{ matrix.shard.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - name: inputs, choice, text, Parsons
+            files: tests/native/test_php_parity_frontend.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py
+          - name: units, options, teacher code
+            files: tests/native/test_php_parity_units.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py
+          - name: engine, batch 3, learner faults
+            files: tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_learner_faults.py
+          - name: batch 9, equivalence
+            files: tests/native/test_php_parity_batch9.py tests/native/test_php_parity_equiv.py tests/native/test_equiv_input.py tests/native/test_equiv_answertests.py
+          # The classification of a trivial answer that scores full marks (about 15 minutes: each question is built once or twice).
+          - name: answer-test over-marks, measurement
+            files: tests/native/test_overmark.py tests/native/test_measure_compare.py tests/native/test_measure_oracle.py
+          # The option complexno against a stock Maxima (about 8 minutes) and the language, escape and seed of a question text.
+          - name: complexno, language, escape, seed
+            files: tests/native/test_complexno.py tests/native/test_lang_escape_seed.py
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: quarto-dev/quarto-actions/setup@v2
-        with:
-          version: 1.8.27
-      - uses: ./.github/actions/ctm-dependencies
-      - name: Read the owned STACK revision
-        id: stack-pin
-        run: echo "revision=$(jq -r .revision _extensions/ctm-stack/native/stack-pin.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/native-setup
+      # Was: "STACK PHP parity (batches 1-3 and 5, the drag-and-drop input, the units input) - engine against the real runtime, answer tests against STACK's fixture table and PHP's controller, display options against a stock Maxima with STACK's library"
+      - name: STACK PHP parity (${{ matrix.shard.name }}) - engine against the real runtime, answer tests against STACK's fixture table and PHP's controller, display options against a stock Maxima with STACK's library
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
+          CTM_STACK_SOURCE: ${{ github.workspace }}/.cache/stack
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+          PARITY_FILES: ${{ matrix.shard.files }}
+        run: |
+          export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
+          # The files of the shard, word-split on purpose.
+          python -m pytest -q -rs --durations=0 --durations-min=5 $PARITY_FILES \
+            > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
+          cat "$RUNNER_TEMP/php-parity.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
+
+  deployed-seeds:
+    name: Moodle's deployed seeds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
       - uses: actions/checkout@v4
         with:
-          repository: maths/moodle-qtype_stack
-          ref: ${{ steps.stack-pin.outputs.revision }}
-          path: .cache/stack
-          persist-credentials: false
-      - name: Test-only dependencies and generated grammar reproducibility
+          fetch-depth: 2
+      - uses: ./.github/actions/native-setup
+      - name: Moodle's deployed seeds draw the same variables natively as in a stock Maxima with STACK's library
+        run: python tests/native/deployed-seeds.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --sources _ctm-checkers-source/examples/stack --stack-source .cache/stack --seeds 3 --output test-results/native-questions/deployed-seeds.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-question-evidence-deployed-seeds
+          path: test-results/native-questions/
+          if-no-files-found: error
+
+  # Staging, the Maxima default, the compiler and the safety, scope and
+  # isolation controls of the author's text.
+  compiler:
+    name: Compiler, staging and author-text safety
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/native-setup
+        id: setup
+      - name: Stage the owned runtime-v4 again from the tarball of the clone (the same bytes)
         run: |
-          python -m pip install -r requirements-dev.txt
-          npm ci --prefix tools/compiler
-          node tools/compiler/generate.mjs .cache/stack --check
-          # GitHub's Ubuntu sources use mirror+file indirection as well as direct URLs.
-          sudo sed -i \
-            -e 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu|g' \
-            -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
-            /etc/apt/sources.list.d/ubuntu.sources
-          cat /etc/apt/sources.list.d/ubuntu.sources
-          grep -Fq 'https://archive.ubuntu.com/ubuntu' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update -qq
-          apt-get --print-uris download libflite1 | tee "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
-          grep -Fq 'https://archive.ubuntu.com/ubuntu/' "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
-          sudo apt-get install -y php-cli php-intl php-mbstring maxima maxima-share
-      - name: Stage the unchanged owned runtime-v3
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
           # --download stages from GitHub's source tarball, a `git archive`: the same bytes.
-          git -C .cache/stack archive --format=tar.gz --prefix=moodle-qtype_stack-${{ steps.stack-pin.outputs.revision }}/ HEAD > "$RUNNER_TEMP/stack.tar.gz"
-          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source "$RUNNER_TEMP/stack.tar.gz" --output "$RUNNER_TEMP/native-v3-tarball"
-          diff -r .cache/native-v3 "$RUNNER_TEMP/native-v3-tarball"
+          git -C .cache/stack archive --format=tar.gz --prefix=moodle-qtype_stack-${{ steps.setup.outputs.stack-revision }}/ HEAD > "$RUNNER_TEMP/stack.tar.gz"
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source "$RUNNER_TEMP/stack.tar.gz" --output "$RUNNER_TEMP/native-v4-tarball"
+          diff -r .cache/native-v4 "$RUNNER_TEMP/native-v4-tarball"
       - name: Stage by --download (GitHub release and codeload) and compare
         run: |
           # The one path no earlier step runs: the real downloads. The result must be the package staged above.
           python _extensions/ctm-stack/stage-native.py --download --output "$RUNNER_TEMP/dl"
-          diff -r .cache/native-v3 "$RUNNER_TEMP/dl"
+          diff -r .cache/native-v4 "$RUNNER_TEMP/dl"
       - name: The Maxima default, with the staged package (nothing skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: |
           python scripts/fetch-examples.py
           # Both halves must run: a skip means the staged package, the release files or Node was not found.
@@ -83,24 +158,11 @@ jobs:
             > "$RUNNER_TEMP/default-tests.txt" || { cat "$RUNNER_TEMP/default-tests.txt"; exit 1; }
           cat "$RUNNER_TEMP/default-tests.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/default-tests.txt"; then echo "::error::a test of the Maxima default was skipped"; exit 1; fi
-      - name: Moodle's deployed seeds draw the same variables natively as in a stock Maxima with STACK's library
-        run: python tests/native/deployed-seeds.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --stack-source .cache/stack --seeds 3 --output test-results/native-questions/deployed-seeds.json
-      - name: STACK PHP parity (batches 1-3 and 5, the drag-and-drop input, the units input) - engine against the real runtime, answer tests against STACK's fixture table and PHP's controller, display options against a stock Maxima with STACK's library
-        env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
-          CTM_STACK_SOURCE: ${{ github.workspace }}/.cache/stack
-          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
-        run: |
-          export CTM_CHECKERS_FOLDER="$CTM_CHECKERS_EXTENSION"
-          python -m pytest -q -rs tests/native/test_php_parity_frontend.py tests/native/test_php_parity_engine.py tests/native/test_php_parity_batch3.py tests/native/test_php_parity_choice.py tests/native/test_php_parity_inputs.py tests/native/test_php_parity_allowwords.py tests/native/test_options_oracle.py tests/native/test_native_teacher_code_runtime.py tests/native/test_php_parity_text_inputs.py tests/native/test_php_parity_parsons.py tests/native/test_php_parity_units.py tests/native/test_php_parity_batch9.py tests/native/test_learner_faults.py \
-            > "$RUNNER_TEMP/php-parity.txt" || { cat "$RUNNER_TEMP/php-parity.txt"; exit 1; }
-          cat "$RUNNER_TEMP/php-parity.txt"
-          if grep -q SKIPPED "$RUNNER_TEMP/php-parity.txt"; then echo "::error::a STACK PHP parity test was skipped"; exit 1; fi
       - name: The vendored JSXGraph files are STACK's own, at the pin
         run: python scripts/vendor-jsxgraph.py .cache/stack --check
       - name: Compiler invariants and adapter lifecycle controls
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: |
           python -m pytest -q tests/native/test_prt_compiler.py tests/native/test_compiler_frontend.py tests/native/test_include_resolver.py tests/native/test_host_sympy.py tests/native/test_deployed_seeds.py
           node tests/native/author-compiler.test.mjs
@@ -110,13 +172,25 @@ jobs:
           node tests/native/question-engine.test.mjs
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
-      - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v3; never skipped)
+          node tests/native/equiv-session.test.mjs
+          node tests/native/equiv-build-check.test.mjs
+          node tests/native/author-lang.test.mjs
+          node tests/native/overmark-origin.test.mjs
+      - name: The language tag of a page chooses the [[lang]] blocks of a card (renders with Quarto, no browser; never skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+        run: |
+          python -m pytest -q -rs tests/native/test_lang_page.py > "$RUNNER_TEMP/lang-page.txt" || { cat "$RUNNER_TEMP/lang-page.txt"; exit 1; }
+          cat "$RUNNER_TEMP/lang-page.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/lang-page.txt"; then echo "::error::the language page test was skipped"; exit 1; fi
+      - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v4; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: node tests/native/author-safety.test.mjs
       - name: The written learner answer is the tree the learner typed (never skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: |
           python - <<'PY'
           import json,os,zipfile
@@ -126,51 +200,96 @@ jobs:
               for f in ('admission.js','admission-data.json'):open(os.path.join(out,f),'wb').write(z.read('ctm_checkers/stack/'+f))
           PY
           CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission" node tests/native/learner-source.test.mjs
+      - name: The lines of an equivalence reasoning argument (equiv-engine.js against the shared admission; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
+        run: |
+          python - <<'PY'
+          import json,os,zipfile
+          folder=os.environ['CTM_CHECKERS_EXTENSION'];d=json.load(open(folder+'/checkers.json'))
+          out=os.path.join(os.environ['RUNNER_TEMP'],'admission-equiv');os.makedirs(out,exist_ok=True)
+          with zipfile.ZipFile(os.path.join(folder,d['parts']['stack']['wheel'])) as z:
+              for f in ('admission.js','admission-data.json'):open(os.path.join(out,f),'wb').write(z.read('ctm_checkers/stack/'+f))
+          PY
+          python scripts/make-equiv-language.py --check
+          CTM_ADMISSION_ROOT="$RUNNER_TEMP/admission-equiv" node tests/native/equiv-engine.test.mjs
+          node tests/native/equiv-client.test.mjs
       - name: Feedback functions end with the preparation, library names keep their definitions, e and i bind only where bound (never skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: node tests/native/author-scope.test.mjs
       - name: Two questions in one worker do not see each other's orderings, facts, definitions, variables or simp (never skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: node tests/native/author-isolation.test.mjs
       - name: A program's output is never its result, and a learner's text that faults the runtime does not poison the session (never skipped)
         env:
-          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v3
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: node tests/native/result-channel.test.mjs
+
+  # The audits of the runtime, the generation and the Python checkers: the
+  # evidence files of test-results/native-questions.
+  audit:
+    name: Emitter and upstream audit, generation and Python checkers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/native-setup
       - name: Independent Python emitter and upstream adversarial audit
         run: |
           mkdir -p test-results/native-questions
           python -c 'import json,runpy; print(json.dumps(runpy.run_path("tests/native/test_prt_compiler.py")["programs"]()))' > test-results/native-questions/python-prt-input.json
-          node tests/native/function-security.mjs .cache/native-v3 test-results/native-questions/function-security.json
-          node tests/native/exact-replay.mjs .cache/native-v3 test-results/native-questions/exact-replay.json
-          node tests/native/prt-audit.mjs .cache/native-v3 test-results/native-questions/python-prt-input.json test-results/native-questions/python-prt-native.json
+          node tests/native/function-security.mjs .cache/native-v4 test-results/native-questions/function-security.json
+          node tests/native/exact-replay.mjs .cache/native-v4 test-results/native-questions/exact-replay.json
+          node tests/native/prt-audit.mjs .cache/native-v4 test-results/native-questions/python-prt-input.json test-results/native-questions/python-prt-native.json
           python tests/native/continuation-audit.py test-results/native-questions/continuation-input.json
-          node tests/native/continuation-audit.mjs .cache/native-v3 test-results/native-questions/continuation-input.json test-results/native-questions/continuations.json
-          python tests/native/oracle/run-adversarial.py --stack-source .cache/stack --runtime .cache/native-v3 --output test-results/native-questions/upstream
+          node tests/native/continuation-audit.mjs .cache/native-v4 test-results/native-questions/continuation-input.json test-results/native-questions/continuations.json
+          python tests/native/oracle/run-adversarial.py --stack-source .cache/stack --runtime .cache/native-v4 --output test-results/native-questions/upstream
       - name: Native generation, leased approvals, replay and change invalidation without SymPy
         run: |
-          python tests/native/producer-integration.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output test-results/native-questions/producer.json
-          python tests/native/families.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/families.json
+          python tests/native/producer-integration.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output test-results/native-questions/producer.json
+          python tests/native/families.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/families.json
       - name: Native preparation with custom and library PythonCheckers
         run: |
-          python tests/native/python-integration.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/python-integration.json
+          python tests/native/python-integration.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/python-integration.json
       - name: Three Python nodes and ten tests stay within the per-seed budget
-        run: python tests/native/python-budget.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/python-budget.json
-      - name: Render the actual mixed-backend Quarto card
-        run: |
-          python tests/native/render-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output "$RUNNER_TEMP/native-card-project"
-          python tests/native/render-python-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v3 --sources _ctm-checkers-source/examples/stack --output "$RUNNER_TEMP/native-python-card-project"
-          python -m playwright install --with-deps chromium firefox webkit
-      - name: Real native card validation, grading, XML tests and fresh variant heaps
-        run: |
-          for browser in chromium firefox webkit; do
-            python tests/native/card-browser.py "$RUNNER_TEMP/native-card-project" test-results/native-questions/card-$browser.json --browser "$browser" || exit 1
-            python tests/native/python-card-browser.py "$RUNNER_TEMP/native-python-card-project" test-results/native-questions/python-card-$browser.json --browser "$browser" || exit 1
-          done
+        run: python tests/native/python-budget.py --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --sources _ctm-checkers-source/examples/stack --output test-results/native-questions/python-budget.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-question-evidence
+          name: native-question-evidence-audit
+          path: test-results/native-questions/
+          if-no-files-found: error
+
+  # The actual page, in each browser, in a job of its own (and in parallel).
+  cards:
+    name: Native cards in the browser (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/native-setup
+      - name: Render the actual mixed-backend Quarto card
+        run: |
+          python tests/native/render-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --xml _ctm-checkers-source/examples/stack/polynomial-expansion.xml --output "$RUNNER_TEMP/native-card-project"
+          python tests/native/render-python-card.py --libs "$CTM_LIBS_EXTENSION" --checkers "$CTM_CHECKERS_EXTENSION" --runtime .cache/native-v4 --sources _ctm-checkers-source/examples/stack --output "$RUNNER_TEMP/native-python-card-project"
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Real native card validation, grading, XML tests and fresh variant heaps
+        run: |
+          python tests/native/card-browser.py "$RUNNER_TEMP/native-card-project" test-results/native-questions/card-${{ matrix.browser }}.json --browser ${{ matrix.browser }}
+          python tests/native/python-card-browser.py "$RUNNER_TEMP/native-python-card-project" test-results/native-questions/python-card-${{ matrix.browser }}.json --browser ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-question-evidence-cards-${{ matrix.browser }}
           path: test-results/native-questions/
           if-no-files-found: error

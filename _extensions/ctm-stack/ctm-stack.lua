@@ -1,6 +1,6 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
 local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 2})
-local installed, sequence, feedbackRequested, documentLanguage = false, 0, false, 'en'
+local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false
 local feedbackDefault = 'auto'
 local nativePackageHash = nil
@@ -70,13 +70,13 @@ local function nativeResources(runtime)
     return
   end
   local resources = {}
-  for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','feedback.js','parsons-answer.js'}) do
+  for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','equiv-engine.js','feedback.js','parsons-answer.js'}) do
     resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('native/' .. name)}
   end
   for _, name in ipairs(runtime.files) do
     if type(name) ~= 'string' or name:sub(1,1) == '/' or name:find('\\',1,true)
         or name:find('..',1,true) or name:find('//',1,true) then fail('unsafe native resource path') end
-    resources[#resources+1] = {name='runtime-v3/' .. name,path=pandoc.path.join({runtime.root,name})}
+    resources[#resources+1] = {name='runtime-v4/' .. name,path=pandoc.path.join({runtime.root,name})}
   end
   nativePackageHash = runtime.packageHash
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),
@@ -157,7 +157,7 @@ local function render(block)
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
     file=quarto.doc.input_file,label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
-    approval=ctm.variants.approval(),renderMode=mode,backend=cas,
+    approval=ctm.variants.approval(),renderMode=mode,backend=cas,language=pageLanguage,
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
@@ -199,6 +199,15 @@ local function render(block)
         fail('a drag-and-drop (parsons) input needs the shared drag-and-drop input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz')
       end
       ctm.parsons.use(); break
+    end
+  end
+  -- An equivalence reasoning input (ctm-libs' shared widget and its messages) is loaded for the pages that have one.
+  for _, input in ipairs(payload.common and payload.common.inputs or {}) do
+    if input.type == 'equiv' then
+      if not ctm.equiv or type(ctm.equiv.use) ~= 'function' then
+        fail('an equivalence reasoning (equiv) input needs the shared equivalence input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz')
+      end
+      ctm.equiv.use(); break
     end
   end
   -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
@@ -248,6 +257,10 @@ local function render(block)
 end
 local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
+  -- The language that the [[lang]] blocks of a question are chosen by is the page's own tag (stack: lang, ctm-assessment: lang, then Quarto's lang), lower-cased with `_` for `-`
+  -- (fi-FI is fi_fi), not the language of this extension's own messages: documentLanguage is the catalogue that has the tag (fi has none, so it is en there).
+  pageLanguage = (tostring((ctm.locale.tag('stack','lang'))):lower():gsub('%-','_'))
+  if pageLanguage == '' then pageLanguage = 'en' end
   local wanted, explicit = false, false
   local setting, origin = ctm.settings.choice('stack','feedback',{'auto','true','false'},{default='auto'})
   feedbackDefault = setting

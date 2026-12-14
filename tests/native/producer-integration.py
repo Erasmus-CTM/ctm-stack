@@ -2,7 +2,7 @@
 """Actual Maxima producer through common leased review/approval, without SymPy.
 
 Uses the installed checker wheels and native-authoring distribution. The caller
-provides the same runtime-v3 package that will be copied into the HTML output.
+provides the same runtime-v4 package that will be copied into the HTML output.
 """
 import argparse
 import importlib.abc

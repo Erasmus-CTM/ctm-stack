@@ -1,0 +1,64 @@
+name: Set up a native STACK job
+description: >
+  What every job of native-questions.yml starts with (each job of that
+  workflow runs on a runner of its own): Node, Python, Quarto, ctm-libs and
+  ctm-checkers (.github/actions/ctm-dependencies), the pinned STACK source
+  under .cache/stack, the test-only dependencies (Python, the compiler's npm
+  packages, the generated grammar checked against that source, PHP and
+  Maxima), and the owned runtime-v4 staged under .cache/native-v4. Requires
+  the repository checked out with the head commit (fetch-depth 2).
+inputs:
+  github-token:
+    description: Token for downloading the runtime-v4 release
+    default: ${{ github.token }}
+outputs:
+  stack-revision:
+    description: The owned STACK revision (_extensions/ctm-stack/native/stack-pin.json)
+    value: ${{ steps.stack-pin.outputs.revision }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22.16.0'
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: quarto-dev/quarto-actions/setup@v2
+      with:
+        version: 1.8.27
+    - uses: ./.github/actions/ctm-dependencies
+    - name: Read the owned STACK revision
+      id: stack-pin
+      shell: bash
+      run: echo "revision=$(jq -r .revision _extensions/ctm-stack/native/stack-pin.json)" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        repository: maths/moodle-qtype_stack
+        ref: ${{ steps.stack-pin.outputs.revision }}
+        path: .cache/stack
+        persist-credentials: false
+    - name: Test-only dependencies and generated grammar reproducibility
+      shell: bash
+      run: |
+        python -m pip install -r requirements-dev.txt
+        npm ci --prefix tools/compiler
+        node tools/compiler/generate.mjs .cache/stack --check
+        # GitHub's Ubuntu sources use mirror+file indirection as well as direct URLs.
+        sudo sed -i \
+          -e 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu|g' \
+          -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+          /etc/apt/sources.list.d/ubuntu.sources
+        cat /etc/apt/sources.list.d/ubuntu.sources
+        grep -Fq 'https://archive.ubuntu.com/ubuntu' /etc/apt/sources.list.d/ubuntu.sources
+        sudo apt-get update -qq
+        apt-get --print-uris download libflite1 | tee "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
+        grep -Fq 'https://archive.ubuntu.com/ubuntu/' "$RUNNER_TEMP/native-ubuntu-package-uri.txt"
+        sudo apt-get install -y php-cli php-intl php-mbstring maxima maxima-share
+    - name: Stage the unchanged owned runtime-v4
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        gh release download runtime-v4 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v4.json --pattern maxima-runtime-v4.tar.gz
+        python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v4

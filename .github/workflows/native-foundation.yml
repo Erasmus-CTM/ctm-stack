@@ -13,6 +13,14 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run. Publishing is serialised by the group of the
+# publish job.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   node:
     name: Trusted build programs (Node ${{ matrix.node }})
@@ -45,14 +53,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          gh release download runtime-v4 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v4.json --pattern maxima-runtime-v4.tar.gz
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v4
           mkdir -p test-results/native
           gzip -dc tests/native/accepted-programs.json.gz > test-results/native/programs.json
       - name: Watchdog, stale-generation and error taxonomy controls
         run: node tests/native/session.test.mjs
       - name: Exact 327-program replay, lifecycle, isolation and build cache
-        run: node tests/native/integration.mjs .cache/native-v3 test-results/native/programs.json test-results/native/node.json
+        run: node tests/native/integration.mjs .cache/native-v4 test-results/native/programs.json test-results/native/node.json
       - name: Select full GC qualification for transport or runtime changes
         id: gc
         env:
@@ -78,7 +86,7 @@ jobs:
           fi
       - name: Direct-call root safety during frequent garbage collection
         if: steps.gc.outputs.run == 'true'
-        run: node tests/native/gc-stress.mjs .cache/native-v3 test-results/native/programs.json test-results/native/gc-stress.json
+        run: node tests/native/gc-stress.mjs .cache/native-v4 test-results/native/programs.json test-results/native/gc-stress.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -112,8 +120,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download runtime-v3 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v3.json --pattern maxima-runtime-v3.tar.gz
-          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v3
+          gh release download runtime-v4 --repo Erasmus-CTM/stack-wasm-maxima --dir .cache/release --pattern maxima-runtime-v4.json --pattern maxima-runtime-v4.tar.gz
+          python _extensions/ctm-stack/stage-native.py --release .cache/release --stack-source .cache/stack --output .cache/native-v4
       - name: Install the browser harness
         run: |
           # GitHub's Ubuntu sources use mirror+file indirection as well as direct URLs.
@@ -129,7 +137,7 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps ${{ matrix.browser }}
       - name: Replay the preparation and controller programs without COOP/COEP
-        run: python tests/native/browser.py .cache/native-v3 test-results/native/browser.json --browser ${{ matrix.browser }}
+        run: python tests/native/browser.py .cache/native-v4 test-results/native/browser.json --browser ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
