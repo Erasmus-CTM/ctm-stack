@@ -328,7 +328,7 @@ def test_an_older_ctm_assessment_stops_the_render_with_the_update_command():
         "_extensions/ctm-checkers/checkers.json": json.dumps(manifest)})
     assert result.returncode != 0
     assert "needs ctm-checkers API 1.1" in result.stdout + result.stderr
-    assert "Update CTM Assessment: " + INSTALL in result.stdout + result.stderr
+    assert "Update CTM Assessment: " + INSTALL_ZIP in result.stdout + result.stderr
     # A ctm-checkers without the STACK engine (0.1).
     manifest = json.loads((ctm_parts.CTM_CHECKERS / "checkers.json").read_text())
     del manifest["parts"]
