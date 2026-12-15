@@ -583,7 +583,7 @@
     }
     return { request: (input, options = {}) => {
       const language = input.feedback?.language;
-      const validate = input.profile === 'mathematics' && ['en', 'de', 'nb'].includes(language)
+      const validate = input.profile === 'mathematics' && ['en', 'de', 'nb', 'nn'].includes(language)
         ? text => ((String(text).match(/[\u0400-\u052f\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/g) || []).length >= 3
           ? 'Return the requested feedback entirely in ' + language + '.' : '') : undefined;
       return complete(buildMessages(input), {validate, ...options});
