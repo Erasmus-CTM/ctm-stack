@@ -61,6 +61,18 @@ local function setup()
     resources = {{name = 'backends/sympy.js', path = 'backends/sympy.js'},
       {name = 'backends/maxima.js', path = 'backends/maxima.js'}}})
 end
+-- `stack: runtime-url:` names one shared copy of the Maxima runtime files, a folder on the same site. The pages then do not
+-- copy the 45 MB runtime into the site (the documentation site keeps one copy for all its pages and previews). The folder is
+-- the staged package's own layout (package.json, runtime/ and stack/ in it); the browser checks every file against the hash
+-- that the page carries, so a copy that differs does not run. Only a path is accepted, so nothing leaves the site.
+local function sharedRuntime()
+  local value = ctm.settings.string('stack', 'runtime-url')
+  if value == nil or value == '' then return nil end
+  if not value:match('^[%w%._~/%-]+/$') or value:find('//', 1, true) then
+    fail('stack: runtime-url must be a folder on this site, written as a path that ends with / (for example ../../runtime/maxima-runtime-v4/); found ' .. value)
+  end
+  return value
+end
 local function nativeResources(runtime)
   if type(runtime) ~= 'table' or type(runtime.root) ~= 'string' or type(runtime.files) ~= 'table'
       or type(runtime.packageHash) ~= 'string' or #runtime.packageHash ~= 64
@@ -73,10 +85,12 @@ local function nativeResources(runtime)
   for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','equiv-engine.js','feedback.js','parsons-answer.js'}) do
     resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('native/' .. name)}
   end
+  local shared = sharedRuntime()
   for _, name in ipairs(runtime.files) do
     if type(name) ~= 'string' or name:sub(1,1) == '/' or name:find('\\',1,true)
         or name:find('..',1,true) or name:find('//',1,true) then fail('unsafe native resource path') end
-    resources[#resources+1] = {name='runtime-v4/' .. name,path=pandoc.path.join({runtime.root,name})}
+    -- With a shared runtime the page carries only the small files of this extension.
+    if not shared then resources[#resources+1] = {name='runtime-v4/' .. name,path=pandoc.path.join({runtime.root,name})} end
   end
   nativePackageHash = runtime.packageHash
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),
@@ -145,7 +159,7 @@ local function render(block)
     warnedDefault = true
     -- A warning, not info: Quarto shows only warnings and errors by default, and this is the switch
     -- every course sees once. It is one line per page; a build does not fail on it.
-    quarto.log.warning('ctm-stack: STACK cards without `cas:` use Maxima (the default since 1.0); set `stack: cas: sympy` to keep SymPy.')
+    quarto.log.warning('ctm-stack: STACK cards without `cas:` use Maxima (the default); set `stack: cas: sympy` to keep SymPy.')
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true
@@ -240,7 +254,8 @@ local function render(block)
     .. (payload.review and '<button type="button" class="stack-tests" disabled>' .. escape(text('testsButton')) .. '</button>' or '')
   local descriptor = firstBackend and '<script type="application/json" class="ctm-stack-backend" data-backend="' .. cas .. '">'
     .. json({id=cas,version=ctm.checkers.require('ctm-stack','1.1').version,adapter='backends/' .. cas .. '.js',
-      runtimeHash=cas == 'maxima' and nativePackageHash or nil,warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
+      runtimeHash=cas == 'maxima' and nativePackageHash or nil,runtimeURL=cas == 'maxima' and sharedRuntime() or nil,
+      warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
   local sourcePanels = bool(opts,'source-panels',ctm.settings.bool('stack','source-panels',{default=false}))
   local source = sourcePanels and '<div class="stack-source-panels tex2jax_ignore mathjax_ignore">'
     .. sourcePanel(text('showSource'),'markdown',authoredSource(block))

@@ -1,0 +1,163 @@
+# The options of ctm-stack: the `#|` lines of a STACK question card, and the `stack:` section.
+# This is the one list. The documentation tables are generated from it, and
+# tests/test_options.py fails when the code and this file disagree.
+#
+# where: cell       a `#| key: value` line at the top of a ```{.stack-question} block
+# where: settings   a key under `stack:` in _quarto.yml, a profile, _metadata.yml or a page
+#                   (lang, stop-after and save are shared with the other components: see ctm-libs)
+component: ctm-stack
+options:
+  # ---- which question ----------------------------------------------------------------------
+  - key: label
+    where: cell
+    type: string
+    description: A name for the card that is unique on the page. Variants, saved answers and feedback policies are kept under it.
+    example: "label: expand-product"
+  - key: file
+    where: cell
+    type: path
+    description: The Moodle XML file with the question, as a path from the page.
+    example: "file: questions/expand.xml"
+  - key: question
+    where: cell
+    type: string
+    description: The exact name of the question in the XML file.
+    example: "question: Expand a product"
+  - key: cas
+    where: cell
+    type: choice
+    values: [maxima, sympy]
+    default: maxima
+    description: Which engine checks the answers. Maxima runs the full STACK question. SymPy is smaller and supports a subset.
+    example: "cas: sympy"
+  - key: variants
+    where: cell
+    type: integer
+    default: 25
+    description: How many variants to propose for review, from 1 to 100. Only approved variants are published.
+    example: "variants: 10"
+
+  # ---- the card ---------------------------------------------------------------------------
+  - key: review
+    where: cell
+    type: boolean
+    default: false
+    description: Shows a Run question tests button, so you can check the question's own tests on the page.
+    example: "review: true"
+  - key: diagnostics
+    where: cell
+    type: boolean
+    default: false
+    description: Shows build errors on the page while you adapt a question. Remove it before you publish.
+    example: "diagnostics: true"
+  - key: source-panels
+    where: cell
+    type: boolean
+    default: false
+    description: Shows closed panels with the card's Quarto source and the question's XML under it.
+    example: "source-panels: true"
+  - key: validation
+    where: cell
+    type: choice
+    values: [instant, button]
+    default: instant
+    description: Whether answers are validated while students type or when they press Validate. At present the button is always used.
+    example: "validation: button"
+  - key: save
+    where: cell
+    type: choice
+    values: ["true", "false"]
+    description: Whether this card keeps the student's answer in the browser. It overrides the page setting.
+    example: "save: false"
+
+  # ---- your own check and tests -----------------------------------------------------------
+  - key: checker
+    where: cell
+    type: text
+    description: Python code that checks the answer in addition to the question's own response trees. It defines check(response, symbols).
+    example: "checker: |"
+  - key: checker-value
+    where: cell
+    type: number
+    default: 1
+    description: The weight, above 0, of the response tree that your checker adds.
+    example: "checker-value: 2"
+  - key: tests
+    where: cell
+    type: text
+    description: Answers and the verdicts you expect for them. They run for every variant when the page is built.
+    example: "tests: |"
+  - key: accept-overmark
+    where: cell
+    type: list
+    description: For a question that really gives full marks to an answer such as 0 or 1. Name the answers that are meant to score, as input=0 or input=1.
+    example: "accept-overmark: [ans1=0]"
+
+  # ---- AI feedback ------------------------------------------------------------------------
+  - key: feedback
+    where: cell
+    type: choice
+    values: [auto, "true", "false"]
+    default: auto
+    description: Whether this card has a Feedback button. It overrides the page setting.
+    example: "feedback: false"
+  - key: feedback-policy
+    where: cell
+    type: string
+    description: The name of the feedback policy for this card.
+    example: "feedback-policy: gentle-coach"
+  - key: feedback-language
+    where: cell
+    type: string
+    description: Language the AI writes its feedback in. By default it follows the page language.
+    example: "feedback-language: nb"
+  - key: context
+    where: cell
+    type: list
+    default: auto
+    description: What the AI is told about the lesson. Auto uses the text before the card, or give block ids separated by commas, or none.
+    example: "context: none"
+  - key: feedback-context
+    where: cell
+    type: string
+    description: The same as context. When both are given, this one is used.
+    example: "feedback-context: concept-box"
+
+  # ---- the stack section of _quarto.yml and page metadata -------------------------------------
+  - key: cas
+    where: settings
+    section: stack
+    type: choice
+    values: [sympy, maxima]
+    default: maxima
+    description: The engine for every card that does not name one.
+    example: "cas: sympy"
+  - key: validation
+    where: settings
+    section: stack
+    type: choice
+    values: [instant, button]
+    default: instant
+    description: Whether answers are validated while students type or when they press Validate. At present the button is always used.
+    example: "validation: button"
+  - key: feedback
+    where: settings
+    section: stack
+    type: choice
+    values: [auto, "true", "false"]
+    default: auto
+    description: Whether cards have a Feedback button. Auto and true show it, false hides it.
+    example: "feedback: false"
+  - key: source-panels
+    where: settings
+    section: stack
+    type: boolean
+    default: false
+    description: Shows the source panels under every card.
+    example: "source-panels: true"
+  - key: runtime-url
+    where: settings
+    section: stack
+    type: path
+    description: A folder on your site that holds one shared copy of the Maxima runtime. Pages then do not copy the 45 MB runtime. Write a path that ends with a slash.
+    example: "runtime-url: ../../runtime/maxima-runtime-v4/"

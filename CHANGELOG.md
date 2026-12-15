@@ -3,6 +3,19 @@
 ## Unreleased
 
 - **The install command in messages and docs uses the `.zip`** (no behaviour change). `quarto add .../ctm-assessment.tar.gz` fails on Windows, so the errors of the extension (`ctm-stack.lua`), the README and `docs/authoring.qmd` print `quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip`, the same files. Test: `tests/test_render.py`. `ctm-bootstrap.lua` (a copy of ctm-libs' file, byte for byte) keeps the `.tar.gz` hint for now, because pyodide-interaktiv copies it too; the hint moves to the `.zip` together with pyodide-interaktiv later (the `.tar.gz` is still published).
+- **`stack: runtime-url:` points a site at one shared copy of the Maxima runtime.** A page with Maxima cards copies the staged runtime (about 45 MB) into
+  the site. With `stack: runtime-url: ../../runtime/maxima-runtime-v4/` (a folder on the same site, written as a path that ends with `/`) the page carries
+  only this extension's small files, and the card's backend descriptor names the folder. The folder has the staged package's layout (`package.json`,
+  `runtime/`, `stack/`). The browser still checks every file against the package hash the page carries, so a copy that differs does not run. The browser
+  refuses a folder from another site (`maxima-runtime-origin`), and the build refuses anything but a path (`https://...`, `//...`, a query, a missing final `/`).
+  A local or exam build still stops on a page with STACK cards. The documentation site of ctm-assessment uses it, so its previews do not each add 45 MB.
+  Tests: `tests/native/test_runtime_url.py` (a page without the setting copies `runtime-v4/`, a page with it does not and names the folder; seven invalid values
+  stop the render) and three tests in `tests/native/card-adapter.test.mjs` (the runtime folder, the origin check, the warm-up downloads).
+- **`options.yml` lists every `#|` option and `stack:` setting** in one file next to the extension, with its type, allowed values, default, a one-sentence
+  description and an example. The documentation tables are generated from it (the new reference is built in ctm-assessment). `tests/test_options.py` compares it
+  with the options that the Lua and Python files read, in both directions, and with the allowed values and literal defaults of the `ctm.settings` calls.
+  `scripts/options_drift.py` is the shared checker (the same file is in every component repository). No behaviour changes.
+- **Audit, plan and report notes moved out of the public repository; outdated text fixed** (documentation, and the wording of one build warning). The notes under `docs/audits/` (except the upstream compiler audit that the site publishes), `plans/` and the older live reports under `reports/` are kept in the private audit repository and in this repository's git history. The README and the guides now say: install with the `.zip` archive, Maxima is the default for STACK cards, and **Check answer** can be pressed at once (the first press shows how the answer was read, the second grades it).
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). `.github/pins.json` is removed, and with it the `CTM-Review-Refs` re-pin chain:
   `.github/actions/ctm-dependencies` resolves the `main` of ctm-libs and ctm-checkers once per run to full commits, logs them (step summary "Dependency commits"), and uses them for every
   job; a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. `site.yml` calls ctm-checkers' `native-stack.yml@main`, and the step that

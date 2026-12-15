@@ -18,6 +18,17 @@
       idleTimer=setTimeout(()=>{if(!starting&&!pending.size&&child)retire('Idle native runtime released');else touch();},IDLE_MS);
     }
     const fault=(message,code='maxima-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
+    // The folder of the runtime files: the copy that sits with the page (runtime-v4/ next to the other native files), or the one shared
+    // copy that `stack: runtime-url:` names. The shared copy must come from the page's own site; the files are checked against the
+    // package hash of the page (browser-package.js) either way.
+    function runtimeFolder(base){
+      if(!descriptor.runtimeURL)return new URL('runtime-v4/',base);
+      const page=root.document?.baseURI||root.location?.href;
+      let folder=null;
+      try{folder=new URL(descriptor.runtimeURL,page);}catch(_){folder=null;}
+      if(!folder||!root.location||folder.origin!==root.location.origin)throw fault('The shared Maxima runtime must come from the same site as the page','maxima-runtime-origin');
+      return folder;
+    }
     function retire(reason){
       epoch++;starting=false;clearTimeout(idleTimer);const old=child;child=null;ready=null;key=null;lastCheck=0;
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
@@ -40,6 +51,7 @@
       const current=epoch;
       const base=root.CTMStackNativeAssets,checker=root.CTMCheckersStack;
       if(!base||!checker?.scriptURL)throw fault('Native runtime assets or shared admission are missing on this page');
+      const folder=runtimeFolder(base);
       child=new Worker(new URL('card-worker.js',base));
       child.onmessage=({data})=>{
         if(current!==epoch)return;
@@ -83,7 +95,7 @@
         }
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
-      const native=rpc({type:'init',baseURL:new URL('runtime-v4/',base).href,packageHash:descriptor.runtimeHash,
+      const native=rpc({type:'init',baseURL:folder.href,packageHash:descriptor.runtimeHash,
         checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000);
       const checked=async()=>{
         if(!request.question.native.python)return;
@@ -133,7 +145,7 @@
       }
       const signal=stopper?{signal:stopper.signal}:{};
       prefetching=(async()=>{
-        const dir=new URL('runtime-v4/',base);
+        const dir=runtimeFolder(base);
         const response=await fetch(new URL('package.json',dir),signal);
         if(!response.ok)throw new Error('prefetch');
         const spec=await response.json();
