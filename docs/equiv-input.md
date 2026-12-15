@@ -141,7 +141,7 @@ A model answer that no learner could answer in full is an author's error, and a 
 
 | Part | Where it comes from |
 |---|---|
-| widget, its messages and styles | ctm-libs (`ctm.equiv.use()`), pinned in `.github/pins.json` |
+| widget, its messages and styles | ctm-libs (`ctm.equiv.use()`), the current `main` in CI |
 | line admission | ctm-checkers (`ctm-checkers-stack.js`) |
 | engine, worker, client (`equiv-engine.js`, `equiv-worker.js`, `equiv-client.js`), English messages of STACK (`equiv-language.json`) | this extension, files of `native/`; the Lua filter of math-exercise registers them with `native/equiv-assets.lua` (which also returns the folder of the runtime package for the build check) |
 | the check of the model answers at the build | this extension, `native/equiv-build-check.mjs` (node, `NodeMaximaSession`) |

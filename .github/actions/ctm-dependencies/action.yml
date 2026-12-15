@@ -5,9 +5,10 @@ description: >
   the bootstrap), and ctm-checkers, the checker library with the STACK engine
   (its wheels and page scripts; its checkout `_ctm-checkers-source` also
   serves the example questions to scripts/fetch-examples.py). The commits:
-  .github/pins.json, and for review a head commit's `CTM-Review-Refs`
-  trailer, read by the umbrella's tools/ci/review-dependencies.py (the one
-  copy, at the pinned umbrella commit). The CTM Assessment package itself is
+  the current main of each repository (resolved once, to a full commit, and
+  logged), or for review the commit that a head commit's `CTM-Review-Refs`
+  trailer names, read by the umbrella's tools/ci/review-dependencies.py (the
+  one copy, at the umbrella's main). ctm-stack pins none of them. The CTM Assessment package itself is
   not installed, so later steps run as a component development build
   (CTM_COMPONENT_DEV=1). Checks that this extension's ctm-bootstrap.lua is
   ctm-libs' canonical file. Requires Quarto, Python 3 and a checkout with the
@@ -27,33 +28,43 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Pinned commits (.github/pins.json)
-      id: pins
-      shell: bash
-      run: jq -r 'to_entries[] | select(.value | type == "object") | "\(.key)=\(.value.commit)"' .github/pins.json >> "$GITHUB_OUTPUT"
     - name: The umbrella's review-dependencies script
       uses: actions/checkout@v4
       with:
         repository: Erasmus-CTM/ctm-assessment
-        ref: ${{ steps.pins.outputs['ctm-assessment'] }}
+        ref: main
         path: _ci/ctm-assessment
         sparse-checkout: tools/ci
         persist-credentials: false
-    - name: Select explicit review dependencies (main keeps the pins)
+    - name: Select explicit review dependencies (main of each dependency by default)
       id: review
       shell: bash
       env:
         REVIEW_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       run: python3 _ci/ctm-assessment/tools/ci/review-dependencies.py
-    - name: The commits to install
+    - name: The commits to install (main, or the review refs), logged
       id: refs
       shell: bash
       env:
-        LIBS: ${{ steps.review.outputs['ctm-libs'] || steps.pins.outputs['ctm-libs'] }}
-        CHECKERS: ${{ steps.review.outputs['ctm-checkers'] || steps.pins.outputs['ctm-checkers'] }}
+        REVIEW_LIBS: ${{ steps.review.outputs['ctm-libs'] }}
+        REVIEW_CHECKERS: ${{ steps.review.outputs['ctm-checkers'] }}
       run: |
+        resolve() {  # the commit of a repository's main, unless a review ref names one
+          if [ -n "$2" ]; then echo "$2"; return; fi
+          sha=$(git ls-remote "https://github.com/Erasmus-CTM/$1.git" refs/heads/main | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot resolve the main of Erasmus-CTM/$1" >&2; exit 1; }
+          echo "$sha"
+        }
+        LIBS=$(resolve ctm-libs "$REVIEW_LIBS")
+        CHECKERS=$(resolve ctm-checkers "$REVIEW_CHECKERS")
+        ASSESSMENT=$(git -C _ci/ctm-assessment rev-parse HEAD)
         { echo "ctm-libs=$LIBS"; echo "ctm-checkers=$CHECKERS"; } >> "$GITHUB_OUTPUT"
-        echo "ctm-libs $LIBS, ctm-checkers $CHECKERS"
+        {
+          echo '### Dependency commits'
+          echo "- ctm-libs: $LIBS${REVIEW_LIBS:+ (review ref)}"
+          echo "- ctm-checkers: $CHECKERS${REVIEW_CHECKERS:+ (review ref)}"
+          echo "- ctm-assessment (tools/ci): $ASSESSMENT"
+        } | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Fetch ctm-libs
       if: inputs.install != 'false'
       uses: actions/checkout@v4

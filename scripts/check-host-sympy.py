@@ -11,7 +11,7 @@ does not choose a SymPy version, it follows that record. No network or browser.
 
   python scripts/check-host-sympy.py --libs PATH
 
-PATH: a ctm-libs checkout (CI: the commit of .github/pins.json or a review ref)
+PATH: a ctm-libs checkout (CI: the current main or a review ref)
 or an installed _extensions/ctm-libs; default $CTM_LIBS_EXTENSION, then
 _ctm-libs-source, then _extensions/ctm-libs. The pin of requirements.txt and
 the install commands of README.md and docs/authoring.qmd must equal its
@@ -48,7 +48,7 @@ def record_path(libs):
                 return path
     if libs:
         raise SystemExit(f'{libs} has no {RECORD} or _extensions/ctm-libs/{RECORD}: this ctm-libs predates the record '
-                         '(scripts/sync-pyodide-sympy.py); pin a ctm-libs commit that has it in .github/pins.json')
+                         '(scripts/sync-pyodide-sympy.py); use a ctm-libs commit that has it')
     raise SystemExit('No ctm-libs found: pass --libs with a ctm-libs checkout or installed extension')
 
 

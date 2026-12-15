@@ -7,7 +7,6 @@ on:
       - '_extensions/ctm-stack/**'
       - 'tests/native/**'
       - 'tools/compiler/**'
-      - '.github/pins.json'
       - '.github/actions/**'
       - 'requirements-dev.txt'
       - '.github/workflows/native-questions.yml'
