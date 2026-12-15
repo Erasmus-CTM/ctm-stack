@@ -196,7 +196,7 @@ local function render(block)
     if input.type == 'parsons' then
       -- ctm-libs from before the shared widget has no ctm.parsons: say so, and what to do, instead of a Lua error.
       if not ctm.parsons or type(ctm.parsons.use) ~= 'function' then
-        fail('a drag-and-drop (parsons) input needs the shared drag-and-drop input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz')
+        fail('a drag-and-drop (parsons) input needs the shared drag-and-drop input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip')
       end
       ctm.parsons.use(); break
     end
@@ -205,7 +205,7 @@ local function render(block)
   for _, input in ipairs(payload.common and payload.common.inputs or {}) do
     if input.type == 'equiv' then
       if not ctm.equiv or type(ctm.equiv.use) ~= 'function' then
-        fail('an equivalence reasoning (equiv) input needs the shared equivalence input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz')
+        fail('an equivalence reasoning (equiv) input needs the shared equivalence input of ctm-libs, which this CTM Assessment does not have. Update CTM Assessment: quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip')
       end
       ctm.equiv.use(); break
     end

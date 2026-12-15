@@ -19,7 +19,7 @@ runtime-v4 once in the project folder (Node 22 or 24 builds the cards; see the
 [runtime-v4 authoring guide](native-authoring.qmd#stage-runtime-v4)):
 
 ```bash
-quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz
+quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip
 python -m pip install 'sympy==1.13.3'
 python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
 ```

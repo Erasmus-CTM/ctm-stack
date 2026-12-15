@@ -273,7 +273,7 @@ def _feedback_cards(output: str) -> list[dict]:
             re.findall(r'data-stack-feedback="([^"]+)"', output)]
 
 
-INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
+INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip"
 
 
 def test_feedback_false_is_optional_even_with_auto_default():

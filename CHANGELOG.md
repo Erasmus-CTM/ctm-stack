@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The install command in messages and docs uses the `.zip`** (no behaviour change). `quarto add .../ctm-assessment.tar.gz` fails on Windows, so the errors of the extension (`ctm-bootstrap.lua`, a copy of ctm-libs' file; `ctm-stack.lua`), the README and `docs/authoring.qmd` print `quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip`, the same files. Test: `tests/test_render.py`.
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). `.github/pins.json` is removed, and with it the `CTM-Review-Refs` re-pin chain:
   `.github/actions/ctm-dependencies` resolves the `main` of ctm-libs and ctm-checkers once per run to full commits, logs them (step summary "Dependency commits"), and uses them for every
   job; a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. `site.yml` calls ctm-checkers' `native-stack.yml@main`, and the step that
