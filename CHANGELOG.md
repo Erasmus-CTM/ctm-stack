@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Audit, plan and report notes moved out of the public repository; outdated text fixed** (documentation, and the wording of one build warning). The notes under `docs/audits/` (except the upstream compiler audit that the site publishes), `plans/` and the older live reports under `reports/` are kept in the private audit repository and in this repository's git history. The README and the guides now say: install with the `.zip` archive, Maxima is the default for STACK cards, and **Check answer** can be pressed at once (the first press shows how the answer was read, the second grades it).
 - **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). `.github/pins.json` is removed, and with it the `CTM-Review-Refs` re-pin chain:
   `.github/actions/ctm-dependencies` resolves the `main` of ctm-libs and ctm-checkers once per run to full commits, logs them (step summary "Dependency commits"), and uses them for every
   job; a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. `site.yml` calls ctm-checkers' `native-stack.yml@main`, and the step that

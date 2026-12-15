@@ -42,8 +42,8 @@ by themselves.
 
 ### What learners see
 
-A learner fills matrix cells, presses **Validate answers** to inspect the
-interpreted matrix, then presses **Check answer**. Empty cells are invalid.
+Students fill matrix cells and press **Check answer**. The first press shows the
+interpreted matrix; the second grades it. Empty cells are invalid.
 The editor retains typed forms such as `x+x` or `1/2`; resizing keeps cells
 that still fit and leaves new cells blank. Editing, resizing, resetting or
 switching variants clears an earlier result and requires validation again.
