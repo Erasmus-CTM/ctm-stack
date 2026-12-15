@@ -10,7 +10,7 @@
 --               command, named when that ctm-libs is missing or too old.
 --               Inside the package the package's messages apply.
 --   api         the ctm-libs interface level the component needs (default API).
-local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip"
+local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
 local API = 1
 local function exists(p) local f = p and io.open(p, "r"); if f then f:close() return true end return false end
 local function candidates(name)

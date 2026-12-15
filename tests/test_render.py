@@ -273,7 +273,9 @@ def _feedback_cards(output: str) -> list[dict]:
             re.findall(r'data-stack-feedback="([^"]+)"', output)]
 
 
-INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip"
+# The bootstrap (ctm-libs' file) still prints the .tar.gz; the messages of ctm-stack.lua print the .zip.
+INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
+INSTALL_ZIP = INSTALL.replace("ctm-assessment.tar.gz", "ctm-assessment.zip")
 
 
 def test_feedback_false_is_optional_even_with_auto_default():
@@ -350,7 +352,7 @@ def test_default_maxima_drag_and_drop_input_with_an_older_ctm_libs_stops_the_ren
         "parsons.xml": xml, "_extensions/ctm-libs/lua/parsons.lua": "return function(ctm) return {} end"})
     log = result.stdout + result.stderr
     assert result.returncode != 0
-    assert "Update CTM Assessment: " + INSTALL in log, log
+    assert "Update CTM Assessment: " + INSTALL_ZIP in log, log
     # The message of the build, not a Lua error about a missing function or a nil module.
     assert not re.search(r"attempt to (call|index)", log), log
 
