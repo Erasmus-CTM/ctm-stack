@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const code=await fs.readFile(new URL('../../_extensions/ctm-stack/backends/maxima.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function setup(overrides={}){
+function setup(overrides={},descriptor={}){
   const workers=[],timers=new Map();let timer=0;
   class Worker {
     constructor(url){this.url=String(url);this.sent=[];workers.push(this);}
@@ -15,12 +15,13 @@ function setup(overrides={}){
     reply(message){this.onmessage({data:{id:this.sent.at(-1).id,...message}});}
   }
   const context={URL,Worker,CTMStackNativeAssets:'https://course.test/native/',
+    location:{href:'https://course.test/docs/stack/page.html',origin:'https://course.test'},
     CTMCheckersStack:{scriptURL:'https://course.test/checkers.js'},
     setTimeout(fn,ms){const id=++timer;timers.set(id,{fn,ms});return id;},
     clearTimeout(id){timers.delete(id);}};
   Object.assign(context,overrides);
   vm.runInNewContext(code,context);
-  return {adapter:context.CTMStackAdapters.maxima({runtimeHash:'a'.repeat(64)}),workers,timers};
+  return {adapter:context.CTMStackAdapters.maxima({runtimeHash:'a'.repeat(64),...descriptor}),workers,timers,context};
 }
 function request(seed=1){return {type:'grade',question:{native:{questionHash:'q'}},
   variant:{questionHash:'q',seed},answers:{ans:'x+1'}};}
@@ -182,4 +183,35 @@ test('a page restored from the back/forward cache fetches again after a pagehide
 test('a warm-up for a PythonChecker question waits for focus, so viewing it loads no Python',async()=>{
   const p=setup();const req=request(1);req.question.native.python=true;
   await p.adapter.warm({...req,reason:'view'});assert.equal(p.workers.length,0);
+});
+
+test('the runtime folder is the page\'s own copy unless stack: runtime-url names a shared one',async()=>{
+  const own=setup();await initialize(own);
+  assert.equal(own.workers[0].sent[0].baseURL,'https://course.test/native/runtime-v4/');
+  const shared=setup({}, {runtimeURL:'../../runtime/maxima-runtime-v4/'});await initialize(shared);
+  // The worker code still comes with the page; only the runtime files come from the shared folder.
+  assert.equal(shared.workers[0].url,'https://course.test/native/card-worker.js');
+  assert.equal(shared.workers[0].sent[0].baseURL,'https://course.test/runtime/maxima-runtime-v4/');
+  assert.equal(shared.workers[0].sent[0].packageHash,'a'.repeat(64));
+});
+
+test('a shared runtime from another site is refused before any worker starts',async()=>{
+  for(const runtimeURL of ['https://elsewhere.test/runtime/','//elsewhere.test/runtime/']){
+    const p=setup({}, {runtimeURL});
+    await assert.rejects(p.adapter.prepareRequest(request()),error=>error.code==='maxima-runtime-origin');
+    assert.equal(p.workers.length,0);
+  }
+  // A page without a location cannot say which site it is on: the shared runtime is refused too.
+  const p=setup({location:undefined}, {runtimeURL:'/runtime/'});
+  await assert.rejects(p.adapter.prepareRequest(request()),error=>error.code==='maxima-runtime-origin');
+});
+
+test('the warm-up downloads read the shared runtime folder',async()=>{
+  const urls=[];
+  const p=setup({fetch:async url=>{urls.push(String(url));return {ok:true,json:async()=>({runtimeAssets:[{path:'a.wasm',bytes:2}],stackFiles:[{path:'s.mac'}]}),arrayBuffer:async()=>new ArrayBuffer(0)};}},
+    {runtimeURL:'/runtime/maxima-runtime-v4/'});
+  await p.adapter.prefetch();
+  assert.equal(urls[0],'https://course.test/runtime/maxima-runtime-v4/package.json');
+  assert.ok(urls.includes('https://course.test/runtime/maxima-runtime-v4/runtime/a.wasm'));
+  assert.ok(urls.includes('https://course.test/runtime/maxima-runtime-v4/stack/s.mac'));
 });
