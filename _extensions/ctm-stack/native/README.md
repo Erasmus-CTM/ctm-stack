@@ -5,8 +5,7 @@ ECL call core, worker lifetime/deadline controls, and an internal Node build
 runner against the **runtime-v4** release. Source-loaded STACK stays
 the default. It now includes the Python PRT compiler, grammar frontend,
 supervised native producer and sealed card worker for the initial `cas: maxima`
-subset. See the [native authoring guide](../../../docs/native-authoring.qmd)
-and [implementation ledger](../../../plans/2026-10-native-m4a-m4b.md).
+subset. See the [native authoring guide](../../../docs/native-authoring.qmd).
 
 `direct-runtime.js` replaces the prototype's stdin/SAB transport with the
 exported ECL call entry qualified by the runtime repository's step-0 research.

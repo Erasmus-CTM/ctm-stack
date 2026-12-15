@@ -122,7 +122,7 @@ accepted), and Maxima passes all four on its seeds 1–3. The seeds are not the 
 teacher answer with no denominator (`6*(x+y)`, `4*(x+y)`), Maxima's seeds 1–3 all draw fractions. Native
 Maxima seed 14 draws `6*y+6*t`, and STACK's own `ATSingleFrac` in runtime-v3 then gives the same result
 as SymPy: tests 1 and 2 fail with `1-0-F | 1-1-F`, tests 3 and 4 pass. Two separate things are on record and
-neither is a result of this harness. The [rational audit](rational-audit.md) records only that CTM's SymPy
+neither is a result of this harness. The rational audit records only that CTM's SymPy
 adapter leaves test mismatches on its seed 1856951054 of this question. The seed-14 observation is one native
 run made for this report, outside `parity.py` (which runs seeds 1–3): it shows that the upstream tests fail
 on such a variant under STACK's own `SingleFrac` test in runtime-v3, not that they fail in Moodle. A build

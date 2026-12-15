@@ -7,10 +7,8 @@ is prepared and graded natively. Native questions use the owned **runtime-v4**,
 with source-loaded STACK at `33383047af39c204bf4442802a058f8b918b2b1b`, for both
 author preparation and learner grading. SymPy remains selectable: `cas: sympy`
 in a block, or `stack: cas: sympy` in the project or page settings. STACK cards
-are not part of offline or exam builds: with ctm-libs 1.0 (the Release 1.0
-review set), a local-asset (offline or exam) build of a page with STACK
-questions stops; earlier ctm-libs do not stop it, and ctm-stack itself does not
-check.
+are not part of offline or exam builds: ctm-libs stops a local-asset (offline
+or exam) build of a page with STACK questions.
 
 ## Upgrading a course
 
