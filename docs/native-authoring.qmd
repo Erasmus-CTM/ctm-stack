@@ -89,7 +89,11 @@ A missing package is a build error that names the staging command and
 `stack: cas: sympy`. The default never falls back to SymPy.
 
 Publishing a site with native questions copies the staged runtime into it:
-about 45 MB (156 files). The site workflow publishes each branch preview to
+about 45 MB (156 files). To keep one copy for a whole site, stage the runtime once, publish its
+folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
+`stack: runtime-url: ../../runtime/maxima-runtime-v4/` (a path on the same site, relative to the page
+or starting with `/`, ending with `/`). The pages then carry only this extension's small files; the
+browser checks every runtime file against the package hash of the page. The site workflow publishes each branch preview to
 `gh-pages` with `keep_files: true`, so every preview of a branch that has native
 pages adds about that much to the branch. A preview is published by the run of a
 pull request from a branch of this repository named `feature/...`, and it is the

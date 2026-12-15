@@ -201,6 +201,14 @@ jobs:
           python -m pytest -q -rs tests/native/test_lang_page.py > "$RUNNER_TEMP/lang-page.txt" || { cat "$RUNNER_TEMP/lang-page.txt"; exit 1; }
           cat "$RUNNER_TEMP/lang-page.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/lang-page.txt"; then echo "::error::the language page test was skipped"; exit 1; fi
+      - name: stack runtime-url keeps the runtime out of the site and points the page at one shared copy (renders with Quarto, no browser; never skipped)
+        env:
+          CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
+          CTM_CHECKERS_SOURCE: ${{ github.workspace }}/_ctm-checkers-source
+        run: |
+          python -m pytest -q -rs tests/native/test_runtime_url.py > "$RUNNER_TEMP/runtime-url.txt" || { cat "$RUNNER_TEMP/runtime-url.txt"; exit 1; }
+          cat "$RUNNER_TEMP/runtime-url.txt"
+          if grep -q SKIPPED "$RUNNER_TEMP/runtime-url.txt"; then echo "::error::the runtime-url test was skipped"; exit 1; fi
       - name: Author text cannot reach a forbidden function (build refusal or safe run on runtime-v4; never skipped)
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
