@@ -69,7 +69,7 @@ local function sharedRuntime()
   local value = ctm.settings.string('stack', 'runtime-url')
   if value == nil or value == '' then return nil end
   if not value:match('^[%w%._~/%-]+/$') or value:find('//', 1, true) then
-    fail('stack: runtime-url must be a folder on this site, written as a path that ends with / (for example ../../runtime/maxima-runtime-v4/); found ' .. value)
+    fail('stack: runtime-url must be a folder on this site, written as a path that ends with / (for example ../../runtime/maxima-0123456789abcdef/); found ' .. value)
   end
   return value
 end
@@ -157,9 +157,11 @@ local function render(block)
   local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
   if defaulted and not warnedDefault then
     warnedDefault = true
-    -- A warning, not info: Quarto shows only warnings and errors by default, and this is the switch
-    -- every course sees once. It is one line per page; a build does not fail on it.
-    quarto.log.warning('ctm-stack: STACK cards without `cas:` use Maxima (the default since 1.0); set `stack: cas: sympy` to keep SymPy.')
+    -- A warning, because Quarto shows only warnings and errors by default and this is the switch every course sees once.
+    -- It is one line per page and a build does not fail on it. In a strict build (ctm-assessment: strict: true) a warning
+    -- stops the render, and a page that has nothing wrong must not fail, so there it is an info line.
+    local message = 'ctm-stack: STACK cards without `cas:` use Maxima (the default); set `stack: cas: sympy` to keep SymPy.'
+    if ctm.settings.strictWarnings and ctm.settings.strictWarnings() then quarto.log.info(message) else quarto.log.warning(message) end
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true

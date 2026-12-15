@@ -219,7 +219,7 @@ PUBLISH_GATE = 'required variants publishing needs at least one current approved
 def sympy_approvals(payload, error):
     """Name the setting when only SymPy approvals keep a card publishing.
 
-    A card without `cas:` builds with Maxima, the default since 1.0. Its
+    A card without `cas:` builds with Maxima, the default. Its
     SymPy replay tapes are kept but never replayed under Maxima, so a course
     reviewed under SymPy loses every current approval on upgrade.
     """

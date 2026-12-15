@@ -160,4 +160,4 @@ options:
     section: stack
     type: path
     description: A folder on your site that holds one shared copy of the Maxima runtime. Pages then do not copy the 45 MB runtime. Write a path that ends with a slash.
-    example: "runtime-url: ../../runtime/maxima-runtime-v4/"
+    example: "runtime-url: ../../runtime/maxima-0123456789abcdef/"
