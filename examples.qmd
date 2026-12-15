@@ -6,7 +6,7 @@ ai-feedback:
     stack: brief-mathematics
 ---
 
-Press **Check answer**: the first press shows how your answer was read, the second grades it. The **Validate answers** button does the first step on its own.
+Press **Validate answers**, then **Check answer**.
 
 ## For teachers
 

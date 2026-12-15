@@ -57,7 +57,7 @@ In a `.qmd` file, give the card a unique label and use the exact XML question na
 ```
 ````
 
-Students type their answers and press **Check answer**. The first press shows how each answer was read; the second press grades it. The **Validate answers** button does the first step on its own. Editing an answer makes the next press show the reading again. The preview preserves the written form, so `x+x` still appears as `x+x`; this is important when an answer test checks form. Invalid input receives a validation message and cannot be graded until corrected.
+Students type their answers and press **Check answer**. With Maxima (the default), they can press **Check answer** at once: the first press shows how each answer was read, the second grades it. With `cas: sympy`, they press **Validate answers** first; **Check answer** stays off until the answer is validated. Editing an answer makes the next press show the reading again. The preview preserves the written form, so `x+x` still appears as `x+x`; this is important when an answer test checks form. Invalid input receives a validation message and cannot be graded until corrected.
 
 With `source-panels: true` (on a card, or for every card under `stack:` in `_quarto.yml`, as this site sets it) each question has closed **Show source** and **Show STACK source** panels below it. They show the authored Quarto fenced block and the original XML file, respectively, for inspection or copying. Opening either panel does not affect the question or its grading. Panels are off by default.
 

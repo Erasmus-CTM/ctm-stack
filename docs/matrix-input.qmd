@@ -42,8 +42,10 @@ by themselves.
 
 ### What learners see
 
-Students fill matrix cells and press **Check answer**. The first press shows the
-interpreted matrix; the second grades it. Empty cells are invalid.
+Students fill matrix cells. With Maxima (the default), they can press **Check
+answer** at once: the first press shows the interpreted matrix, the second
+grades it. With `cas: sympy`, they press **Validate answers** first; **Check
+answer** stays off until the answer is validated. Empty cells are invalid.
 The editor retains typed forms such as `x+x` or `1/2`; resizing keeps cells
 that still fit and leaves new cells blank. Editing, resizing, resetting or
 switching variants clears an earlier result and requires validation again.
