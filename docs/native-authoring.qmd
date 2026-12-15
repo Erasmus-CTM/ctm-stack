@@ -89,8 +89,8 @@ A missing package is a build error that names the staging command and
 Publishing a site with native questions copies the staged runtime into it:
 about 45 MB (156 files). To keep one copy for a whole site, stage the runtime once, publish its
 folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
-`stack: runtime-url: ../../runtime/maxima-runtime-v4/` (a path on the same site, relative to the page
-or starting with `/`, ending with `/`). The pages then carry only this extension's small files; the
+`stack: runtime-url: ../../runtime/maxima-0123456789abcdef/` (a path on the same site, relative to the page
+or starting with `/`, ending with `/`). Name the folder by the package's content, `maxima-` and the first 16 hex digits of the SHA-256 of its `package.json`, so a changed runtime never meets an old folder. The pages then carry only this extension's small files; the
 browser checks every runtime file against the package hash of the page. The site workflow publishes each branch preview to
 `gh-pages` with `keep_files: true`, so every preview of a branch that has native
 pages adds about that much to the branch. A preview is published by the run of a

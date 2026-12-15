@@ -185,12 +185,32 @@ def test_a_wrong_arrangement_is_not_full_marks_and_reset_puts_the_items_back(pag
     assert page.locator('.ctm-stack .stack-check').is_disabled()
 
 
+def typeset_and_still(page):
+    """Waits until MathJax has typeset the items and the lists have stopped moving.
+
+    The items are typeset after the page loads, and that changes their heights and so the positions of both lists. A drag that starts
+    during it is measured against boxes that are about to move: on WebKit the first drop is then sometimes lost (the first item of
+    the proof never reached the list). Every other test of this file waits for the typeset items too."""
+    page.wait_for_selector('.ctm-stack .ctm-parsons-item mjx-container', timeout=120000)
+    page.evaluate('() => window.MathJax && MathJax.startup && MathJax.startup.promise')
+    page.wait_for_function("""() => new Promise(resolve => {
+        const boxes = () => [...document.querySelectorAll('.ctm-stack .ctm-parsons-item, .ctm-stack .ctm-parsons-used')]
+          .map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); }).join(';');
+        const before = boxes();
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(boxes() === before)));
+      })""", timeout=30000)
+
+
 def test_a_proof_put_in_order_with_the_pointer_gets_full_marks(page):
-    for key in reversed(ORDER):
+    typeset_and_still(page)
+    for placed_so_far, key in enumerate(reversed(ORDER)):
         # onto the upper edge of the first item that is placed (the empty list for the first one), which puts the item before it
         placed = page.locator('.ctm-stack .ctm-parsons-used .ctm-parsons-item')
         target = placed.first if placed.count() else page.locator('.ctm-stack .ctm-parsons-used').first
         drag(page, page.locator('.ctm-stack .ctm-parsons-available .ctm-parsons-item[data-key="%s"]' % encoded(key)), target, edge='top')
+        # The drop is done when the list holds one more item; the next drag is measured after that, not after a fixed pause.
+        page.wait_for_function('n => document.querySelectorAll(".ctm-stack .ctm-parsons-used .ctm-parsons-item").length === n', arg=placed_so_far + 1, timeout=10000)
+        typeset_and_still(page)
     assert used(page) == ORDER
     assert check(page) == 'correct'
 

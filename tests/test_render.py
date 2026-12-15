@@ -481,6 +481,13 @@ def test_default_maxima_without_a_staged_runtime_stops_and_names_both_choices():
     assert 'ctm-stack-data' not in output and 'data-backend="sympy"' not in output
 
 
+def test_the_default_notice_is_only_an_info_line_in_a_strict_build_and_does_not_say_since_1_0():
+    """A strict build (ctm-assessment: strict: true) stops on every quarto.log.warning; a page without `cas:` has nothing wrong."""
+    source = (ROOT / "_extensions/ctm-stack/ctm-stack.lua").read_text(encoding="utf-8")
+    assert "since 1.0" not in source
+    assert "ctm.settings.strictWarnings and ctm.settings.strictWarnings() then quarto.log.info(message) else quarto.log.warning(message)" in source
+
+
 def test_the_default_is_announced_once_per_page_at_a_level_quarto_shows():
     notice = 'STACK cards without `cas:` use Maxima'
     two = _card() + '\n' + _card(extra='#| label: second\n')
