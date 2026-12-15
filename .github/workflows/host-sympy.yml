@@ -12,7 +12,6 @@ on:
   pull_request:
     paths:
       - 'requirements*.txt'
-      - '.github/pins.json'
       - '.github/actions/**'
       - '_extensions/ctm-stack/native/**'
       - '_extensions/ctm-stack/backends/maxima.js'
@@ -45,7 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: The ctm-libs commit (pins, review refs)
+      - name: The ctm-libs commit (main, review refs)
         id: refs
         uses: ./.github/actions/ctm-dependencies
         with:

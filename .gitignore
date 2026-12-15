@@ -6,7 +6,7 @@ __pycache__/
 .venv/
 playwright-report/
 test-results/
-# CTM Assessment's parts this site builds against (.github/pins.json) and the
+# CTM Assessment's parts this site builds against and the
 # STACK examples copied from ctm-checkers (scripts/fetch-examples.py).
 /_extensions/ai-feedback/
 /_extensions/*/ai-feedback/

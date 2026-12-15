@@ -1060,8 +1060,8 @@ Pyodide's own `pyodide-lock.json` by ctm-libs' `scripts/sync-pyodide-sympy.py`
 version (`sympy==1.13.3`), and so do the install commands of the README and the
 [authoring guide](authoring.qmd). The pin changes only together with the
 Pyodide pin: a ctm-libs Pyodide upgrade that brings another SymPy is adopted
-here by repinning ctm-libs (`.github/pins.json`) and moving `requirements.txt`
-in the same change.
+here by moving `requirements.txt` in the change that CI (`host-sympy.yml`)
+then asks for, because CI tests against the current ctm-libs `main`.
 
 Install exactly the pinned SymPy in the build environment. Overriding SymPy
 locally (another `pip install sympy`, an unpinned environment) would build
@@ -1076,9 +1076,9 @@ Questions without Python are not affected, and a ctm-libs that predates the
 record leaves the browser check as the only one.
 `python scripts/check-host-sympy.py --libs <ctm-libs checkout or installed
 _extensions/ctm-libs>` compares the pins with the ctm-libs record without a
-browser; CI runs it (`host-sympy.yml`) at the ctm-libs commit of
-`.github/pins.json` on every pull request that touches the requirements, the
-pins or native code. The browser card test (`tests/native/python-card-browser.py`)
+browser; CI runs it (`host-sympy.yml`) at the current ctm-libs `main` (or the
+commit of a `CTM-Review-Refs` trailer) on every pull request that touches the
+requirements or native code. The browser card test (`tests/native/python-card-browser.py`)
 remains the end-to-end check of the identity.
 
 Continuation feedback variables are re-evaluated from the same native inputs

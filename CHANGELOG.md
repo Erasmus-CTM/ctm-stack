@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **CI builds against the current `main` of ctm-libs and ctm-checkers** (no behaviour change). `.github/pins.json` is removed, and with it the `CTM-Review-Refs` re-pin chain:
+  `.github/actions/ctm-dependencies` resolves the `main` of ctm-libs and ctm-checkers once per run to full commits, logs them (step summary "Dependency commits"), and uses them for every
+  job; a head commit's `CTM-Review-Refs` trailer still names other commits for a coordinated change. `site.yml` calls ctm-checkers' `native-stack.yml@main`, and the step that
+  kept its pinned commit equal to the ctm-checkers pin is removed. `scripts/fetch-examples.py`, `tests/ctm_parts.py`, the README and the docs no longer name the file.
+  The runtime release, the STACK commit and the other third-party pins are unchanged. `tests/test_ci_follow_main.py` keeps this in step.
 - **A learner's time limit is visible to the author and in the parity report** (no change to grading). A STACK card stops one Maxima call after 30 s and an equivalence reasoning
   input after 30 s (validate) or 60 s (grade); the parity job of CI lets the answer-test grader run 120 s per call, so a row such as `Equiv [assumepos] [x^2 = a^2-b, x = sqrt(a^2-b)]`
   (about 28 to 38 s of Maxima) passed there and could time out for a learner. (1) The build of a question warns when one Maxima call that grades the teacher's answer, a probe or

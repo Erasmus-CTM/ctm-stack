@@ -21,10 +21,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The commits this run builds against: .github/pins.json, or for review the
-  # head commit's CTM-Review-Refs trailer.
+  # The commits this run builds against: the current main of ctm-libs and
+  # ctm-checkers (resolved once and logged), or for review the commits that the
+  # head commit's CTM-Review-Refs trailer names. ctm-stack pins neither.
   dependencies:
-    name: CTM Assessment commits (pins, review refs)
+    name: CTM Assessment commits (main, review refs)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -37,22 +38,15 @@ jobs:
         uses: ./.github/actions/ctm-dependencies
         with:
           install: 'false'
-      - name: The compliance job calls the workflow of that ctm-checkers commit
-        env:
-          CHECKERS: ${{ steps.refs.outputs.ctm-checkers }}
-        run: |
-          used=$(grep -oE 'ctm-checkers/\.github/workflows/native-stack\.yml@[0-9a-f]{40}' .github/workflows/site.yml | cut -d@ -f2)
-          test "$used" = "$CHECKERS" || {
-            echo "::error file=.github/workflows/site.yml::the compliance job calls native-stack.yml@$used, but this run builds against ctm-checkers $CHECKERS: use that commit in its uses line"; exit 1; }
 
   # STACK's engine against native STACK and in the browser, and the compliance
-  # report published under /compliance: ctm-checkers' workflow at the commit
-  # this site builds against (it includes the reference cases against native
+  # report published under /compliance: ctm-checkers' workflow at main, run on the
+  # ctm-checkers commit this site builds against (it includes the reference cases against native
   # STACK answer tests that this workflow ran before).
   compliance:
     name: Native STACK (ctm-checkers)
     needs: dependencies
-    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@afb32486d7dc59aa80281f39e0a2125e4b3ac0ed # the ctm-checkers commit this run builds against (checked above)
+    uses: Erasmus-CTM/ctm-checkers/.github/workflows/native-stack.yml@main
     with:
       ctm-checkers-ref: ${{ needs.dependencies.outputs.ctm-checkers }}
 

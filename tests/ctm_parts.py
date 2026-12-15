@@ -30,8 +30,8 @@ def _locate(name: str, entry: str, variable: str) -> Path:
     for folder in candidates:
         if (folder / entry).is_file():
             return folder
-    raise RuntimeError(f"Install {name} first (quarto add of an Erasmus-CTM/{name} checkout at the "
-                       f"commit of .github/pins.json), or set {variable} to its _extensions/{name} folder.")
+    raise RuntimeError(f"Install {name} first (quarto add of an Erasmus-CTM/{name} checkout of its "
+                       f"main), or set {variable} to its _extensions/{name} folder.")
 
 
 CTM_LIBS = _locate("ctm-libs", "lua/ctm.lua", "CTM_LIBS_EXTENSION")
