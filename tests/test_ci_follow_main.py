@@ -42,40 +42,43 @@ def test_the_resolved_commits_are_logged():
         assert f'- {name}' in ACTION
 
 
-# Only a run for main publishes the site. Branches and pull requests build and test it, and nothing else. All
-# sites of the organisation share one browser origin, so a page from a branch must never be published next to the
-# real site.
-def _publish_job():
+# Only a run for main publishes the site, with the Actions deploy of GitHub Pages (no push to a gh-pages
+# branch). Branches and pull requests build and test it, and nothing else. All sites of the organisation share
+# one browser origin, so a page from a branch must never be published next to the real site.
+def _deploy_job():
     import yaml
     workflow = yaml.safe_load(SITE)
-    return workflow, workflow['jobs']['publish']
+    return workflow, workflow['jobs']['deploy']
 
 
-def test_only_a_run_for_main_can_publish():
-    workflow, publish = _publish_job()
-    condition = publish['if']
+def test_only_a_run_for_main_can_deploy_and_only_the_deploy_job_can_write_pages():
+    workflow, deploy = _deploy_job()
+    condition = deploy['if']
     assert condition.startswith("github.event_name == 'push' && github.ref == 'refs/heads/main'"), condition
     assert '||' not in condition
     assert 'pull_request' not in condition and 'head_ref' not in condition and 'feature/' not in condition
-    # contents: write is granted to the publish job only, and every permissions entry is a mapping
-    # (a word such as write-all would grant everything)
+    # every permissions entry is a mapping (a word such as write-all would grant everything)
     assert workflow['permissions'] == {'contents': 'read'}
     for name, job in workflow['jobs'].items():
         if 'permissions' in job:
             assert isinstance(job['permissions'], dict), name
-        if name != 'publish':
+        if name != 'deploy':
+            assert not {'pages', 'id-token'} & set(job.get('permissions', {})), name
             assert job.get('permissions', {}).get('contents', 'read') == 'read', name
-    assert publish['permissions'] == {'contents': 'write'}
+    assert deploy['permissions'] == {'pages': 'write', 'id-token': 'write'}
+    assert deploy['environment']['name'] == 'github-pages'
+    uses = [step.get('uses', '') for step in deploy['steps']]
+    assert any(u.startswith('actions/deploy-pages@') for u in uses)
+    assert not any(u.startswith('actions/checkout@') for u in uses)
 
 
-def test_the_site_is_published_whole_at_the_root_and_no_branch_folder_is_kept():
-    _, publish = _publish_job()
-    deploys = [s for s in publish['steps'] if 'peaceiris/actions-gh-pages' in s.get('uses', '')]
-    assert len(deploys) == 1
-    options = deploys[0]['with']
-    assert options['destination_dir'] == '.'
-    assert not options.get('keep_files', False)
-    assert 'previews' not in SITE and 'head_ref' not in SITE and "startsWith(github.head_ref" not in SITE
-    for other in (ROOT / '.github/workflows').glob('*.yml'):
-        if other.name != 'site.yml':
-            assert 'actions-gh-pages' not in other.read_text() and 'gh-pages' not in other.read_text(), other
+def test_the_whole_site_is_the_pages_artifact_and_nothing_is_pushed_to_a_branch():
+    _, deploy = _deploy_job()
+    uploads = [s for s in deploy['steps'] if s.get('uses', '').startswith('actions/upload-pages-artifact@')]
+    assert len(uploads) == 1 and uploads[0]['with']['path'] == './publish-site'
+    assert SITE.count('upload-pages-artifact') == 1
+    for workflow in (ROOT / '.github/workflows').glob('*.yml'):
+        text = workflow.read_text()
+        for word in ('peaceiris', 'actions-gh-pages', 'publish_branch', 'keep_files', 'gh-pages'):
+            assert word not in text, (workflow.name, word)
+    assert 'previews' not in SITE and 'head_ref' not in SITE

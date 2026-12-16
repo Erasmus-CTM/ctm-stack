@@ -79,6 +79,16 @@ jobs:
       - run: python -m pytest -q tests
       # The tested site: the publish job takes it as it is, and the browser job
       # runs the browser files of each browser against it.
+      - name: TEMPORARY file list of the site against gh-pages
+        run: |
+          git fetch -q origin gh-pages
+          (cd _site && find . -type f | sed 's|^\./||' | sort) > /tmp/built.txt
+          git ls-tree -r --name-only FETCH_HEAD | grep -v '^compliance/' | sort > /tmp/served.txt
+          comm -13 /tmp/built.txt /tmp/served.txt > /tmp/only-served.txt
+          comm -23 /tmp/built.txt /tmp/served.txt > /tmp/only-built.txt
+          echo "::notice title=only on gh-pages ($(wc -l < /tmp/only-served.txt))::$(head -40 /tmp/only-served.txt | tr '\n' ' ')"
+          echo "::notice title=only in the built site ($(wc -l < /tmp/only-built.txt))::$(head -40 /tmp/only-built.txt | tr '\n' ' ')"
+          echo "::notice title=counts::built $(wc -l < /tmp/built.txt) served $(wc -l < /tmp/served.txt)"
       - uses: actions/upload-artifact@v4
         if: always()  # also after a failed test, to inspect the pages; publish still needs every job to pass
         with:
@@ -236,7 +246,11 @@ jobs:
           test "${PIPESTATUS[0]}" = 0 || exit 1
           if grep -q SKIPPED "$RUNNER_TEMP/equiv-browser.txt"; then echo "::error::an equivalence reasoning browser test was skipped"; exit 1; fi
 
-  publish:
+  # The tested site and the compliance report go to GitHub Pages together, with
+  # the Actions deploy in the github-pages environment (its deployment branches
+  # are set to main only). This job alone can write Pages. It has no checkout and
+  # no repository token.
+  deploy:
     name: Publish tested site and compliance report together
     needs: [site, browser, card-php-parity, browser-safety, compliance]
     # Only a push to main publishes. Pull requests and other branches build and test
@@ -247,51 +261,33 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
       group: ctm-stack-pages
       cancel-in-progress: false
     steps:
-      - name: Check main head under publication lock
-        id: head
-        uses: actions/github-script@v7
-        with:
-          script: |
-            // A push run publishes the commit it was started for, and only while it is still
-            // the head of main.
-            const {data} = await github.rest.git.getRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: 'heads/main'
-            });
-            const current = context.ref === 'refs/heads/main' && data.object.sha === context.sha;
-            core.info(current ? `Publishing current commit ${context.sha}` :
-              `Skipping stale commit ${context.sha}; main is now ${data.object.sha}`);
-            core.setOutput('current', String(current));
       - name: Download tested site
-        if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@v4
         with:
           name: site-html
           path: ./publish-site
       - name: Add matching compliance report
-        if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@v4
         with:
           name: native-compliance-html
           path: ./publish-site/compliance
-      # The whole site is written at the root and everything else on the branch is
-      # replaced (no keep_files), so the branch holds exactly the last tested main.
-      - name: Publish the site
-        if: steps.head.outputs.current == 'true'
-        uses: peaceiris/actions-gh-pages@v4
+      - name: Pages artifact (the whole site)
+        uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./publish-site
-          publish_branch: gh-pages
-          destination_dir: .
+          path: ./publish-site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
       - name: Measure what GitHub Pages sends for the native runtime
-        if: steps.head.outputs.current == 'true'
         continue-on-error: true
         run: |
           base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
