@@ -1042,9 +1042,10 @@ or host access. Only trusted authored checker source may be built. Browser
 checkers run in the card's private Pyodide worker. The author Python identity
 records the SymPy version of the build and the checker wheel hash. It does not
 record the host's Python version: that has no effect on what the browser runs,
-so a Python patch update on the build machine (or a colleague's machine, or CI)
-does not make approvals stale. The Python identity also records `browserSympyVersion`; this backend requires
-host and browser SymPy versions to match. After installing its packages, each
+so a new Python version on the build machine (a patch or a minor update, or a
+colleague's machine, or CI) does not make approvals stale. The Python identity
+also records `browserSympyVersion`; this backend requires host and browser
+SymPy versions to match. After installing its packages, each
 private Pyodide worker measures `sympy.__version__` and compares it to the
 compiled identity before grading or authored-test execution. Missing or changed
 versions retire both heaps. A browser SymPy upgrade needs a matching host rebuild
