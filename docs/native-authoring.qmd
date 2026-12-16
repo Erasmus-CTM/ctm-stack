@@ -91,14 +91,10 @@ about 45 MB (156 files). To keep one copy for a whole site, stage the runtime on
 folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
 `stack: runtime-url: ../../runtime/maxima-0123456789abcdef/` (a path on the same site, relative to the page
 or starting with `/`, ending with `/`). Name the folder by the package's content, `maxima-` and the first 16 hex digits of the SHA-256 of its `package.json`, so a changed runtime never meets an old folder. The pages then carry only this extension's small files; the
-browser checks every runtime file against the package hash of the page. The site workflow publishes each branch preview to
-`gh-pages` with `keep_files: true`, so every preview of a branch that has native
-pages adds about that much to the branch. A preview is published by the run of a
-pull request from a branch of this repository named `feature/...`, and it is the
-site built from the pull request's merge commit with `main`
-(`refs/pull/N/merge`), not from the branch alone. A branch that conflicts with
-`main` has no pull request run, so its preview is not updated until the
-conflict is resolved.
+browser checks every runtime file against the package hash of the page. The site workflow publishes the site only from `main`, and replaces what was published
+before. Pull requests and other branches build and test the site and keep its HTML as a
+downloadable artifact of the run; they publish no preview. To look at a branch, download
+that artifact and open it from a local web server.
 
 The usual `question-variants.py` generate/review/apply commands now use the
 selected backend. Maxima proposes the XML's Moodle `<deployedseed>` entries first,
