@@ -57,6 +57,10 @@ class Review:
         return self.component().current_source(dict(projectRoot=self.project,
             file=self.source, sourceFile=self.source, label=self.label))
 
+    def approval(self, payload=None):
+        """The page's publish level (`required`, `agent` or `optional`), as the build reads it."""
+        return self.component().configured_approval(payload or self.source_payload())
+
     def backend(self, payload):
         """The card's `cas:`, else the project's `stack: cas:` (ctm-libs' reader, as the build)."""
         return payload["options"].get("cas") or self.component().configured_backend(payload)
@@ -87,8 +91,8 @@ class Review:
                 url=endpoint + "previews/" + slug + "/" + language + "/index.html")
                 for language in languages]
         from ctm_variants.review import document
-        return document(response, connected_endpoint=endpoint, student_previews=previews,
-            language=self.language).encode("utf-8")
+        return document(response, approval=self.approval(payload), connected_endpoint=endpoint,
+            student_previews=previews, language=self.language).encode("utf-8")
 
     def copy_extensions(self, target):
         """Copy installed packages, never arbitrary project resources."""
@@ -248,7 +252,7 @@ class Review:
         action = "resolve-more" if len(staged["proposals"]) > len(original["proposals"]) else "resolve"
         request = dict(payload, version=1, action=action, projectRoot=self.project,
             file=self.source, sourceFile=self.source, label=self.label,
-            manifest=self.manifest, approval="required", renderMode="review",
+            manifest=self.manifest, approval=self.approval(payload), renderMode="review",
             backend=self.backend(payload))
         code, output, errors = component.supervised(
             json.dumps(request, ensure_ascii=True, allow_nan=False).encode("utf-8"))
@@ -387,7 +391,9 @@ class Review:
             path.write_text(json.dumps(request, allow_nan=False), encoding="utf-8")
             # apply reconstructs options and records from the current source,
             # validates the whole batch, then performs one leased atomic write.
-            self.run("apply", path)
+            # This is a person's click on the page this server shows, so the
+            # agent-session refusal of a plain `apply` does not apply to it.
+            self.run("apply", path, "--from-review-page")
 
     def generate(self, value):
         if (type(value) is not dict or set(value) != {"action", "baseHash"}
@@ -468,8 +474,76 @@ def server(review, port=0):
     return instance
 
 
+AGENT_HELP = """
+review by an agent (no API key: the agent is the one who runs these commands; its decisions are
+recorded as the agent's, with its name and a reason for each, and a person can override them).
+
+An agent records decisions only with --agent and --decisions, or --agent and --approve-again.
+Never click in the review page, never apply a download of it, and never tick the pull request
+checklist: those record a person's decision. Never edit the files in _variants/ by hand.
+Start no review server for yourself: use the three options below, which need no server.
+
+  1. Export the proposals as JSON, with what the review page shows (values, model answer,
+     question text, feedback, test results, earlier decisions) and the question's template:
+       variants-review.py --project . --file PAGE.qmd --label LABEL --agent-export proposals.json
+  2. Judge every proposal with canDecide true. The export lists what to judge ("judge").
+     Write decisions.json (id, hash and baseHash are copied from the export):
+       {"version": 1, "baseHash": "<baseHash of proposals.json>",
+        "decisions": [{"id": "...", "hash": "...", "status": "approved" or "rejected",
+                       "reason": "one or two sentences"}]}
+     A reason is required for every decision, approvals too. A variant whose tests did not pass
+     cannot be approved. Nothing is recorded unless every decision in the file is valid.
+  3. Record the decisions:
+       variants-review.py --project . --file PAGE.qmd --label LABEL \\
+           --agent "Claude Opus 5.5 via Claude Code" --decisions decisions.json
+  Also: --agent NAME --approve-again [--reason TEXT] approves again every changed variant whose
+  model answers are unchanged and whose tests pass, as the agent's. It does not read the changed
+  text: use it to renew approvals after an update of a dependency, not to judge new content.
+
+A person's decision on the same variant always wins. The page publishes an agent's decisions only
+at `ctm-assessment: variants: approval: agent` (or `optional`); at the default, `required`, a
+person still has to approve.
+"""
+
+
+def agent_mode(args, parser):
+    """Run one of the agent options through the wrapper, which resolves the records itself."""
+    if args.export_student_previews is not None or args.response_json is not None or args.url_prefix is not None:
+        parser.error("the agent options do not go with the student preview export")
+    if args.agent_export and (args.decisions or args.approve_again or args.agent or args.reason):
+        parser.error("--agent-export stands alone")
+    if (args.decisions or args.approve_again) and not args.agent:
+        parser.error("--decisions and --approve-again need --agent NAME")
+    if args.agent and not (args.decisions or args.approve_again):
+        parser.error("--agent goes with --decisions or --approve-again")
+    if args.decisions and args.approve_again:
+        parser.error("use --decisions or --approve-again, not both")
+    if args.reason and not args.approve_again:
+        parser.error("--reason goes with --approve-again")
+    review = Review(args.project, args.file, args.label, args.language)
+    try:
+        if args.agent_export:
+            if str(args.agent_export) == "-":
+                command = ["agent-export"]
+            else:
+                command = ["agent-export", "--output", args.agent_export.resolve()]
+        elif args.approve_again:
+            command = ["agent-approve-again", "--agent", args.agent] + (["--reason", args.reason] if args.reason else [])
+        else:
+            command = ["agent-decide", "--agent", args.agent, "--decisions", args.decisions.resolve()]
+        sys.stdout.write(review.run(*command).stdout.decode("utf-8"))
+        return 0
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        message = str(error).strip()
+        print(message if message.startswith("ctm-stack variants: ") else "ctm-stack variants: " + message, file=sys.stderr)
+        return 1
+    finally:
+        review.preview_directory.cleanup()
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=AGENT_HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", required=True, type=Path)
     parser.add_argument("--file", required=True)
     parser.add_argument("--label", required=True)
@@ -479,7 +553,19 @@ def main():
     parser.add_argument("--export-student-previews", type=Path)
     parser.add_argument("--response-json", type=Path)
     parser.add_argument("--url-prefix")
+    agent = parser.add_argument_group("review by an agent")
+    agent.add_argument("--agent-export", type=Path, metavar="FILE",
+                       help="write the proposals as JSON for an agent to judge (- for standard output)")
+    agent.add_argument("--agent", metavar="NAME",
+                       help="name of the model or tool that decides, e.g. 'Claude Opus 5.5 via Claude Code'")
+    agent.add_argument("--decisions", type=Path, metavar="FILE",
+                       help="record the agent's decisions from this JSON file (needs --agent)")
+    agent.add_argument("--approve-again", action="store_true",
+                       help="as the agent: approve again the changed variants with unchanged answers and passing tests (needs --agent)")
+    agent.add_argument("--reason", help="reason recorded by --approve-again")
     args = parser.parse_args()
+    if args.agent_export or args.agent or args.decisions or args.approve_again or args.reason:
+        sys.exit(agent_mode(args, parser))
     review = Review(args.project, args.file, args.label, args.language)
     try:
         if args.export_student_previews is not None:
