@@ -109,7 +109,8 @@ stock Maxima 5.46 loading the unchanged STACK library
 reproduce a Moodle attempt's other state). A deployed seed whose XML tests fail is
 skipped with a message in the batch's skipped list, and generation goes on. SymPy still has its own seeds. A
 history that already holds seeds is offered the deployed ones next and keeps its
-approvals; its own sequence continues where it stopped. Approval is required by default. Preview proposals are visibly
+approvals; its own sequence continues where it stopped. Approval is required by default (a page can let an agent's approvals count, see
+[review by an agent](#native-agent-review)). Preview proposals are visibly
 unapproved. Publication replays retained candidates, requires current approval,
 and checks source/history leases using the same producer as SymPy. A prose edit
 refreshes the display while preserving approval; changed mathematics or grading
@@ -126,6 +127,23 @@ same question. The rule belongs in ctm-checkers (a rejection should apply to
 the same content hash only), not in this repository, whose dependency pin
 stays as it is; until then, review the Maxima variants again after a backend
 switch.
+
+## Review by an agent {#native-agent-review}
+
+A page can accept the approval of an AI agent in place of a person's: `ctm-assessment: variants:
+approval: agent`. The three levels (`required`, `agent`, `optional`), the commands of the agent and
+what the agent should judge are described in
+[Authoring and support](authoring.qmd#review-by-an-agent); they are the same for Maxima and SymPy
+cards. For a Maxima card, the export an agent reads holds, for each variant, the generated question
+text, the general and the specific feedback, the question note and the response trees, and, in the
+template, the page's block and the question variables of the XML, which hold the random ranges. An
+agent can judge from them whether the variant has the size and difficulty that the question
+intends.
+
+A person's decision on a variant stands over an agent's. A move of the STACK pin, of the runtime or
+of the checker wheel makes the approvals of Maxima cards stale, the agent's approvals too:
+`agent-approve-again --agent NAME` approves again the variants whose model answers did not change
+and whose tests pass, as the agent's, and a person can look at them on the review page.
 
 ## Current capability boundary
 
