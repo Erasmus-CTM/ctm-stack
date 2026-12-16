@@ -21,6 +21,16 @@ function canonical(value) {
   if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
   return JSON.stringify(value);
 }
+// What an approval and the question hash record of the Python checker: the checker wheel and the SymPy version (the browser must run the same one).
+// The host Python version is left out on purpose. It does not change what the browser runs, so a patch update of the build machine's Python must not
+// make approved variants stale. `actual.version` (the interpreter's own report) is only compared with the one the host asked for, in open().
+export function pythonIdentity(baseWheelSha256,actual) {
+  return {baseWheelSha256,sympyVersion:actual.sympyVersion,browserSympyVersion:actual.sympyVersion};
+}
+export function questionHashOf({question,compiled,sourceSha256,identity}) {
+  return sha256(canonical({question,compiled,sourceSha256,
+    packageHash:identity.packageHash,compilerHash:identity.compilerHash,checkerWheelSha256:identity.checkerWheelSha256,python:identity.python||null}));
+}
 // The limits a learner's page puts on one Maxima call (learner-limits.json; tests/native/learner-limits.test.mjs keeps it equal to the numbers
 // in backends/maxima.js and native/equiv-client.js). The build warns when one grading call of a question takes more than buildWarnFraction of
 // the card's limit: a grade that slow can time out on a slower or busier machine than the author's.
@@ -225,10 +235,9 @@ export class QuestionCompiler {
       // Host and browser must use the same SymPy version. The browser measures
       // its loaded package before accepting any request; a runtime upgrade
       // therefore needs a matching host rebuild and fresh approval.
-      identity.python={baseWheelSha256:request.python.baseWheelSha256,...actual,browserSympyVersion:actual.sympyVersion};
+      identity.python=pythonIdentity(request.python.baseWheelSha256,actual);
     }
-    const questionHash=sha256(canonical({question,compiled,sourceSha256:request.sourceSha256,
-      packageHash:identity.packageHash,compilerHash:identity.compilerHash,checkerWheelSha256:identity.checkerWheelSha256,python:identity.python||null}));
+    const questionHash=questionHashOf({question,compiled,sourceSha256:request.sourceSha256,identity});
     question.native={schema:1,stackRevision:admission.stackCommit,questionHash,compiled,
       checkerWheelSha256:identity.checkerWheelSha256,feedbackNames:compiled.feedbackNames,packageHash:identity.packageHash,
       python:usesPython,pythonGrading:!!question.checker||Object.values(compiled.prts).some(p=>p.continuations),

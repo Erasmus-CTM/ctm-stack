@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A Python update on the build machine no longer makes approved variants stale.** A Maxima card with a Python checker or Python tests used to store the exact Python version of the machine that approved it (for example 3.12.3) in the approval and in the question hash. That version does not change what the learner's browser runs, so a new patch release, CI's latest 3.12.x or a colleague's machine stopped a strict build for nothing. An approval now records only what matters: the checker wheel hash and the SymPy version (the browser must run the same SymPy). A real change of either still makes the approval stale. The host Python version is still compared in one place, between the build and its own checker process, where it is the same interpreter; it is not stored.
+  **Approvals made before this change:** every Maxima approval becomes stale once, with this release. The Python version sat inside the approved content, which is protected by a hash that this extension cannot rewrite, so old files cannot be read as current with that field ignored. The compiler files changed as well, and every approval records their hash. To fix it, open the variants review once, check the variants shown as changed and approve them again. After that, a Python patch update changes nothing.
+  Test: `tests/native/python-identity.test.mjs` (an approval made under Python 3.12.3 is the same under 3.12.9 and 3.13.1; another wheel or another SymPy version makes it differ).
 - **The browser tests seed the AI-feedback settings under the per-site name.** ctm-libs now keeps the settings under
   `ai-feedback-config-v2|<course>` instead of one fixed name, so `tests/feedback_browser.py` saves them through one helper
   (`ai_config_init_script` in `tests/browser.py`) that uses `AIFeedback.configKey()` when the page has it and builds the same name otherwise.
