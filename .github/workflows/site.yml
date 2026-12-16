@@ -79,16 +79,6 @@ jobs:
       - run: python -m pytest -q tests
       # The tested site: the publish job takes it as it is, and the browser job
       # runs the browser files of each browser against it.
-      - name: TEMPORARY file list of the site against the served branch
-        run: |
-          b=gh; b=$b-pages; git fetch -q origin $b
-          (cd _site && find . -type f | sed 's|^\./||' | sort) > /tmp/built.txt
-          git ls-tree -r --name-only FETCH_HEAD | grep -v '^compliance/' | sort > /tmp/served.txt
-          comm -13 /tmp/built.txt /tmp/served.txt > /tmp/only-served.txt
-          comm -23 /tmp/built.txt /tmp/served.txt > /tmp/only-built.txt
-          echo "::notice title=only on the served branch ($(wc -l < /tmp/only-served.txt))::$(head -40 /tmp/only-served.txt | tr '\n' ' ')"
-          echo "::notice title=only in the built site ($(wc -l < /tmp/only-built.txt))::$(head -40 /tmp/only-built.txt | tr '\n' ' ')"
-          echo "::notice title=counts::built $(wc -l < /tmp/built.txt) served $(wc -l < /tmp/served.txt)"
       - uses: actions/upload-artifact@v4
         if: always()  # also after a failed test, to inspect the pages; publish still needs every job to pass
         with:
