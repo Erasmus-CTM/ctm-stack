@@ -8,7 +8,7 @@ import re
 
 from playwright.sync_api import sync_playwright
 
-from browser import serve, correct_expansion, next_variant
+from browser import ai_config_init_script, serve, correct_expansion, next_variant
 
 
 # Pages open with service workers blocked, as in ctm-libs' own browser tests: ctm-libs'
@@ -174,12 +174,11 @@ def test_explicit_diagram_context_uses_shared_collector(browser_site):
         browser.close()
 
 
-API_STUB = r"""
+API_STUB = ai_config_init_script({
+    "mode": "api", "storage": "local", "baseUrl": "https://feedback.example.invalid/v1",
+    "model": "test-instruct", "apiKey": "local-fake-key",
+}) + r"""
 (() => {
-  localStorage.setItem('ai-feedback-config-v1', JSON.stringify({
-    mode: 'api', storage: 'local', baseUrl: 'https://feedback.example.invalid/v1',
-    model: 'test-instruct', apiKey: 'local-fake-key'
-  }));
   window.__requests = [];
   window.__pendingFeedback = [];
   const original = window.fetch.bind(window);
