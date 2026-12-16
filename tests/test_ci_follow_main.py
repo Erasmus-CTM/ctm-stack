@@ -40,3 +40,38 @@ def test_the_resolved_commits_are_logged():
     assert 'GITHUB_STEP_SUMMARY' in ACTION
     for name in ('ctm-libs', 'ctm-checkers', 'ctm-assessment'):
         assert f'- {name}' in ACTION
+
+
+# Only a run for main publishes the site. Branches and pull requests build and test it, and nothing else. All
+# sites of the organisation share one browser origin, so a page from a branch must never be published next to the
+# real site.
+def _publish_job():
+    import yaml
+    workflow = yaml.safe_load(SITE)
+    return workflow, workflow['jobs']['publish']
+
+
+def test_only_a_run_for_main_can_publish():
+    workflow, publish = _publish_job()
+    condition = publish['if']
+    assert "github.ref == 'refs/heads/main'" in condition
+    assert "github.event_name == 'push'" in condition
+    assert 'pull_request' not in condition and 'head_ref' not in condition and 'feature/' not in condition
+    # contents: write is granted to the publish job only
+    assert workflow['permissions'] == {'contents': 'read'}
+    for name, job in workflow['jobs'].items():
+        if name != 'publish':
+            assert 'contents' not in job.get('permissions', {}) or job['permissions']['contents'] == 'read', name
+
+
+def test_the_site_is_published_whole_at_the_root_and_no_branch_folder_is_kept():
+    _, publish = _publish_job()
+    deploys = [s for s in publish['steps'] if 'peaceiris/actions-gh-pages' in s.get('uses', '')]
+    assert len(deploys) == 1
+    options = deploys[0]['with']
+    assert options['destination_dir'] == '.'
+    assert not options.get('keep_files', False)
+    assert 'previews' not in SITE and 'head_ref' not in SITE and "startsWith(github.head_ref" not in SITE
+    for other in (ROOT / '.github/workflows').glob('*.yml'):
+        if other.name != 'site.yml':
+            assert 'actions-gh-pages' not in other.read_text() and 'gh-pages' not in other.read_text(), other

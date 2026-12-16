@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Branches and pull requests no longer publish previews.** The site workflow publishes only a push to `main`, writes the whole site at the root of `gh-pages` and replaces what was there (no `keep_files`), so the branch holds exactly the last tested `main`. Every site of the organisation shares one browser origin, so a page published from a branch could read what the real sites save in the browser (a learner's AI key, saved answers). Pull requests and branches still build and test the site and keep its HTML as a downloadable artifact. The earlier `previews/feature/*` folders are removed from `gh-pages`. Test: `tests/test_ci_follow_main.py`.
+
 - **The install command in messages and docs uses the `.zip`** (no behaviour change). `quarto add .../ctm-assessment.tar.gz` fails on Windows, so the errors of the extension (`ctm-stack.lua`), the README and `docs/authoring.qmd` print `quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip`, the same files. Test: `tests/test_render.py`. `ctm-bootstrap.lua` (a copy of ctm-libs' file, byte for byte) keeps the `.tar.gz` hint for now, because pyodide-interaktiv copies it too; the hint moves to the `.zip` together with pyodide-interaktiv later (the `.tar.gz` is still published).
 - **The default-`cas:` notice no longer stops a strict build.** In a build with `ctm-assessment: strict: true` the line "STACK cards without `cas:` use Maxima" is an info line, not a warning, and no longer says "since 1.0". The runtime-url examples name a folder by package hash.
 

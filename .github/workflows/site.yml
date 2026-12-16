@@ -239,11 +239,12 @@ jobs:
   publish:
     name: Publish tested site and compliance report together
     needs: [site, browser, card-php-parity, browser-safety, compliance]
-    # Pushes to main publish the site. A pull request from a branch of this
-    # repository named feature/** publishes its preview (previews/<branch>), as
-    # the push run of that branch did; a pull request from a fork never publishes
-    # (its token cannot write, and the condition says so).
-    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'feature/'))) && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
+    # Only a push to main publishes. Pull requests and other branches build and test
+    # the site (and keep its HTML as a downloadable artifact) but never publish it:
+    # every site of the organisation shares one browser origin, so a page from a
+    # branch next to the real site could read what the real site saves in the
+    # browser.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -251,29 +252,21 @@ jobs:
       group: ctm-stack-pages
       cancel-in-progress: false
     steps:
-      - name: Check branch head under publication lock
+      - name: Check main head under publication lock
         id: head
         uses: actions/github-script@v7
         with:
           script: |
-            // A push run publishes the commit it was started for; a pull request run
-            // publishes the preview of the head of its branch.
-            const pr = context.eventName === 'pull_request';
-            const branch = pr ? context.payload.pull_request.head.ref : context.ref.replace(/^refs\/heads\//, '');
-            const sha = pr ? context.payload.pull_request.head.sha : context.sha;
+            // A push run publishes the commit it was started for, and only while it is still
+            // the head of main.
             const {data} = await github.rest.git.getRef({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              ref: `heads/${branch}`
+              ref: 'heads/main'
             });
-            // The condition of the job compares the branch name without regard to case;
-            // a preview is only for a branch whose name starts with exactly feature/.
-            const named = !pr || branch.startsWith('feature/');
-            const current = named && data.object.sha === sha;
-            core.info(!named ? `Not publishing: the branch ${branch} does not start with feature/` :
-              !current ? `Skipping stale commit ${sha}; branch is now ${data.object.sha}` :
-              pr ? `Publishing the site built from the merge commit ${context.sha} (refs/pull/${context.payload.pull_request.number}/merge) of head ${sha}` :
-              `Publishing current commit ${sha}`);
+            const current = context.ref === 'refs/heads/main' && data.object.sha === context.sha;
+            core.info(current ? `Publishing current commit ${context.sha}` :
+              `Skipping stale commit ${context.sha}; main is now ${data.object.sha}`);
             core.setOutput('current', String(current));
       - name: Download tested site
         if: steps.head.outputs.current == 'true'
@@ -287,23 +280,22 @@ jobs:
         with:
           name: native-compliance-html
           path: ./publish-site/compliance
-      - name: Publish main site and feature previews
+      # The whole site is written at the root and everything else on the branch is
+      # replaced (no keep_files), so the branch holds exactly the last tested main.
+      - name: Publish the site
         if: steps.head.outputs.current == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./publish-site
           publish_branch: gh-pages
-          destination_dir: ${{ github.ref == 'refs/heads/main' && '.' || format('previews/{0}', github.head_ref || github.ref_name) }}
-          keep_files: true
+          destination_dir: .
       - name: Measure what GitHub Pages sends for the native runtime
         if: steps.head.outputs.current == 'true'
         continue-on-error: true
-        env:
-          PREVIEW_PATH: ${{ github.ref == 'refs/heads/main' && '' || format('previews/{0}/', github.head_ref || github.ref_name) }}
         run: |
           base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-          path="$PREVIEW_PATH"
+          path=""
           lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-native-*' | head -1)
           echo "### Runtime files as GitHub Pages sends them" >> "$GITHUB_STEP_SUMMARY"
           echo "Base: $base/$path$lib/runtime-v4/" >> "$GITHUB_STEP_SUMMARY"
