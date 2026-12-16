@@ -65,10 +65,10 @@ class Review:
         """The card's `cas:`, else the project's `stack: cas:` (ctm-libs' reader, as the build)."""
         return payload["options"].get("cas") or self.component().configured_backend(payload)
 
-    def run(self, *arguments):
+    def run(self, *arguments, environment=None):
         result = subprocess.run([sys.executable, "-I", str(self.wrapper), "--project", self.project,
             "--file", self.source, "--label", self.label, *map(str, arguments)],
-            cwd=self.wrapper.parent, capture_output=True, timeout=330)
+            cwd=self.wrapper.parent, capture_output=True, timeout=330, env=environment)
         if result.returncode:
             raise ValueError(result.stderr.decode("utf-8", "replace")[-8000:] or "native review failed")
         return result
@@ -391,9 +391,10 @@ class Review:
             path.write_text(json.dumps(request, allow_nan=False), encoding="utf-8")
             # apply reconstructs options and records from the current source,
             # validates the whole batch, then performs one leased atomic write.
-            # This is a person's click on the page this server shows, so the
-            # agent-session refusal of a plain `apply` does not apply to it.
-            self.run("apply", path, "--from-review-page")
+            # This is a person's click on the page this server shows: only this
+            # child is marked as such, so the refusal of a plain `apply` in an
+            # agent session does not apply to it.
+            self.run("apply", path, environment=dict(os.environ, CTM_VARIANTS_REVIEW_PAGE="1"))
 
     def generate(self, value):
         if (type(value) is not dict or set(value) != {"action", "baseHash"}

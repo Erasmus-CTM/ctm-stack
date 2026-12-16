@@ -48,7 +48,7 @@ def level_settings(level: str) -> str:
     return f"ctm-assessment:\n  variants:\n    approval: {level}\n"
 
 
-def environment(*, variants: str | None = None, agent_session: bool = False) -> dict[str, str]:
+def environment(*, variants: str | None = None, agent_session: bool = False, page_click: bool = False) -> dict[str, str]:
     """The environment of a call: a level by CTM_VARIANTS, and an agent session only when asked for.
 
     A caller that is itself an agent session (as in a Claude Code shell) is NOT passed on unless the
@@ -60,6 +60,8 @@ def environment(*, variants: str | None = None, agent_session: bool = False) -> 
         env["CTM_VARIANTS"] = variants
     if agent_session:
         env["CLAUDECODE"] = "1"
+    if page_click:
+        env["CTM_VARIANTS_REVIEW_PAGE"] = "1"
     return env
 
 
@@ -99,7 +101,7 @@ def person_approves(project: Path, record: dict, base_hash: str) -> None:
                "decision": {"id": record["id"], "hash": record["hash"], "status": "approved", "by": "teacher"}}
     path = project / "person.json"
     path.write_text(json.dumps(request))
-    ok(variants(project, "apply", path, "--from-review-page"))
+    ok(variants(project, "apply", path, env=environment(page_click=True)))
 
 
 def resolve_for_build(project: Path, approval: str) -> subprocess.CompletedProcess:
@@ -289,10 +291,11 @@ def test_an_agent_session_cannot_apply_a_persons_decisions(tmp_path, action):
     generate(project)
     path = downloaded_request(project, action)
     result = variants(project, "apply", path, env=environment(agent_session=True))
-    assert result.returncode != 0 and "this is an agent session (CLAUDECODE)" in result.stderr, result.stderr
-    assert "--agent NAME with --decisions" in result.stderr
+    assert result.returncode != 0 and "this is an agent session" in result.stderr, result.stderr
+    assert "--agent NAME" in result.stderr
     assert all(item["status"] == "undecided" for item in export(project)["proposals"])
-    assert "AI_AGENT" in variants(project, "apply", path, env=dict(environment(), AI_AGENT="some-agent")).stderr
+    other = variants(project, "apply", path, env=dict(environment(), AI_AGENT="some-agent"))
+    assert other.returncode != 0 and "this is an agent session" in other.stderr
 
 
 def test_an_agent_session_cannot_send_a_decide_request_on_standard_input(tmp_path):
@@ -318,7 +321,6 @@ def test_the_review_page_still_records_a_persons_click_in_an_agent_session(tmp_p
     review.preview_directory.cleanup()
 
 
-@pytest.mark.skipif(any(os.environ.get(name) for name in PERSON_RECORDS), reason="run in a person's terminal or in CI: this records a person's decision")
 def test_a_person_applies_a_download_in_their_own_terminal(tmp_path):
     project = course(tmp_path)
     generate(project)
@@ -417,7 +419,11 @@ def test_the_help_lets_an_agent_work_without_other_docs(tmp_path):
                        "Never edit the files in _variants/ by hand", "A person's decision on the same variant always wins",
                        "approval: agent", "required", "those record a person's decision", "approve-again"):
             assert needed in text, (wrapper, needed)
-    assert "CLAUDECODE or AI_AGENT" in help_text(project, "question-variants.py")
+    assert "refuses inside an agent session" in help_text(project, "question-variants.py")
+    # Nothing an agent reads names what the guard looks at, or how the review server passes it.
+    for wrapper in ("question-variants.py", "variants-review.py"):
+        text = help_text(project, wrapper)
+        assert not any(word in text for word in ("CLAUDECODE", "AI_AGENT", "REVIEW_PAGE", "review-page", "person-click"))
 
 
 def test_every_option_that_the_help_shows_exists(tmp_path):

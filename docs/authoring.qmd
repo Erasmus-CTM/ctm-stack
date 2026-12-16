@@ -166,9 +166,9 @@ reason: a person reads it later to decide whether to override the agent.
 **A person's decision always wins.** An agent cannot change or replace a person's decision on a
 variant, whether it approved or rejected it. A person can overrule any agent decision on the review
 page. The commands refuse a request that would record a person's decision when an agent session is
-running (`CLAUDECODE` or `AI_AGENT` is set in the environment): an agent must not apply a decision
-file of the review page, which is what `question-variants.py apply` takes. The review page itself
-is not affected, because there a person clicks. This is a safeguard against mistakes and not a lock.
+running: an agent must not apply a decision file of the review page, which is what
+`question-variants.py apply` takes. The review page itself is not affected, because there a person
+clicks. This is a guard, not a lock.
 
 ### Choose what counts as correct {#what-the-adapter-checks}
 

@@ -321,10 +321,17 @@ def read_settings(payload, sections):
     if settings.get('errors'):raise ValueError('; '.join(settings['errors']))
     return settings
 
+def person_click():
+    """Whether the review server started this call for a person's click on the review page.
+
+    A guard, not a lock: the server sets this in the environment of its child process only.
+    """
+    return os.environ.get("CTM_VARIANTS_REVIEW_PAGE") == "1"
+
 AGENT_COMMANDS = ("agent-export", "agent-decide", "agent-approve-again")
 FILE_COMMANDS = ("generate25more", "review", "resolve", "apply") + AGENT_COMMANDS
 
-def file_request(payload, command, from_review_page=False):
+def file_request(payload, command):
     """Build the same version-1 request from current source and explicit files.
 
     Downloaded review records, source text and project selectors are never
@@ -379,7 +386,7 @@ def file_request(payload, command, from_review_page=False):
     if not isinstance(downloaded.get("manifest"), str) or _path(project, downloaded["manifest"]) != path:
         raise ValueError("downloaded manifest differs from the selected --manifest")
     action = downloaded["action"]
-    if not from_review_page:
+    if not person_click():
         # A downloaded decision file records a person's decision.
         from ctm_variants.agent import refuse_person_request
         refuse_person_request({"action": action}, os.environ)
@@ -393,7 +400,7 @@ recorded as the agent's, with its name and a reason for each).
 
 An agent records decisions only with agent-decide or agent-approve-again. Never run `apply`,
 never apply a review page download and never tick the pull request checklist: those record a
-person's decision, and `apply` refuses when CLAUDECODE or AI_AGENT is set. Never edit the
+person's decision, and `apply` refuses inside an agent session. Never edit the
 files in _variants/ by hand. The records are resolved from the current source by these commands;
 there is no request file to write.
 
@@ -512,9 +519,6 @@ def main(argv=None):
     agent.add_argument("--decisions", type=Path, metavar="FILE", help="the agent's decisions as JSON (agent-decide)")
     agent.add_argument("--output", type=Path, metavar="FILE", help="write the export here (agent-export; default: standard output)")
     agent.add_argument("--reason", help="reason recorded by agent-approve-again")
-    # Set by the review server, which handles a person's click on the review page. The decisions of
-    # a plain `apply` are refused in an agent session; this is not a lock, a person's click is the decision.
-    parser.add_argument("--from-review-page", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--file-command", choices=FILE_COMMANDS, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -535,8 +539,6 @@ def main(argv=None):
             parser.error("the agent commands take no request file, --html or --connected-endpoint")
     elif any(value is not None for value in (args.agent, args.decisions, args.output, args.reason)) and not args.stdin:
         parser.error("--agent, --decisions, --output and --reason belong to the agent commands")
-    if args.from_review_page and args.command != "apply" and not args.worker:
-        parser.error("--from-review-page belongs to apply")
     if args.stdin:
         if args.command or args.request_file or any(value is not None for value in (args.project, args.file, args.label, args.manifest)):
             parser.error("choose --stdin or a file authoring command")
@@ -575,8 +577,6 @@ def main(argv=None):
             raise ValueError("component variants request exceeds byte limit")
         if not args.worker:
             worker_args = ["--file-command", args.command] if args.command else []
-            if args.from_review_page:
-                worker_args.append("--from-review-page")
             if args.html is not None:
                 worker_args += ["--html", str(args.html.resolve())]
             if args.connected_endpoint is not None:
@@ -596,11 +596,12 @@ def main(argv=None):
             given = payload
             request_file = payload.get("requestFile") if args.file_command else None
             if args.file_command:
-                payload = file_request(payload, args.file_command, from_review_page=args.from_review_page)
+                payload = file_request(payload, args.file_command)
             else:
                 # A plain decide request records a person's decision: not from an agent session.
-                from ctm_variants.agent import refuse_person_request
-                refuse_person_request(payload, os.environ)
+                if not person_click():
+                    from ctm_variants.agent import refuse_person_request
+                    refuse_person_request(payload, os.environ)
             if args.file_command in AGENT_COMMANDS:
                 from ctm_variants import agent
                 if given.get("outputFile"):
