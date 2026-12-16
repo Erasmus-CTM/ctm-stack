@@ -589,6 +589,6 @@
     renderPolicySummaries();
   }
 
-  Object.assign(F, { loadAnthropic, attach, openSettings, settingsButton, buildSettings, loadConfig, saveConfig, getClient, getGenerationClient, initActivity, initialize, renderPolicySummaries, locales: locale });
+  Object.assign(F, { configKey, capabilityKey, loadAnthropic, attach, openSettings, settingsButton, buildSettings, loadConfig, saveConfig, getClient, getGenerationClient, initActivity, initialize, renderPolicySummaries, locales: locale });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize); else initialize();
 })(globalThis);
