@@ -49,6 +49,7 @@ def run(project,output,engine='chromium',executable=None):
                 answer(card,selected(card)['plan']['teachers']['ans']['source'])
                 identity=payload(card)['backend']['question']['native']['pythonIdentity']
                 assert identity['browserSympyVersion']==identity['sympyVersion']
+                assert set(identity)=={'baseWheelSha256','sympyVersion','browserSympyVersion'},identity
                 report['pythonIdentity']=identity
                 report['checks'].append('loaded Pyodide SymPy version matches the compiled host/browser identity')
                 assert '<plain Python feedback> QMCHAR' in card.inner_text()
