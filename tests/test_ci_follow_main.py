@@ -98,6 +98,10 @@ def test_a_deploy_of_an_older_commit_is_skipped():
     steps = deploy['steps']
     first = steps[0]
     assert 'git ls-remote' in first['run'] and 'refs/heads/main' in first['run'] and 'GITHUB_SHA' in first['run']
+    # a head that cannot be read fails the job; it must not look like "main moved on"
+    run = first['run']
+    assert 'test -n "$head" || { echo "::error::could not read the head of main"; exit 1; }' in run
+    assert run.index('test -n "$head"') < run.index('if [ "$head" = "$GITHUB_SHA" ]')
     assert 'secrets' not in first['run'] and 'token' not in first['run'].lower()
     for step in steps[1:]:
         assert step['if'] == "steps.head.outputs.current == 'true'", step['name']
