@@ -54,14 +54,18 @@ def _publish_job():
 def test_only_a_run_for_main_can_publish():
     workflow, publish = _publish_job()
     condition = publish['if']
-    assert "github.ref == 'refs/heads/main'" in condition
-    assert "github.event_name == 'push'" in condition
+    assert condition.startswith("github.event_name == 'push' && github.ref == 'refs/heads/main'"), condition
+    assert '||' not in condition
     assert 'pull_request' not in condition and 'head_ref' not in condition and 'feature/' not in condition
-    # contents: write is granted to the publish job only
+    # contents: write is granted to the publish job only, and every permissions entry is a mapping
+    # (a word such as write-all would grant everything)
     assert workflow['permissions'] == {'contents': 'read'}
     for name, job in workflow['jobs'].items():
+        if 'permissions' in job:
+            assert isinstance(job['permissions'], dict), name
         if name != 'publish':
-            assert 'contents' not in job.get('permissions', {}) or job['permissions']['contents'] == 'read', name
+            assert job.get('permissions', {}).get('contents', 'read') == 'read', name
+    assert publish['permissions'] == {'contents': 'write'}
 
 
 def test_the_site_is_published_whole_at_the_root_and_no_branch_folder_is_kept():
