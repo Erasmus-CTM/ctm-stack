@@ -66,14 +66,14 @@
   }
   // Requests superseded while queued never reach a backend. Loading and waiting
   // in this queue do not consume the calculation clock.
-  function evaluate(card, payload, onSlow) {
+  function evaluate(card, payload, onSlow, retry) {
     var state = backendFor(card), key = card.dataset.stackId + ':' + payload.type;
     return new Promise(function (resolve, reject) {
       state.queue = state.queue.filter(function (item) {
         if (item.key !== key) return true;
         item.resolve({superseded: true}); return false;
       });
-      state.queue.push({key: key, resolve: resolve, reject: reject, payload: payload, card: card, onSlow: onSlow});
+      state.queue.push({key: key, resolve: resolve, reject: reject, payload: payload, card: card, onSlow: onSlow, retry: retry});
       pump(state);
     });
   }
@@ -81,8 +81,11 @@
     if (state.active) return;
     state.active = true;
     while (state.queue.length) {
-      var job = state.queue.shift(), slowTimer, ceiling, cancelSlow, stopping, stopped = false, stopResult;
+      let job = state.queue.shift(), slowTimer, ceiling, cancelSlow, stopping, stopped = false, stopResult, restarting;
       try {
+        // A restart affects every card using this backend. Wait for the
+        // active calculation to finish before restarting for this job.
+        if (job.retry) await state.restart('Retry');
         var adapter = await state.start();
         // Backends may need a fresh question/variant heap. Its loading time
         // belongs before the calculation/Stop clock, just like initial start.
@@ -100,7 +103,7 @@
         var linesCheck = job.payload.type === 'validate' && !!job.card.querySelector('.stack-equiv');
         var limit = new Promise(function (_, reject) {
           ceiling = setTimeout(function () {
-            state.restart('Calculation ceiling').catch(function () {});
+            restarting = state.restart('Calculation ceiling').catch(function () {});
             reject({kind: 'runtime', code: 'stack-timeout', message: t(job.card, 'calculationTimeout'), restarted: true, tooLarge: linesCheck});
           }, linesCheck ? 30000 : Math.max(120000, ms * 6));
         });
@@ -123,6 +126,7 @@
         job.reject(error);
       } finally {
         clearTimeout(slowTimer); clearTimeout(ceiling); if (cancelSlow) cancelSlow();
+        if (restarting) await restarting;
       }
     }
     state.active = false;
@@ -1553,11 +1557,11 @@
     // The number of actions that are running. A key pressed while one runs is ignored (see keyAction), so a quick second press never starts a
     // second action over the first or replaces the grade with a validation. A click is not ignored: a newer click supersedes an older one.
     var running = 0;
-    async function act(type, button) {
+    async function act(type, button, retrying) {
       running++;
-      try { await runAction(type, button); } finally { running--; }
+      try { await runAction(type, button, retrying); } finally { running--; }
     }
-    async function runAction(type, button) {
+    async function runAction(type, button, retrying) {
       var resultBox = card.querySelector('.stack-result');
       // A graph's last change must be in its input before the answers are read.
       if (card.querySelector('.stack-jsxgraph')) {
@@ -1592,7 +1596,7 @@
           button.addEventListener('click', function () { button.disabled = true; stop(); });
           card.querySelector('.stack-actions').appendChild(button);
           return function () { button.remove(); };
-        });
+        }, retrying);
         if (result && result.superseded) return;
         if (generation !== version || JSON.stringify(readAnswers()) !== snapshot) return;
         if (native(card) && result.inputs && type !== 'tests') {
@@ -1641,7 +1645,7 @@
               var retry = node('button', 'stack-retry', t(card, 'retryButton')); retry.type = 'button';
               retry.addEventListener('click', async function () {
                 retry.disabled = true;
-                try { await backendFor(card).restart('Retry'); await act(type, button); }
+                try { await act(type, button, true); }
                 catch (reason) { message(resultBox, t(card, 'errorCheck', {reason: reason.message || String(reason)}), 'error'); }
               }); resultBox.appendChild(retry);
             }

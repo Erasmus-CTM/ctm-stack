@@ -341,3 +341,85 @@ def test_reset_invalidates_the_saved_grade_without_changing_variant():
             assert card.locator('.stack-answer').input_value() == ''
         finally:
             browser.close()
+
+
+def retry_card(name):
+    field='<input class="stack-answer" data-name="a">'
+    validation='<span class="stack-validation" data-name="a"></span>'
+    html=field+validation
+    places=[dict(start=0,end=len(field),kind='input',name='a'),dict(start=len(field),end=len(html),kind='validation',name='a')]
+    payload={'version':2,'id':name,'common':{'inputs':[{'name':'a'}],'qtests':[],'checker':None},
+             'backend':{'id':'sympy','question':{'name':name}},'review':False,
+             'variants':[{'n':1,'id':'seed=1','hash':'0123456789abcdef','plan':{'id':name},
+                          'display':{'question_html':html,'question_places':places}}]}
+    return f'''<section class="ctm-stack" data-stack-id="{name}" data-backend="sympy" data-lang="en" data-stop-after="20">
+      <div class="stack-prompt">{html}</div><div class="stack-actions">
+      <button class="stack-validate">Validate</button><button class="stack-check" disabled>Check</button></div>
+      <div class="stack-result"></div><script type="application/json" class="ctm-stack-data">{json.dumps(payload)}</script></section>'''
+
+
+def test_retry_waits_for_the_other_cards_grade():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            p=browser.new_page(service_workers='block')
+            p.set_default_timeout(5000)
+            errors=[]
+            p.on('pageerror',lambda error:errors.append(str(error)))
+            p.set_content('''<script type="application/json" class="ctm-stack-backend" data-backend="sympy">
+             {"id":"sympy","version":"test","adapter":"backends/sympy.js","requires":{"isolation":false}}</script>'''+retry_card('one')+retry_card('two'))
+            for f in ('ctm-locale.js','common.js','ctm-stack.js'):
+                p.add_script_tag(path=str(ctm_parts.CTM_LIBS/'locales'/f))
+            p.add_script_tag(path=str(ROOT/'_extensions/ctm-stack/backends/sympy.js'))
+            p.evaluate("""() => {
+              const jax={name:'TeX',preFilters:{add(){}},postFilters:{add(){}},
+                 parseOptions:{handlers:{map:new Map()},options:{},packageData:new Map(),tags:{}}};
+              window.MathJax={version:'3.2.2',startup:{promise:Promise.resolve(),document:{inputJax:[jax]}},
+                typesetPromise:async()=>{},typesetClear:()=>{}};
+              window.seen=[];window.CTMCheckersStack={};
+              window.CTMWorker={start:async opts=>({
+                loadPackage:async()=>{},terminate(){},
+                restart(reason){
+                  seen.push('restart');
+                  if(this.cancel)this.cancel();
+                  const ready=CTMWorker.start(opts);
+                  opts.onRestart(ready);
+                  return ready;
+                }
+              })};
+              window.MathExerciseRuntime={loadTimeout:5000,loadScript:async()=>{},ensureCheckers:async()=>{},
+                callCheckers:async(py,op,payload)=>{
+                  const id=payload.question.name;
+                  seen.push(id+' '+op);
+                  if(id==='one'&&seen.length===1)throw new Error('transient failure');
+                  if(id==='two'&&op==='stack.grade'){
+                    await new Promise((resolve,reject)=>{
+                      py.cancel=()=>reject(new Error('another card restarted this worker'));
+                      window.complete=()=>{py.cancel=null;seen.push('two finished');resolve();};
+                    });
+                  }
+                  return {ok:true,result:{status:op==='stack.grade'?'graded':'valid',score:1,
+                    inputs:{a:{valid:true,latex:payload.answers.a}},prts:{}}};
+                }};
+            }""")
+            p.route('https://ctm.test/ctm-stack.js',lambda r:r.fulfill(content_type='application/javascript',body=(ROOT/'_extensions/ctm-stack/ctm-stack.js').read_text()))
+            p.add_script_tag(url='https://ctm.test/ctm-stack.js')
+            a,b=[p.locator('.ctm-stack').nth(i) for i in range(2)]
+            a.locator('.stack-answer').fill('1')
+            a.locator('.stack-validate').click()
+            a.locator('.stack-result[data-state=error]').wait_for()
+            b.locator('.stack-answer').fill('2')
+            b.locator('.stack-validate').click()
+            b.locator('.stack-result[data-state=valid]').wait_for()
+            b.locator('.stack-check').click()
+            p.wait_for_function('!!window.complete')
+            a.locator('.stack-retry').click()
+            p.evaluate('complete()')
+            a.locator('.stack-result[data-state=valid]').wait_for()
+            data=p.evaluate("""()=>({seen,cards:[...document.querySelectorAll('.stack-result')].map(el=>[el.dataset.state,el.textContent])})""")
+            assert not errors, errors
+            assert data['cards'][1][0]=='correct', data
+            assert data['seen'].count('two stack.grade')==1
+            assert data['seen'].index('two finished')<data['seen'].index('one stack.validate',1)
+        finally:
+            browser.close()

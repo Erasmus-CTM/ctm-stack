@@ -38,6 +38,36 @@ approved variant", followed by the setting to choose). A move to Maxima is
 one-way: its variants are generated and reviewed again.
 :::
 
+### Moving an older stack-sympy course
+
+Work on a copy of the course first. Keep the original XML, question files,
+variant history and a few graded examples for comparison.
+
+1. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
+   existing project settings and add the following under the same top-level
+   `stack` key.
+
+   ```yaml
+   stack:
+     cas: sympy
+   ```
+
+2. Use the `ctm-assessment` filter. Keep each card's XML file and exact
+   question name. Give each distinct question a stable project-wide label,
+   such as `week3-product`. Keep existing labels wherever possible.
+3. Remove `seed:`. A `variants:` count requests a batch of proposals.
+   It does not select the old seed. Compare the actual numbers, wording,
+   correct answers, partial credit and feedback with the original course.
+4. Replace `python-checkers:` using the [Python answer test guide](python-checker-api.qmd).
+   A built-in matrix predicate can live in the XML. For a custom rule, use
+   `checker:` with `check(response, symbols)`. Renaming the setting alone
+   does not convert a checker.
+5. Follow the generation and review steps below. Try a correct answer, a
+   common mistake and a partially correct answer where applicable.
+   Keep the course's approval policy. Publish only after the required
+   approvals are current. If you change to Maxima, repeat the comparison and
+   review for that engine before replacing the old site.
+
 Add the question filter to `_quarto.yml`:
 
 ```yaml
