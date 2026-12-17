@@ -285,3 +285,59 @@ def test_real_store_variant_rotation_confirmation_restore_and_changed_content():
             card.locator('.stack-new-variant').click()
             assert card.locator('.stack-withdrawn').count()==0
         finally:browser.close()
+
+
+def test_graph_sync_failure_does_not_grade_previous_input():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            mount(page, store=True)
+            page.locator('.stack-answer').fill('x+1')
+            page.locator('.stack-validate').click()
+            page.locator('.stack-result[data-state=valid]').wait_for()
+            page.evaluate("""() => {
+                const graph = document.createElement('div');
+                graph.className = 'stack-jsxgraph';
+                document.querySelector('.stack-prompt').append(graph);
+                window.CTMStackBoards = {flush: async () => false};
+            }""")
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=error]').wait_for()
+            assert page.evaluate('probe.requests.length') == 1
+            assert page.evaluate('probe.results') == []
+            page.evaluate('CTMStackBoards.flush = async () => true')
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=correct]').wait_for()
+            assert page.evaluate('probe.requests.length') == 2
+        finally:
+            browser.close()
+
+
+def test_reset_invalidates_the_saved_grade_without_changing_variant():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            page.route('https://ctm.test/', lambda route: route.fulfill(body='<html></html>', content_type='text/html'))
+            page.goto('https://ctm.test/')
+            mount(page, store='real', variants=3)
+            card = page.locator('.ctm-stack')
+            variant = card.get_attribute('data-stack-variant-id')
+            card.locator('.stack-answer').fill('x+1')
+            card.locator('.stack-validate').click()
+            card.locator('.stack-result[data-state=valid]').wait_for()
+            card.locator('.stack-check').click()
+            card.locator('.stack-result[data-state=correct]').wait_for()
+            record = "() => Object.values(localStorage).map(s => {try{return JSON.parse(s)}catch(e){return null}}).find(r => r && r.component === 'ctm-stack' && r.inputs)"
+            assert page.evaluate(record)['result']['score'] == 1
+            card.locator('.stack-reset').click()
+            assert card.locator('.stack-answer').input_value() == ''
+            saved = page.evaluate(record)
+            assert saved is None or 'result' not in saved
+            page.goto('https://ctm.test/')
+            mount(page, store='real', variants=3)
+            assert card.get_attribute('data-stack-variant-id') == variant
+            assert card.locator('.stack-answer').input_value() == ''
+        finally:
+            browser.close()
