@@ -470,7 +470,7 @@ def strict_site(project: Path, level: str, tmp_path: Path) -> Path:
 def strict_render(site: Path) -> subprocess.CompletedProcess:
     env = dict(ctm_parts.render_env())
     env.pop("CTM_VARIANTS", None)
-    return subprocess.run([os.environ.get("QUARTO", "quarto"), "render", "test.qmd", "--log-level", "debug"], cwd=site, env=env, capture_output=True, text=True, timeout=300)
+    return subprocess.run([os.environ.get("QUARTO", "quarto"), "render", "test.qmd"], cwd=site, env=env, capture_output=True, text=True, timeout=300)
 
 
 @needs_libs_agent

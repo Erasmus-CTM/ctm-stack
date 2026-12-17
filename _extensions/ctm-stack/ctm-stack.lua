@@ -199,9 +199,9 @@ local function render(block)
   if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end
   if cas == 'maxima' and resolved.nativeFiles then fileResources(resolved.nativeFiles) end
   for _,warning in ipairs(resolved.warnings or {}) do quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. warning) end
-  -- Notes are information only (at `approval: agent`, that some variants were approved by an agent only: the level was chosen on purpose),
+  -- Notes are information only, always shown (at `approval: agent`, that some variants were approved by an agent only: the level was chosen on purpose),
   -- so a strict build does not stop on them. An older ctm-checkers has no notes.
-  for _,note in ipairs(resolved.notes or {}) do quarto.log.info('ctm-stack: ' .. opts.label .. ': ' .. note) end
+  for _,note in ipairs(resolved.notes or {}) do quarto.log.output('ctm-stack: ' .. opts.label .. ': ' .. note) end
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
