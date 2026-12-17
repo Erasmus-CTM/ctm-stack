@@ -151,6 +151,46 @@ def test_browser_python_checker_source_parity_feedback_and_card_isolation(browse
             browser.close()
 
 
+def test_browser_ctrl_enter_does_what_enter_does_from_every_answer_input(browser_site):
+    """Enter checks from a one-line input; Ctrl+Enter and Cmd+Enter do the same from any answer input, once."""
+    with serve(browser_site) as url, sync_playwright() as pw:
+        options = {"headless": True}
+        if os.getenv("CTM_STACK_BROWSER", "chromium") == "chromium" and os.environ.get("STACK_SYMPY_CHROMIUM"):
+            options["executable_path"] = os.environ["STACK_SYMPY_CHROMIUM"]
+        browser = getattr(pw, os.getenv('CTM_STACK_BROWSER', 'chromium')).launch(**options)
+        try:
+            page = browser.new_page(service_workers="block")
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(url + "/custom.html", wait_until="domcontentloaded")
+            card = page.locator('[data-stack-id="custom-multiple"]')
+            divisor = int(card_data(card)['variants'][0]['env']['d'])
+            answer = card.locator('.stack-answer')
+            answer.fill(str(divisor * 3))
+            answer.focus()
+            assert answer.get_attribute('aria-keyshortcuts') == 'Enter Control+Enter Meta+Enter'
+            # The first press checks the syntax (Check is not yet enabled), the second grades: one action per press.
+            page.keyboard.press('Control+Enter')
+            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
+            page.keyboard.press('Control+Enter')
+            card.locator('.stack-result[data-state="correct"]').wait_for(timeout=180000)
+            # A text area and a choice keep Enter for themselves; Ctrl+Enter and Cmd+Enter act, before the input sees the key.
+            seen = page.evaluate("""() => {
+              const card = document.querySelector('[data-stack-id="custom-multiple"]');
+              const area = document.createElement('textarea');
+              area.className = 'stack-answer'; card.querySelector('.stack-prompt').append(area);
+              area.focus();
+              const press = init => { const e = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true, ...init}); area.dispatchEvent(e); return e.defaultPrevented; };
+              const result = {area: area.getAttribute('aria-keyshortcuts'), enter: press({}), shiftEnter: press({shiftKey: true}), ctrl: press({ctrlKey: true}), meta: press({metaKey: true}), alt: press({ctrlKey: true, altKey: true})};
+              area.remove();
+              return result;
+            }""")
+            assert seen == {'area': 'Control+Enter Meta+Enter', 'enter': False, 'shiftEnter': False, 'ctrl': True, 'meta': True, 'alt': False}, seen
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
 def test_browser_python_basis_and_ordinary_matrix_questions(browser_site):
     """Actual bundled Python tests, alternate bases, colors and stale state."""
     with serve(browser_site) as url, sync_playwright() as pw:

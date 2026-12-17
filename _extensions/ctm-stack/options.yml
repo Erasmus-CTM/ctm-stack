@@ -11,7 +11,7 @@ options:
   - key: label
     where: cell
     type: string
-    description: A name for the card that is unique on the page. Variants, saved answers and feedback policies are kept under it.
+    description: A name for the card, different from the label of every other STACK card and generated math exercise in the project. Variants, saved answers and feedback policies are kept under it.
     example: "label: expand-product"
   - key: file
     where: cell
@@ -59,9 +59,9 @@ options:
   - key: validation
     where: cell
     type: choice
-    values: [instant, button]
-    default: instant
-    description: Whether answers are validated while students type or when they press Validate. At present the button is always used.
+    values: [button, instant]
+    default: button
+    description: Answers are validated when a student presses the Validate button. This is the only behaviour. The value instant is accepted but reserved for later, and it changes nothing today.
     example: "validation: button"
   - key: save
     where: cell
@@ -136,9 +136,9 @@ options:
     where: settings
     section: stack
     type: choice
-    values: [instant, button]
-    default: instant
-    description: Whether answers are validated while students type or when they press Validate. At present the button is always used.
+    values: [button, instant]
+    default: button
+    description: Answers are validated when a student presses the Validate button. This is the only behaviour. The value instant is accepted but reserved for later, and it changes nothing today.
     example: "validation: button"
   - key: feedback
     where: settings
