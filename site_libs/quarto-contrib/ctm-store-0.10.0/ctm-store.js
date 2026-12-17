@@ -228,6 +228,9 @@
       record.seen = Array.from(new Set([].concat(entry.options.seen ? entry.options.seen() : previous && previous.seen || [],
         variant ? [variant.n] : ['proposal:' + pending.id])));
     } else record.source = entry.options.source;
+    if (entry.grader && entry.options.component === 'math-exercise' && Array.isArray(inputs.generated)) {
+      record.practiceGrader = entry.grader;
+    }
     if (entry.lastResult) record.result = entry.lastResult;
     var serialized;
     try { serialized = JSON.stringify(record); } catch (error) { return false; }
@@ -253,9 +256,21 @@
     entry.runtimeExplicit = !!explicitRuntime;
     entry.runtimeId = explicitRuntime || options.id;
     var declared = (config.exercises || []).find(function (item) { return item.runtimeId && item.runtimeId === entry.runtimeId; });
+    var grader = entry.grader = declared && declared.grader;
     if (declared) entry.id = declared.id || '';
     entries.forEach(function (other) { if (entry.id && other.id === entry.id) entry.duplicate = other.duplicate = true; });
     entries.push(entry);
+    // Practice answers have their own marks inside the input snapshot.
+    // Remove old verdicts before any adapter sees or re-saves that snapshot.
+    function practice(record) {
+      if (grader && options.component === 'math-exercise' && record.practiceGrader !== grader &&
+          Array.isArray(record.inputs.generated)) {
+        record.inputs.generated.forEach(function (child) {
+          if (child && typeof child === 'object') child.result = null;
+        });
+      }
+      return record;
+    }
     function restore() {
       cancel(entry);
       if (!writable(entry)) return {state: 'disabled'};
@@ -274,6 +289,7 @@
         });
       }
       if (!valid(record, options.component)) return {state: 'empty'};
+      practice(record);
       entry.lastResult = record.result || null; entry.lastChecked = entry.lastResult;
       var state = 'restored', selected = null;
       if (record.variant || record.proposal) {
@@ -289,8 +305,10 @@
           state = selected ? 'changed' : 'withdrawn';
         }
       } else if (current(entry) || record.source !== options.source) state = 'changed';
-      entry.outdated = state !== 'restored';
-      if (entry.outdated) entry.lastResult = null;
+      // Keep the original grade and its revision together for history,
+      // even when a variant choice or a page flush writes the answer again.
+      entry.outdated = state !== 'restored' || !!(record.result && grader && record.result.grader !== grader);
+      if (state !== 'restored') entry.lastResult = null;
       var outcome = {state: state, record: clone(record), variant: selected || null, outdated: entry.outdated};
       if (state === 'restored') options.write(clone(record.inputs), outcome);
       emit('ctm:store-restore', {component: options.component, id: entry.id, runtimeId: entry.runtimeId, state: state, answered: options.hasAnswer ? !!options.hasAnswer(record.inputs) : hasAnswer(record.inputs), result: record.result || null, outdated: outcome.outdated});
@@ -319,6 +337,7 @@
       if (detail.status !== 'invalid') {
         entry.outdated = false;
         entry.lastResult = {score: detail.score, status: detail.status, at: new Date().toISOString()};
+        if (grader) entry.lastResult.grader = grader;
         entry.lastChecked = entry.lastResult;
       }
       save(entry, options.read());
@@ -348,7 +367,7 @@
       if (!entry.id || entry.duplicate) return null;
       var kind = writable(entry) ? 'localStorage' : 'sessionStorage';
       var record = parse(storage(kind, 'get', key(entry.id)));
-      return valid(record, options.component) && (record.variant || record.proposal) ? clone(record) : null;
+      return valid(record, options.component) && (record.variant || record.proposal) ? clone(practice(record)) : null;
     }
     function choice(state) {
       if (!entry.id || entry.duplicate) return false;
@@ -380,6 +399,7 @@
       if (isProposal) record.proposal = {id: pending.id, hash: pending.hash};
       if (kind === 'localStorage' && valid(previous, options.component) && sameIdentity) {
         record.inputs = previous.inputs;
+        if (previous.practiceGrader) record.practiceGrader = previous.practiceGrader;
         if (previous.result) record.result = previous.result;
       }
       return storage(kind, 'set', name, JSON.stringify(record));
