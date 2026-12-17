@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **An approval covers the variables a custom Python checker can read.** A Maxima question with a custom checker and variables needs a fresh review, even if the question looks unchanged. Check which answers earn full and partial marks before approving it again.
+
 - **Retry waits for a check on another card.** When two cards share a backend, retrying one card now lets the other finish before restarting the backend. The author guide also explains how to migrate earlier stack-sympy questions.
 
 - **The pages describe the basis feedback without colour** (documentation and a browser test, no change to the extension). The STACK `basis` check of ctm-checkers now names the columns or rows in words ("Column 2 is not in the null space", "Columns 1 and 2 belong to the null space, but together they are linearly dependent") and no longer speaks of red, yellow or green. `examples.qmd` and `docs/matrix-input.qmd` describe the sentences and the ✓ / ≈ / ✗ symbols under each column instead of colours. `tests/browser.py` asserts the new sentences. Needs the ctm-checkers with this wording (its pull request #76).
