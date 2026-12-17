@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The pages describe the basis feedback without colour** (documentation and a browser test, no change to the extension). The STACK `basis` check of ctm-checkers now names the columns or rows in words ("Column 2 is not in the null space", "Columns 1 and 2 belong to the null space, but together they are linearly dependent") and no longer speaks of red, yellow or green. `examples.qmd` and `docs/matrix-input.qmd` describe the sentences and the ✓ / ≈ / ✗ symbols under each column instead of colours. `tests/browser.py` asserts the new sentences. Needs the ctm-checkers with this wording (its pull request #76).
+
 - **At `approval: agent`, "approved by an agent only" is a note, not a warning.** The level is chosen on purpose, so the message
   "N of N published variants were approved by an agent only" is now shown as a note (an ordinary output line, always visible), and a strict build (`ctm-assessment: strict: true`)
   no longer stops on it. At `optional` the warnings are unchanged, and a strict build still stops on them. `ctm-stack.lua` shows the `notes` that

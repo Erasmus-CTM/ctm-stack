@@ -183,7 +183,7 @@ def test_browser_python_basis_and_ordinary_matrix_questions(browser_site):
             fill([-2, 1, 0])  # independent but incomplete
             check("retry")
             assert host.locator("input.math-input-ok").count() == 3
-            assert "span" in card.locator(".stack-feedback").inner_text()
+            assert "Column 1 is valid and independent" in card.locator(".stack-feedback").inner_text()
             assert "%" not in card.locator(".stack-verdict").inner_text()
             host.locator('[data-dynamic-action="add-col"]').click()
             assert host.locator("input.math-input-ok").count() == 0
@@ -191,10 +191,12 @@ def test_browser_python_basis_and_ordinary_matrix_questions(browser_site):
             fill([-2, -4, 1, 2, 0, 0])
             check("retry")
             assert host.locator("input.math-input-dependent").count() == 6
+            assert "Columns 1 and 2 belong to the null space, but together they are linearly dependent" in card.locator(".stack-feedback").inner_text()
             fill([-2, 1, 1, 0, 0, 0])
             check("retry")
             assert host.locator("input.math-input-ok").count() == 3
             assert host.locator("input.math-input-wrong").count() == 3
+            assert "Column 2 is not in the null space" in card.locator(".stack-feedback").inner_text()
             fill([-5, -1, 1, -1, 1, 1])  # a different, mixed basis
             check("correct")
             assert host.locator("input.math-input-ok").count() == 6
