@@ -390,6 +390,45 @@ def serve(directory: Path):
         server.server_close()
 
 
+def test_browser_matrix_cell_names_and_status_texts_follow_the_page_language(browser_site):
+    """The matrix editor of a card gets the translated cell name and status texts (no grading, so no Python)."""
+    expected = {
+        "matrices": {"cell": "{name}, row {r}, column {c}", "second": "Column 2: depends on the others",
+                     "legend": "\u2713 correct \u00B7 \u2248 depends on the others", "row": "Row 1: not correct"},
+        "matrices-nb": {"cell": "{name}, rad {r}, kolonne {c}", "second": "Kolonne 2: er avhengig av de andre",
+                        "legend": "\u2713 riktig \u00B7 \u2248 er avhengig av de andre", "row": "Rad 1: ikke riktig"},
+    }
+    with serve(browser_site) as url, sync_playwright() as pw:
+        options = {"headless": True}
+        if os.getenv("CTM_STACK_BROWSER", "chromium") == "chromium" and os.environ.get("STACK_SYMPY_CHROMIUM"):
+            options["executable_path"] = os.environ["STACK_SYMPY_CHROMIUM"]
+        browser = getattr(pw, os.getenv('CTM_STACK_BROWSER', 'chromium')).launch(**options)
+        try:
+            for stem, texts in expected.items():
+                page = browser.new_page(service_workers="block")
+                page.goto(f"{url}/{stem}.html", wait_until="domcontentloaded")
+                card = page.locator('[data-stack-id="bounded-matrices"]')
+                host = card.locator('.stack-matrix')
+                cells = host.locator('input[data-matrix-row]')
+                cells.first.wait_for(timeout=60000)
+                assert cells.count() == 4
+                name = cells.first.get_attribute('data-dynamic-matrix-name')
+                got = [cell.get_attribute('aria-label') for cell in cells.all()]
+                assert got == [texts["cell"].format(name=name, r=r, c=c) for r in (1, 2) for c in (1, 2)], (stem, got)
+                host.evaluate("el => el.matrixInput.setState({columns: ['correct', 'dependent']})")
+                described = cells.nth(1).evaluate(
+                    "el => el.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent)")
+                assert described == [texts["second"]], (stem, described)
+                assert host.locator('.math-mat-legend').inner_text() == texts["legend"], stem
+                host.evaluate("el => el.matrixInput.setState({rows: ['incorrect', 'correct']})")
+                described = cells.nth(0).evaluate(
+                    "el => el.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent)")
+                assert described == [texts["row"]], (stem, described)
+                page.close()
+        finally:
+            browser.close()
+
+
 def test_browser_published_pages_mount_cards():
     """Smoke-test the real website without fixing its copy or example order."""
     site = render_site()
