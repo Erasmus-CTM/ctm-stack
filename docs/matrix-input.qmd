@@ -37,7 +37,7 @@ dimensions. For a fixed-size task, the model answer determines the editor's
 shape. The supplied `basis` and `matrix_property` functions require exact
 rational entries (integers or fractions); a custom `PythonChecker` function
 can choose another domain within the input limits. Set any partial credit in
-the response trees; neither correct cells nor green basis vectors earn marks
+the response trees; neither correct cells nor the status of a basis vector earn marks
 by themselves.
 
 ### What learners see
@@ -49,8 +49,12 @@ answer** stays off until the answer is validated. Empty cells are invalid.
 The editor retains typed forms such as `x+x` or `1/2`; resizing keeps cells
 that still fit and leaves new cells blank. Editing, resizing, resetting or
 switching variants clears an earlier result and requires validation again.
-After a basis check, vector colors explain membership and dependence,
-but the response tree still determines the score.
+After a basis check, the feedback names the columns or rows it means in
+words ("Column 2 is not in the null space"), and a symbol under each column
+(beside each row for a row space) shows its status: ✓ valid and independent,
+≈ in the space but dependent on the others, ✗ zero or outside the space. A
+text for screen readers goes with each symbol, so no colour is needed. The
+response tree still determines the score.
 
 ## For developers
 

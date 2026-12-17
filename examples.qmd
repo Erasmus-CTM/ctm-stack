@@ -298,12 +298,15 @@ original matrix $C$ to define the target space.
 
 [Download XML](questions/course-c-nullspace.xml)
 
-For both basis questions, **green** marks a nonzero vector in the target space
-when the valid submitted vectors are independent. A green family can still be
-incomplete. **Yellow** marks every member of a dependent valid family;
-**red** marks a zero vector or one outside the space. The whole answer earns
-credit only when it is a complete basis. Colors explain the result but do not
-award partial marks. Editing or resizing clears them.
+For both basis questions, the feedback names the columns it means in words,
+for example "Column 2 is not in the null space" or "Columns 1 and 2 belong to
+the null space, but together they are linearly dependent". A zero vector is
+told apart from a vector outside the space. Under each column a symbol shows
+its status: ✓ valid and independent so far, ≈ in the space but dependent on
+the others, ✗ zero or outside the space. The symbols come with a text for
+screen readers, so no colour is needed to read them. The whole answer earns
+credit only when it is a complete basis; the symbols and the sentences explain
+the result but do not award partial marks. Editing or resizing clears them.
 
 Read [how to author a basis question](docs/python-checker-api.qmd#basis-questions-use-the-matrix-in-the-question)
 or [configure its matrix input](docs/matrix-input.qmd).
