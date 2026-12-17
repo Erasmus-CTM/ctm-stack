@@ -112,6 +112,11 @@ ctm-assessment:
 | `agent` | Variants that a person or an AI agent approved. |
 | `optional` | Approved variants, and variants that nobody has decided yet. A rejected variant never publishes. |
 
+At `agent` the build tells you how many of the published variants only an agent approved. That is a
+note, not a warning, because you chose the level: a strict build (`ctm-assessment: strict: true`)
+does not stop on it. At `optional` the build still warns about variants nobody has decided, and a
+strict build stops.
+
 Every decision records who made it. An agent's decision is stored with the agent's name and a
 reason, and the review page marks it, so that a person can see it and override it. At `required`
 an agent's decisions are recorded but do not publish: a person still has to approve them. A change

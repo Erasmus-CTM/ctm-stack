@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **At `approval: agent`, "approved by an agent only" is a note, not a warning.** The level is chosen on purpose, so the message
+  "N of N published variants were approved by an agent only" is now logged as information, and a strict build (`ctm-assessment: strict: true`)
+  no longer stops on it. At `optional` the warnings are unchanged, and a strict build still stops on them. `ctm-stack.lua` logs the `notes` that
+  ctm-checkers returns with the card; with an older ctm-checkers that has none, the message stays a warning. Needs the ctm-checkers that returns notes.
+  Docs: "Who may approve the variants" in `docs/authoring.qmd`. Tests: `tests/test_agent_approval.py` (a strict render passes at `agent` and stops at `optional`).
+
 - **The README links to the new documentation site** (documentation only, no change to the code). The README points to the new documentation (draft).
 - **An AI agent can review generated variants, and a page can accept its approvals.** A new publish level, `ctm-assessment: variants: approval: agent`, beside `required` (the default: only a person's approval counts) and `optional`. Every decision records who made it. An agent's decision is stored with the agent's name and a reason, the review page marks it, and a person can override it: a person's decision on a variant always wins, and an agent cannot change it. At `required`, an agent's decisions are recorded but do not publish.
   - **Commands for the agent** (no API key in the build; the agent runs them): `question-variants.py agent-export` writes the proposals as JSON (values, model answer, question text, feedback, test results, earlier decisions, and the template with the XML's question variables); `agent-decide --agent NAME --decisions FILE` records approvals and rejections, each with a reason, as one change that is refused as a whole if any decision is invalid or the history changed meanwhile; `agent-approve-again --agent NAME` approves again the changed variants whose model answers are unchanged and whose tests pass, as the agent's. `variants-review.py` has the same steps as `--agent-export FILE`, `--agent NAME --decisions FILE` and `--agent NAME --approve-again`. `--help` of both explains the steps, the decisions file and what to judge, so that an agent needs no other document. The commands resolve the records from the current source themselves and take no request file.

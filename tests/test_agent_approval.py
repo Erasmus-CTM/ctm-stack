@@ -458,6 +458,48 @@ def test_a_page_at_the_agent_level_builds_with_the_agents_variants(reviewed, tmp
     assert refused.returncode != 0 and "only an agent's approval" in refused.stdout + refused.stderr
 
 
+def strict_site(project: Path, level: str, tmp_path: Path) -> Path:
+    """A copy of the project built strictly (ctm-assessment: strict: true, with ctm-libs' last filter) at the given level."""
+    site = tmp_path / ("strict-" + level)
+    shutil.copytree(project, site, ignore=shutil.ignore_patterns("__pycache__"))
+    (site / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\n  - _extensions/ctm-libs/ctm-libs-end.lua\nstack:\n  cas: sympy\n"
+                                     + "ctm-assessment:\n  strict: true\n  variants:\n    approval: " + level + "\n")
+    return site
+
+
+def strict_render(site: Path) -> subprocess.CompletedProcess:
+    env = dict(ctm_parts.render_env())
+    env.pop("CTM_VARIANTS", None)
+    return subprocess.run([os.environ.get("QUARTO", "quarto"), "render", "test.qmd", "--log-level", "debug"], cwd=site, env=env, capture_output=True, text=True, timeout=300)
+
+
+@needs_libs_agent
+def test_a_strict_render_at_the_agent_level_passes_and_the_agent_only_approvals_are_a_note(tmp_path):
+    """The level was chosen on purpose: "approved by an agent only" is information, so strict: true does not stop on it."""
+    project = course(tmp_path / "agent-all")
+    generate(project)
+    proposals = export(project)
+    verdicts = {item["id"]: "approved" for item in proposals["proposals"]}
+    ok(variants(project, "agent-decide", "--agent", AGENT, "--decisions", write_decisions(project, proposals, verdicts)))
+    built = strict_render(strict_site(project, "agent", tmp_path))
+    log = built.stdout + built.stderr
+    assert built.returncode == 0, log
+    assert re.search(r"3 of 3 published variants were approved by an agent only", log), log
+    assert not re.search(r"\(W\)[^\n]*approved by an agent only", log), log
+    assert "strict: true stops the render" not in log
+
+
+@needs_libs_agent
+def test_a_strict_render_at_the_optional_level_still_stops_on_unapproved_variants(tmp_path):
+    project = course(tmp_path / "optional-none")
+    generate(project)
+    built = strict_render(strict_site(project, "optional", tmp_path))
+    log = built.stdout + built.stderr
+    assert built.returncode != 0, log
+    assert re.search(r"strict: true stops the render, because the CTM filters gave \d+ warnings?", log), log
+    assert "unapproved variants are visible" in log
+
+
 def load_review():
     spec = importlib.util.spec_from_file_location("variants_review", ROOT / "_extensions/ctm-stack/variants-review.py")
     module = importlib.util.module_from_spec(spec)
