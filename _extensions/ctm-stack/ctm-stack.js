@@ -1538,14 +1538,12 @@
     // A group of radio buttons or checkboxes reports a change on the element inside the group.
     card.addEventListener('change', function (event) { if (event.target.closest('.stack-choice[data-name]') && !event.target.matches('select')) answerChanged(event); });
     card.addEventListener('reset', function () { clear(); });
-    // One action at a time: a second press of a key (or a click) while a check is
-    // running is ignored, so it never starts a second action over the first or
-    // replaces the grade with a validation.
-    var busy = false;
+    // The number of actions that are running. A key pressed while one runs is ignored (see keyAction), so a quick second press never starts a
+    // second action over the first or replaces the grade with a validation. A click is not ignored: a newer click supersedes an older one.
+    var running = 0;
     async function act(type, button) {
-      if (busy) return;
-      busy = true;
-      try { await runAction(type, button); } finally { busy = false; }
+      running++;
+      try { await runAction(type, button); } finally { running--; }
     }
     async function runAction(type, button) {
       var resultBox = card.querySelector('.stack-result');
@@ -1755,7 +1753,7 @@
     function checkKey(event) {
       return event.key === 'Enter' && !event.altKey && !event.isComposing && event.keyCode !== 229 && !!event.target.closest && !!event.target.closest('.stack-answer');
     }
-    function keyAction() { if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate); }
+    function keyAction() { if (running > 0) return; if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate); }
     // Enter checks from a one-line input only (a text area, a choice, an equivalence reasoning line and a drag-and-drop item keep Enter for themselves).
     card.addEventListener('keydown', function (event) {
       if (!checkKey(event) || event.shiftKey || event.ctrlKey || event.metaKey || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.closest('.stack-parsons') || event.target.localName === 'textarea') return;
