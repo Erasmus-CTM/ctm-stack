@@ -1763,12 +1763,16 @@
     } else if(storeHandle && chooser && storeHandle.choice) storeHandle.choice(chooser.state());
     var nextVariant=card.querySelector('.stack-new-variant');
     if(nextVariant){
+      if(actions)actions.appendChild(nextVariant);
+      nextVariant.classList.add('ctm-version-switch');
       nextVariant.disabled=payload.variants.length<2 && !(restored && ['changed','withdrawn'].includes(restored.state));
+      nextVariant.hidden=nextVariant.disabled || catalogReview;
       nextVariant.addEventListener('click',function(){
         if(hasAnswers() && !window.confirm(t(card,'confirmNewVariant')))return;
         if(storeHandle)storeHandle.flush();
         chooser.next();selectedIndex=payload.variants.indexOf(chooser.current());renderVariant();
         var old=card.querySelector('.stack-withdrawn');if(old)old.remove();
+        if(payload.variants.length<2)nextVariant.hidden=nextVariant.disabled=true;
         if(storeHandle && storeHandle.choice)storeHandle.choice(chooser.state());
         var prompt=card.querySelector('.stack-prompt');prompt.tabIndex=-1;prompt.focus();
       });

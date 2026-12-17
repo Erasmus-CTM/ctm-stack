@@ -19,6 +19,13 @@
   box-shadow: 0 0 0 3px rgba(13, 110, 253, .18);
 }
 
+.math-input-small,
+.math-input-medium,
+.math-input-large {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
 .math-input-small  { width: 10em; }
 .math-input-medium { width: 20em; }
 

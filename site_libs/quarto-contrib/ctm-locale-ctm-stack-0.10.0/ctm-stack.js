@@ -170,7 +170,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "New variant",
+    "newVariant": "Try another version",
     "unapprovedVariant": "Not approved",
     "variantProposal": "Proposed variant",
     "confirmNewVariant": "Replace your filled answers with a new variant?",
@@ -335,7 +335,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv en annen versjon",
     "unapprovedVariant": "Ikke godkjent",
     "variantProposal": "Foreslått variant",
     "confirmNewVariant": "Erstatt svarene du har fylt ut med en ny variant?",
@@ -500,7 +500,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv ein annan versjon",
     "unapprovedVariant": "Ikkje godkjend",
     "variantProposal": "Føreslått variant",
     "confirmNewVariant": "Byt ut svara du har fylt ut med ein ny variant?",
@@ -665,7 +665,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Neue Variante",
+    "newVariant": "Andere Version ausprobieren",
     "unapprovedVariant": "Nicht freigegeben",
     "variantProposal": "Vorgeschlagene Variante",
     "confirmNewVariant": "Die ausgefüllten Antworten durch eine neue Variante ersetzen?",
@@ -830,7 +830,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prova en annan version",
     "unapprovedVariant": "Inte godkänd",
     "variantProposal": "Föreslagen variant",
     "confirmNewVariant": "Ersätt dina ifyllda svar med en ny variant?",
@@ -995,7 +995,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv en anden version",
     "unapprovedVariant": "Ikke godkendt",
     "variantProposal": "Foreslået variant",
     "confirmNewVariant": "Erstat dine udfyldte svar med en ny variant?",
