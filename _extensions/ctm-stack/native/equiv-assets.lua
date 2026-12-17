@@ -31,7 +31,7 @@ return function(spec)
   end
   local folder, project = spec.folder, spec.project
   if type(folder) ~= 'string' or folder == '' then fail('the ctm-stack folder is missing') end
-  local python = spec.python or os.getenv('CTM_STACK_PYTHON') or 'python3'
+  local python = spec.python or dofile(pandoc.path.join({folder, 'python-command.lua'})).choose(os.getenv, pandoc.system.os)
   local ok, output = pcall(pandoc.pipe, python, {pandoc.path.join({folder, 'native', 'runtime-resources.py'}), project or '.'}, '')
   if not ok then fail('the owned Maxima runtime package is not available: ' .. tostring(output)) end
   local runtime = quarto.json.decode(output)

@@ -74,8 +74,8 @@ boards, validation and feedback places) is on the list. An `id` is kept unless i
 the document, or a name that starts with `ctm`, `stack`, `qpyodide`, `mathjax` or `jxg`); a `name` attribute is dropped. The clean-up is a browser-side filter, not a backend one.
 
 `stack:` settings include `cas`, `lang`, `feedback`, `stop-after`, `save`,
-`source-panels`, and `validation`. The intended validation default is `instant`;
-until the backend's bounded admission is shipped, SymPy uses the explicit
-Validate button. API 2 is sufficient; `CTMStore` is probed at runtime. No-AI
+`source-panels`, and `validation`. Validation always uses the Validate button.
+The value `instant` is accepted but reserved until the backend's bounded
+admission is shipped; it changes nothing today. API 2 is sufficient; `CTMStore` is probed at runtime. No-AI
 builds have no feedback payload, button or gear. Exam delivery retains the
 umbrella's Pyodide-only restrictions.
