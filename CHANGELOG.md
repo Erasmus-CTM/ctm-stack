@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- A mixed page reuses downloaded Python files across independent workers. Maxima keeps a copy of its runtime files for the page, including when the browser cache cannot hold the large WebAssembly file. Changing a question or variant still starts a fresh heap and verifies the files.
+
 
 - **An approval covers the variables a custom Python checker can read.** A Maxima question with a custom checker and variables needs a fresh review, even if the question looks unchanged. Check which answers earn full and partial marks before approving it again.
 

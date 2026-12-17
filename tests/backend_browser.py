@@ -155,7 +155,7 @@ def test_sympy_adapter_scopes_shared_stop_to_its_private_proxy():
                   MathExerciseRuntime.ensureCheckers=async(py,stack)=>{if(!stack.marker)throw Error('wrong part');};
                   MathExerciseRuntime.callCheckers=async(py,name,request)=>{p.calls.push({name,request});return JSON.stringify({ok:true,result:{status:'valid'}});};
                   window.CTMWorker={start:async options=>{
-                    p.starts.push(options.publish);
+                    p.starts.push([options.publish,options.page]);
                     const py={loadPackage:async name=>p.loaded.push(name),interruptBuffer:isolated?new Int32Array(1):null,
                       interrupt:()=>{p.interrupts++;},clearInterrupt:()=>{},whenIdle:async()=>{},
                       restart:()=>{p.restarts++;const next=CTMWorker.start(options);options.onRestart(next);return next;}};
@@ -167,7 +167,7 @@ def test_sympy_adapter_scopes_shared_stop_to_its_private_proxy():
                   return {...p,stopped,publishedUnchanged:mainPyodide===published,before};
                 }''', isolated)
                 assert result['publishedUnchanged'] is True
-                assert result['starts'] == ([False] if isolated else [False, False])
+                assert result['starts'] == [[False, False]] * (1 if isolated else 2)
                 assert result['interrupts'] == int(isolated)
                 assert result['restarts'] == int(not isolated)
                 assert result['stopped'] == {'restarted': not isolated}

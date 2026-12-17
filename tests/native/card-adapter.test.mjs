@@ -42,7 +42,7 @@ test('variant changes retire the previous heap and never send raw programs',asyn
 
 test('native Python continuations use a private runtime and are never replayed',async()=>{
   const py={loadPackage:async()=>{},runPythonAsync:async()=> '1.13.3',terminate(){this.terminated=true;}},calls=[];
-  const p=setup({CTMCheckers:{sha256:'b'.repeat(64)},CTMWorker:{start:async options=>{assert.equal(options.publish,false);return py;}},
+  const p=setup({CTMCheckers:{sha256:'b'.repeat(64)},CTMWorker:{start:async options=>{assert.equal(options.publish,false);assert.equal(options.page,false);return py;}},
     MathExerciseRuntime:{loadTimeout:1000,indexURL:'/py/',ensureCheckers:async()=>{},
       callCheckers:async(runtime,operation,request)=>{calls.push({runtime,operation,request});return {ok:true,result:{valid:true,status:'correct',score:1}};}}});
   const req=request();Object.assign(req.question.native,{python:true,pythonBaseWheelSha256:'b'.repeat(64),pythonIdentity:{browserSympyVersion:'1.13.3'}});
@@ -214,4 +214,61 @@ test('the warm-up downloads read the shared runtime folder',async()=>{
   assert.equal(urls[0],'https://course.test/runtime/maxima-runtime-v4/package.json');
   assert.ok(urls.includes('https://course.test/runtime/maxima-runtime-v4/runtime/a.wasm'));
   assert.ok(urls.includes('https://course.test/runtime/maxima-runtime-v4/stack/s.mac'));
+});
+
+test('an active warm-up supplies one verified package to successive independent heaps',async()=>{
+  const seen=[];
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const spec={runtimeAssets:[{path:'maxima.wasm',bytes:3}],stackFiles:[]};
+  const p=setup({fetch:async url=>{
+    seen.push(String(url));
+    if(String(url).endsWith('package.json'))return Response.json(spec);
+    await wait;return new Response('abc');
+  }});
+  const warming=p.adapter.prefetch(),preparing=p.adapter.prepareRequest(request(1));
+  const first=p.workers[0];
+  assert.equal(first.sent.length,0);
+  release();await warming;await tick();
+  const files=first.sent[0].packageFiles;
+  assert.deepEqual(JSON.parse(await files.get('https://course.test/native/runtime-v4/package.json').text()),spec);
+  assert.equal(await files.get('https://course.test/native/runtime-v4/runtime/maxima.wasm').text(),'abc');
+  first.reply({ok:true,result:{ready:true}});await preparing;
+  const next=p.adapter.prepareRequest(request(2));await tick();
+  assert.equal(first.terminated,true);
+  assert.equal(p.workers[1].sent[0].packageFiles,files);
+  p.workers[1].reply({ok:true,result:{ready:true}});await next;
+  assert.equal(seen.length,2);
+});
+
+test('stop during prefetch cannot initialize a different card with a stale request',async()=>{
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const p=setup({fetch:async()=>{await wait;return Response.json({runtimeAssets:[],stackFiles:[]});}});
+  const loading=p.adapter.prepareRequest(request(1));
+  const rejected=assert.rejects(loading,/Stopped/);
+  await p.adapter.stop();await rejected;
+  const next=p.adapter.prepareRequest(request(2));
+  release();await p.adapter.prefetch();await tick();
+  assert.equal(p.workers[0].sent.length,0);
+  assert.equal(p.workers[1].sent.length,1);
+  assert.equal(p.workers[1].sent[0].variant.seed,2);
+  p.workers[1].reply({ok:true,result:{ready:true}});await next;
+});
+
+test('a failed package check can be retried with refreshed files',async()=>{
+  let attempts=0;
+  const p=setup({fetch:async()=>{
+    attempts++;
+    return Response.json({runtimeAssets:[],stackFiles:[]});
+  }});
+  const first=p.adapter.prepareRequest(request());
+  const rejected=assert.rejects(first,/hash mismatch/);
+  await p.adapter.prefetch();await tick();
+  p.workers[0].reply({ok:false,poisoned:true,error:{kind:'runtime',message:'Native package hash mismatch'}});
+  await rejected;
+  const next=p.adapter.prepareRequest(request());
+  await p.adapter.prefetch();await tick();
+  p.workers[1].reply({ok:true,result:{ready:true}});await next;
+  assert.equal(attempts,2);
 });
