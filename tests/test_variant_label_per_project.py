@@ -87,3 +87,27 @@ def test_a_history_from_before_pages_were_recorded_keeps_its_approvals_and_build
     shutil.copy2(path, tmp_path / "kept.yml")
     after = json.loads(path.read_text())
     assert [entry["status"] for entry in after["decisions"]] == ["approved"]
+
+
+def test_the_same_card_added_on_an_earlier_page_after_a_save_builds_on_both_pages(tmp_path):
+    project = course(tmp_path)
+    generated = generate(project)
+    person_approves(project, generated["records"][0], generated["baseHash"])
+    path = project / f"_variants/{LABEL}.yml"
+    assert json.loads(path.read_text())["owner"]["file"] == "test.qmd"
+    (project / "a-english.qmd").write_text("# English\n\n" + CARD)  # sorts before test.qmd
+    done = render(project)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "more than one question" not in done.stdout + done.stderr
+    assert json.loads(path.read_text())["owner"]["file"] == "test.qmd"
+
+
+def test_a_page_that_is_no_longer_built_hands_its_history_over(tmp_path):
+    project = course(tmp_path)
+    generated = generate(project)
+    person_approves(project, generated["records"][0], generated["baseHash"])
+    (project / "_quarto.yml").write_text((project / "_quarto.yml").read_text().replace("project:\n  type: default\n",
+                                          "project:\n  type: default\n  render: ['*.qmd', '!test.qmd']\n"))
+    (project / "new.qmd").write_text("# New\n\n" + CARD)
+    done = render(project)
+    assert "more than one question" not in done.stdout + done.stderr, done.stdout + done.stderr

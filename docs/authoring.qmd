@@ -13,15 +13,15 @@ matrix condition or positive definiteness, see [Python answer tests](python-chec
 
 ### Start with a native export {#start-with-a-native-export}
 
-CTM STACK is a part of CTM Assessment. Install CTM Assessment in your Quarto project and SymPy in the Python environment that Quarto uses. CTM Assessment brings the STACK engine (ctm-checkers) and the guided
+CTM STACK is a part of CTM Assessment. Install CTM Assessment in your Quarto project, and SymPy and PyYAML for the Python that the build runs (`python3`; `python` on Windows). CTM Assessment brings the STACK engine (ctm-checkers) and the guided
 hints (AI feedback). Cards use native Maxima by default, so also stage its
 runtime-v4 once in the project folder (Node 22 or 24 builds the cards; see the
 [runtime-v4 authoring guide](native-authoring.qmd#stage-runtime-v4)):
 
 ```bash
 quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip
-python -m pip install 'sympy==1.13.3'
-python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
+python3 -m pip install pyyaml 'sympy==1.13.3'
+python3 _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
 ```
 
 To use SymPy instead, without the runtime or Node, set `stack: cas: sympy` in
@@ -74,7 +74,7 @@ python _extensions/ctm-stack/question-variants.py --project . --file docs/author
 python _extensions/ctm-stack/variants-review.py --project . --file docs/authoring.qmd --label authoring-expand-a-product-form-sensitive
 ```
 
-The shared manifest is `_variants/<label>.yml`, one for the whole project. Two questions with the same label would share it, so the build stops, before any history is changed, and names both places; rename the label in one of them. Approval is required by default
+The shared manifest is `_variants/<label>.yml`, one for the whole project. Two questions with the same label would share it, so the build stops, before any history is changed, and names both places; rename the label in one of them. The same card (the same XML file and the same options, multi-line ones included) may stand on several pages and then shares one history; a translated copy is another question and needs its own label. Approval is required by default
 (see [who may approve](#approval-levels)); a publication without a current approved variant fails. `CTM_VARIANTS=review`
 builds an explicit teacher preview with unapproved proposals visibly marked.
 Decisions use the current source and manifest lease; stale decisions require a

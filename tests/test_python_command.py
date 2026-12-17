@@ -67,10 +67,20 @@ def test_the_check_command_and_the_advice_name_the_interpreter_and_the_packages(
 def test_a_missing_python_or_a_missing_package_is_a_setup_problem_and_a_question_error_is_not(tmp_path):
     out = lua(tmp_path, "\n".join([
         "print(tostring(m.looksLikeSetup('posix_spawnp: does not exist')))",
+        "print(tostring(m.looksLikeSetup('createProcess: does not exist (The system cannot find the file specified.)')))",
         "print(tostring(m.looksLikeSetup({output = ''})))",
         "print(tostring(m.looksLikeSetup({output = \"ModuleNotFoundError: No module named 'yaml'\"})))",
-        "print(tostring(m.looksLikeSetup({output = 'The label \"t\" is used by more than one question'})))"]))
-    assert out.split("\n") == ["true", "true", "true", "false"]
+        "print(tostring(m.looksLikeSetup({output = 'The label \"t\" is used by more than one question'})))",
+        "print(tostring(m.looksLikeSetup('ctm-checkers: the engine reported an unexpected state')))"]))
+    assert out.split("\n") == ["true", "true", "true", "true", "false", "false"]
+
+
+def test_a_path_with_a_space_is_quoted_so_that_the_command_can_be_pasted(tmp_path):
+    path = "C:\\Program Files\\Python312\\python.exe"
+    quoted = json.dumps(path)
+    out = lua(tmp_path, "print(m.checkCommand(" + quoted + "))\nprint(m.advice(" + quoted + ", 'CTM_STACK_PYTHON'))")
+    assert out.split("\n")[0] == '"' + path + '" -c "import sympy, yaml; print(sympy.__version__)"'
+    assert '`"' + path + '" -m pip install pyyaml sympy==1.13.3`' in out
 
 
 def test_a_page_built_with_a_python_that_does_not_exist_says_how_to_check_it(tmp_path):
