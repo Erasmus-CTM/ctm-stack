@@ -1746,6 +1746,21 @@
       if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.localName === 'textarea') return;
       event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
     });
+    // Ctrl+Enter (Cmd+Enter on a Mac) does what Enter does from every answer input, a text area, a choice and an equivalence reasoning line
+    // included (Enter itself keeps its meaning there: a new line, choosing). It is taken before the input sees the key, so one press is one action.
+    card.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.keyCode === 229) return;
+      if (!event.target.closest || !event.target.closest('.stack-answer') || event.target.closest('button, a, summary')) return;
+      event.preventDefault(); event.stopPropagation();
+      if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
+    }, true);
+    // The inputs say so, from their first focus (equivalence reasoning lines are made later).
+    card.addEventListener('focusin', function (event) {
+      var target = event.target;
+      if (!target || !target.closest || !target.closest('.stack-answer') || target.hasAttribute('aria-keyshortcuts') || !target.matches('input, textarea, select')) return;
+      var plain = target.localName === 'input' && !/^(radio|checkbox)$/.test(target.type) && !target.closest('.stack-choice') && !target.closest('.stack-equiv');
+      target.setAttribute('aria-keyshortcuts', plain ? 'Enter Control+Enter Meta+Enter' : 'Control+Enter Meta+Enter');
+    });
     // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.
     if (validate) validate.disabled = false;
     if (tests) tests.disabled = false;

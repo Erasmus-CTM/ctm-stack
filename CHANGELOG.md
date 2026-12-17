@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Ctrl+Enter (Cmd+Enter on a Mac) checks from every answer input.** Enter still checks from a one-line input (and, as before, not from a text area, a choice or an equivalence reasoning line, where it keeps its own meaning). Ctrl+Enter or Cmd+Enter now does what Enter does (check the syntax, then grade) from any answer input, including text areas, choices and equivalence reasoning lines. It is taken before the input uses the key, so one press is one action. The inputs say so with `aria-keyshortcuts` from their first focus. Test: `tests/browser.py` (`test_browser_ctrl_enter_does_what_enter_does_from_every_answer_input`).
 - **At `approval: agent`, "approved by an agent only" is a note, not a warning.** The level is chosen on purpose, so the message
   "N of N published variants were approved by an agent only" is now shown as a note (an ordinary output line, always visible), and a strict build (`ctm-assessment: strict: true`)
   no longer stops on it. At `optional` the warnings are unchanged, and a strict build still stops on them. `ctm-stack.lua` shows the `notes` that
