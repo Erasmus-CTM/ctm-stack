@@ -5,6 +5,12 @@
   function t(card, key, args) {
     return window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
   }
+  var MATRIX_LABELS = ['matrixRows', 'matrixColumns', 'matrixAddRow', 'matrixRemoveRow', 'matrixAddColumn', 'matrixRemoveColumn', 'matrixSizeControls', 'emptyMatrix',
+    'matrixCell', 'matrixRow', 'matrixColumn', 'matrixCellStatus', 'statusCorrect', 'statusDependent', 'statusPartial', 'statusIncorrect', 'statusInvalid', 'statusError'];
+  function matrixLabels(card) {
+    var table = window.CTMLocales.table('ctm-stack', card.dataset.lang || 'en');
+    return Object.fromEntries(MATRIX_LABELS.map(function (key) { return [key, table[key]]; }));
+  }
   // Texts of STACK's own validation display (lang/en/qtype_stack.php, GPL-3.0-or-later,
   // studentValidation_invalidAnswer and studentValidation_listofvariables). The catalogue
   // of ctm-libs may not hold them: the English text is the fallback.
@@ -1370,7 +1376,9 @@
         var renderer = MatrixInput.create({
           idPrefix: card.dataset.stackId + '-matrix-' + index,
           zeroDimensions: 'reject', maxEntries: 64,
-          labels: Object.fromEntries(['matrixRows','matrixColumns','matrixAddRow','matrixRemoveRow','matrixAddColumn','matrixRemoveColumn','matrixSizeControls','emptyMatrix'].map(function (key) { return [key, t(card, key)]; })),
+          // The texts of the matrix editor: the size controls, the cell name and the status texts. A message with
+          // arguments (matrixCell, matrixCellStatus) is passed as the catalogue's function, which the editor calls.
+          labels: matrixLabels(card),
           onChange: function () { invalidate(); if (storeHandle && !restoring) storeHandle.changed(); }
         });
         // The specification is data of the place; a place that does not hold a readable one (the clean-up drops the places that are not the build's, so this
