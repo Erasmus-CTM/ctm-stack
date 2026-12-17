@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Ctrl+Enter (Cmd+Enter on a Mac) checks from every answer input.** Enter still checks from a one-line input (and, as before, not from a text area, a choice or an equivalence reasoning line, where it keeps its own meaning). Ctrl+Enter or Cmd+Enter now does what Enter does (check the syntax, then grade) from any answer input, including text areas, choices and equivalence reasoning lines. It is taken before the input uses the key, so one press is one action. The inputs say so with `aria-keyshortcuts` from their first focus. Drag-and-drop items take Ctrl+Enter too (and Enter on one no longer starts a check). Enter and Ctrl+Enter are ignored while an input method is composing and with Alt, and a key pressed while a check or validation is running is ignored, so a quick second press no longer starts a second action over the first or hides the grade. Tests: `tests/equiv_browser.py`, `tests/parsons_browser.py` (real equivalence reasoning, text area, choice and drag-and-drop inputs), `tests/browser.py` (`test_browser_ctrl_enter_does_what_enter_does_from_every_answer_input`).
+
 - **Two cards with the same label stop the build, and the build's Python is chosen as math-exercise chooses it.** A card keeps its review history in
   `_variants/<label>.yml`, one file per label for the whole project, so two pages (or a STACK card and a generated math exercise) with the same label
   shared one history. ctm-checkers now stops the build before anything is generated or saved and names both places; the README, the authoring guide and
