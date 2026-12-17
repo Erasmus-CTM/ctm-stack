@@ -261,6 +261,7 @@ def test_real_store_variant_rotation_confirmation_restore_and_changed_content():
             card.locator('.stack-answer').fill('saved answer')
             page.wait_for_timeout(350)
             page.once('dialog',lambda dialog:dialog.dismiss())
+            assert card.locator('.stack-actions .stack-new-variant').is_visible()
             card.locator('.stack-new-variant').click()
             assert card.get_attribute('data-stack-variant-id')==first
             assert card.locator('.stack-answer').input_value()=='saved answer'
