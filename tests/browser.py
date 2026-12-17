@@ -151,6 +151,46 @@ def test_browser_python_checker_source_parity_feedback_and_card_isolation(browse
             browser.close()
 
 
+def test_browser_ctrl_enter_does_what_enter_does_from_every_answer_input(browser_site):
+    """Enter checks from a one-line input; Ctrl+Enter and Cmd+Enter do the same from any answer input, once."""
+    with serve(browser_site) as url, sync_playwright() as pw:
+        options = {"headless": True}
+        if os.getenv("CTM_STACK_BROWSER", "chromium") == "chromium" and os.environ.get("STACK_SYMPY_CHROMIUM"):
+            options["executable_path"] = os.environ["STACK_SYMPY_CHROMIUM"]
+        browser = getattr(pw, os.getenv('CTM_STACK_BROWSER', 'chromium')).launch(**options)
+        try:
+            page = browser.new_page(service_workers="block")
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(url + "/custom.html", wait_until="domcontentloaded")
+            card = page.locator('[data-stack-id="custom-multiple"]')
+            divisor = int(card_data(card)['variants'][0]['env']['d'])
+            answer = card.locator('.stack-answer')
+            answer.fill(str(divisor * 3))
+            answer.focus()
+            assert answer.get_attribute('aria-keyshortcuts') == 'Enter Control+Enter Meta+Enter'
+            # The first press checks the syntax (Check is not yet enabled), the second grades: one action per press.
+            page.keyboard.press('Control+Enter')
+            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=180000)
+            page.keyboard.press('Control+Enter')
+            card.locator('.stack-result[data-state="correct"]').wait_for(timeout=180000)
+            # A text area and a choice keep Enter for themselves; Ctrl+Enter and Cmd+Enter act, before the input sees the key.
+            seen = page.evaluate("""() => {
+              const card = document.querySelector('[data-stack-id="custom-multiple"]');
+              const area = document.createElement('textarea');
+              area.className = 'stack-answer'; card.querySelector('.stack-prompt').append(area);
+              area.focus();
+              const press = init => { const e = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true, ...init}); area.dispatchEvent(e); return e.defaultPrevented; };
+              const result = {area: area.getAttribute('aria-keyshortcuts'), enter: press({}), shiftEnter: press({shiftKey: true}), ctrl: press({ctrlKey: true}), meta: press({metaKey: true}), alt: press({ctrlKey: true, altKey: true})};
+              area.remove();
+              return result;
+            }""")
+            assert seen == {'area': 'Control+Enter Meta+Enter', 'enter': False, 'shiftEnter': False, 'ctrl': True, 'meta': True, 'alt': False}, seen
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
 def test_browser_python_basis_and_ordinary_matrix_questions(browser_site):
     """Actual bundled Python tests, alternate bases, colors and stale state."""
     with serve(browser_site) as url, sync_playwright() as pw:
@@ -390,6 +430,45 @@ def serve(directory: Path):
         server.shutdown()
         thread.join(timeout=5)
         server.server_close()
+
+
+def test_browser_matrix_cell_names_and_status_texts_follow_the_page_language(browser_site):
+    """The matrix editor of a card gets the translated cell name and status texts (no grading, so no Python)."""
+    expected = {
+        "matrices": {"cell": "{name}, row {r}, column {c}", "second": "Column 2: depends on the others",
+                     "legend": "\u2713 correct \u00B7 \u2248 depends on the others", "row": "Row 1: not correct"},
+        "matrices-nb": {"cell": "{name}, rad {r}, kolonne {c}", "second": "Kolonne 2: er avhengig av de andre",
+                        "legend": "\u2713 riktig \u00B7 \u2248 er avhengig av de andre", "row": "Rad 1: ikke riktig"},
+    }
+    with serve(browser_site) as url, sync_playwright() as pw:
+        options = {"headless": True}
+        if os.getenv("CTM_STACK_BROWSER", "chromium") == "chromium" and os.environ.get("STACK_SYMPY_CHROMIUM"):
+            options["executable_path"] = os.environ["STACK_SYMPY_CHROMIUM"]
+        browser = getattr(pw, os.getenv('CTM_STACK_BROWSER', 'chromium')).launch(**options)
+        try:
+            for stem, texts in expected.items():
+                page = browser.new_page(service_workers="block")
+                page.goto(f"{url}/{stem}.html", wait_until="domcontentloaded")
+                card = page.locator('[data-stack-id="bounded-matrices"]')
+                host = card.locator('.stack-matrix')
+                cells = host.locator('input[data-matrix-row]')
+                cells.first.wait_for(timeout=60000)
+                assert cells.count() == 4
+                name = cells.first.get_attribute('data-dynamic-matrix-name')
+                got = [cell.get_attribute('aria-label') for cell in cells.all()]
+                assert got == [texts["cell"].format(name=name, r=r, c=c) for r in (1, 2) for c in (1, 2)], (stem, got)
+                host.evaluate("el => el.matrixInput.setState({columns: ['correct', 'dependent']})")
+                described = cells.nth(1).evaluate(
+                    "el => el.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent)")
+                assert described == [texts["second"]], (stem, described)
+                assert host.locator('.math-mat-legend').inner_text() == texts["legend"], stem
+                host.evaluate("el => el.matrixInput.setState({rows: ['incorrect', 'correct']})")
+                described = cells.nth(0).evaluate(
+                    "el => el.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent)")
+                assert described == [texts["row"]], (stem, described)
+                page.close()
+        finally:
+            browser.close()
 
 
 def test_browser_published_pages_mount_cards():

@@ -1,5 +1,6 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
 local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 2})
+local pythonCommand = dofile(quarto.utils.resolve_path('python-command.lua'))
 local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false
 local feedbackDefault = 'auto'
@@ -177,15 +178,18 @@ local function render(block)
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
+  local python, pythonSource = pythonCommand.choose(os.getenv, pandoc.system.os)
   local ok, output = pcall(function()
     local environment = ctm.checkers.environment(nil,'stack')
     environment.CTM_VARIANTS_QUARTO = quarto.config.cli_path()
     return pandoc.system.with_environment(environment, function()
-      return pandoc.pipe(os.getenv('CTM_STACK_PYTHON') or os.getenv('STACK_SYMPY_PYTHON') or 'python3', args, json(request))
+      return pandoc.pipe(python, args, json(request))
     end)
   end)
   if not ok then
     local detail = type(output) == 'table' and (output.output or tostring(output.error_code)) or tostring(output)
+    -- A Python that is missing or lacks SymPy or PyYAML: say how to check it, in words and not as a traceback.
+    if pythonCommand.looksLikeSetup(output) then detail = detail .. '\n' .. pythonCommand.advice(python, pythonSource) end
     if bool(opts,'diagnostics') then
       return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic tex2jax_ignore mathjax_ignore" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
@@ -232,9 +236,10 @@ local function render(block)
   -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
   local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
     .. '" data-lang="' .. documentLanguage .. '" data-stop-after="' .. tostring(ctm.runtime.stopAfter('stack')) .. '"'
-  local validation = opts.validation or ctm.settings.choice('stack','validation',{'instant','button'},{default='instant'})
-  if validation ~= 'instant' and validation ~= 'button' then fail('validation must be instant or button') end
-  -- SymPy's bounded/cancellable automatic-validation admission is not shipped.
+  local validation = opts.validation or ctm.settings.choice('stack','validation',{'button','instant'},{default='button'})
+  if validation ~= 'instant' and validation ~= 'button' then fail('validation must be button or instant') end
+  -- The Validate button is the only behaviour. `instant` is accepted so that pages that set it still build, and is reserved:
+  -- the bounded, cancellable automatic validation that it would need is not shipped.
   attrs = attrs .. ' data-validation="button"'
   local useFeedback = feedbackRequested and (opts.feedback or feedbackDefault) ~= 'false'
   if opts.feedback and opts.feedback ~= 'true' and opts.feedback ~= 'false' and opts.feedback ~= 'auto' then fail('feedback must be auto, true or false') end
