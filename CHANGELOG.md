@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Two cards with the same label stop the build, and the build's Python is chosen as math-exercise chooses it.** A card keeps its review history in
+  `_variants/<label>.yml`, one file per label for the whole project, so two pages (or a STACK card and a generated math exercise) with the same label
+  shared one history. ctm-checkers now stops the build before anything is generated or saved and names both places; the README, the authoring guide and
+  the option list say "unique in the project", not "unique on the page". The same card (same XML file and the same options, multi-line `checker:` and `tests:` included) on several pages is one question and may share its history; a translated copy needs its own label. The check reads every page Quarto builds (`.md` pages too, and a profile file never hides pages from it). Histories saved before keep their approvals. A history that records its page can be read only by a ctm-checkers with this change or newer, so move the CTM Assessment pins together.
+  The Python that prepares the cards is `CTM_STACK_PYTHON`, then `STACK_SYMPY_PYTHON`, then `python` on Windows and `python3` elsewhere (as math-exercise does;
+  before, it was `python3` everywhere, which a Windows installation that follows the install command may not have). New `python-command.lua` holds the rule.
+  When that Python cannot be started or has no SymPy or PyYAML, the error now says which Python was used and the command that checks it
+  (`python3 -c "import sympy, yaml; print(sympy.__version__)"`, with the path in quotes when it holds a space), and only for a failure that is about Python itself. The install commands in the README and the authoring guide use `python3 -m pip` (`python` on Windows) and include PyYAML; they no longer say "the Python environment Quarto uses", because the build does not use it. `validation:` in the option list now says that the Validate button is the only behaviour
+  and `instant` is accepted but reserved, so a page that sets it still builds. Tests: `tests/test_variant_label_per_project.py`, `tests/test_python_command.py`, `tests/test_options.py`.
+
 - **At `approval: agent`, "approved by an agent only" is a note, not a warning.** The level is chosen on purpose, so the message
   "N of N published variants were approved by an agent only" is now shown as a note (an ordinary output line, always visible), and a strict build (`ctm-assessment: strict: true`)
   no longer stops on it. At `optional` the warnings are unchanged, and a strict build still stops on them. `ctm-stack.lua` shows the `notes` that
