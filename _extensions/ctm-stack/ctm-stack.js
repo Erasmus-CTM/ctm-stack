@@ -1538,7 +1538,16 @@
     // A group of radio buttons or checkboxes reports a change on the element inside the group.
     card.addEventListener('change', function (event) { if (event.target.closest('.stack-choice[data-name]') && !event.target.matches('select')) answerChanged(event); });
     card.addEventListener('reset', function () { clear(); });
+    // One action at a time: a second press of a key (or a click) while a check is
+    // running is ignored, so it never starts a second action over the first or
+    // replaces the grade with a validation.
+    var busy = false;
     async function act(type, button) {
+      if (busy) return;
+      busy = true;
+      try { await runAction(type, button); } finally { busy = false; }
+    }
+    async function runAction(type, button) {
       var resultBox = card.querySelector('.stack-result');
       // A graph's last change must be in its input before the answers are read.
       if (window.CTMStackBoards && card.querySelector('.stack-jsxgraph')) await window.CTMStackBoards.flush(card);
@@ -1742,23 +1751,31 @@
         var prompt=card.querySelector('.stack-prompt');prompt.tabIndex=-1;prompt.focus();
       });
     }
+    // The keys that check. One guard for both: no action while an input method is composing (isComposing or keyCode 229) and none with Alt.
+    function checkKey(event) {
+      return event.key === 'Enter' && !event.altKey && !event.isComposing && event.keyCode !== 229 && !!event.target.closest && !!event.target.closest('.stack-answer');
+    }
+    function keyAction() { if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate); }
+    // Enter checks from a one-line input only (a text area, a choice, an equivalence reasoning line and a drag-and-drop item keep Enter for themselves).
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.localName === 'textarea') return;
-      event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
+      if (!checkKey(event) || event.shiftKey || event.ctrlKey || event.metaKey || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.closest('.stack-parsons') || event.target.localName === 'textarea') return;
+      event.preventDefault(); keyAction();
     });
-    // Ctrl+Enter (Cmd+Enter on a Mac) does what Enter does from every answer input, a text area, a choice and an equivalence reasoning line
-    // included (Enter itself keeps its meaning there: a new line, choosing). It is taken before the input sees the key, so one press is one action.
+    // Ctrl+Enter (Cmd+Enter on a Mac) does what Enter does from every answer input, a text area, a choice, an equivalence reasoning line and a
+    // drag-and-drop item included (Enter itself keeps its meaning there: a new line, choosing, picking up). It is taken before the input sees the key,
+    // so one press is one action.
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.keyCode === 229) return;
-      if (!event.target.closest || !event.target.closest('.stack-answer') || event.target.closest('button, a, summary')) return;
+      if (!checkKey(event) || !(event.ctrlKey || event.metaKey) || event.target.closest('button, a, summary')) return;
       event.preventDefault(); event.stopPropagation();
-      if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
+      keyAction();
     }, true);
     // The inputs say so, from their first focus (equivalence reasoning lines are made later).
     card.addEventListener('focusin', function (event) {
       var target = event.target;
-      if (!target || !target.closest || !target.closest('.stack-answer') || target.hasAttribute('aria-keyshortcuts') || !target.matches('input, textarea, select')) return;
-      var plain = target.localName === 'input' && !/^(radio|checkbox)$/.test(target.type) && !target.closest('.stack-choice') && !target.closest('.stack-equiv');
+      if (!target || !target.closest || !target.closest('.stack-answer') || target.hasAttribute('aria-keyshortcuts')) return;
+      var item = target.closest('.ctm-parsons-item') ? target : null;
+      if (!item && !target.matches('input, textarea, select')) return;
+      var plain = !item && target.localName === 'input' && !/^(radio|checkbox)$/.test(target.type) && !target.closest('.stack-choice') && !target.closest('.stack-equiv');
       target.setAttribute('aria-keyshortcuts', plain ? 'Enter Control+Enter Meta+Enter' : 'Control+Enter Meta+Enter');
     });
     // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.

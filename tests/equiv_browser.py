@@ -139,6 +139,103 @@ def shot(page, name):
         page.screenshot(path=str(Path(SHOTS) / name), full_page=True)
 
 
+@pytest.fixture(scope='module')
+def kinds_site(tmp_path_factory):
+    """A page of three cards: a text area, a radio choice and an equivalence reasoning input (the keys that check, from each)."""
+    quarto = os.environ.get('QUARTO', 'quarto')
+    folder = tmp_path_factory.mktemp('kinds') / 'project'
+    (folder / '_extensions').mkdir(parents=True)
+    shutil.copytree(EXTENSION, folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
+    ctm_parts.install(folder, '')
+    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nwebsite:\n  title: keys\nfilters:\n  - ctm-stack\n'
+                                        'format:\n  html:\n    html-math-method: mathjax\n')
+    page = '---\ntitle: Keys\nstack:\n  cas: maxima\n---\n\n'
+    for label, name, source in (('k-area', 'Text area', 'input-textarea.xml'), ('k-radio', 'Radio', 'input-radio.xml'), ('k-equiv', 'Solve a quadratic in steps', 'equiv-chain.xml')):
+        (folder / source).write_text((ROOT / 'tests/fixtures' / source).read_text())
+        page += '```{.stack-question}\n#| label: %s\n#| file: %s\n#| question: %s\n#| variants: 1\n```\n\n' % (label, source, name)
+    (folder / 'index.qmd').write_text(page)
+    env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
+    result = subprocess.run([quarto, 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
+    assert result.returncode == 0, result.stdout + result.stderr
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder / '_site')))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd
+    httpd.shutdown()
+
+
+@pytest.fixture
+def kinds(kinds_site):
+    yield from open_page(kinds_site, ready='.ctm-stack[data-stack-id="k-equiv"] .ctm-equiv-input')
+
+
+def states_of(page, label):
+    return page.evaluate("label => (window.__states || {})[label] || []", label)
+
+
+def watch(page, label):
+    page.evaluate("""label => {
+        window.__states = window.__states || {};
+        window.__states[label] = [];
+        const box = document.querySelector('.ctm-stack[data-stack-id="' + label + '"] .stack-result');
+        new MutationObserver(() => window.__states[label].push(box.dataset.state || '')).observe(box, {attributes: true, attributeFilter: ['data-state']});
+    }""", label)
+
+
+def settled(page, label):
+    page.wait_for_function("""label => { const r = document.querySelector('.ctm-stack[data-stack-id="' + label + '"] .stack-result'); return r.dataset.state && r.dataset.state !== 'loading'; }""", arg=label, timeout=240000)
+    page.wait_for_timeout(500)
+
+
+def test_ctrl_and_cmd_enter_check_once_from_a_text_area_a_choice_and_an_equivalence_line(kinds):
+    page = kinds
+    # a text area: Enter and Shift+Enter write a new line, Ctrl+Enter (and Cmd+Enter) act, and a quick second press runs no second action
+    area = page.locator('.ctm-stack[data-stack-id="k-area"] textarea.stack-answer')
+    area.fill('x=1')
+    watch(page, 'k-area')
+    area.focus()
+    assert area.get_attribute('aria-keyshortcuts') == 'Control+Enter Meta+Enter'
+    page.keyboard.press('Enter')
+    page.keyboard.press('Shift+Enter')
+    page.keyboard.press('Control+Alt+Enter')
+    page.wait_for_timeout(300)
+    assert area.input_value().count('\n') == 2 and states_of(page, 'k-area') == []
+    page.keyboard.press('Control+Enter')
+    page.keyboard.press('Meta+Enter')
+    settled(page, 'k-area')
+    assert states_of(page, 'k-area').count('loading') == 1, states_of(page, 'k-area')
+    assert states_of(page, 'k-area')[-1] != 'loading'
+    # a radio choice: Enter does nothing, Ctrl+Enter acts once, and the value stays
+    radio = page.locator('.ctm-stack[data-stack-id="k-radio"] input[type="radio"]').first
+    radio.check()
+    watch(page, 'k-radio')
+    radio.focus()
+    assert radio.get_attribute('aria-keyshortcuts') == 'Control+Enter Meta+Enter'
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(300)
+    assert states_of(page, 'k-radio') == []
+    page.keyboard.press('Control+Enter')
+    page.keyboard.press('Control+Enter')
+    settled(page, 'k-radio')
+    assert states_of(page, 'k-radio').count('loading') == 1, states_of(page, 'k-radio')
+    assert radio.is_checked()
+    # an equivalence reasoning line: Enter starts a new line and checks nothing, Ctrl+Enter acts once, adding no line
+    box = page.locator('.ctm-stack[data-stack-id="k-equiv"] .ctm-equiv-input').first
+    box.click()
+    box.fill('x^2-1=0')
+    watch(page, 'k-equiv')
+    assert box.get_attribute('aria-keyshortcuts') == 'Control+Enter Meta+Enter'
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(300)
+    assert page.locator('.ctm-stack[data-stack-id="k-equiv"] .ctm-equiv-input').count() == 2 and states_of(page, 'k-equiv') == []
+    page.keyboard.type('(x-1)*(x+1)=0', delay=2)
+    page.keyboard.press('Control+Enter')
+    page.keyboard.press('Control+Enter')
+    settled(page, 'k-equiv')
+    assert page.locator('.ctm-stack[data-stack-id="k-equiv"] .ctm-equiv-input').count() == 2
+    assert states_of(page, 'k-equiv').count('loading') == 1, states_of(page, 'k-equiv')
+    assert not problems(page), page.log
+
+
 def test_a_chain_of_equivalent_steps_has_full_marks_with_the_argument_of_stack(page):
     assert page.locator('.ctm-stack .stack-check').is_disabled()                          # nothing written: a blank answer
     write(page, CHAIN)
