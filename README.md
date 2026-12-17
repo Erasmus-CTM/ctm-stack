@@ -1,5 +1,7 @@
 # CTM STACK
 
+New documentation (draft): [https://erasmus-ctm.github.io/ctm-assessment/docs/stack/](https://erasmus-ctm.github.io/ctm-assessment/docs/stack/)
+
 Use supported Moodle STACK questions on interactive Quarto pages. Keep the exported XML, question variables, response trees and author tests; this extension prepares chosen variants while building the page and checks learner answers in the browser. The [live example site](https://erasmus-ctm.github.io/ctm-stack/) shows algebra, numbers and matrices, with optional AI hints alongside deterministic grading.
 
 Use it for practice and for adapting supported STACK material to teaching pages. It covers a defined subset rather than Moodle's full assessment workflow; unsupported authoring features stop the build. `diagnostics: true` shows a diagnostic card while adapting a question.
