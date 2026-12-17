@@ -528,7 +528,9 @@ def _approve_first(project: Path) -> None:
     decision.write_text(json.dumps({"version": 1, "label": "fixture-stack", "action": "decide",
         "baseHash": response["baseHash"], "manifest": "_variants/fixture-stack.yml",
         "decision": {"id": record["id"], "hash": record["hash"], "status": "approved", "by": "test"}}))
-    applied = _variants(project, "apply", str(decision))
+    # A person's click on the review page: the review server marks its child process so, and a plain
+    # `apply` is refused in an agent session (tests/test_agent_approval.py).
+    applied = _variants(project, "apply", str(decision), env=dict(ctm_parts.render_env(), CTM_VARIANTS_REVIEW_PAGE="1"))
     assert applied.returncode == 0, applied.stderr
 
 

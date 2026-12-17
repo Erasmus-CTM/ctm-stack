@@ -74,8 +74,8 @@ python _extensions/ctm-stack/question-variants.py --project . --file docs/author
 python _extensions/ctm-stack/variants-review.py --project . --file docs/authoring.qmd --label authoring-expand-a-product-form-sensitive
 ```
 
-The shared manifest is `_variants/<label>.yml`. Approval is required by default;
-a publication without a current approved variant fails. `CTM_VARIANTS=review`
+The shared manifest is `_variants/<label>.yml`. Approval is required by default
+(see [who may approve](#approval-levels)); a publication without a current approved variant fails. `CTM_VARIANTS=review`
 builds an explicit teacher preview with unapproved proposals visibly marked.
 Decisions use the current source and manifest lease; stale decisions require a
 fresh review. Content hashes preserve approval and stable numbers when a seed's
@@ -94,6 +94,81 @@ stays off until the answer is validated. Editing an answer shows the reading
 again. **Run question tests** appears when `review: true` is selected. Below
 each card, **Show source** and **Show STACK source** provide the Quarto block
 and question XML for inspection and copying.
+
+### Who may approve the variants {#approval-levels}
+
+A page publishes only variants that were approved. The setting `ctm-assessment: variants: approval:`
+says whose approval counts. It goes in `_quarto.yml` or in the header of a page:
+
+```yaml
+ctm-assessment:
+  variants:
+    approval: agent
+```
+
+| Level | What publishes |
+|---|---|
+| `required` (the default) | Variants that a person approved. |
+| `agent` | Variants that a person or an AI agent approved. |
+| `optional` | Approved variants, and variants that nobody has decided yet. A rejected variant never publishes. |
+
+Every decision records who made it. An agent's decision is stored with the agent's name and a
+reason, and the review page marks it, so that a person can see it and override it. At `required`
+an agent's decisions are recorded but do not publish: a person still has to approve them. A change
+to the question makes the decisions of persons and agents stale alike, and they have to be made
+again.
+
+### Review by an agent {#review-by-an-agent}
+
+An agent is an AI assistant that works in your project, such as Claude Code. It reviews the
+proposals with commands, with no API key in the build: it exports them as JSON, judges them and
+records its decisions. It never edits the files in `_variants/`, and it records decisions only with
+the commands below.
+
+```bash
+python _extensions/ctm-stack/question-variants.py agent-export --project . --file docs/page.qmd --label my-card --output proposals.json
+python _extensions/ctm-stack/question-variants.py agent-decide --project . --file docs/page.qmd --label my-card \
+  --agent "Claude Opus 5.5 via Claude Code" --decisions decisions.json
+```
+
+1. `agent-export` writes every proposal with what the review page shows: the values, the model
+   answer, the question text, the feedback, the results of the question's tests and any earlier
+   decision. It also writes the question's template, so that the agent can compare a proposal with
+   what you wrote, and the baseHash that the decisions must carry.
+2. The agent writes `decisions.json`: the `baseHash` of the export and, for each proposal, its `id`
+   and `hash` (copied from the export), `status` (`approved` or `rejected`) and a short `reason`.
+   A reason is required for approvals as well. A proposal whose tests failed cannot be approved.
+3. `agent-decide` records the file as one change. If any decision in it is invalid, or if someone
+   changed the history meanwhile, nothing is recorded and the message says why. Export again in
+   that case.
+
+The same steps are options of `variants-review.py`: `--agent-export FILE`, and
+`--agent NAME --decisions FILE`. After an update of a dependency has made approvals stale without
+changing any answer, `agent-approve-again --agent NAME` (`--approve-again` of `variants-review.py`)
+approves again every changed variant whose model answers are unchanged and whose tests pass. It
+does not read the changed text, so use it to renew approvals and not to judge new content.
+
+`--help` of both commands repeats these steps for an agent that starts from there.
+
+**What an agent should judge.** For each proposal, two questions:
+
+- Does the variant fit the idea of the template? Look at the sizes and ranges of the numbers, at
+  whether the numbers are nice, and at whether the difficulty is the same as for the other
+  variants.
+- Does the variant hit an exceptional case? Look for a division by zero, a degenerate matrix, two
+  values that are equal (`a = b`), a zero or repeated root, an answer that is also what a typical
+  mistake gives, a model answer that the question's own checks would not accept, and feedback or a
+  worked solution that no longer matches the values.
+
+Approve a variant that fits and hits no exceptional case. Reject the others, and say why in the
+reason: a person reads it later to decide whether to override the agent.
+
+**A person's decision always wins.** An agent cannot change or replace a person's decision on a
+variant, whether it approved or rejected it. A person can overrule any agent decision on the review
+page. The commands refuse a request that would record a person's decision when an agent session is
+running: an agent must not apply a decision file of the review page, which is what
+`question-variants.py apply` takes. The review page itself is not affected, because there a person
+clicks. This is a guard, not a lock.
 
 ### Choose what counts as correct {#what-the-adapter-checks}
 
