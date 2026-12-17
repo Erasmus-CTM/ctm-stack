@@ -812,7 +812,11 @@ CONTROLS = """() => {
   };
   for (let index = 0; index < 4; index++) {
     const card = document.getElementById('c' + index);
-    for (const name of ['stack-new-variant', 'stack-validate', 'stack-check']) check('c' + index + ' ' + name, card.querySelector('.' + name));
+    // Each card has a single version and no saved answer to recover.
+    const next = card.querySelector('.stack-new-variant');
+    if (!next || !next.hidden || !next.disabled || next.getClientRects().length)
+      out.push(['c' + index + ' stack-new-variant', 'expected a hidden, disabled control']);
+    for (const name of ['stack-validate', 'stack-check']) check('c' + index + ' ' + name, card.querySelector('.' + name));
     check('c' + index + ' input', card.querySelector('input.stack-answer'));
   }
   for (const id of ['title', 'before', 'after']) check(id, document.getElementById(id));
