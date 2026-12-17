@@ -32,8 +32,8 @@ For example, a basis node uses:
 ```
 
 `A` is the defining matrix, not a displayed basis. The basis predicate accepts
-any independent family that spans the required space. It reports green,
-red and dependent-vector assessments without preferring an ordering. Library
+any independent family that spans the required space. It identifies correct, incorrect
+and dependent vectors without preferring an ordering. Library
 predicates keep their exact rational-domain and matrix-size restrictions.
 A question using them needs no checker filename or block `checker:`.
 

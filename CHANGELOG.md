@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Retry waits for a check on another card.** When two cards share a backend, retrying one card now lets the other finish before restarting the backend. The author guide also explains how to migrate earlier stack-sympy questions.
+
 - **The pages describe the basis feedback without colour** (documentation and a browser test, no change to the extension). The STACK `basis` check of ctm-checkers now names the columns or rows in words ("Column 2 is not in the null space", "Columns 1 and 2 belong to the null space, but together they are linearly dependent") and no longer speaks of red, yellow or green. `examples.qmd` and `docs/matrix-input.qmd` describe the sentences and the ✓ / ≈ / ✗ symbols under each column instead of colours. `tests/browser.py` asserts the new sentences. Needs the ctm-checkers with this wording (its pull request #76).
 
 - **The matrix of a card has translated cell names and status texts.** The card passed only eight of the matrix editor's texts, so on a Norwegian, German, Swedish or Danish page the new hidden status texts ("Column 2: depends on the others") and the legend under the matrix stayed English. The card now passes the editor's whole set from the catalogue (`matrixCell`, `matrixRow`, `matrixColumn`, `matrixCellStatus` and the six status texts), so the status texts follow the page's language, and a cell reads "A, rad 1, kolonne 2" (the cell names were already translated, now from one text). Needs the ctm-libs that has these catalogue texts. Tests: `tests/test_matrix_labels.py` (every text the editor has is passed, in all six languages), `tests/browser.py` (a rendered English and Norwegian page; needs the native authoring distribution, as the other browser tests).

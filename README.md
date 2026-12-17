@@ -28,6 +28,8 @@ Online builds use native Maxima by default (`cas: maxima`, the owned runtime-v4 
 
 **Upgrading a course: before upgrading, set `stack: cas: sympy` in the project to keep SymPy-approved variants, or re-review under Maxima.** A card without `cas:` now builds with Maxima, which does not replay variants approved under SymPy, so such a card stops publishing ("required variants publishing needs at least one current approved variant"; the message then names `stack: cas: sympy`). A move to Maxima is one-way: generate and review the card's variants again under Maxima. Two example questions (`course-b-nullspace`, `course-c-nullspace`) are prepared by SymPy only and need `cas: sympy`.
 
+Moving from stack-sympy? See [how to migrate labels, seeds and Python checkers](docs/authoring.qmd#moving-an-older-stack-sympy-course).
+
 For a local checkout of this example site, install the parts of CTM Assessment that it builds against, at their current `main` (ctm-stack pins neither; CI logs the commits it resolves): `quarto add` of a ctm-libs and a ctm-checkers checkout. The site's `questions/` are ctm-checkers' `examples/stack/` (`scripts/fetch-examples.py` copies them before rendering, from `_ctm-checkers-source/` or the checkout named by `CTM_CHECKERS_SOURCE`). Without the CTM Assessment package, render as a component development build (`CTM_COMPONENT_DEV=1`):
 
 ```sh
