@@ -256,7 +256,7 @@ local function render(block)
     for key,value in pairs(record.attributes or {}) do attrs = attrs .. ' ' .. key .. '="' .. escape(value) .. '"' end
   end
   -- The toolbar and the buttons are hidden, and the buttons disabled, until ctm-stack.js has set the card up: where it does not run, there is nothing to press.
-  local toolbar = '<div class="stack-toolbar" hidden><span class="stack-variant-number visually-hidden" aria-live="polite"></span>'
+  local toolbar = '<div class="stack-toolbar" hidden><span class="stack-variant-number visually-hidden ctm-sr-only" aria-live="polite"></span>'
     .. '<button type="button" class="stack-new-variant" disabled>' .. escape(text('newVariant')) .. '</button>'
     .. '<span class="stack-variant-approval" role="status"></span></div>'
   local buttons = '<button type="button" class="stack-validate" disabled>' .. escape(text('validateButton')) .. '</button>'
