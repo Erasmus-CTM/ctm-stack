@@ -201,6 +201,10 @@ class NativeBackend:
         grading.update(component='ctm-stack',backend='maxima',stackRevision=self.prepared_question['native']['stackRevision'],
             runtimeHash=self.identity['packageHash'],compilerHash=self.identity['compilerHash'],admissionWheelHash=self.identity['checkerWheelSha256'])
         if self.prepared_question['native']['pythonGrading']:grading['python']=self.identity['python']
+        # A custom checker may read any variable, including via iteration.
+        # The display snapshot alone is outside the approval content hash.
+        if question.get('checker') and plan['env']:
+            grading['checkerVariables']=[[key, value] for key, value in plan['env'].items()]
         grading['inputs']=[]
         for inp in question['inputs']:
             item={k:copy.deepcopy(v) for k,v in inp.items() if k not in {'boxsize','syntaxhint','showvalidation'}}
