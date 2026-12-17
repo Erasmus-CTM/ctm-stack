@@ -1545,7 +1545,11 @@
     card.addEventListener('input', answerChanged);
     // A group of radio buttons or checkboxes reports a change on the element inside the group.
     card.addEventListener('change', function (event) { if (event.target.closest('.stack-choice[data-name]') && !event.target.matches('select')) answerChanged(event); });
-    card.addEventListener('reset', function () { clear(); });
+    function resetAnswers() {
+      clear();
+      if (storeHandle) { storeHandle.changed(); storeHandle.flush(); }
+    }
+    card.addEventListener('reset', resetAnswers);
     // The number of actions that are running. A key pressed while one runs is ignored (see keyAction), so a quick second press never starts a
     // second action over the first or replaces the grade with a validation. A click is not ignored: a newer click supersedes an older one.
     var running = 0;
@@ -1556,7 +1560,15 @@
     async function runAction(type, button) {
       var resultBox = card.querySelector('.stack-result');
       // A graph's last change must be in its input before the answers are read.
-      if (window.CTMStackBoards && card.querySelector('.stack-jsxgraph')) await window.CTMStackBoards.flush(card);
+      if (card.querySelector('.stack-jsxgraph')) {
+        var synced = false;
+        try { synced = window.CTMStackBoards && await window.CTMStackBoards.flush(card); }
+        catch (error) { /* report a failed synchronization, never grade stale values */ }
+        if (!synced) {
+          message(resultBox, t(card, 'errorCheck', {reason: 'The interactive graph is not ready. Wait for it to load and try again.'}), 'error');
+          return;
+        }
+      }
       if (type === 'grade') {
         checkedEvidence = null;
         if (feedbackHandle) feedbackHandle.reset('run');
@@ -1667,7 +1679,7 @@
     if (actions) {
       var reset = node('button', 'stack-reset', t(card, 'resetButton'));
       reset.type = 'button';
-      reset.addEventListener('click', function () { clear(); if (storeHandle) storeHandle.flush(); });
+      reset.addEventListener('click', resetAnswers);
       actions.appendChild(reset);
     }
     function identity() { var value = variantAt(); return value.proposal ? null : {n: value.n, id: value.id, hash: value.hash}; }

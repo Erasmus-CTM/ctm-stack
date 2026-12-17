@@ -130,7 +130,7 @@
     }
     navigated() {
       if (this.frame) { this.frame.remove(); this.frame = null; }
-      for (const done of this.flushes.values()) done();
+      for (const done of this.flushes.values()) done(false);
       this.flushes.clear();
       this.instanceId = null; this.ready = false; this.armed = false;
       delete this.holder.dataset.ready;
@@ -160,10 +160,16 @@
       }
       if (data.instanceId !== this.instanceId || data.generation !== this.generation) return;
       if (data.type === 'ready') { this.ready = true; this.frame.dataset.ready = 'true'; this.holder.dataset.ready = 'true'; return; }
-      if (data.type === 'error') { if (typeof data.message === 'string') this.show(data.message); return; }
+      if (data.type === 'error') {
+        this.ready = false;
+        for (const done of this.flushes.values()) done(false);
+        this.flushes.clear();
+        if (typeof data.message === 'string') this.show(data.message);
+        return;
+      }
       if (data.type === 'flushed') {
         const done = typeof data.requestId === 'string' ? this.flushes.get(data.requestId) : null;
-        if (done) { this.flushes.delete(data.requestId); done(); }
+        if (done) { this.flushes.delete(data.requestId); done(true); }
         return;
       }
       if (data.type !== 'set-input') return;
@@ -194,23 +200,28 @@
       this.sync();
     }
     flush() {
-      if (!this.ready) return Promise.resolve();
+      // A display-only graph cannot change an answer. An answer-producing
+      // graph must acknowledge its latest state before the card grades.
+      if (!this.names.length) return Promise.resolve(true);
+      if (!this.ready) { this.mount(); return Promise.resolve(false); }
       return new Promise(resolve => {
-        const requestId = nonce(), timer = setTimeout(() => { this.flushes.delete(requestId); resolve(); }, 2000);
-        this.flushes.set(requestId, () => { clearTimeout(timer); resolve(); });
+        const requestId = nonce(), timer = setTimeout(() => { this.flushes.delete(requestId); resolve(false); }, 2000);
+        this.flushes.set(requestId, ok => { clearTimeout(timer); resolve(ok === true); });
         this.post({type: 'flush', requestId});
       });
     }
     dispose() {
       boards.delete(this);
       if (visible) visible.unobserve(this.holder);
-      for (const done of this.flushes.values()) done();
+      for (const done of this.flushes.values()) done(false);
       this.flushes.clear();
       if (this.frame) { this.frame.remove(); this.frame = null; }
       if (this.error) { this.error.remove(); this.error = null; }
       this.instanceId = null; this.ready = false;
     }
     reload() {
+      for (const done of this.flushes.values()) done(false);
+      this.flushes.clear();
       // A fresh frame document restores the author's initial geometry.
       if (this.frame) { this.frame.remove(); this.frame = null; }
       if (this.error) { this.error.remove(); this.error = null; }
@@ -288,8 +299,14 @@
 
   // Waits (briefly) until what the boards of a card have changed is in its inputs.
   function flush(card) {
-    const state = cards.get(card);
-    return state ? Promise.all(Array.from(state.boards, board => board.flush())).then(() => undefined) : Promise.resolve();
+    const state = cards.get(card) || attach(card);
+    scan(card);
+    const active = Array.from(state.boards).filter(board => board.holder.isConnected);
+    // A failed construction in the question cannot certify its inputs.
+    const failed = Array.from(card.querySelectorAll('.stack-prompt .stack-jsxgraph')).some(holder =>
+      !active.some(board => board.holder === holder));
+    if (failed) return Promise.resolve(false);
+    return Promise.all(active.map(board => board.flush())).then(results => results.every(Boolean));
   }
 
   scope.CTMStackBoards = Object.freeze({attach, flush, boardURL});
