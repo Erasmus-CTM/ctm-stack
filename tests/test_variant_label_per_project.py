@@ -25,7 +25,8 @@ def render(project: Path, page: str | None = None) -> subprocess.CompletedProces
 def test_two_pages_with_one_label_stop_the_build_before_any_history_is_changed(tmp_path):
     project = course(tmp_path)
     (project / "lessons").mkdir()
-    (project / "lessons/second.qmd").write_text("# Second\n\n" + CARD.replace("file: question.xml", "file: ../question.xml"))
+    (project / "lessons/second.qmd").write_text("# Second\n\n" + CARD.replace("file: question.xml", "file: ../question.xml")
+                                                .replace("Expand a product (form-sensitive)", "Another question"))
     done = render(project)
     log = done.stdout + done.stderr
     assert done.returncode != 0, log
@@ -33,6 +34,17 @@ def test_two_pages_with_one_label_stop_the_build_before_any_history_is_changed(t
     assert "lessons/second.qmd (STACK question, line 3)" in log and "test.qmd (STACK question, line 3)" in log, log
     assert "Rename the label in one of them" in log and "No history was changed" in log
     assert not (project / "_variants").exists()
+
+
+def test_the_same_card_on_several_pages_is_one_question(tmp_path):
+    project = course(tmp_path)
+    (project / "lessons").mkdir()
+    (project / "lessons/copy.qmd").write_text("# Copy\n\n" + CARD.replace("file: question.xml", "file: ../question.xml"))
+    generate(project)
+    saved = json.loads((project / f"_variants/{LABEL}.yml").read_text())
+    assert saved["owner"] == {"file": "lessons/copy.qmd", "component": "ctm-stack"}  # the first page in alphabetical order
+    done = render(project, "lessons/copy.qmd")
+    assert "more than one question" not in done.stdout + done.stderr, done.stdout + done.stderr
 
 
 def test_a_math_exercise_and_a_stack_card_with_the_same_label_stop_the_build(tmp_path):

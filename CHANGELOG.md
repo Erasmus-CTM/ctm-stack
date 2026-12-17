@@ -5,7 +5,7 @@
 - **Two cards with the same label stop the build, and the build's Python is chosen as math-exercise chooses it.** A card keeps its review history in
   `_variants/<label>.yml`, one file per label for the whole project, so two pages (or a STACK card and a generated math exercise) with the same label
   shared one history. ctm-checkers now stops the build before anything is generated or saved and names both places; the README, the authoring guide and
-  the option list say "unique in the project", not "unique on the page". Histories saved before keep their approvals.
+  the option list say "unique in the project", not "unique on the page". The same card (same XML file and question) on several pages is one question and may share its history. Histories saved before keep their approvals.
   The Python that prepares the cards is `CTM_STACK_PYTHON`, then `STACK_SYMPY_PYTHON`, then `python` on Windows and `python3` elsewhere (as math-exercise does;
   before, it was `python3` everywhere, which a Windows installation that follows the install command may not have). New `python-command.lua` holds the rule.
   When that Python cannot be started or has no SymPy or PyYAML, the error now says which Python was used and the command that checks it
