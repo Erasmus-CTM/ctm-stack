@@ -40,7 +40,7 @@
       var R = root.MathExerciseRuntime, worker = root.CTMWorker;
       if (!R || !worker || !root.CTMCheckersStack) return Promise.reject(new Error('The grader is missing on this page.'));
       return install(Promise.resolve().then(function () {
-        return worker.start({indexURL: R.indexURL, publish: false, loadTimeout: R.loadTimeout,
+        return worker.start({indexURL: R.indexURL, page: false, publish: false, loadTimeout: R.loadTimeout,
           onRestart: function (started) { runtime = null; install(started); }});
       }));
     }

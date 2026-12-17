@@ -10,7 +10,7 @@
     // One worker at a time, and it goes after IDLE_MS without a request: a page
     // with many cards never holds more than one Wasm heap, and a card left alone
     // gives its memory back. The next request starts a worker again from the
-    // browser's cache.
+    // page's copy of the runtime files.
     const IDLE_MS=Number(descriptor.idleMs)>0?Number(descriptor.idleMs):120000;
     function touch(){
       clearTimeout(idleTimer);
@@ -35,12 +35,21 @@
       pending.clear();old?.terminate();
       if(python){python.terminate(reason);python=null;}
     }
-    function rpc(message,timeout){
+    function rpc(message,timeout,files){
       return new Promise((resolve,reject)=>{
         const id=++sequence;
-        const timer=setTimeout(()=>retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'maxima-load-timeout':'maxima-call-timeout')),timeout);
+        const timer=setTimeout(()=>{
+          if(files&&files===prefetching)prefetching=null;
+          retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'maxima-load-timeout':'maxima-call-timeout'));
+        },timeout);
         pending.set(id,{resolve,reject,timer,type:message.type});
-        try{child.postMessage({...message,id});}catch(error){retire(fault(error.message||'Native worker could not accept the request'));}
+        // Count the download against the same startup deadline. Stop and
+        // variant changes remove this id before a new heap can be started.
+        function send(packageFiles){
+          if(!pending.has(id))return;
+          try{child.postMessage({...message,id,packageFiles});}catch(error){retire(fault(error.message||'Native worker could not accept the request'));}
+        }
+        if(files)files.then(send);else send();
       });
     }
     async function prepareRequest(request){
@@ -90,13 +99,15 @@
             item.reject(fault('Malformed native worker error'));retire(fault('Malformed native worker error'));return;
           }
           const error=Object.assign(new Error(data.error?.message||'Native worker failed'),data.error||{});
+          // Never pin an invalid manifest or asset after a failed startup.
+          if(item.type==='init')prefetching=null;
           item.reject(error);
           if(data.poisoned||data.retire===true)retire(error);
         }
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
       const native=rpc({type:'init',baseURL:folder.href,packageHash:descriptor.runtimeHash,
-        checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000);
+        checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000,typeof root.fetch==='function'?prefetch():null);
       const checked=async()=>{
         if(!request.question.native.python)return;
         const R=root.MathExerciseRuntime,W=root.CTMWorker;
@@ -104,7 +115,7 @@
         if(root.CTMCheckers?.sha256!==request.question.native.pythonBaseWheelSha256)throw fault('Native checker plan and base Python wheel differ');
         let timer;
         const loading=(async()=>{
-          const py=await W.start({indexURL:R.indexURL,publish:false,loadTimeout:R.loadTimeout});
+          const py=await W.start({indexURL:R.indexURL,publish:false,page:false,loadTimeout:R.loadTimeout});
           const live=()=>{if(current!==epoch){py.terminate('Native checker startup superseded');throw fault('Native checker startup superseded');}};
           live();python=py;
           await py.loadPackage('sympy');live();
@@ -125,9 +136,9 @@
       ready.then(settled,settled);
       return ready;
     }
-    // Fetch the runtime files into the browser's cache while the page is idle, a
-    // few at a time and without starting anything. Workers then read them from
-    // the cache instead of the network.
+    // A large Wasm response may not fit the HTTP cache. Retain immutable
+    // Blobs for this page only. Each worker still verifies the package,
+    // builds a fresh heap, and fetches any missing file itself.
     function prefetch(){
       if(prefetching)return prefetching;
       const base=root.CTMStackNativeAssets;
@@ -148,13 +159,24 @@
         const dir=runtimeFolder(base);
         const response=await fetch(new URL('package.json',dir),signal);
         if(!response.ok)throw new Error('prefetch');
+        const files=new Map();
+        if(response.clone)files.set(new URL('package.json',dir).href,await response.clone().blob());
         const spec=await response.json();
         const urls=[...spec.runtimeAssets.map(item=>new URL('runtime/'+item.path,dir).href),...spec.stackFiles.map(item=>new URL('stack/'+item.path,dir).href)];
         // The large files first: they decide the start-up time.
         const order=[...spec.runtimeAssets].sort((a,b)=>b.bytes-a.bytes).map(item=>new URL('runtime/'+item.path,dir).href);
         const queue=[...new Set([...order,...urls])];
-        const lane=async()=>{while(queue.length){const url=queue.shift();try{await (await fetch(url,signal)).arrayBuffer();}catch(_){if(signal.signal&&signal.signal.aborted)return;}}};
+        const lane=async()=>{
+          while(queue.length){
+            const url=queue.shift();
+            try{
+              const response=await fetch(url,signal);
+              if(response.ok)files.set(url,await response.blob());
+            }catch(_){if(signal.signal&&signal.signal.aborted)return;}
+          }
+        };
         await Promise.all([lane(),lane(),lane(),lane()]);
+        return files;
       })().catch(()=>{prefetching=null;});
       return prefetching;
     }
