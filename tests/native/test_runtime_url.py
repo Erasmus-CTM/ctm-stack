@@ -58,6 +58,17 @@ def descriptor(tmp_path, name):
 
 def test_a_page_copies_the_runtime_unless_it_names_a_shared_one(tmp_path):
     project(tmp_path)
+    # Register the same assets that a math-exercise equivalence cell uses,
+    # without requiring the separate exercise extension in this project.
+    (tmp_path / 'equiv.lua').write_text('''
+function Pandoc(doc)
+  local folder = pandoc.path.join({quarto.project.directory, '_extensions', 'ctm-stack'})
+  local register = dofile(pandoc.path.join({folder, 'native', 'equiv-assets.lua'}))
+  register({folder = folder, project = quarto.project.directory})
+end
+''')
+    with (tmp_path / '_quarto.yml').open('a') as config:
+        config.write('  - equiv.lua\n')
     page(tmp_path, 'own', '')
     page(tmp_path, 'shared', 'stack:\n  runtime-url: ../shared/maxima-runtime-v4/\n')
     done = render(tmp_path, 'own')
@@ -65,11 +76,17 @@ def test_a_page_copies_the_runtime_unless_it_names_a_shared_one(tmp_path):
     own_copy = list(tmp_path.glob('own_files/**/runtime-v4/package.json'))
     assert len(own_copy) == 1, 'the page copies the runtime next to itself'
     assert 'runtimeURL' not in descriptor(tmp_path, 'own')
+    assert list(tmp_path.glob('own_files/**/equiv-worker.js'))
+    assert (tmp_path / 'own.html').read_text().count('runtime-files.js') == 1
 
     done = render(tmp_path, 'shared')
     assert done.returncode == 0, done.stderr[:2500]
     assert not list(tmp_path.glob('shared_files/**/runtime-v4')), 'a shared runtime is not copied into the site'
     assert list(tmp_path.glob('shared_files/**/card-worker.js')), 'the small files of the extension still come with the page'
+    assert list(tmp_path.glob('shared_files/**/equiv-worker.js'))
+    html = (tmp_path / 'shared.html').read_text()
+    assert html.count('runtime-files.js') == 1
+    assert 'data-runtime-url="../shared/maxima-runtime-v4/"' in html
     found = descriptor(tmp_path, 'shared')
     assert found['runtimeURL'] == '../shared/maxima-runtime-v4/'
     assert re.fullmatch(r'[a-f0-9]{64}', found['runtimeHash']), 'the page still carries the hash that the browser checks the files against'

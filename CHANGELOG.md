@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Export my answers** includes STACK responses, including unfinished calculations, matrices and placed steps.
+
+- **A page downloads Maxima once for STACK and equivalence reasoning.** A STACK card starts preparing when it stays in view or receives focus. A page with only equivalence reasoning exercises waits for the first check. Separate workers reuse the files even when the browser cache is too small. Online courses can use the same `stack: runtime-url` for both.
+
 - **Try another version** sits with the actions below the exercise. The page still remembers the selected version without displaying its number.
 - A mixed page reuses downloaded Python files across independent workers. Maxima keeps a copy of its runtime files for the page, including when the browser cache cannot hold the large WebAssembly file. Changing a question or variant still starts a fresh heap and verifies the files.
 

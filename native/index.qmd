@@ -20,9 +20,9 @@ Each question has the same buttons as elsewhere on this site: **Validate answers
 
 ### What to expect
 
-- **The first check on a page is slow.** The Maxima runtime is about 45 MB. The page starts fetching it when it is idle, and starts Maxima when a question is in view or you click in an answer box. If you press **Validate** at once on a fresh page, the first check takes about ten seconds on a fast computer, plus the download time. After a short wait it takes a fraction of a second.
-- **Later checks are quick.** Validating and checking take about a quarter of a second.
-- **Only one Maxima runs at a time.** It is released after two minutes without a check, so a long page does not fill your memory.
+- **The first check can take ten seconds or more.** The page starts loading Maxima when a question stays in view or you focus an answer box.
+- **Later checks on the same question are quick.** Switching to another question or variant starts Maxima again using the files the page has kept.
+- **The cards share one Maxima worker.** It closes after two minutes without a request.
 - **Nothing here needs Python,** except the [Python checkers page](python.qmd). That is the only page that downloads Pyodide.
 
 ### How it differs from STACK in Moodle
@@ -48,11 +48,13 @@ The [corpus page](corpus.qmd) shows what that means for 35 real questions, and t
 | Staged by | `python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native`. Every downloaded byte is checked against the pinned hashes |
 | Release record SHA-256 | `e01cbe0cf66a327164539b35cc0ff9a99721a0a4c7cc5035f4ae3fd0b920450f` |
 | Runtime manifest SHA-256 | `c7d76770f2b29e4991b1f1819b4a4d1093e7ff809003818b13c0eaf7a078c63d` |
-| In the browser | The worker fetches `package.json`, checks its hash, then fetches and hash-checks every runtime and STACK file |
+| In the browser | The page fetches the files. Each worker checks the hash of `package.json` and uses it to verify every runtime and STACK file |
 
 ### Start-up cost
 
-The runtime is 156 files (79 runtime files and 77 STACK source files), 47.4 MB as stored: the WebAssembly module is 21.6 MB, and the rest is ECL, Maxima libraries and the STACK source files. Gzip would bring that to about 7.6 MB; whether GitHub Pages compresses each file type is recorded by the publish job (see the [measurement](#what-github-pages-sends)).
+The 79 runtime files, 77 STACK source files and `package.json` total 47.6 MB. The WebAssembly module alone is 21.6 MB.
+Compressing each file with gzip brings the total to about 7.6 MB. The publish job samples the files that GitHub Pages sends
+(see the [measurement](#what-github-pages-sends)).
 
 | Step | Time (Chromium, local server) |
 |---|---|
@@ -65,10 +67,10 @@ Those times have no network delay. They include fetching the files from the loca
 
 ### Design
 
-- **One worker per page.** The adapter holds one worker and one Wasm heap, for the card in use. A different card or variant replaces it. Requests from every card go through one queue, so many runtimes are never started at once.
-- **Early fetch.** Five seconds after the page loads, when it is idle, the adapter fetches `package.json` and every file into the browser cache, four at a time, large files first. This starts nothing.
-- **Early start.** A card that has been in view for 400 ms, or that gets focus, starts the worker for its question. A question with a PythonChecker starts only on focus, so Python is not loaded just because the card is in view. A warm-up never takes the worker from a running or queued request.
-- **Release.** After two minutes without a request, the worker is terminated. The next check starts a new one from the browser cache.
+- **One worker for the cards.** A different card or variant replaces the worker. Requests from all cards go through one queue.
+- **One download per page.** When a card stays in view for 400 ms or receives focus, the page fetches `package.json` and downloads the files four at a time, largest first. Equivalence reasoning exercises on the same page use the same files in a separate worker.
+- **Early start.** An ordinary card starts its worker while the learner reads the question. A card with a Python checker waits for focus or a check to start its workers. Preparing a card never interrupts a running or queued request.
+- **Release.** After two minutes without a request, the worker closes. The next check starts a new worker from the files the page has kept.
 - **No Pyodide.** The adapter loads Pyodide only for a question with a PythonChecker. The browser test checks that a native page does not fetch `pyodide.js` or any Pyodide package.
 
 ### What GitHub Pages sends {#what-github-pages-sends}
@@ -85,7 +87,9 @@ In the 7 files sampled below, GitHub Pages compressed every one with gzip, inclu
 | `package.json` | `application/json` | | 17,096 |
 | `stack/stack/maxima/stackstrings.mac` | `application/octet-stream` | | 6,214 |
 
-If every other file is compressed alike, a first visit downloads about 7 MB, not 45 MB (the 7 files are a sample, not all 156). The site publishes the whole runtime, about 45 MB, to the `gh-pages` branch, and only from `main`. Pages caches for 10 minutes only, so a visitor returning later fetches the files again (the browser asks first and gets a short "not modified" answer when nothing changed).
+These measurements are from an earlier build. The actual download for a new build depends on which files GitHub Pages compresses.
+The site publishes the whole runtime to the `gh-pages` branch, and only from `main`.
+After the cache time expires, the browser may ask the server whether files have changed.
 
 ### Tests
 

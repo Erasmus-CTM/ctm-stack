@@ -22,8 +22,12 @@ def browser_for(pw):
     return getattr(pw, name).launch(**options)
 
 
-def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, changed_hash=False):
+def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, changed_hash=False, radio=False):
     field = '<input class="stack-answer" data-name="a">'
+    if radio:
+        field = (r'<div class="stack-answer stack-choice" data-choice="radio" data-name="a">'
+                 r'<div class="option"><label><input type="radio" value="1">'
+                 r'<span class="stack-choice-label">\(x^{2} + 3\)</span></label></div></div>')
     validation = '<span class="stack-validation" data-name="a"></span>'
     inputs = field + validation
     places = [{'start': 0, 'end': len(field), 'kind': 'input', 'name': 'a'}, {'start': len(field), 'end': len(inputs), 'kind': 'validation', 'name': 'a'}]
@@ -31,10 +35,14 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
             'backend': {'id': 'future-backend', 'question': {'opaque': 'question'}},
             'variants': [{'n': 7, 'id': 'seed=9', 'hash': '0123456789abcdef',
                           'display': {'question_html': inputs, 'question_places': places}, 'plan': {'opaque': 'plan'}}], 'review': False}
+    if radio:
+        data['common']['inputs'][0]['type'] = 'radio'
     if variants>1:
         import copy
         data['variants']=[dict(copy.deepcopy(data['variants'][0]),n=i+1,id='seed='+str(i+1),hash=('changed' if changed_hash else 'stable')+str(i+1)) for i in range(variants)]
     descriptor = {'id': 'future-backend', 'version': 'test', 'adapter': 'future-adapter.js', 'requires': {'isolation': False}}
+    if behavior == 'warm':
+        descriptor['warm'] = True
     page.set_content('<script type="application/json" class="ctm-stack-backend" data-backend="future-backend">'
         + json.dumps(descriptor) + '</script><section class="ctm-stack" data-stack-id="future-card" data-backend="future-backend" '
         + 'data-lang="en" data-ctm-id="future-card" data-ctm-source="0123456789abcdef" data-stop-after="' + str(stop_after) + '">'
@@ -45,7 +53,8 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
     for file in ['ctm-locale.js', 'common.js', 'ctm-stack.js']:
         page.add_script_tag(path=str(ctm_parts.CTM_LIBS / 'locales' / file))
     page.evaluate('''({behavior, store}) => {
-      window.probe = {requests: [], restarts: 0, stops: 0, results: [], clears: 0};
+      if (behavior === 'warm') document.querySelector('.ctm-stack').hidden = true;
+      window.probe = {warm: [], requests: [], restarts: 0, stops: 0, results: [], clears: 0};
       window.mainPyodide = {publishedSentinel: true};
       // A MathJax 3 as the card requires it (its TeX input jax has the filter lists that the component puts its limits on) that typesets nothing.
       const jax = {name: 'TeX', preFilters: {add() {}}, postFilters: {add() {}}, parseOptions: {handlers: {map: new Map()}, options: {}, packageData: new Map(), tags: {}}};
@@ -53,6 +62,8 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
       window.MathExerciseRuntime = {loadScript: async () => {}};
       window.CTMStackAdapters = {'future-backend': () => ({
         isolationRequired: false, start: async () => {if(behavior==='startup-pending')await new Promise(resolve=>{probe.ready=resolve;});},
+        warm: async request => probe.warm.push(request.reason),
+        prefetch: async () => probe.warm.push('prefetch'),
         request: async request => {
           probe.requests.push(request);
           if (behavior === 'pending' || behavior === 'startup-pending') return new Promise(resolve => { probe.finish = resolve; });
@@ -74,6 +85,24 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
     page.route('https://ctm.test/ctm-stack.js', lambda route: route.fulfill(content_type='application/javascript',
         body=(ROOT / '_extensions/ctm-stack/ctm-stack.js').read_text()))
     page.add_script_tag(url='https://ctm.test/ctm-stack.js')
+
+
+def test_a_hidden_card_waits_for_view_or_focus_before_downloading():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            page.clock.install()
+            mount(page, behavior='warm')
+            card = page.locator('.ctm-stack')
+            page.clock.run_for(10000)
+            assert page.evaluate('probe.warm') == []
+            card.evaluate('card => card.hidden=false')
+            page.wait_for_function("probe.warm.includes('view')")
+            card.locator('.stack-answer').focus()
+            page.wait_for_function("probe.warm.includes('focus')")
+        finally:
+            browser.close()
 
 
 def test_future_backend_opaque_plans_and_store_result():
@@ -285,7 +314,32 @@ def test_real_store_variant_rotation_confirmation_restore_and_changed_content():
             assert 'keep this old answer' in card.locator('.stack-withdrawn').inner_text()
             card.locator('.stack-new-variant').click()
             assert card.locator('.stack-withdrawn').count()==0
+            card.locator('.stack-answer').fill('previous version')
+            page.wait_for_timeout(350)
+            page.goto('https://ctm.test/')
+            mount(page, store='real')
+            assert card.locator('.stack-withdrawn').count() == 1
+            assert card.locator('.stack-new-variant').is_visible()
+            page.evaluate('CTMStore.clearPage()')
+            assert card.locator('.stack-withdrawn').count() == 0
+            assert card.locator('.stack-new-variant').is_hidden()
+            assert card.locator('.stack-new-variant').is_disabled()
         finally:browser.close()
+
+
+def test_export_keeps_the_choice_label_before_typesetting():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            mount(page, store=True, radio=True)
+            page.locator('.stack-choice input').check()
+            page.locator('.stack-choice-label').evaluate("label => label.textContent = 'x2 + 3'")
+            item = page.evaluate('probe.storeOptions.exportItem()')
+            assert item['title'] == 'future-card'
+            assert item['parts'][0]['text'] == r'\(x^{2} + 3\)'
+        finally:
+            browser.close()
 
 
 def test_graph_sync_failure_does_not_grade_previous_input():

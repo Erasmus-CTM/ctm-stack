@@ -86,8 +86,9 @@ export CTM_STACK_NATIVE_PACKAGE=/path/to/new-native-package
 A missing package is a build error that names the staging command and
 `stack: cas: sympy`. The default never falls back to SymPy.
 
-Publishing a site with native questions copies the staged runtime into it:
-about 45 MB (156 files). To keep one copy for a whole site, stage the runtime once, publish its
+Publishing a site with native questions copies about 48 MB of runtime files and notices into it.
+The same copy serves the equivalence reasoning exercises of math-exercise.
+To share these files across online sites, stage the runtime once, publish its
 folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
 `stack: runtime-url: ../../runtime/maxima-0123456789abcdef/` (a path on the same site, relative to the page
 or starting with `/`, ending with `/`). Name the folder by the package's content, `maxima-` and the first 16 hex digits of the SHA-256 of its `package.json`, so a changed runtime never meets an old folder. The pages then carry only this extension's small files; the
@@ -909,11 +910,11 @@ validation is not enabled. One question/variant owns a fresh worker heap;
 switching variants retires it. This proves state separation at the cost of
 runtime startup on a switch. Loading is outside the calculation clock.
 
-To hide that start-up, a page with native cards fetches the runtime files into
-the browser cache while idle, starts the worker for a card that has been in view
-for 400 ms or has focus (never while a request runs or waits), keeps one worker
-for the whole page, and terminates it after two minutes without a request. The
-[overview](../native/index.qmd#start-up-cost) gives measured times.
+A native card starts preparing Maxima after 400 ms in view, or immediately on focus.
+A card with a Python checker downloads only the Maxima files on view and starts its workers on focus or a check.
+The cards share one Maxima worker, which closes after two minutes without a request.
+A replacement worker uses the files the page has kept and verifies them again.
+The [overview](../native/index.qmd#start-up-cost) gives measured times.
 The page needs neither cross-origin isolation nor SharedArrayBuffer. Ordinary native
 questions do not download or start Pyodide. Questions using PythonCheckers or
 declarative tests warm a private Pyodide worker before the calculation clock.
