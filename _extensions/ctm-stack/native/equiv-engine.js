@@ -63,11 +63,14 @@
   // {index, raw, kind, status, feedback, canonical, source}.
   function admit(admission, text, options = {}) {
     if (typeof admission?.admitEquiv !== 'function') { const e = new Error('The shared admission has no equivalence reasoning lines'); e.kind = 'runtime'; throw e; }
-    const result = admission.admitEquiv(String(text ?? ''), {insertstars: options.insertstars || 0, questionVariables: options.questionVariables || [],
+    const raw = String(text ?? '');
+    const args = Q().base10Arguments(raw, {insertstars: options.insertstars || 0, questionVariables: options.questionVariables || [],
       authorNames: options.authorNames || [], forbiddenWords: options.forbiddenWords || [], allowedWords: options.allowedWords || [], comments: options.comments === true});
+    const result = admission.admitEquiv(...args);
     if (result.status === 'blank') return {status: 'blank', lines: [], feedback: ''};
-    const lines = result.lines.map(line => {
-      const out = {index: line.index, raw: line.raw, kind: line.kind, status: line.status, feedback: line.feedback || '', canonical: line.canonical};
+    const original = args[0] === raw ? null : raw.split('\n').map(s=>s.trim()).filter(Boolean);
+    const lines = result.lines.map((line, index) => {
+      const out = {index: line.index, raw: original ? original[index] : line.raw, kind: line.kind, status: line.status, feedback: line.feedback || '', canonical: line.canonical};
       if (line.status !== 'admitted') return out;
       try { out.source = lineSource(line, options); } catch (error) {
         if (error.kind !== 'learner') throw error;

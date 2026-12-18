@@ -20,6 +20,30 @@ if (isMainThread) {
     const data = JSON.parse(fs.readFileSync(path.join(admissionRoot, 'admission-data.json')));
     const plan = allowed => ({inputs: [{name: 'ans', type: 'algebraic', allowedWords: allowed}], native: {schema: 1, stackRevision: STACK, questionHash: 'a'.repeat(64)}});
     const engine = new Engine(async () => '', admission);
+    // STACK's filter 002 runs before implicit multiplication and preserves the word restrictions.
+    const read = (raw, settings = {}, names = []) => {
+      const q = plan([]);
+      Object.assign(q.inputs[0], settings);
+      Object.assign(q.native, {feedbackNames:names, compiled:{}});
+      const v = {schema:1, seed:1, env:{}, questionHash:q.native.questionHash};
+      return engine.admit(q, v, {ans:raw}).admitted.ans;
+    };
+    for (let insertstars=0; insertstars<=7; insertstars++) {
+      const raw='log_10(log10(x))';
+      const admitted=read(raw,{insertstars});
+      assert.equal(admitted.source,'lg(lg(x,10),10)');
+      assert.equal(admitted.raw,raw);
+    }
+    for (const name of ['log_10','log10']) {
+      for (const word of [name,'lg']) {
+        assert.equal(read(name+'(x)',{forbiddenWords:[word],allowedWords:[name]}),undefined);
+        assert.equal(read(name+'(x)',{},[word]),undefined);
+      }
+      assert.equal(read(name+'(x,y)'),undefined);
+      assert.equal(read(name+'()'),undefined);
+    }
+    assert.equal(read('"log_10(x)"').source,'"log_10(x)"');
+    assert.equal(read('log_2(x)'),undefined);
     assert.doesNotThrow(() => engine.check(plan(['deltax', 'abs'])));
     for (const word of ['af', 'tellsimpafter', 'lsum', 'apply', 'ctm_x', '%_C', 'eval_string', '?x'])
       assert.throws(() => engine.check(plan(['deltax', word])), /names a function or a variable that the native engine never runs/, word);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- STACK grades `log10(x)` and `log_10(x)` as base-ten logarithms. Numerical model answers keep trailing zeros when the question uses `displaydp`. XML tests keep the percent sign on a constant when its short name is forbidden.
+
 - XML tests can shuffle a question variable or reorder the terms of its sum. Each test restores the random state before the next one.
 
 - A response with only formative feedback shows the feedback without saving an incorrect result. Notes cannot earn marks. The compiler explains when an unsupported plus/minus operator is used in a text area.

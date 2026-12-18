@@ -92,6 +92,35 @@ TWO=lambda **kw:make([input_xml('a','x+1',**kw.get('a',{})),input_xml('b','2*x',
 
 
 @pytest.mark.skipif(not os.environ.get('CTM_STACK_SOURCE'), reason='needs the pinned STACK sample questions')
+def test_helm_logarithms_build_with_the_base_ten_notation_in_the_prompt(tmp_path):
+    # STACK 002_log_candy.filter.php and tests/fixtures/inputfixtures.class.php:641-642
+    # read both log10(x) and log_10(x) as lg(x,10), in author code and in answers.
+    path = Path(os.environ['CTM_STACK_SOURCE']) / 'samplequestions/stacklibrary/HELM' / (
+        'Course_quiz_6_4-the-logarithmic-function/top/Default-for-6-4/6-4-4-4-Exercises.xml')
+    xml = path.read_text().replace('<text>6.4.4.4 Exercises</text>', '<text>Parity</text>')
+    answers = {'ans1': 'log_10(pi)', 'ans2': '-4*log10(3)', 'ans3': 'lg(139/7-pi,10)'}
+    seed, grade = run(tmp_path, xml, [
+        {'op': 'seed'}, {'op': 'grade', 'answers': answers, 'options': {'verified': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    assert [row['actual']['score'] for row in seed['tests']['qtests']['results']] == [1, 0]
+    assert grade['score'] == 1 and grade['unattempted'] == []
+
+
+@pytest.mark.skipif(not os.environ.get('CTM_CHECKERS_SOURCE'), reason='needs the STACK teaching corpus')
+def test_published_algmap_accepts_equivalent_base_ten_answers(tmp_path):
+    path = Path(os.environ['CTM_CHECKERS_SOURCE']) / 'examples/stack/corpus/AlgMap-1-6.xml'
+    xml = path.read_text().replace('<text>AlgMap-1.6</text>', '<text>Parity</text>')
+    # Seed 1 asks for the exponent 12. The answer test is AlgEquiv.
+    answers = ['12', 'log10(1000000000000)', 'log_10(1000000000000)', 'lg(1000000000000,10)', 'log10(100)']
+    results = run(tmp_path, xml, [
+        {'op': 'grade', 'answers': {'ans': value}, 'options': {'verified': True}} for value in answers
+    ])['results']
+    assert all(row['inputs']['ans']['valid'] for row in results), results
+    assert [row['score'] for row in results] == [1, 1, 1, 1, 0]
+
+
+@pytest.mark.skipif(not os.environ.get('CTM_STACK_SOURCE'), reason='needs the pinned STACK sample questions')
 def test_formative_tree_keeps_its_result_without_changing_the_question_mark(tmp_path):
     # STACK questiontype.php normalises the marks over even, odd, oddeven and unique (1,1,2,1).
     # question.php grade_response skips poly, even though it has a value of 1 in the XML.
@@ -373,3 +402,28 @@ def test_prt_xml_keeps_the_empty_options_element_that_other_tests_fill_in():
     # tests/native_card_php_parity.py fills the options of a node by replacing this exact element
     assert '<testoptions/>' in prt_xml('a', 'b', 'c')
     assert '<testoptions>x&lt;1</testoptions>' in prt_xml('a', 'b', 'c', testoptions='x<1')
+
+
+@pytest.mark.skipif(not os.environ.get('CTM_STACK_SOURCE'), reason='needs the STACK teaching corpus')
+def test_xml_constant_keeps_its_percent_when_the_short_name_is_forbidden(tmp_path):
+    path = Path(os.environ['CTM_STACK_SOURCE']) / 'samplequestions/stacklibrary/HELM' / (
+        'Course_quiz_6_2-the-hyperbolic-functions/top/Default-for-6-2/6-2-2-2-cosh^2-sinh^2.xml')
+    xml = path.read_text().replace('<text>6.2.2.2 cosh^2-sinh^2</text>', '<text>Parity</text>')
+    seed, bare = run(tmp_path, xml, [
+        {'op': 'seed'}, {'op': 'grade', 'answers': {'ans3': 'e'}, 'options': {'verified': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    assert [row['actual']['score'] for row in seed['tests']['qtests']['results']] == [1, 0]
+    assert 'prt3' in bare['unattempted']
+
+
+def test_model_constant_without_an_xml_example_uses_the_allowed_name(tmp_path):
+    xml = make([input_xml('a', '%e', forbidwords='e')], [prt_xml('pa', 'a', '%e')])
+    seed, allowed, forbidden = run(tmp_path, xml, [
+        {'op': 'seed'},
+        {'op': 'grade', 'answers': {'a': '%e'}, 'options': {'verified': True}},
+        {'op': 'grade', 'answers': {'a': 'e'}, 'options': {'verified': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    assert allowed['score'] == 1
+    assert 'pa' in forbidden['unattempted']

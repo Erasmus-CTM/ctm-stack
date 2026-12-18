@@ -356,3 +356,16 @@ test('the canonical form of the option that a learner chose in a drop-down is wr
     assert.equal(engine.admit(question, variant, {ans1: '1'}).admitted.ans1.canonical, canonical, option);
   }
 });
+
+test('generated answers retain constants when the short name is unavailable', () => {
+  for (const [type, source, expected] of [
+    ['algebraic', '%e+%pi+%i', '%e+%pi+%i'],
+    ['textarea', '[%e,%pi]', '%e\n%pi'],
+    ['varmatrix', 'matrix([%e,%pi])', '%e %pi'],
+    ['equiv', '[%e,stackeq(%pi),stacklet(x,%i),"%e"]', '%e\n= %pi\nlet x=%i\n"%e"']
+  ]) {
+    assert.equal(inputText({type, forbiddenWords:['e','pi','i']}, source), expected);
+    assert.equal(inputText({type}, source, 'i', ['e','pi','i']), expected);
+  }
+  assert.equal(inputText({type:'algebraic'}, '%e+%pi+%i'), 'e+pi+i');
+});

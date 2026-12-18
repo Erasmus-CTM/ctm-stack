@@ -26,6 +26,14 @@ test('the lines of an argument are written from the admitted trees', () => {
   assert.equal(result.raw, 'x^2-1=0\n(x-1)*(x+1)=0\nx=1 or x=-1');
 });
 
+test('base ten logarithms keep the typed lines and the permission to call lg', () => {
+  const text='log_10(x)\n= log10(x)';
+  const result=admit(text);
+  assert.equal(result.raw,text);
+  assert.equal(result.source,'[lg(x,10),stackeq(lg(x,10))]');
+  assert.equal(admit(text,{forbiddenWords:['lg']}).status,'invalid');
+});
+
 test('blank lines are dropped, an empty answer is blank', () => {
   assert.equal(admit('').status, 'blank');
   assert.equal(admit('  \n \n').status, 'blank');

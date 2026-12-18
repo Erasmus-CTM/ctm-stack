@@ -116,6 +116,21 @@
   // Names of at most two characters that Maxima reads as an operator or as the imaginary unit and not as the name of a function: before a
   // bracket they are not a call, and the student policy refuses them (`i(1)`, `in(1)`, `or(1)`).
   const NOT_FUNCTION_NAMES = new Set(['i', 'in', 'or']);
+  // The shared grammar protects log10 from implicit multiplication even in insertstars
+  // modes 6 and 7. Use that name for STACK's log_10 call token before admission, keeping
+  // quoted text and other names intact. A space after '(' preserves the input length limit.
+  function base10Arguments(raw, options) {
+    if (!/log_?10 *\(/.test(raw)) return [raw, options];
+    const {forbiddenWords, questionVariables, authorNames} = options;
+    const reserved = word => forbiddenWords.includes(word) || questionVariables.includes(word) || authorNames.includes(word);
+    const text = raw.replace(/"(?:[^"\\]|\\.)*"|[%_A-Za-z][%_A-Za-z0-9]*(?: *\()?/g, token =>
+      /^log_10 *\($/.test(token) ? token.replace('log_10','log10') + ' ' : token);
+    // Both the spelling the learner used and the function that will run must be permitted.
+    if (reserved('lg') || reserved('log10') || (text !== raw && reserved('log_10'))) {
+      return [text, {...options, forbiddenWords:[...forbiddenWords, 'log10', 'log_10']}];
+    }
+    return [text, options];
+  }
   // The display form of a float (filter 910_inert_float_for_display): dispdp(x, places) keeps the digits that the learner typed (9.8100), displaysci(m, places, power) a
   // float with an exponent. Only a units input is shown this way for now (the others print the value, as before).
   function inertFloat(text) {
@@ -162,7 +177,13 @@
       // A call that the extended grammar approved (a function that STACK lets a student call and that the refusal lists of the engine do not hold,
       // or a name of at most two characters that nothing defines): the function is applied as typed. The names of at most two characters that the
       // runtime defines and that STACK does not let students use stay refused (tests/native/learner-source.test.mjs checks the runtime's own list).
-      if (n.kind === 'call' && n.policy === true && /^[A-Za-z][A-Za-z0-9_]*$/.test(n.value) && !UNVETTED_SHORT_CALLS.has(n.value) && !NOT_FUNCTION_NAMES.has(n.value)) return [n.value + '(' + texts.join(',') + ')', 100];
+      if (n.kind === 'call' && n.policy === true && /^[A-Za-z][A-Za-z0-9_]*$/.test(n.value) && !UNVETTED_SHORT_CALLS.has(n.value) && !NOT_FUNCTION_NAMES.has(n.value)) {
+        if (n.value === 'log10' || n.value === 'log_10') {
+          if (texts.length !== 1) throw fault(n.value + ' needs one argument', 'learner');
+          return ['lg(' + texts[0] + ',10)', 100];
+        }
+        return [n.value + '(' + texts.join(',') + ')', 100];
+      }
       // Syntax admission alone does not authorize helper calls or indexing.
       throw fault('This expression is outside the native learner-call subset', 'learner');
     }
@@ -362,28 +383,29 @@
     if (expression.includes('#pm#')) throw fault('The textarea input ' + input.name + ' cannot read the plus/minus operator #pm#. Only equivalence reasoning inputs support it.');
   }
   // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
-  function inputText(input, source, complexno = 'i') {
+  function inputText(input, source, complexno = 'i', variables = []) {
+    const keep = new Set([...variables, ...(input.forbiddenWords || [])]);
     const text = String(source).trim();
     if (input.type === 'equiv') {
       // A line is an expression, `= expression` (stackeq: the learner left out the left side), `let name = value` (stacklet), or a comment in quotes.
       if (text === 'EMPTYANSWER') return '';
       return listToArray(text).map(item => {
         const line = item.trim(), prefix = /^stackeq\(([\s\S]*)\)$/.exec(line), let_ = /^stacklet\(([^,()]+),([\s\S]*)\)$/.exec(line);
-        return prefix ? '= ' + written(prefix[1].trim(), undefined, complexno) : let_ ? 'let ' + written(let_[1].trim(), undefined, complexno) + '=' + written(let_[2].trim(), undefined, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, undefined, complexno));
+        return prefix ? '= ' + written(prefix[1].trim(), keep, complexno) : let_ ? 'let ' + written(let_[1].trim(), keep, complexno) + '=' + written(let_[2].trim(), keep, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, keep, complexno));
       }).join('\n');
     }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
     if (input.type === 'notes') return 'Notes';
     if (input.type === 'textarea') {
       checkTextareaValue(input, text);
-      return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), undefined, complexno)).join('\n');
+      return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), keep, complexno)).join('\n');
     }
     if (input.type === 'varmatrix') {
       const inner = /^matrix\(([\s\S]*)\)$/.exec(text);
-      if (!inner) return written(text, undefined, complexno);
-      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim(), undefined, complexno).replace(/\s+/g, '')).join(' ')).join('\n');
+      if (!inner) return written(text, keep, complexno);
+      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim(), keep, complexno).replace(/\s+/g, '')).join(' ')).join('\n');
     }
-    return written(text, undefined, complexno);
+    return written(text, keep, complexno);
   }
   // stack_utils::all_substring_strings
   function substringStrings(text) {
@@ -873,12 +895,21 @@
       }
       return models;
     }
-    async prepare(question, seed) {
+    async prepare(question, seed, numericalResponses = null) {
       if (!Number.isInteger(seed) || seed < 1 || seed > 2147483647) throw fault('Invalid native seed');
       question = {...question, native: {...question.native, seed}};
       const c = question.native.compiled, complexno = questionOptions(question).complexno;
       const teacherSource=i=>c.inputTeachers?.[i.name]??i.teacher;
-      const teachers = map(question.inputs.map(i => [i.name, map([['source',exact(teacherSource(i))], ['type',typeOf(teacherSource(i))],
+      // question.php::get_correct_response uses the display value. Keep the exact model
+      // for snapshots and checkers, and print displaydp with its trailing zeros for the
+      // numerical response. Use the same evaluated value for both representations.
+      const teacherValue = input => {
+        const source = teacherSource(input);
+        if (!numericalResponses || input.type !== 'numerical') return exact(source);
+        return 'block([ctm_print_value:' + source + ',fpprintprec:0],if safe_op(ctm_print_value)="displaydp"'
+          + ' then [string(ctm_print_value),stack_dispvalue(ctm_print_value)] else string(ctm_print_value))';
+      };
+      const teachers = map(question.inputs.map(i => [i.name, map([['source',teacherValue(i)], ['type',typeOf(teacherSource(i))],
         ['shape','if matrixp(' + teacherSource(i) + ') then matrix_size(' + teacherSource(i) + ') else []']]) ]));
       const expression = map([['env',map(Object.keys(c.variables.references.write).map(n => [n,exact(name(n))]))],
         ['teachers',teachers], ['texts',map(Object.entries(c.texts))],
@@ -888,6 +919,13 @@
         ['authoredInputs',block(['simp',...question.inputs.map(i => name(i.name))],[
           ...question.inputs.map(i => name(i.name)+':'+teacherSource(i)),'simp:false',c.authoredInputs||'[]'])]]);
       const prepared = await this.evaluateProgram(this.program(question, null, [expression]));
+      // Only the build needs the response. Leave the published plan identical to preparation.
+      if (numericalResponses) for (const [key, teacher] of Object.entries(prepared.teachers)) {
+        if (!Array.isArray(teacher.source)) continue;
+        const [source, response] = teacher.source;
+        teacher.source = source;
+        numericalResponses.set(key, response);
+      }
       // A full-mark test can replace the model response when grading the teacher vector.
       // Check the evaluated model itself even in that case.
       for (const input of question.inputs) if (input.type === 'textarea') checkTextareaValue(input, prepared.teachers[input.name].source);
@@ -910,8 +948,10 @@
         // A test input of a text or a multi-line input is the value that the test names, written as the learner writes it.
         // A notes test supplies the text itself. Only a model answer uses the placeholder "Notes".
         if (input?.type === 'notes') return value;
-        if (input && !raw && (isText(input) || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno);
-        return raw ? value : written(value, new Set(Object.keys(prepared.env)), complexno);
+        if (input && !raw && (isText(input) || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno, Object.keys(prepared.env));
+        // Keep explicit Maxima constants when a shorthand such as e is forbidden.
+        // A literal RAW response still goes through validation exactly as supplied.
+        return raw ? value : written(value, new Set([...Object.keys(prepared.env), ...(input?.forbiddenWords || [])]), complexno);
       };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
         [key,answer(index,key,value,question.qtests[index].inputs[key]?.startsWith('RAW:'))])));
@@ -949,7 +989,7 @@
       const xOf = input => input.type === 'numerical' || input.type === 'units';
       // One expression that a learner wrote (a line of a textarea, a cell of a variable-size matrix, an answer): {feedback} or {source, canonical}.
       const one = (input, raw) => {
-        const result = this.admission.admitExpression(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true,units:unitsOf(input),xMultiplication:xOf(input)});
+        const result = this.admission.admitExpression(...base10Arguments(raw, {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:input.forbiddenWords || [],allowedWords:input.allowedWords || [],extended:true,units:unitsOf(input),xMultiplication:xOf(input)}));
         if (result.status !== 'admitted') return {feedback:result.feedback};
         try {
           const source = learnerSource(result.tree, false, complexno), visit = n => [n, ...n.children.flatMap(visit)];
@@ -1081,9 +1121,9 @@
         const structural = input.type === 'matrix' ? forbiddenWords.filter(word => STRUCTURAL_OPERATORS.includes(word)) : [];
         const cells = structural.length ? matrixCells(raw) : null;
         const checkOptions = {insertstars:input.insertstars,questionVariables,authorNames,forbiddenWords:cells ? forbiddenWords.filter(word => !STRUCTURAL_OPERATORS.includes(word)) : forbiddenWords,allowedWords:input.allowedWords || [],units:unitsOf(input),xMultiplication:xOf(input)};
-        let result = this.admission.admitExpression(raw, {...checkOptions, extended: true});
+        let result = this.admission.admitExpression(...base10Arguments(raw, {...checkOptions, extended: true}));
         if (result.status === 'admitted' && cells) {
-          const rejected = cells.map(cell => this.admission.admitExpression(cell, {...checkOptions, forbiddenWords, extended: true})).filter(r => r.status !== 'admitted');
+          const rejected = cells.map(cell => this.admission.admitExpression(...base10Arguments(cell, {...checkOptions, forbiddenWords, extended: true}))).filter(r => r.status !== 'admitted');
           if (rejected.length) result = {...result, status:rejected[0].status, feedback:[...new Set(rejected.map(r => r.feedback))].join(' ')};
         }
         if (result.status !== 'admitted') feedback = result.feedback;
@@ -1409,7 +1449,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,scoringPrts,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,questionOptions,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,scoringPrts,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,base10Arguments,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,questionOptions,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

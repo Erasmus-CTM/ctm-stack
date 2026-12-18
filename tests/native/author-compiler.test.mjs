@@ -16,6 +16,15 @@ function withTree(variables, feedbackvariables) {
   return model;
 }
 
+test('the base ten spellings compile as lg calls and leave strings intact', () => {
+  const compiled=compileIR(question('', 'a:log10(log_10(pi)); b:"log10(x)";'));
+  assert.ok(compiled.variables.statement.includes('lg((%_C(lg),lg(%pi,10)),10)'));
+  assert.ok(compiled.variables.statement.includes('"log10(x)"'));
+  for(const call of ['log10()', 'log_10(1,2)']){
+    assert.throws(()=>compileIR(question('', 'a:'+call+';')),/needs one argument/);
+  }
+});
+
 test('literal upstream markers cannot collide with compiler static strings', () => {
   const source='A sufficiently long static prefix {@x@} literal //CT2S0//';
   const compiled=compileIR(question(source));

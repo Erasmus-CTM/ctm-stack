@@ -172,6 +172,9 @@ input takes `mindp`, `maxdp`, `minsf`, `maxsf` and the switches `floatnum`, `int
 exact significant-figure test reads `minsf` twice. The engine that grades is `question-engine.js`; the Python functions of
 ctm-checkers that do the same (`numerical_messages`, `decimal_digits`, `is_integer_answer`) are not called by any engine and are
 kept for the comparison with PHP in `tests/native/test_php_parity_inputs.py` and `tests/stack/test_numerical_options.py`.
+When no XML test gives full marks on every scored tree, the build uses the model answers. For a numerical input,
+`dispdp(1.2,4)` supplies `1.2000` to this check, preserving the trailing zeros required by `mindp:4`.
+Learners enter the number itself.
 `insertstars` 0 to 7 follow STACK's filters 402, 403, 406, 407, 410, 990, 991 and 999 for the mode bits (1 stars, 2 spaces,
 4 single-letter variables, 16 unknown functions), checked against PHP over about ten thousand generated strings (the same
 verdict and the same starred text in every case; the text of the messages differs for about 0.4 per cent, in odd tree
@@ -214,6 +217,8 @@ and every call whose head is not a plain name are refused.
   given, or is true, with the `manualgraded` refusal that every input type has when the option is true. `manualgraded:false` is
   accepted on any input type that has the option, and the free text is then graded like any other input. The `ascii`, `commonstring` and `extractor` blocks of the question text stay unsupported
   (several free-text questions of the corpus use them, and stay refused for that).
+- *Logarithms.* Both teacher and student answers can use `log10(x)` or `log_10(x)` for `lg(x,10)`.
+  For other bases use `lg(x,b)`, with the base as the second argument. For example, `lg(8,2)` gives 3.
 - *The learner's grammar.* The shared admission (`admission.js`, ctm-checkers) takes an opt-in `extended` mode that the engine
   uses: the relations `<`, `>`, `<=`, `>=` and `#` (not chained), the postfix `!` and `!!`, strings in double quotes and calls of
   the names that a student may call (names of at most two characters other than `In`, and the names that the allowed words and the
