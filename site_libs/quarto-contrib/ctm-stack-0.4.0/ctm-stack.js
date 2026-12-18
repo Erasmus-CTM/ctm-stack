@@ -43,14 +43,8 @@
       })().catch(function (error) { starting = null; throw error; });
       return starting;
     };
-    // Backends that start slowly (the native runtime) are warmed early: the
-    // adapter's files are fetched while the page is idle, and the worker starts
-    // when a card is in view for a moment or an input is focused. Never while a
-    // request is running or queued, and never more than one worker.
-    state.prefetch = function () {
-      if (descriptor.warm !== true) return;
-      state.start().then(function (a) { if (typeof a.prefetch === 'function') return a.prefetch(); }).catch(function () {});
-    };
+    // Start preparing Maxima when a card stays in view or receives focus.
+    // A reader who never reaches a card need not download its runtime.
     state.warm = function (request) {
       if (descriptor.warm !== true || state.active || state.queue.length) return;
       state.start().then(function (a) {
@@ -1078,8 +1072,18 @@
   function resetAnswer(item) {
     if (item.dataset.choice) setAnswer(item, ''); else item.value = item.defaultValue;
   }
-  // The names that group radio buttons are one per card and input: two cards of a page may both have an input ans1.
+  var choiceLabels = new WeakMap();
   function groupChoices(card) {
+    // Keep the original maths for copying. MathJax replaces the TeX in a
+    // radio button or checkbox label with glyphs when it typesets the card.
+    card.querySelectorAll('.stack-choice input').forEach(function (input) {
+      var label = input.closest('label').cloneNode(true);
+      label.querySelectorAll('sup, sub').forEach(function (part) {
+        part.replaceWith((part.localName === 'sup' ? '^' : '_') + '{' + part.textContent + '}');
+      });
+      choiceLabels.set(input, label.textContent.trim());
+    });
+    // Two cards on a page may both have a radio group called ans1.
     card.querySelectorAll('.stack-choice[data-choice="radio"]').forEach(function (group) {
       group.querySelectorAll('input[type="radio"]').forEach(function (button) { button.name = card.dataset.stackId + '-' + group.dataset.name; });
     });
@@ -1500,10 +1504,13 @@
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
         var editor = matrixEditors.get(item) || parsonsEditors.get(item), argued = equivEditors.get(item);
         // A syntax hint with syntaxattribute 0 is the box's initial text.
-        if (argued) {
+        if (argued || editor) {
           var kept = restoring; restoring = true;
-          try { argued.write(''); argued.setValidation({seq: argued.seq, state: 'blank', lines: [], messages: []}); } finally { restoring = kept; }
-        } else if (editor) editor.reset(); else resetAnswer(item);
+          try {
+            if (argued) argued.write('', {silent: true});
+            else editor.reset();
+          } finally { restoring = kept; }
+        } else resetAnswer(item);
         item.removeAttribute('aria-invalid');
       });
       var output = card.querySelector('.stack-result');
@@ -1659,9 +1666,6 @@
     (function warming() {
       var state = backendFor(card);
       if (state.descriptor.warm !== true) return;
-      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
-      // Not at once: a page left within seconds should not start a 45 MB download.
-      setTimeout(function () { idle(function () { state.prefetch(); }, {timeout: 4000}); }, 5000);
       var warmNow = function (reason) {
         var value = variantAt();
         if (value && value.plan) state.warm({type: 'warm', reason: reason, question: payload.backend.question, variant: value.plan, answers: {}});
@@ -1710,11 +1714,41 @@
       if (parsonsEditors.size) result.parsons = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
-        if (argued) result.answers[input.dataset.name] = argued.read().text;
+        if (argued) result.answers[input.dataset.name] = argued.read().rows.join('\n');
         else if (arranged) result.parsons[input.dataset.name] = arranged.read().json;
         else if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = answerOf(input);
       });
       return result;
+    }
+    // Read live answers even when the learner has turned saving off. The
+    // checker trims lines and replaces incomplete matrix entries, so its
+    // representation would lose work in progress.
+    function exportItem() {
+      var inputs = storedInputs(), parts = [];
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+        var name = input.dataset.name, value = inputs.answers[name];
+        if (matrixEditors.has(input)) {
+          var matrix = inputs.matrices[name], rows = [];
+          for (var r = 0; r < matrix.rows; r++) {
+            rows.push('[' + matrix.raw.slice(r * matrix.cols, (r + 1) * matrix.cols).join(', ') + ']');
+          }
+          value = '[' + rows.join(', ') + ']';
+        } else if (parsonsEditors.has(input)) {
+          var editor = parsonsEditors.get(input);
+          value = editor.answerText ? editor.answerText() : inputs.parsons[name];
+        } else if (input.dataset.choice && value) {
+          value = Array.from(input.querySelectorAll('option:checked, input:checked')).map(function (choice) {
+            return choiceLabels.get(choice) || choice.textContent.trim() || choice.value;
+          }).join('\n');
+        }
+        parts.push({kind: 'answer', label: input.getAttribute('aria-label') || name, text: value});
+      });
+      return {title: card.dataset.ctmId || card.dataset.stackId, parts: parts};
+    }
+    function forgetSaved() {
+      var old = card.querySelector('.stack-withdrawn');
+      if (old) old.remove();
+      if (nextVariant && payload.variants.length < 2) nextVariant.hidden = nextVariant.disabled = true;
     }
     accessibility(); mountMatrices(); mountParsons(); mountEquiv();
     if (!catalogReview && !informationItem && window.CTMStore && card.dataset.ctmSource) {
@@ -1736,7 +1770,7 @@
               var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
               if (argued) {
                 var text = (value.answers || {})[input.dataset.name];
-                if (typeof text === 'string') { try { argued.write(text); } catch (error) { console.warn('CTM STACK equivalence reasoning input:', error); } }
+                if (typeof text === 'string') { try { argued.write(text, {silent: true}); } catch (error) { console.warn('CTM STACK equivalence reasoning input:', error); } }
               } else if (arranged) {
                 // A saved arrangement that the editor does not accept (the question changed) leaves the editor as it is.
                 var saved = value.parsons && value.parsons[input.dataset.name];
@@ -1746,7 +1780,7 @@
             }); invalidate();
             card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'restore'}}));
           } finally { restoring = false; }
-        }, clear: clear});
+        }, clear: clear, forget: forgetSaved, exportItem: exportItem});
     }
     if (!catalogReview && window.CTMVariants && window.CTMStore && typeof window.CTMStore.seed==='function') {
       chooser=window.CTMVariants.create({label:card.dataset.ctmId || payload.id,variants:payload.variants,allowProposals:true,
@@ -1771,8 +1805,7 @@
         if(hasAnswers() && !window.confirm(t(card,'confirmNewVariant')))return;
         if(storeHandle)storeHandle.flush();
         chooser.next();selectedIndex=payload.variants.indexOf(chooser.current());renderVariant();
-        var old=card.querySelector('.stack-withdrawn');if(old)old.remove();
-        if(payload.variants.length<2)nextVariant.hidden=nextVariant.disabled=true;
+        forgetSaved();
         if(storeHandle && storeHandle.choice)storeHandle.choice(chooser.state());
         var prompt=card.querySelector('.stack-prompt');prompt.tabIndex=-1;prompt.focus();
       });

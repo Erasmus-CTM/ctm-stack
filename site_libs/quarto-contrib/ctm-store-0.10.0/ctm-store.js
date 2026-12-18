@@ -101,16 +101,43 @@
   function key(id) { configure(); return pagePrefix + encodeURIComponent(id); }
   function future(record) { return record && Number.isInteger(record.v) && record.v > 1; }
   function cancel(entry) { clearTimeout(entry.timer); entry.timer = null; }
-  // The store owns entry scope; adapters only discard cached persistence state.
+  // A successful write elsewhere on the page cannot resolve this warning.
+  function sizeWarning(entry, tooLarge) {
+    if (!!entry.tooLarge === tooLarge) return;
+    entry.tooLarge = tooLarge;
+    if (tooLarge) {
+      announce('recordTooLarge', 'This answer is too large to save. Copy it before leaving the page.');
+      var element = entry.options.element;
+      if (element && element.appendChild) {
+        var note = entry.sizeNote = document.createElement('p');
+        note.className = 'ctm-save-warning';
+        note.setAttribute('role', 'status');
+        element.appendChild(note);
+        note.textContent = messages.recordTooLarge;
+      }
+    } else {
+      if (entry.sizeNote) { entry.sizeNote.remove(); entry.sizeNote = null; }
+      if (!entries.some(function (other) { return other.tooLarge; })) {
+        var status = document.querySelector('.ctm-save-status');
+        if (status && status.textContent === messages.recordTooLarge) status.textContent = '';
+        delete messages.recordTooLarge;
+        updateBar();
+      }
+    }
+  }
+  // Invalidating a cached result (including a write from another tab) does
+  // not remove an oversized draft from this tab's editor.
   function forget(entry) {
     cancel(entry); entry.lastResult = null; entry.lastChecked = null; entry.outdated = false;
     if (entry.options.forget) entry.options.forget();
   }
+  function resetEntry(entry) {
+    forget(entry);
+    sizeWarning(entry, false);
+    if (entry.options.clear) entry.options.clear();
+  }
   function resetEntries() {
-    entries.forEach(function (entry) {
-      forget(entry);
-      if (entry.options.clear) entry.options.clear();
-    });
+    entries.forEach(resetEntry);
   }
   function localReadable() {
     try { return typeof window.localStorage.length === 'number'; } catch (error) { return false; }
@@ -145,8 +172,8 @@
         delete memory.localStorage[key(entry.id)]; delete dirty.localStorage[key(entry.id)];
         storage('sessionStorage', 'remove', key(entry.id));
       }
-      forget(entry);
-      if (command.reset === true && entry.options.clear) entry.options.clear();
+      if (command.reset === true) resetEntry(entry);
+      else forget(entry);
       if (command.scope === 'exercise') emit('ctm:store-clear', {
         course: course, page: page, id: entry.id, runtimeId: entry.runtimeId, component: entry.options.component
       });
@@ -218,7 +245,11 @@
     var variant = current(entry), pending = proposal(entry);
     if (inputs === null || inputs === undefined) {
       entry.lastResult = null;
-      if (!variant && !pending) return remove(name);
+      if (!variant && !pending) {
+        var removed = remove(name);
+        if (removed) { savedHere = true; sizeWarning(entry, false); updateBar(); }
+        return removed;
+      }
       inputs = {}; // An untouched answer still retains its selected variant.
     }
     var record = {v: 1, component: entry.options.component, saved: new Date().toISOString(), inputs: inputs};
@@ -235,11 +266,11 @@
     var serialized;
     try { serialized = JSON.stringify(record); } catch (error) { return false; }
     if (new TextEncoder().encode(serialized).length > LIMIT) {
-      announce('recordTooLarge', 'This answer is too large to save. Copy it before leaving the page.');
+      sizeWarning(entry, true);
       return false;
     }
     var persisted = put(name, serialized);
-    if (persisted) { savedHere = true; updateBar(); }
+    if (persisted) { savedHere = true; sizeWarning(entry, false); updateBar(); }
     return persisted;
   }
   function valid(record, component) {
@@ -354,8 +385,7 @@
     function clear() {
       var durable = entry.id ? remove(key(entry.id)) : true;
       if (entry.id) storage('sessionStorage', 'remove', key(entry.id));
-      forget(entry);
-      if (options.clear) options.clear();
+      resetEntry(entry);
       if (entry.id && !sendClear('exercise', entry.id, entry.runtimeExplicit ? entry.runtimeId : undefined, options.component, true)) durable = false;
       if (!durable) clearFailure();
       emit('ctm:store-clear', {course: course, page: page, id: entry.id, runtimeId: entry.runtimeId, durable: durable});
@@ -392,7 +422,7 @@
       // A deliberate switch must discard its old answer/result cache too.
       var sameIdentity = oldIdentity && oldIdentity.hash === chosen.hash &&
         (unambiguousContent || ((Number.isSafeInteger(oldIdentity.n) && Number.isSafeInteger(chosen.n)) ? oldIdentity.n === chosen.n : oldIdentity.id === chosen.id));
-      if (!sameIdentity) forget(entry);
+      if (!sameIdentity) { forget(entry); sizeWarning(entry, false); }
       var record = {v: 1, component: options.component, saved: new Date().toISOString(), inputs: {},
         variant: variant ? {n: variant.n, id: variant.id, hash: variant.hash} : null,
         seen: Array.from(new Set(state.seen.concat(variant ? variant.n : 'proposal:' + pending.id)))};
@@ -428,6 +458,7 @@
       enabled() ? text('savingNotice', 'Your answers are saved only in this browser.') : text('savingOffNotice', 'Saving is off on this device for this course.');
     if (compactNotice) compactNotice.textContent = failed.localStorage ? text('storageUnavailable', 'Saving is unavailable. Your answers are kept in memory for this page only.') :
       config.save === false || !enabled() ? text('notSaving', 'Answers aren’t being saved') :
+      messages.recordTooLarge ? messages.recordTooLarge :
       savedHere && !entries.some(function (entry) { return entry.timer; }) ? text('savedLocal', 'Saved in this browser') : text('savingLocal', 'Saving in this browser');
   }
   function start() {
