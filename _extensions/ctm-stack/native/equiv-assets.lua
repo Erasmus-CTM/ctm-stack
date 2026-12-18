@@ -7,9 +7,9 @@
 -- `runtimeRoot` is the folder of the staged Maxima runtime package, for the build-time check of the model answers (native/equiv-build-check.mjs).
 --
 -- It registers the HTML dependency "ctm-stack-equiv": the equivalence client (a script that does nothing until the first check), the worker and the
--- files that it imports, and the files of the owned Maxima runtime package. Everything is served from the site; nothing is fetched from another origin
+-- files that it imports, and a shared dependency for the Maxima files. Everything is served from the site; nothing is fetched from another origin
 -- when the page runs. The folder of the dependency is named after the version of this extension (ctm-stack-equiv-<version>), not the version that the
--- caller passes. (A page that also has a STACK card carries the runtime twice: the card's dependency has its own name; docs/equiv-input.md.)
+-- caller passes.
 local registered, registeredRoot
 
 local function fail(message) error('ctm-stack equivalence assets: ' .. message, 0) end
@@ -44,13 +44,12 @@ return function(spec)
       'feedback.js', 'equiv-language.json'}) do
     resources[#resources + 1] = {name = name, path = pandoc.path.join({folder, 'native', name})}
   end
-  for _, name in ipairs(runtime.files) do
-    if type(name) ~= 'string' or name:sub(1, 1) == '/' or name:find('\\', 1, true) or name:find('..', 1, true) or name:find('//', 1, true) then
-      fail('unsafe runtime file path')
-    end
-    resources[#resources + 1] = {name = 'runtime-v4/' .. name, path = pandoc.path.join({runtime.root, name})}
-  end
-  quarto.doc.add_html_dependency({name = 'ctm-stack-equiv', version = extensionVersion(folder) or spec.version or '0',
+  local version = extensionVersion(folder) or spec.version or '0'
+  local ctm = dofile(pandoc.path.join({folder, 'ctm-bootstrap.lua'}))('ctm-stack', {api = 2})
+  local native = pandoc.path.join({folder, 'native'})
+  local register = dofile(pandoc.path.join({native, 'runtime-assets.lua'}))
+  register(ctm, native, version, runtime)
+  quarto.doc.add_html_dependency({name = 'ctm-stack-equiv', version = version,
     scripts = {{path = pandoc.path.join({folder, 'native', 'equiv-client.js'}), afterBody = true}},
     resources = resources})
   registered, registeredRoot = runtime.packageHash, runtime.root

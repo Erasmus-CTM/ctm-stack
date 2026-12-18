@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const code=await fs.readFile(new URL('../../_extensions/ctm-stack/backends/maxima.js',import.meta.url),'utf8');
+const filesCode=await fs.readFile(new URL('../../_extensions/ctm-stack/native/runtime-files.js',import.meta.url),'utf8');
+const equivCode=await fs.readFile(new URL('../../_extensions/ctm-stack/native/equiv-client.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function setup(overrides={},descriptor={}){
   const workers=[],timers=new Map();let timer=0;
@@ -20,6 +22,7 @@ function setup(overrides={},descriptor={}){
     setTimeout(fn,ms){const id=++timer;timers.set(id,{fn,ms});return id;},
     clearTimeout(id){timers.delete(id);}};
   Object.assign(context,overrides);
+  vm.runInNewContext(filesCode,context);
   vm.runInNewContext(code,context);
   return {adapter:context.CTMStackAdapters.maxima({runtimeHash:'a'.repeat(64),...descriptor}),workers,timers,context};
 }
@@ -173,8 +176,8 @@ test('a page restored from the back/forward cache fetches again after a pagehide
   class Controller{constructor(){this.signal={aborted:false};}abort(){this.signal.aborted=true;}}
   const p=setup({AbortController:Controller,addEventListener:(name,fn)=>{(listeners[name]||=[]).push(fn);},removeEventListener(){},
     fetch:async(url,options)=>{seen.push(String(url));if(options?.signal?.aborted)throw new Error('aborted');return {ok:true,json:async()=>spec,arrayBuffer:async()=>new ArrayBuffer(1)};}});
-  await p.adapter.prefetch();const first=seen.length;
-  listeners.pagehide.forEach(fn=>fn());
+  const pending=p.adapter.prefetch();const first=seen.length;
+  listeners.pagehide.forEach(fn=>fn());await pending;
   listeners.pageshow.forEach(fn=>fn({persisted:false}));await tick();assert.equal(seen.length,first,'an ordinary pageshow does not refetch');
   listeners.pageshow.forEach(fn=>fn({persisted:true}));await tick();await tick();
   assert.ok(seen.length>first,'the restored page fetches the runtime files again');
@@ -271,4 +274,73 @@ test('a failed package check can be retried with refreshed files',async()=>{
   await p.adapter.prefetch();await tick();
   p.workers[1].reply({ok:true,result:{ready:true}});await next;
   assert.equal(attempts,2);
+});
+
+
+test('a completed package survives a trip through the back/forward cache',async()=>{
+  const listeners=new Map();
+  let calls=0;
+  const p=setup({AbortController,addEventListener:(name,fn)=>listeners.set(name,fn),
+    removeEventListener:name=>listeners.delete(name),
+    fetch:async()=>{calls++;return Response.json({runtimeAssets:[],stackFiles:[]});}});
+  await p.adapter.prefetch();
+  listeners.get('pagehide')?.();
+  listeners.get('pageshow')?.({persisted:true});
+  await p.adapter.prefetch();
+  assert.equal(calls,1);
+});
+
+test('a card and an equivalence exercise share one download across independent workers in either order',async()=>{
+  for(const first of ['card','equiv']){
+    const seen=[];
+    const p=setup({
+      document:{currentScript:{src:'https://course.test/files/runtime-files.js',dataset:{}}},
+      fetch:async url=>{
+        seen.push(String(url));
+        return String(url).endsWith('package.json')
+          ? Response.json({runtimeAssets:[{path:'maxima.wasm',bytes:3}],stackFiles:[]})
+          : new Response('abc');
+      }
+    });
+    vm.runInNewContext(equivCode,p.context);
+    const client=p.context.CTMEquivRuntime.create({base:'https://course.test/equiv/',packageHash:'a'.repeat(64)});
+    assert.equal(seen.length,0);
+    if(first==='card')p.adapter.prefetch();
+    const checking=client.grade({answer:'x=2'});
+    const loading=p.adapter.prepareRequest(request(1));
+    await p.adapter.prefetch();await tick();
+    const [equiv,card]=p.workers;
+    assert.ok(equiv.url.endsWith('equiv-worker.js'));
+    assert.ok(card.url.endsWith('card-worker.js'));
+    const files=equiv.sent[0].packageFiles;
+    assert.equal(card.sent[0].packageFiles,files);
+    assert.equal(equiv.sent[0].baseURL,'https://course.test/files/runtime-v4/');
+    assert.equal(card.sent[0].baseURL,equiv.sent[0].baseURL);
+    equiv.reply({ok:true});card.reply({ok:true});await loading;await tick();
+    equiv.reply({ok:true,result:{passed:true}});assert.equal((await checking).passed,true);
+    client.stop();
+    const next=client.validate({answer:'x=3'});await tick();
+    assert.ok(equiv.terminated);
+    assert.equal(p.workers[2].sent[0].packageFiles,files);
+    p.workers[2].reply({ok:true});await tick();
+    p.workers[2].reply({ok:true,result:{valid:true}});assert.equal((await next).valid,true);
+    assert.equal(seen.length,2);
+  }
+});
+
+test('stopping a pending equivalence download never sends the old request to the next worker',async()=>{
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const p=setup({fetch:async()=>{await wait;return Response.json({runtimeAssets:[],stackFiles:[]});}});
+  vm.runInNewContext(equivCode,p.context);
+  const client=p.context.CTMEquivRuntime.create({base:'https://course.test/native/',packageHash:'a'.repeat(64)});
+  const stopped=assert.rejects(client.grade({answer:'old'}),/Stopped/);
+  client.stop();await stopped;
+  const next=client.grade({answer:'new'});
+  release();await p.adapter.prefetch();await tick();
+  assert.equal(p.workers[0].sent.length,0);
+  assert.equal(p.workers[1].sent.length,1);
+  p.workers[1].reply({ok:true});await tick();
+  assert.equal(p.workers[1].sent[1].request.answer,'new');
+  p.workers[1].reply({ok:true});await next;
 });

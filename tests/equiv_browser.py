@@ -186,6 +186,33 @@ def settled(page, label):
     page.wait_for_timeout(500)
 
 
+def test_export_reads_live_answers_and_restores_unfinished_lines(kinds):
+    page = kinds
+    area = page.locator('[data-stack-id="k-area"] textarea.stack-answer')
+    area.fill('x+\n  11')
+    choice = page.locator('[data-stack-id="k-radio"] input[type="radio"]').last
+    choice.check()
+    lines = page.locator('[data-stack-id="k-equiv"] .ctm-equiv-input')
+    lines.first.fill('x^2-1=0')
+    lines.first.press('Enter')
+    lines.nth(1).press('Enter')
+    lines.nth(2).fill(' (x-1)*(x+1)=0 ')
+    exported = page.evaluate('CTMExport.open().markdown')
+    assert exported.index('k-area') < exported.index('k-radio') < exported.index('k-equiv')
+    assert 'x+\n  11' in exported and 'x^2-1=0\n\n (x-1)*(x+1)=0 ' in exported
+    assert '2' in exported.split('k-radio')[1].split('k-equiv')[0]
+    page.reload()
+    lines.nth(2).wait_for()
+    assert lines.nth(1).input_value() == ''
+    assert lines.nth(2).input_value() == ' (x-1)*(x+1)=0 '
+    assert area.input_value() == 'x+\n  11' and choice.is_checked()
+    page.evaluate('CTMStore.setEnabled(false)')
+    area.fill('unsaved notes')
+    assert 'unsaved notes' in page.evaluate('CTMExport.open().html')
+    assert not page.evaluate("localStorage.getItem(CTMStore.key('k-area'))")
+    assert not problems(page), page.log
+
+
 def test_ctrl_and_cmd_enter_check_once_from_a_text_area_a_choice_and_an_equivalence_line(kinds):
     page = kinds
     # a text area: Enter and Shift+Enter write a new line, Ctrl+Enter (and Cmd+Enter) act, and a quick second press runs no second action

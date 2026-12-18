@@ -175,6 +175,17 @@ def test_a_proof_put_in_order_with_the_keyboard_gets_full_marks(page):
     assert page.locator('.ctm-stack .ctm-parsons.ctm-parsons-correct').count() == 1
 
 
+def test_export_preserves_the_placed_text_and_clear_removes_the_saved_proof(page):
+    for key in ['write', 'assume']:
+        place_with_keyboard(page, encoded(key))
+    text = [item(page, encoded(key)).get_attribute('data-text') for key in ['write', 'assume']]
+    assert '\n'.join(text) in page.evaluate('CTMExport.open().markdown')
+    page.evaluate('CTMStore.clearPage()')
+    page.wait_for_timeout(400)
+    assert used(page) == []
+    assert not page.evaluate("localStorage.getItem(CTMStore.key('parsons'))")
+
+
 def test_a_wrong_arrangement_is_not_full_marks_and_reset_puts_the_items_back(page):
     for key in ['write', 'assume', 'bad']:
         place_with_keyboard(page, encoded(key))
