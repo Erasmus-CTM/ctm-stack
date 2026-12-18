@@ -622,6 +622,18 @@ a symbol of the score (a tick, a half circle or a cross, class `correct`, `parti
 (symbolic) shows the symbol alone. The importer (`ctm_checkers.stack.importer`, `native=True`) carries the style as `feedbackstyle`
 of the prt model; without `native=True` a style other than 1 is refused.
 
+A formative tree can explain a mistake without changing the mark. The
+question still runs it and checks its individual XML test results. Only
+scored trees contribute to the weighted total. For example, if two scored
+trees of equal weight give 1 and 0, the mark is 1/2 whatever the formative
+tree returns. A question with only formative trees and no separate checker
+gives feedback and earns no marks.
+
+The model answer for a matrix must fit the grid. A fixed grid expects the
+model's dimensions. A [resizable grid](matrix-input.qmd) accepts any size
+within the author's limits. XML tests follow those limits too. An answer
+outside the limits is invalid and attracts no penalty.
+
 Following STACK's PHP (commit 3338304), the native engine reads the question
 display options (`multiplicationsign`, `complexno`, `inversetrig`, `logicsymbol`, `matrixparens`,
 `sqrtsign`) and runs STACK's own setters before every CAS session, as

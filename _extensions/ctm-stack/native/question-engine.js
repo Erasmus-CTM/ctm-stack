@@ -25,6 +25,10 @@
   }
   const bool = x => x ? 'true' : 'false';
   const CAS_ERROR = 'Native STACK could not evaluate this expression';
+  // STACK questiontype.php and question.php::grade_response exclude formative trees from both
+  // the available and the earned marks. They still run for feedback and XML question tests.
+  const feedbackStyle = (question, prt) => question.native.compiled.prts?.[prt.name]?.feedbackStyle ?? prt.feedbackstyle ?? 1;
+  const scoringPrts = question => question.prts.filter(p => feedbackStyle(question, p) !== 0);
   // The symbol of the compact (2) and symbolic (3) feedback styles: the class of the score is correct, incorrect or
   // partiallycorrect (Moodle's graded states, with the thresholds 0.000001 and 0.999999).
   const scoreSymbol = fraction => {
@@ -610,6 +614,19 @@
     const options = input.inputoptions || {};
     return ['stack-answer', options.align === 'right' ? 'stack-align-right' : '', phpTruthy(options.monospace) ? 'stack-monospace' : ''].filter(Boolean).join(' ');
   }
+  // A plain grid uses the evaluated model's dimensions. CTM's sizing element can let the learner resize either axis.
+  function matrixBounds(input, shape) {
+    return input.matrix || Object.fromEntries(['rows','cols'].map((axis, at) =>
+      [axis,{auto:false,initial:shape[at],min:shape[at],max:shape[at]}]));
+  }
+  function matrixSizeError(bounds, shape) {
+    for (const [index, axis] of ['rows','cols'].entries()) {
+      const {min,max} = bounds[axis];  // The importer requires min = initial = max for a fixed axis.
+      if (!Number.isSafeInteger(shape?.[index]) || shape[index] < min || shape[index] > max)
+        return 'The number of ' + (axis === 'rows' ? 'rows' : 'columns') + ' must be ' + (min === max ? min : 'between ' + min + ' and ' + max) + '.';
+    }
+    return '';
+  }
   function inputHTML(token, question, teachers, hints = {}, choices = {}) {
     const channel = token[1], key = token[2], safe = escape(key);
     const input = question.inputs.find(i => i.name === key);
@@ -618,9 +635,7 @@
     if (channel === 'validation') return '<span class="stack-validation" data-name="' + safe + '" aria-live="polite"></span>';
     if (channel !== 'input') throw fault('Unsupported native CASText input channel: ' + channel);
     if (input.type === 'matrix') {
-      const shape = teachers[key].shape;
-      if (!Array.isArray(shape) || shape.length !== 2 || shape.some(n => !Number.isSafeInteger(n) || n < 1 || n > 16) || shape[0]*shape[1] > 64) throw fault('Native matrix teacher exceeds its shape bound');
-      const spec = {name: key, ...(input.matrix || Object.fromEntries(['rows','cols'].map((axis, at) => [axis,{auto:false,initial:shape[at],min:shape[at],max:shape[at]}])))};
+      const spec = {name: key, ...matrixBounds(input, teachers[key].shape)};
       return '<span class="stack-answer stack-matrix" data-name="' + safe + '" data-matrix-spec="' + escape(JSON.stringify(spec)) + '" role="group" aria-label="Answer ' + safe + '"></span>';
     }
     if (CHOICE_TYPES.includes(input.type)) return choiceHTMLInput(input, choices[key], safe);
@@ -704,9 +719,18 @@
     }
     return [!messages.length, messages];
   }
-  function emptyTestCase(responses, inputs, expected) {
-    const names = new Set(inputs.map(i => typeof i === 'string' ? i : i.name));
-    if (Object.entries(responses || {}).some(([key, value]) => names.has(key) && String(value ?? '') !== '')) return false;
+  function emptyTestCase(responses, inputs, expected, given = responses) {
+    // questiontest.php reads the named response before its validation field.
+    // Dropdown and radio submit a key (empty for an unknown option). A
+    // checkbox submits the original list under its name unless it is empty.
+    for (const input of inputs) {
+      const key = typeof input === 'string' ? input : input.name;
+      const row = input.type === 'dropdown' || input.type === 'radio' ? responses : given;
+      if (!row || !own(row, key)) continue;
+      const value = row[key];
+      if (input.type === 'checkbox' && value === '[]') continue;
+      if (String(value ?? '') !== '') return false;
+    }
     return Object.values(expected || {}).every(wanted => (typeof wanted === 'string' ? wanted : wanted.note) === 'NULL');
   }
   const testAnswerNote = (expected, actual) => answerNoteMatches(expected, actual)[0];
@@ -845,6 +869,12 @@
         ['authoredInputs',block(['simp',...question.inputs.map(i => name(i.name))],[
           ...question.inputs.map(i => name(i.name)+':'+teacherSource(i)),'simp:false',c.authoredInputs||'[]'])]]);
       const prepared = await this.evaluateProgram(this.program(question, null, [expression]));
+      for (const input of question.inputs) if (input.type === 'matrix') {
+        const shape = prepared.teachers[input.name].shape;
+        if (!Array.isArray(shape) || shape.length !== 2 || shape.some(n => !Number.isSafeInteger(n) || n < 1 || n > 16) || shape[0]*shape[1] > 64) throw fault('Native matrix teacher exceeds its shape bound');
+        const error = matrixSizeError(matrixBounds(input, shape), shape);
+        if (error) throw fault('The model answer for ' + input.name + ' does not fit the matrix input. ' + error);
+      }
       const variant = {schema:1, questionHash:question.native.questionHash, seed, env:prepared.env,
         teachers:prepared.teachers, testInputs:prepared.testInputs, authoredInputs:prepared.authoredInputs,
         approval:{math:prepared.math,grading:prepared.grading}};
@@ -861,7 +891,7 @@
       };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
         [key,answer(index,key,value,question.qtests[index].inputs[key]?.startsWith('RAW:'))])));
-      // STACK decides whether a test's inputs are all empty from the values that the test gives, not from the keys they become.
+      // Keep the supplied values too. A checkbox test reports its list even when no option matches.
       variant.testInputsGiven = prepared.testInputs;
       variant.authoredInputs=prepared.authoredInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
         [key,answer(index,key,value,Object.hasOwn(question.native_test_inputs[index][key],'raw'))])));
@@ -1101,6 +1131,7 @@
           map([...(input.type === 'numerical' ? [['float', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(simp_floatnump(ctm_s)) else ""'],
               ['rational', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(rational_numberp(ctm_s)) else ""'],
               ['real', 'if ctm_lines=[] or ctm_lines=["This input expects a number, and so may not contain variables."] then string(real_numberp(ctm_s)) else ""']] : []),
+            ...(input.type === 'matrix' ? [['shape', 'if ctm_lines=[] then matrix_size(ctm_s) else []']] : []),
             ['valid','is(ctm_lines=[])'], ['latex',units ? 'if ctm_x#false then tex1(ctm_xd) else ""' : 'if ctm_lines=[] then tex1(ctm_s) else ""'],
             ['lvars',units ? 'if ctm_x#false and stack_validate_listofvars(ctm_x)#[] then tex1(stack_validate_listofvars(ctm_x)) else ""'
               : 'if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
@@ -1124,6 +1155,12 @@
           if (value.internal && !learner) throw fault('Internal native validation fault', 'runtime');
           delete value.internal;      // a marker for this check; a learner's response does not carry it
           const kind = question.inputs.find(i => i.name === key);
+          if (kind?.type === 'matrix') {
+            // XML and authored tests submit expressions directly, without going through the grid editor.
+            const error = value.valid && matrixSizeError(matrixBounds(kind, variant.teachers[key].shape), value.shape);
+            delete value.shape;
+            if (error) Object.assign(value, {valid:false, latex:'', lvars:'', feedback:error});
+          }
           if (kind?.type === 'equiv') {
             const options = kind.inputoptions || {};
             const verdict = equivLib().decode(admitted[key].equiv, value, {options:{hideequiv:phpTruthy(options.hideequiv), hidedomain:phpTruthy(options.hidedomain), firstline:phpTruthy(options.firstline)},
@@ -1223,10 +1260,7 @@
           results[name]=raw;
         }
       }else results = await this.evaluateProgram(this.program(question, variant, expressions));
-      const prts = {}, report = [...(validation.warnings || [])]; let score = 0;
-      const weighted=[...question.prts];
-      if(question.checker)weighted.push({name:'checker',value:question.checker_value||1});
-      const total = weighted.reduce((sum,p) => sum + p.value, 0);
+      const prts = {}, report = [...(validation.warnings || [])];
       for (const prt of evaluating) {
         const raw = results[prt.name];
         if(Array.isArray(raw)&&raw[0]==='CTM_PRT_ERROR'){
@@ -1244,7 +1278,7 @@
         // Feedback style of the tree: 0 formative and 1 standard show the feedback of the visited nodes (the standard
         // statement of the question is not rendered by this engine), 2 compact puts a symbol of the score before it and 3 is
         // the symbol alone.
-        const style = c.prts[prt.name].feedbackStyle ?? 1;
+        const style = feedbackStyle(question, prt);
         // The boards in the feedback travel as places beside it, as the places of the question text do (the page makes a board from them and from nothing else).
         let feedbackPlaces = [], shown = casttext(feedback,c,undefined,report,feedbackPlaces);
         if (style === 2 || style === 3) {
@@ -1255,20 +1289,26 @@
         }
         prts[prt.name] = {score:fraction, penalty:fraction === 1 ? 0 : penalty,
           feedback:shown, feedback_places:feedbackPlaces.filter(place => place.kind === 'board'), notes, answerNotes, note:notes.join(' | '), path};
-        score += total ? fraction * prt.value / total : 0;
       }
       if(checkerRuns){
         const result=await this.python(question,variant,admitted);
         if(!result.valid)return invalid(result);
         for(const [key,value] of Object.entries(result.assessment||{}))validation.inputs[key].assessment=value;
         prts.checker={score:result.score,penalty:0,feedback:escape(result.feedback||''),notes:[],answerNotes:[],note:'',path:[],show_score:result.show_score};
-        score+=result.score*(question.checker_value||1)/total;
       }
+      const weighted=scoringPrts(question);
+      if(question.checker)weighted.push({name:'checker',value:question.checker_value||1});
+      const total=weighted.reduce((sum,p)=>sum+p.value,0);
+      // STACK questiontype.php rejects a total below 0.0000001 unless every tree is formative.
+      if(!Number.isFinite(total))throw fault('The total marks available for the question must be finite.');
+      if(!question.checker&&weighted.length&&total<1e-7)throw fault('The scored response trees must be worth at least 0.0000001 marks in total.');
+      let score=0;
       // Six equal full-mark PRTs otherwise sum to 0.9999999999999999 in
       // JavaScript, making the common card display "partial, 100%". Preserve
       // exact full-mark semantics independently of weighted float arithmetic.
       if(total>0){
         const full=weighted.every(p=>p.value===0||prts[p.name]?.score===1);
+        for(const p of weighted)score+=(prts[p.name]?.score??0)*p.value/total;
         score=full?1:Math.min(1-Number.EPSILON,Math.max(0,score));
       }
       return {status:'graded',score,inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
@@ -1301,21 +1341,22 @@
         });
         // STACK (questiontest.php process_results): a test whose inputs are all empty and whose expected
         // answer notes are all NULL does not pass.
-        const empty = emptyTestCase((variant.testInputsGiven||variant.testInputs)[index],question.inputs,test.expected);
+        const empty = emptyTestCase(variant.testInputs[index],question.inputs,test.expected,variant.testInputsGiven?.[index]);
         results.push({testcase:test.testcase,seed:variant.seed,passed:checks.every(c => c.passed) && !empty,checks,actual,...(empty?{empty:true}:{})});
       }
       if(question.authored_tests){
         const outcomes=[];
+        const scored=scoringPrts(question);
         const verdict=score=>score>=1-1e-9?'correct':score<=1e-9?'wrong':'partial';
         const candidate={id:variant.id,hash:variant.hash};
         for(const [index,answers] of variant.authoredInputs.entries()){
           const grade=await this.grade(question,variant,answers,{acceptValid:true}),fields={};
           for(const input of question.inputs){
             if(!grade.inputs[input.name]?.valid){fields[input.name]={status:'invalid'};continue;}
-            const direct=question.prts.filter(p=>p.nodes.every(n=>n.student===input.name));
+            const direct=scored.filter(p=>p.nodes.every(n=>n.student===input.name));
             const weight=direct.reduce((s,p)=>s+p.value,0);
             if(weight&&grade.status==='graded'){
-              const score=direct.reduce((s,p)=>s+p.value*grade.prts[p.name].score,0)/weight;
+              const score=direct.reduce((s,p)=>s+p.value*(grade.prts[p.name]?.score??0),0)/weight;
               fields[input.name]={score,status:verdict(score)};
             }
           }
@@ -1333,7 +1374,7 @@
       return {passed:results.every(r => r.passed),results,...(authored?{authored}:{})};
     }
   }
-  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,questionOptions,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
+  const api = {sanitise,studentString,RUNTIME_SHORT_NAMES,UNVETTED_SHORT_CALLS,Engine,scoringPrts,inputText,isText,numericalMessages,decimalDigits,integerAnswer,teacherChoice,choiceModel,choiceLabels,choiceAnswer,listToArray,learnerSource,questionUnits,matrixCells,casttext,quote,testAnswerNote,answerNoteMatches,prtOutcome,emptyTestCase,fixToContinuedFraction,phpRound,written,questionOptions,boardHTML,maximaString,tidy,optionCommands,OPTION_DEFAULTS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CTMMaximaQuestions = api;
 })(globalThis);

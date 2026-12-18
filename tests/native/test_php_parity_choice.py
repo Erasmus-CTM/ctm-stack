@@ -16,9 +16,9 @@ SHUFFLE=('p:sin(2*x);ta:[[diff(p,x),true],[p,false],[int(p,x),false],[cos(2*x)+c
          'ta:random_permutation(ta);tao:[null,false,"None of these"];ta:append(ta,[tao]);')
 
 
-def question(kind,variables,options='',prts=None,inputs=None,**kw):
+def question(kind,variables,options='',prts=None,inputs=None,qtests='',**kw):
     return make(inputs or [input_xml('ans1','ta',type=kind,options=options,mustverify='0',showvalidation='0',**kw)],
-        prts or [prt_xml('prt1','ans1','tac',test='AlgEquiv')],variables=variables,text='Choose.')
+        prts or [prt_xml('prt1','ans1','tac',test='AlgEquiv')],variables=variables,text='Choose.',qtests=qtests)
 
 
 def options_of(html):
@@ -58,11 +58,32 @@ def test_dropdown_student_answer_is_the_value_of_the_chosen_option(tmp_path):
 
 def test_xml_tests_choose_by_value_and_pass(tmp_path):
     tests=''.join('<qtest><testcase>%d</testcase><testinput><name>ans1</name><value>%s</value></testinput><expected><name>prt1</name>'
-        '<expectedscore>%s</expectedscore><expectedpenalty>%s</expectedpenalty><expectedanswernote>prt1-1-%s</expectedanswernote></expected></qtest>'%(i,v,s,p,n)
+        '<expectedscore>%s</expectedscore><expectedpenalty>%s</expectedpenalty><expectedanswernote>prt1-%s</expectedanswernote></expected></qtest>'%(i,v,s,p,n)
         for i,(v,s,p,n) in enumerate([('tac','1.0','0.0','T'),('p','0.0','0.1','F')],1))
     xml=question('dropdown',SHUFFLE,qtests=tests)
     result=run(tmp_path,xml,[{'op':'tests'}],seed=1)['results'][0]
     assert result['passed'] is True,result
+    assert [row['actual']['score'] for row in result['results']] == [1, 0]
+
+
+def test_empty_xml_tests_use_the_submitted_choice_keys_and_checkbox_list(tmp_path):
+    # questiontest.php examines the named response. A dropdown or radio gives
+    # its key, a checkbox its full list. One answered input keeps a test real.
+    def case(number, **values):
+        fields = ''.join('<testinput><name>%s</name><value>%s</value></testinput>' % item for item in values.items())
+        return ('<qtest><testcase>%d</testcase>%s<expected><name>prt1</name>'
+                '<expectedscore/><expectedpenalty/><expectedanswernote>NULL</expectedanswernote>'
+                '</expected></qtest>') % (number, fields)
+    tests = (case(1, ans1='x^2') + case(2, ans2='x^2') + case(3, ans3='[]') +
+             case(4, ans3='[x^2]') + case(5, ans1='x^2', ans2='p'))
+    xml = make([input_xml('ans1', 'ta', type='dropdown'), input_xml('ans2', 'ta', type='radio'),
+                input_xml('ans3', 'ta', type='checkbox')], [prt_xml('prt1', '[ans1,ans2,ans3]', '[tac,tac,[tac]]')],
+               variables=SHUFFLE, text=' [[input:ans2]] [[validation:ans2]] [[input:ans3]] [[validation:ans3]]', qtests=tests)
+    result = run(tmp_path, xml, [{'op':'tests'}])['results'][0]
+    rows = result['results']
+    assert [row.get('empty', False) for row in rows] == [True, True, True, False, False]
+    assert [row['passed'] for row in rows] == [False, False, False, True, True]
+    assert all(row['actual']['prts'] == {} for row in rows)
 
 
 def test_checkbox_answer_is_the_list_of_the_chosen_values(tmp_path):

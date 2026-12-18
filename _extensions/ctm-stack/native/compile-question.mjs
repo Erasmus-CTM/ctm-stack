@@ -347,11 +347,13 @@ export class QuestionCompiler {
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
     // is how some questions are written), the shortfall is reported with the build's warnings and the question runs as written.
     const graded=teacher.status==='graded'&&!teacher.unattempted?.length;
-    const shortfall=Object.entries(teacher.prts||{}).filter(([,p])=>p.score!==1).map(([n,p])=>n+' '+p.score);
-    // An information item (no response tree, no block checker) has nothing to grade: STACK shows its text and no mark.
-    const informationItem=!question.prts.length&&!question.checker;
-    if(!informationItem&&(!graded||(Math.abs(teacher.score-1)>1e-8||shortfall.length)&&!question.qtests.length))throw new Error('seed='+seed+': native teacher vector must score 1 on every PRT');
-    const teacherWarning=!informationItem&&(Math.abs(teacher.score-1)>1e-8||shortfall.length)?['seed='+seed+': the teacher\'s answer does not score 1 on every response tree ('+(shortfall.join(', ')||teacher.score)+'); the question\'s own tests pass']:[];
+    const scoredNames=new Set(questionEngine.scoringPrts(question).map(p=>p.name));
+    if(question.checker)scoredNames.add('checker');
+    const shortfall=Object.entries(teacher.prts||{}).filter(([n,p])=>scoredNames.has(n)&&p.score!==1).map(([n,p])=>n+' '+p.score);
+    // Information items and questions with only formative trees have no marks to earn.
+    const belowFull=scoredNames.size>0&&(Math.abs(teacher.score-1)>1e-8||shortfall.length>0);
+    if(((question.prts.length||question.checker)&&!graded)||(belowFull&&!question.qtests.length))throw new Error('seed='+seed+': native teacher vector must score 1 on every scored PRT');
+    const teacherWarning=belowFull?['seed='+seed+': the teacher\'s answer does not score 1 on every scored response tree ('+(shortfall.join(', ')||teacher.score)+'); the question\'s own tests pass']:[];
     const probes=[],probeWarnings=[],evidence=testEvidence(question),overmarked=[];
     for(const input of question.inputs)if(input.type==='algebraic')for(const answer of ['0','1']) {
       if(answer===teacherInputs[input.name])continue;

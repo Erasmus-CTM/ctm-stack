@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Formative response trees still give feedback. Their scores and weights no longer affect the total mark. Check the totals on questions that combine formative and scored trees.
+- The model matrix must fit the editor. XML tests use the same size limits as student submissions. A smaller matrix is still allowed when the question offers that size.
+- An unavailable dropdown choice counts as an empty response when checking whether an XML test exercises the question.
+
 - **The site is deployed with the GitHub Pages Actions deploy, not by pushing to `gh-pages`.** A deploy job, the only one that can write Pages (`pages: write`, `id-token: write`), uploads the tested site and the compliance report together as the Pages artifact and runs `actions/deploy-pages` in the `github-pages` environment, only for a push to `main`. Nothing is pushed to a `gh-pages` branch any more. The repository settings for this are: Pages, Source: GitHub Actions; Environments, github-pages, deployment branches: main only. Test: `tests/test_ci_follow_main.py`.
 
 

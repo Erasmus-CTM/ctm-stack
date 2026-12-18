@@ -91,6 +91,38 @@ TWO=lambda **kw:make([input_xml('a','x+1',**kw.get('a',{})),input_xml('b','2*x',
     [prt_xml('pa','a','x+1'),prt_xml('pb','b','2*x')])
 
 
+@pytest.mark.skipif(not os.environ.get('CTM_STACK_SOURCE'), reason='needs the pinned STACK sample questions')
+def test_formative_tree_keeps_its_result_without_changing_the_question_mark(tmp_path):
+    # STACK questiontype.php normalises the marks over even, odd, oddeven and unique (1,1,2,1).
+    # question.php grade_response skips poly, even though it has a value of 1 in the XML.
+    path = Path(os.environ['CTM_STACK_SOURCE']) / 'samplequestions/stackdemo/35_odd_even_functions.xml'
+    xml = path.read_text().replace('<text>Odd and even functions</text>', '<text>Parity</text>')
+    tests, probe = run(tmp_path, xml, [
+        {'op': 'tests'},
+        {'op': 'grade', 'answers': {'ans1': 'x^3', 'ans2': 'x^4', 'ans3': '1', 'ans4': 'true'},
+         'options': {'acceptValid': True}},
+    ])['results']
+    assert tests['passed'], tests
+    first, second = [row['actual'] for row in tests['results']]
+    assert first['score'] == 1 and first['prts']['poly']['score'] == 0
+    assert second['score'] == pytest.approx(0.2) and second['prts']['poly']['score'] == 1
+    assert probe['score'] == pytest.approx(0.8) and probe['prts']['oddeven']['score'] == 0.5
+
+
+def test_all_formative_trees_give_feedback_without_awarding_marks(tmp_path):
+    tree = prt_xml('p', 'ans1', '2').replace('<feedbackstyle>1', '<feedbackstyle>0')
+    tree = tree.replace('<truefeedback format="html"><text/>', '<truefeedback format="html"><text>Well done</text>')
+    xml = make([input_xml('ans1', '2')], [tree])
+    seed, wrong = run(tmp_path, xml, [
+        {'op': 'seed'}, {'op': 'grade', 'answers': {'ans1': '3'}, 'options': {'acceptValid': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    teacher = seed['tests']['teacher']
+    assert teacher['score'] == 0 and teacher['prts']['p']['score'] == 1
+    assert 'Well done' in teacher['feedback']
+    assert wrong['score'] == 0 and wrong['prts']['p']['score'] == 0
+
+
 def test_a_blank_input_leaves_its_tree_unattempted_and_the_others_graded(tmp_path):
     xml=TWO(a={'mustverify':'0'})
     out=run(tmp_path,xml,[
@@ -187,6 +219,43 @@ def test_matrix_input_is_checked_per_cell_when_structural_words_are_forbidden(tm
     assert out[0]['inputs']['a']['valid'] is True
     assert out[1]['inputs']['a']['valid'] is False and 'Forbidden operator' in out[1]['inputs']['a']['feedback']
     assert out[2]['inputs']['a']['valid'] is False
+
+
+def test_fixed_matrix_uses_the_evaluated_model_size_for_answers_and_question_tests(tmp_path):
+    test=('<qtest><testcase>1</testcase><testinput><name>a</name><value>matrix([1,2])</value></testinput>'
+        '<expected><name>pa</name><expectedscore>0</expectedscore><expectedpenalty>0.1</expectedpenalty>'
+        '<expectedanswernote>pa-F</expectedanswernote></expected></qtest>')
+    xml=make([input_xml('a','M',type='matrix',mustverify='0')],[prt_xml('pa','a','M')],
+        variables='M:matrix([1,2],[3,4]);',qtests=test)
+    short,correct,tests=run(tmp_path,xml,[
+        {'op':'grade','answers':{'a':'matrix([1],[3])'}},
+        {'op':'grade','answers':{'a':'matrix([1,2],[3,4])'}},
+        {'op':'tests'}])['results']
+    assert short['status']=='invalid' and short['unattempted']==['pa'] and not short['prts']
+    assert 'columns must be 2' in short['inputs']['a']['feedback']
+    assert correct['status']=='graded' and correct['score']==1
+    # A missing row cannot earn a wrong-answer penalty on a fixed grid.
+    result=tests['results'][0]
+    assert not tests['passed'] and not result['passed']
+    assert result['actual']['unattempted']==['pa'] and 'rows must be 2' in result['actual']['inputs']['a']['feedback']
+
+
+def test_matrix_resize_limits_are_independent_of_the_correct_answer(tmp_path):
+    bounds=('<matrix><rows initial="1" min="1" max="1" resizable="0"/>'
+        '<cols initial="1" min="1" max="3" resizable="1"/></matrix>')
+    grid=input_xml('a','M',type='matrix',mustverify='0').replace('</input>',bounds+'</input>')
+    xml=make([grid],[prt_xml('pa','a','M')],variables='M:matrix([1,2]);')
+    answers=['matrix([1])','matrix([1,2])','matrix([1,2,3])','matrix([1,2,3,4])','matrix([1],[2])']
+    low,correct,high,wide,tall=run(tmp_path,xml,[{'op':'grade','answers':{'a':a}} for a in answers])['results']
+    for wrong in (low,high):
+        assert wrong['status']=='graded' and wrong['score']==0 and wrong['prts']['pa']['penalty']==0.1
+    assert correct['status']=='graded' and correct['score']==1
+    assert wide['status']=='invalid' and 'columns must be between 1 and 3' in wide['inputs']['a']['feedback']
+    assert tall['status']=='invalid' and 'rows must be 1' in tall['inputs']['a']['feedback']
+
+    impossible=xml.replace('M:matrix([1,2]);','M:matrix([1,2],[3,4]);')
+    with pytest.raises(AssertionError,match='The model answer for a does not fit the matrix input'):
+        run(tmp_path,impossible,[])
 
 
 def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):

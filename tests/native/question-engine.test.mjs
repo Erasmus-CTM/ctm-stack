@@ -34,6 +34,43 @@ test('six equally weighted full marks remain exactly full marks',async()=>{
   assert.ok(partial<1&&Math.abs(partial-5/6)<1e-15);
 });
 
+test('only the scored trees and the Python checker contribute to the total',async()=>{
+  const prts=[{name:'hint',value:10},{name:'compact',value:2},{name:'symbol',value:1}];
+  const compiled={prts:{hint:{feedbackStyle:0},compact:{feedbackStyle:2},symbol:{feedbackStyle:3}},statics:{}};
+  const question={prts,inputs:[],native:{compiled},checker:true,checker_value:2};
+  const engine=new Engine(async()=>({hint:[[],1,0,'Advice',[]],compact:[[],1,0,'',[]],symbol:[[],0,0,'',[]]}));
+  engine.validate=async()=>({status:'valid',inputs:{}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  engine.python=async()=>({valid:true,score:0.5});
+  const result=await engine.grade(question,{},{});
+  assert.equal(result.prts.hint.feedback,'Advice');
+  assert.ok(Math.abs(result.score-3/5)<1e-15);
+});
+
+test('a formative tree cannot supply the minimum mark for scored trees',async()=>{
+  const prts=[{name:'hint',value:1},{name:'mark',value:0}];
+  const compiled={prts:{hint:{feedbackStyle:0},mark:{}},statics:{}};
+  const question={prts,inputs:[],native:{compiled}};
+  const engine=new Engine(async()=>({hint:[[],1,0,'',[]],mark:[[],1,0,'',[]]}));
+  engine.validate=async()=>({status:'valid',inputs:{}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  await assert.rejects(engine.grade(question,{},{}),/at least 0\.0000001/);
+  prts[1].value=1e-7;
+  assert.equal((await engine.grade(question,{},{})).score,1);
+});
+
+test('authored field scores omit formative marks and preserve their answer notes',async()=>{
+  const prts=['hint','mark'].map(name=>({name,value:1,nodes:[{student:'ans1'}]}));
+  const compiled={prts:{hint:{feedbackStyle:0},mark:{feedbackStyle:1}}};
+  const question={prts,inputs:[{name:'ans1'}],native:{compiled},qtests:[],authored_tests:[{name:'review'}]};
+  const engine=new Engine(async()=>{});
+  engine.grade=async()=>({status:'graded',score:1,inputs:{ans1:{valid:true}},prts:{hint:{score:0,note:'Try again'},mark:{score:1}}});
+  engine.checker=async({candidate,results})=>({candidate,passed:true,results:results.map(r=>({...r,passed:true}))});
+  const test=await engine.tests(question,{id:'seed=1',hash:'abcd',authoredInputs:[{ans1:'2'}]});
+  assert.deepEqual(test.results[0].fields.ans1,{score:1,status:'correct'});
+  assert.equal(test.results[0]['answer-note'],'Try again');
+});
+
 test('Python feedback bypasses CASText marker expansion and is escaped once',()=>{
   const compiled={statics:{'//compiler-marker//':'author text'}};
   assert.equal(casttext('QMCHAR',compiled),'QMCHAR');
