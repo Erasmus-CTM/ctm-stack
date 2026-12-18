@@ -285,13 +285,16 @@ def test_computed_integral_displays_a_single_fraction_without_a_quoted_product(t
             '<expectedanswernote>pa-T</expectedanswernote></expected></qtest>')%(index,value)
     model='int(p,x,1,5)'
     quoted='("*"(1/4))'
+    qtests=case(1,model)+case(2,'RAW:'+quoted)+case(3,json.dumps(quoted))+case(4,'25*log(5)-12')
     xml=make([input_xml('a',model,forbidwords='int',checkanswertype='1',requirelowestterms='1')],
-        [prt_xml('pa','a',model)],variables='p:2*x*log(x);',qtests=case(1,model)+case(2,'RAW:'+quoted))
+        [prt_xml('pa','a',model)],variables='p:2*x*log(x);',qtests=qtests)
     tests,learner=run(tmp_path,xml,[{'op':'tests'},{'op':'validate','answers':{'a':quoted}}])['results']
-    computed,raw=tests['results']
-    assert computed['passed'] and computed['actual']['score']==1
-    assert not raw['passed'] and raw['actual']['status']=='invalid'
-    assert learner['status']=='invalid' and learner['inputs']['a']['feedback']==raw['actual']['inputs']['a']['feedback']
+    computed,raw,string,ordinary=tests['results']
+    assert computed['passed'] and ordinary['passed'] and computed['actual']['score']==1
+    assert learner['status']=='invalid'
+    for text in (raw,string):
+        assert not text['passed'] and text['actual']['status']=='invalid'
+        assert learner['inputs']['a']['feedback']==text['actual']['inputs']['a']['feedback']
 
 
 def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):

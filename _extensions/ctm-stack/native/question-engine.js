@@ -1340,7 +1340,13 @@
       // PHP gives zero marks when only formative trees ran. Keep that total for question tests,
       // but there is no verdict to show or save until a scored tree or the checker has run.
       const feedbackOnly=!weighted.some(p=>own(prts,p.name));
-      return {status:'graded',score,...(feedbackOnly?{feedbackOnly:true}:{}),inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
+      // A hint can run on the first Check while a scored tree still needs verification.
+      // Prompt for another Check only if it can actually unlock a mark.
+      const verify=feedbackOnly&&weighted.some(p=>{
+        const required=question.checker&&p.name==='checker'?question.inputs.map(i=>i.name):Object.keys(c.prts[p.name].required||{});
+        return required.some(n=>state[n]==='valid')&&required.every(n=>state[n]==='score'||state[n]==='valid');
+      });
+      return {status:'graded',score,...(feedbackOnly?{feedbackOnly:true,verify}:{}),inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
         feedback:Object.values(prts).map(p => p.feedback).filter(Boolean).join(' ')};
     }
     async python(question,variant,admitted,node){

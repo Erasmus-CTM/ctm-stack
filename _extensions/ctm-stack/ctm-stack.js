@@ -1095,9 +1095,11 @@
     clearMath(output);
     output.replaceChildren();
     output.dataset.state = result.status === 'invalid' ? 'invalid' : result.feedbackOnly ? 'feedback' : result.score >= 1 ? 'correct' : 'retry';
-    if (result.status === 'invalid') {
-      output.appendChild(node('p', 'stack-verdict', native(card) && result.verify ? tx(card, 'validatedSubmitAgain', {},
-        'Your answers are valid. Check them, then press Check again.') : t(card, 'checkInput')));
+    if (native(card) && result.verify) {
+      output.appendChild(node('p', 'stack-verdict', tx(card, 'validatedSubmitAgain', {},
+        'Your answers are valid. Check them, then press Check again.')));
+    } else if (result.status === 'invalid') {
+      output.appendChild(node('p', 'stack-verdict', t(card, 'checkInput')));
     } else if (!result.feedbackOnly) {
       output.appendChild(node('p', 'stack-verdict', result.score >= 1 ? t(card, 'correct') :
         result.score > 0 ? t(card, 'partial', {pct: Math.round(result.score * 100)}) : t(card, 'retry')));
