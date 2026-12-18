@@ -49,6 +49,26 @@ test('computed question-test inputs go through stack_dispvalue as STACK does', (
   assert.ok(compileIR(model).testInputs.includes('"17.50"'));
 });
 
+test('only the two XML permutation forms of question variables draw from the test state',()=>{
+  const model=withTree('a:1;L:[1,2,3];S:x+y+z;','');
+  const compiled=value=>compileIR({...model,qtests:[{inputs:{ans:value}}]}).testInputs;
+  for(const value of ['random_permutation(L)','apply("+",random_permutation(args(S)))']){
+    const code=compiled(value);
+    assert.ok(code.includes('make_random_state(false)')&&code.includes('set_random_state(ctm_test_state)'));
+    assert.ok(code.includes('random_permutation('));
+    if(value.startsWith('apply'))assert.ok(code.includes('%_C(ctm_c)')&&code.includes('%_C(args)'));
+    assert.equal(compiled('RAW:'+value),'[["stack_map",["ans",'+JSON.stringify(value)+']]]');
+    assert.throws(()=>compileIR({...model,native_test_inputs:[{ans:{expression:value}}]}),/unsupported native author call random_permutation/);
+  }
+  // Unsupported or malformed test inputs still reach the learner parser as literal text.
+  for(const value of ['random_permutation(ans)','random_permutation(missing)','random_permutation([1,2])',
+    'random_permutation(L,L)','apply("*",random_permutation(args(S)))','apply("+",random_permutation(L))',
+    'random_permutation(args(S))','rand(3)','random_subset(L,2)','map(random_permutation,[L])'])
+    assert.equal(compiled(value),'[["stack_map",["ans",'+JSON.stringify(value)+']]]',value);
+  assert.throws(()=>compileIR({...model,inputs:[{name:'ans',type:'algebraic',teacher:'random_permutation(L)'}]}),
+    /unsupported native author call random_permutation/);
+});
+
 test('inline mathematics closes before the next expression', () => {
   for(const source of [String.raw`\({@x@}\) outside {@x@}`, '$ {@x@} $ outside {@x@}']) {
     const compiled=compileIR(question(source));

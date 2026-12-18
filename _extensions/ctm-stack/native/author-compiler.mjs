@@ -13,7 +13,14 @@ export const withSemicolons=withSemicolonsOf;
 const bool=x=>x?'true':'false';
 const map=pairs=>'["stack_map"'+Object.entries(pairs).map(([k,v])=>',['+quote(k)+','+v+']').join('')+']';
 const scope=(locals,steps)=>'block(['+[...new Set(locals)].join(',')+'],'+steps.filter(Boolean).join(',')+')';
-const dispvalue=expression=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression+',if stringp(ctm_tv) then ctm_tv else stack_dispvalue(ctm_tv))';
+// With simp:false Maxima can leave a one-factor product, printed as e.g. "*"(1/4).
+// Its value is its only factor. Use the display text just to skip the walk in the common case.
+// Only rewrite multiplication nodes in the computed value, never a string or a learner's answer.
+const algebraicDisplay='block([ctm_display:stack_dispvalue(ctm_tv)],if ssearch('+quote('"*"(')+',ctm_display)=false then ctm_display else '
+  +'stack_dispvalue(scanmap(lambda([ctm_v],if not atom(ctm_v) and is(op(ctm_v)="*") and is(length(args(ctm_v))=1) '
+  +'then first(args(ctm_v)) else ctm_v),ctm_tv,bottomup)))';
+const dispvalue=(expression,algebraic)=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression
+  +',if stringp(ctm_tv) then ctm_tv else '+(algebraic?algebraicDisplay:'stack_dispvalue(ctm_tv)')+')';
 const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
 // A value that the build only previews (the review snapshot of what a node's arguments evaluate to, with the inputs unassigned): an
 // argument that cannot be evaluated there (first(ans1) with ans1 still a symbol) is shown as its own text instead of ending the
@@ -475,14 +482,23 @@ export function compileIR(question,{includes={},language='en'}={}){
     if(input.type==='matrix')fail('input/'+input.name+'/syntaxhint','a syntax hint on a matrix input is not supported (STACK fills the cells with it)');
     texts['hint:'+input.name]=casttext(input.syntaxhint,'input/'+input.name+'/syntaxhint');
   }
-  const testInputs='['+question.qtests.map(test=>map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
-    if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
-    if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
-    // STACK evaluates a computed test input with simp:false and prints it with its own
-    // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
-    let text;try{text=operand(value,'question test',false,true).text;}catch(error){return [key,quote(value)];}
-    return [key,dispvalue(text)];
-  })))).join(',')+']';
+  const testInputs='['+question.qtests.map(test=>{
+    let permuted=false;
+    const row=map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
+      if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
+      if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
+      // STACK evaluates a computed test input with simp:false and prints it with its own
+      // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
+      let parsed;
+      try{parsed=operand(value,'question test',false,true,variables.names);}catch(error){return [key,quote(value)];}
+      if(parsed.calls.has('random_permutation'))permuted=true;
+      return [key,dispvalue(parsed.text,question.inputs.some(input=>input.name===key&&input.type==='algebraic'))];
+    })));
+    // questiontest.php::compute_response starts a seeded session for each case. Keep the draws
+    // made by the question variables, then restore that state after all inputs in this case.
+    return permuted?scope(['ctm_test_state:make_random_state(false)','ctm_test_result'],
+      ['ctm_test_result:'+row,'set_random_state(ctm_test_state)','ctm_test_result']):row;
+  }).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];
     const source=operand(value.expression,'authored test',false,true).text;

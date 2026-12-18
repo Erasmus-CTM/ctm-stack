@@ -3,7 +3,7 @@
 // return true (an engine fault that no real question shows) is stopped. tests/native/test_overmark.py builds real questions of these shapes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {overmarkOrigin,tracedQuestion,OTHER_ANSWERS} from '../../_extensions/ctm-stack/native/compile-question.mjs';
+import {fullMarksTest,testEvidence,overmarkOrigin,tracedQuestion,OTHER_ANSWERS} from '../../_extensions/ctm-stack/native/compile-question.mjs';
 
 const side=(next,score=1,mode='=')=>({mode,score,next});
 const node=(name,t,f,test='AlgEquiv')=>({name,test,student:'s',teacher:'t',options:'',true:t,false:f});
@@ -13,6 +13,32 @@ const grade=(entries,score=1,name='p')=>({prts:{[name]:{score,path:entries.map((
 // the probe and three other answers: `entries` for each
 const origin=(question,probe,...others)=>overmarkOrigin(question,probe,others.length?others:[probe,probe,probe]);
 const one=prt([node(0,side(-1),side(-1,0))]);
+
+test('full-credit examples and evidence use the scored trees, with no automatic match for an empty set',()=>{
+  const hint={...one,name:'hint',feedbackstyle:0};
+  const question={inputs:[{name:'x'}],prts:[one,hint],qtests:[{expected:{p:{score:1},hint:{score:0}}}]};
+  const plan={testInputs:[{x:'1'}]};
+  assert.equal(fullMarksTest(question,plan,{x:'1'}),true);
+  assert.equal(fullMarksTest(question,plan,{x:'0'}),false);
+  assert.equal(testEvidence(question).kind,'xml-full-only');
+  question.qtests[0].expected.p.score=0.5;
+  assert.equal(fullMarksTest(question,plan,{x:'1'}),false);
+  assert.equal(testEvidence(question).belowFull,1);
+  question.prts=[hint];
+  question.qtests[0].expected.hint.score=1;
+  assert.equal(fullMarksTest(question,plan,{x:'1'}),false);
+  assert.equal(testEvidence(question).belowFull,0);
+});
+
+test('a formative outcome cannot cause an overmark or hide a scored overmark',()=>{
+  const question={prts:[{...one,name:'hint',feedbackstyle:0},one]};
+  const run=(hint,mark)=>({prts:{hint:grade([[hint,'a','b']]).prts.p,p:grade([[mark,'c','d']]).prts.p}});
+  const probe=run(true,true);
+  assert.equal(origin(question,probe,run(false,true),run(false,true)).class,'as-authored');
+  const scored=origin(question,probe,run(false,false),run(false,false));
+  assert.equal(scored.class,'answertest');
+  assert.equal(scored.prt,'p');
+});
 
 test('a test that returned true for arguments that depend on the answer, and that are not the same expression, is an answertest overmark (the engine said it)', () => {
   const result=origin({prts:[one]},grade([[true,'0','x+1']]),grade([[true,'7','x+1']]),grade([[true,'-3','x+1']]),grade([[true,'2/5','x+1']]));
@@ -114,6 +140,13 @@ test('tracedQuestion calls every answer test through the wrapper and refuses wha
   assert.equal(made().native.compiled.prts.p.def,def);                          // the question itself is unchanged
   assert.equal(tracedQuestion({...made(),checker:'x'}),null);
   assert.equal(tracedQuestion(made({continuations:{0:{}}})),null);
+  const mixed=made();
+  mixed.prts.unshift({name:'hint',feedbackstyle:0});
+  const hint={feedbackStyle:0,continuations:{0:{}},def:'hint()'};
+  mixed.native.compiled.prts={hint,...mixed.native.compiled.prts};
+  const tracedMixed=tracedQuestion(mixed);
+  assert.equal(tracedMixed.native.compiled.prts.hint,hint);
+  assert.match(tracedMixed.native.compiled.prts.p.def,/ctm_probe_at\(ATAlgEquiv/);
   assert.equal(tracedQuestion(made({},[{name:'p',nodes:[{name:0},{name:1}]}])),null);   // two nodes, one answer test: not the text of this compiler
 });
 

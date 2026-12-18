@@ -91,6 +91,38 @@ TWO=lambda **kw:make([input_xml('a','x+1',**kw.get('a',{})),input_xml('b','2*x',
     [prt_xml('pa','a','x+1'),prt_xml('pb','b','2*x')])
 
 
+@pytest.mark.skipif(not os.environ.get('CTM_STACK_SOURCE'), reason='needs the pinned STACK sample questions')
+def test_formative_tree_keeps_its_result_without_changing_the_question_mark(tmp_path):
+    # STACK questiontype.php normalises the marks over even, odd, oddeven and unique (1,1,2,1).
+    # question.php grade_response skips poly, even though it has a value of 1 in the XML.
+    path = Path(os.environ['CTM_STACK_SOURCE']) / 'samplequestions/stackdemo/35_odd_even_functions.xml'
+    xml = path.read_text().replace('<text>Odd and even functions</text>', '<text>Parity</text>')
+    tests, probe = run(tmp_path, xml, [
+        {'op': 'tests'},
+        {'op': 'grade', 'answers': {'ans1': 'x^3', 'ans2': 'x^4', 'ans3': '1', 'ans4': 'true'},
+         'options': {'acceptValid': True}},
+    ])['results']
+    assert tests['passed'], tests
+    first, second = [row['actual'] for row in tests['results']]
+    assert first['score'] == 1 and first['prts']['poly']['score'] == 0
+    assert second['score'] == pytest.approx(0.2) and second['prts']['poly']['score'] == 1
+    assert probe['score'] == pytest.approx(0.8) and probe['prts']['oddeven']['score'] == 0.5
+
+
+def test_all_formative_trees_give_feedback_without_awarding_marks(tmp_path):
+    tree = prt_xml('p', 'ans1', '2').replace('<feedbackstyle>1', '<feedbackstyle>0')
+    tree = tree.replace('<truefeedback format="html"><text/>', '<truefeedback format="html"><text>Well done</text>')
+    xml = make([input_xml('ans1', '2')], [tree])
+    seed, wrong = run(tmp_path, xml, [
+        {'op': 'seed'}, {'op': 'grade', 'answers': {'ans1': '3'}, 'options': {'acceptValid': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    teacher = seed['tests']['teacher']
+    assert teacher['feedbackOnly'] and teacher['score'] == 0 and teacher['prts']['p']['score'] == 1
+    assert 'Well done' in teacher['feedback']
+    assert wrong['feedbackOnly'] and wrong['score'] == 0 and wrong['prts']['p']['score'] == 0
+
+
 def test_a_blank_input_leaves_its_tree_unattempted_and_the_others_graded(tmp_path):
     xml=TWO(a={'mustverify':'0'})
     out=run(tmp_path,xml,[
@@ -189,6 +221,82 @@ def test_matrix_input_is_checked_per_cell_when_structural_words_are_forbidden(tm
     assert out[2]['inputs']['a']['valid'] is False
 
 
+def test_fixed_matrix_uses_the_evaluated_model_size_for_answers_and_question_tests(tmp_path):
+    test=('<qtest><testcase>1</testcase><testinput><name>a</name><value>matrix([1,2])</value></testinput>'
+        '<expected><name>pa</name><expectedscore>0</expectedscore><expectedpenalty>0.1</expectedpenalty>'
+        '<expectedanswernote>pa-F</expectedanswernote></expected></qtest>')
+    xml=make([input_xml('a','M',type='matrix',mustverify='0')],[prt_xml('pa','a','M')],
+        variables='M:matrix([1,2],[3,4]);',qtests=test)
+    short,correct,tests=run(tmp_path,xml,[
+        {'op':'grade','answers':{'a':'matrix([1],[3])'}},
+        {'op':'grade','answers':{'a':'matrix([1,2],[3,4])'}},
+        {'op':'tests'}])['results']
+    assert short['status']=='invalid' and short['unattempted']==['pa'] and not short['prts']
+    assert 'columns must be 2' in short['inputs']['a']['feedback']
+    assert correct['status']=='graded' and correct['score']==1
+    # A missing row cannot earn a wrong-answer penalty on a fixed grid.
+    result=tests['results'][0]
+    assert not tests['passed'] and not result['passed']
+    assert result['actual']['unattempted']==['pa'] and 'rows must be 2' in result['actual']['inputs']['a']['feedback']
+
+
+def test_matrix_resize_limits_are_independent_of_the_correct_answer(tmp_path):
+    bounds=('<matrix><rows initial="1" min="1" max="1" resizable="0"/>'
+        '<cols initial="1" min="1" max="3" resizable="1"/></matrix>')
+    grid=input_xml('a','M',type='matrix',mustverify='0').replace('</input>',bounds+'</input>')
+    xml=make([grid],[prt_xml('pa','a','M')],variables='M:matrix([1,2]);')
+    answers=['matrix([1])','matrix([1,2])','matrix([1,2,3])','matrix([1,2,3,4])','matrix([1],[2])']
+    low,correct,high,wide,tall=run(tmp_path,xml,[{'op':'grade','answers':{'a':a}} for a in answers])['results']
+    for wrong in (low,high):
+        assert wrong['status']=='graded' and wrong['score']==0 and wrong['prts']['pa']['penalty']==0.1
+    assert correct['status']=='graded' and correct['score']==1
+    assert wide['status']=='invalid' and 'columns must be between 1 and 3' in wide['inputs']['a']['feedback']
+    assert tall['status']=='invalid' and 'rows must be 1' in tall['inputs']['a']['feedback']
+
+    impossible=xml.replace('M:matrix([1,2]);','M:matrix([1,2],[3,4]);')
+    with pytest.raises(AssertionError,match='The model answer for a does not fit the matrix input'):
+        run(tmp_path,impossible,[])
+
+
+def test_a_failed_substitution_in_the_type_check_keeps_real_validation_errors(tmp_path):
+    # numerical_not_alg_equiv first tries x=2. Only this probe is outside the domain of the model.
+    model='log(abs(x-2))'
+    xml=make([input_xml('a',model,checkanswertype='1',requirelowestterms='1',mustverify='0')],
+        [prt_xml('pa','a',model)])
+    answers=['0','1/2',model,'2/4','1/0','log(0)']
+    zero,half,correct,uncancelled,division,logarithm=run(tmp_path,xml,
+        [{'op':'grade','answers':{'a':a}} for a in answers])['results']
+    for wrong in (zero,half):
+        assert wrong['status']=='graded' and wrong['prts']['pa']['score']==0
+        assert wrong['prts']['pa']['penalty']==0.1 and wrong['inputs']['a']['feedback']==''
+    assert correct['status']=='graded' and correct['score']==1
+    for bad in (uncancelled,division,logarithm):
+        assert bad['status']=='invalid' and bad['unattempted']==['pa'] and bad['inputs']['a']['feedback']
+    assert 'lowest terms' in uncancelled['inputs']['a']['feedback']
+    assert 'log(0)' not in uncancelled['inputs']['a']['feedback']
+    assert 'ignore previous error' not in uncancelled['inputs']['a']['feedback']
+
+
+def test_computed_integral_displays_a_single_fraction_without_a_quoted_product(tmp_path):
+    # The unsimplified result in Maxima can contain a product with the sole factor 1/4.
+    def case(index,value):
+        return ('<qtest><testcase>%s</testcase><testinput><name>a</name><value>%s</value></testinput>'
+            '<expected><name>pa</name><expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty>'
+            '<expectedanswernote>pa-T</expectedanswernote></expected></qtest>')%(index,value)
+    model='int(p,x,1,5)'
+    quoted='("*"(1/4))'
+    qtests=case(1,model)+case(2,'RAW:'+quoted)+case(3,json.dumps(quoted))+case(4,'25*log(5)-12')
+    xml=make([input_xml('a',model,forbidwords='int',checkanswertype='1',requirelowestterms='1')],
+        [prt_xml('pa','a',model)],variables='p:2*x*log(x);',qtests=qtests)
+    tests,learner=run(tmp_path,xml,[{'op':'tests'},{'op':'validate','answers':{'a':quoted}}])['results']
+    computed,raw,string,ordinary=tests['results']
+    assert computed['passed'] and ordinary['passed'] and computed['actual']['score']==1
+    assert learner['status']=='invalid'
+    for text in (raw,string):
+        assert not text['passed'] and text['actual']['status']=='invalid'
+        assert learner['inputs']['a']['feedback']==text['actual']['inputs']['a']['feedback']
+
+
 def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):
     for attribute,name in (('0','value'),('1','placeholder')):
         xml=make([input_xml('a','x',syntaxhint='a "+" b',syntaxattribute=attribute)],[prt_xml('pa','a','x')])
@@ -238,6 +346,27 @@ def test_a_computed_test_input_is_written_as_stack_writes_it(tmp_path):
     xml=make([input_xml('a','x^2+2*x',forbidwords='(, )')],[prt_xml('pa','a','x^2+2*x')],variables='m:6; n:4;',qtests=qtest('x^2 + m*x - n*x'))
     result=run(tmp_path,xml,[{'op':'tests'}])['results'][0]
     assert result['passed'], result
+
+
+def test_xml_permutations_start_at_the_same_point_after_the_question_draws(tmp_path):
+    # Each compute_response in questiontest.php has a new session under the same seed.
+    def case(index,a='L',b='S'):
+        return ('<qtest><testcase>%s</testcase><testinput><name>a</name><value>%s</value></testinput>'
+            '<testinput><name>b</name><value>%s</value></testinput>'%(index,a,b)+''.join(
+            '<expected><name>%s</name><expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty>'
+            '<expectedanswernote>%s-T</expectedanswernote></expected>'%(p,p) for p in ('pa','pb'))+'</qtest>')
+    tests=case(1)+case(2,a='random_permutation(L)')+case(3,b='apply("+",random_permutation(args(S)))')+case(4)
+    xml=make([input_xml('a','L'),input_xml('b','S')],
+        [prt_xml('pa','setify(a)','setify(L)'),prt_xml('pb','b','S')],
+        variables='d:rand(15);n1:rand(10);n2:rand(8);n3:rand(6);L:[11,22,33];S:x+y+z;',qtests=tests)
+    seed,=run(tmp_path,xml,[{'op':'seed'}])['results']
+    assert 'error' not in seed,seed
+    assert seed['tests']['qtests']['passed']
+    before,shuffled_list,shuffled_sum,after=seed['plan']['testInputs']
+    assert before==after and before['a']=='[11,22,33]'
+    assert shuffled_list==dict(before,a='[22,33,11]')
+    terms=before['b'].split('+')
+    assert shuffled_sum==dict(before,b='+'.join(terms[1:]+terms[:1]))
 
 
 def test_prt_xml_keeps_the_empty_options_element_that_other_tests_fill_in():

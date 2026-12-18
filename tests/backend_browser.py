@@ -22,7 +22,7 @@ def browser_for(pw):
     return getattr(pw, name).launch(**options)
 
 
-def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, changed_hash=False, radio=False):
+def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, changed_hash=False, radio=False, backend='future-backend'):
     field = '<input class="stack-answer" data-name="a">'
     if radio:
         field = (r'<div class="stack-answer stack-choice" data-choice="radio" data-name="a">'
@@ -32,7 +32,7 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
     inputs = field + validation
     places = [{'start': 0, 'end': len(field), 'kind': 'input', 'name': 'a'}, {'start': len(field), 'end': len(inputs), 'kind': 'validation', 'name': 'a'}]
     data = {'version': 2, 'id': 'future-card', 'common': {'inputs': [{'name': 'a'}], 'qtests': [], 'checker': None},
-            'backend': {'id': 'future-backend', 'question': {'opaque': 'question'}},
+            'backend': {'id': backend, 'question': {'opaque': 'question'}},
             'variants': [{'n': 7, 'id': 'seed=9', 'hash': '0123456789abcdef',
                           'display': {'question_html': inputs, 'question_places': places}, 'plan': {'opaque': 'plan'}}], 'review': False}
     if radio:
@@ -40,11 +40,11 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
     if variants>1:
         import copy
         data['variants']=[dict(copy.deepcopy(data['variants'][0]),n=i+1,id='seed='+str(i+1),hash=('changed' if changed_hash else 'stable')+str(i+1)) for i in range(variants)]
-    descriptor = {'id': 'future-backend', 'version': 'test', 'adapter': 'future-adapter.js', 'requires': {'isolation': False}}
+    descriptor = {'id': backend, 'version': 'test', 'adapter': 'future-adapter.js', 'requires': {'isolation': False}}
     if behavior == 'warm':
         descriptor['warm'] = True
-    page.set_content('<script type="application/json" class="ctm-stack-backend" data-backend="future-backend">'
-        + json.dumps(descriptor) + '</script><section class="ctm-stack" data-stack-id="future-card" data-backend="future-backend" '
+    page.set_content(f'<script type="application/json" class="ctm-stack-backend" data-backend="{backend}">'
+        + json.dumps(descriptor) + f'</script><section class="ctm-stack" data-stack-id="future-card" data-backend="{backend}" '
         + 'data-lang="en" data-ctm-id="future-card" data-ctm-source="0123456789abcdef" data-stop-after="' + str(stop_after) + '">'
         + '<div class="stack-toolbar"><span class="stack-variant-number"></span><button class="stack-new-variant">New variant</button><span class="stack-variant-approval"></span></div><div class="stack-prompt">' + inputs + '</div><div class="stack-actions">'
         + '<button class="stack-validate">Validate</button><button class="stack-check" disabled>Check</button></div>'
@@ -52,7 +52,7 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
         + json.dumps(data) + '</script></section>')
     for file in ['ctm-locale.js', 'common.js', 'ctm-stack.js']:
         page.add_script_tag(path=str(ctm_parts.CTM_LIBS / 'locales' / file))
-    page.evaluate('''({behavior, store}) => {
+    page.evaluate('''({behavior, store, backend}) => {
       if (behavior === 'warm') document.querySelector('.ctm-stack').hidden = true;
       window.probe = {warm: [], requests: [], restarts: 0, stops: 0, results: [], clears: 0};
       window.mainPyodide = {publishedSentinel: true};
@@ -60,7 +60,7 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
       const jax = {name: 'TeX', preFilters: {add() {}}, postFilters: {add() {}}, parseOptions: {handlers: {map: new Map()}, options: {}, packageData: new Map(), tags: {}}};
       window.MathJax = {version: '3.2.2', startup: {promise: Promise.resolve(), document: {inputJax: [jax]}}, typesetPromise: async () => {}, typesetClear: () => {}};
       window.MathExerciseRuntime = {loadScript: async () => {}};
-      window.CTMStackAdapters = {'future-backend': () => ({
+      window.CTMStackAdapters = {[backend]: () => ({
         isolationRequired: false, start: async () => {if(behavior==='startup-pending')await new Promise(resolve=>{probe.ready=resolve;});},
         warm: async request => probe.warm.push(request.reason),
         prefetch: async () => probe.warm.push('prefetch'),
@@ -68,6 +68,13 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
           probe.requests.push(request);
           if (behavior === 'pending' || behavior === 'startup-pending') return new Promise(resolve => { probe.finish = resolve; });
           if (behavior === 'author' || behavior === 'runtime') return {ok:false,error:{kind:behavior,code:'controlled',message:'controlled failure'}};
+          if (behavior === 'feedback-only' && request.type === 'grade') return {ok:true,result:{
+            status:'graded',score:0,feedbackOnly:true,inputs:{a:{valid:true}},prts:{hint:{score:1,feedback:'Check the sign.'}}
+          }};
+          if (behavior === 'feedback-verify' && request.type === 'grade' && !request.verified.includes('a')) return {ok:true,result:{
+            status:'graded',score:0,feedbackOnly:true,verify:true,inputs:{a:{valid:true,state:'valid'}},
+            prts:{hint:{score:1,feedback:''}},unattempted:['mark']
+          }};
           return {ok:true,result:{status:request.type === 'grade' ? 'graded' : 'valid',score:1,inputs:{a:{valid:true,latex:request.answers.a}},prts:{}}};
         },
         stop: async () => { probe.stops++; probe.finish({ok:false,error:{kind:'runtime',code:'interrupt',message:'interrupted'}}); return {restarted:false}; },
@@ -77,7 +84,7 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
         probe.storeOptions=options;
         return {restore:()=>{},changed:()=>{},flush:()=>{},result:value=>probe.results.push(value)};
       }};
-    }''', {'behavior': behavior, 'store': store})
+    }''', {'behavior': behavior, 'store': store, 'backend': backend})
     if store=='real':
         page.add_script_tag(path=str(ctm_parts.CTM_LIBS/'ui/ctm-store.js'))
         page.add_script_tag(path=str(ctm_parts.CTM_LIBS/'ui/variants.js'))
@@ -123,6 +130,44 @@ def test_future_backend_opaque_plans_and_store_result():
             assert page.evaluate('probe.results') == [{'score': 1, 'status': 'correct', 'variant': {'n': 7, 'id': 'seed=9', 'hash': '0123456789abcdef'}}]
             assert page.evaluate('probe.storeOptions.read()') == {'answers': {'a': 'x+1'}, 'matrices': {}}
             assert page.locator('.stack-answer').get_attribute('aria-describedby')
+        finally:
+            browser.close()
+
+
+def test_feedback_only_shows_the_hint_without_displaying_or_saving_a_mark():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            mount(page, behavior='feedback-only', store=True)
+            page.locator('.stack-answer').fill('x+1')
+            page.locator('.stack-validate').click()
+            page.locator('.stack-result[data-state=valid]').wait_for()
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=feedback] .stack-prt-feedback').wait_for()
+            assert page.locator('.stack-result').inner_text().strip() == 'Check the sign.'
+            assert page.locator('.stack-verdict').count() == 0
+            assert page.evaluate('probe.results') == []
+            assert page.evaluate('probe.storeOptions.read()')['answers'] == {'a': 'x+1'}
+        finally:
+            browser.close()
+
+
+def test_feedback_only_prompts_for_verification_before_showing_or_saving_a_mark():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            mount(page, behavior='feedback-verify', store=True, backend='maxima')
+            page.locator('.stack-answer').fill('x+1')
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=feedback] .stack-verdict').wait_for(timeout=5000)
+            assert 'Check again' in page.locator('.stack-result').inner_text()
+            assert page.evaluate('probe.results') == []
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=correct]').wait_for(timeout=5000)
+            assert page.evaluate('probe.requests.map(r => r.verified)') == [[], ['a']]
+            assert page.evaluate('probe.results.map(r => r.status)') == ['correct']
         finally:
             browser.close()
 

@@ -195,10 +195,14 @@ and every call whose head is not a plain name are refused.
   attribute such as `onclick=` and the MathJax delimiters are broken with an entity or a zero-width space
   (`question-engine.js`, `sanitise`; `test_php_parity_inputs.py` compares the result with the PHP function on a list of texts). A single character
   input refuses a second character (`You can only enter a single character here.`) and otherwise reads an expression. A text
-  area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines. A variable-size matrix takes one row on each line and the
+  area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines.
+  A `textarea` model answer or computed test value using the plus/minus operator `#pm#` stops the build. Only equivalence reasoning inputs support this operator.
+  A variable-size matrix takes one row on each line and the
   entries of a row separated by spaces (a comma is refused with STACK's message, a row that is shorter than the longest is padded with `?`, which is shown red), at most 256 cells; its model answer must be
-  `matrix(...)` (the model answers `c(...)`, `r(...)` and `aug_matrix(...)` are refused with a message). A notes input is always valid
-  and is never graded: its value is `true` and its feedback reads `(This input is not assessed automatically by STACK.)`. The card
+  `matrix(...)` (the model answers `c(...)`, `r(...)` and `aug_matrix(...)` are refused with a message).
+  A notes input displays the learner's writing with the notice `(This input is not assessed automatically by STACK.)`.
+  A response tree that requires notes never runs, even after verification. A scored tree that requires notes therefore fails the build's
+  teacher answer check. Use notes alongside independent graded inputs. The card
   draws the multi-line inputs as a text area of bounded size and the single character input as a box of one character; the
   page's sanitizer rebuilds them from the engine's markup like every other input, so nothing of the author's HTML survives.
   The options that these inputs apply are `hideanswer`, `allowempty` (free text and notes), `nounits`
@@ -341,6 +345,14 @@ parser stops because a `;` is missing (a new line, or a space), one is inserted 
 stopped at and parsing goes on (`utils.php:231-260`). A computed question-test input is written by
 `stack_dispvalue` under `simp:false` and `fpprintprec:12` (`questiontest.php:215-290`), so `17.50`
 reaches the input as `17.5`; write `RAW:17.50` to send the text unchanged.
+
+An XML question test can use `random_permutation(L)` to shuffle a list or
+`apply("+",random_permutation(args(S)))` to reorder the terms of a sum.
+Define `L` and `S` in the question variables. Each test case starts its
+permutations from the random state left by the question's draws. Inputs in
+one case share that state, so adding another case leaves their order unchanged.
+These two forms are for generating XML test answers. Learners enter the
+resulting list or sum. Use `RAW:` to test the literal text instead.
 
 Teacher code (question variables, feedback variables, node expressions, CASText expressions and question tests) is read by
 `_extensions/ctm-stack/native/teacher-code.mjs` with the pinned upstream grammar and written as the Maxima text of the native
@@ -621,6 +633,18 @@ and `prtincorrect` fields is not rendered by this engine) and 0 (formative) show
 a symbol of the score (a tick, a half circle or a cross, class `correct`, `partiallycorrect` or `incorrect`) before it; 3
 (symbolic) shows the symbol alone. The importer (`ctm_checkers.stack.importer`, `native=True`) carries the style as `feedbackstyle`
 of the prt model; without `native=True` a style other than 1 is refused.
+
+A formative tree can explain a mistake without changing the mark. The
+question still runs it and checks its individual XML test results. Only
+scored trees contribute to the weighted total. For example, if two scored
+trees of equal weight give 1 and 0, the mark is 1/2 whatever the formative
+tree returns. A question with only formative trees and no separate checker
+gives feedback and earns no marks.
+
+The model answer for a matrix must fit the grid. A fixed grid expects the
+model's dimensions. A [resizable grid](matrix-input.qmd) accepts any size
+within the author's limits. XML tests follow those limits too. An answer
+outside the limits is invalid and attracts no penalty.
 
 Following STACK's PHP (commit 3338304), the native engine reads the question
 display options (`multiplicationsign`, `complexno`, `inversetrig`, `logicsymbol`, `matrixparens`,

@@ -34,6 +34,84 @@ test('six equally weighted full marks remain exactly full marks',async()=>{
   assert.ok(partial<1&&Math.abs(partial-5/6)<1e-15);
 });
 
+test('only the scored trees and the Python checker contribute to the total',async()=>{
+  const prts=[{name:'hint',value:10},{name:'compact',value:2},{name:'symbol',value:1}];
+  const compiled={prts:{hint:{feedbackStyle:0},compact:{feedbackStyle:2},symbol:{feedbackStyle:3}},statics:{}};
+  const question={prts,inputs:[],native:{compiled},checker:true,checker_value:2};
+  const engine=new Engine(async()=>({hint:[[],1,0,'Advice',[]],compact:[[],1,0,'',[]],symbol:[[],0,0,'',[]]}));
+  engine.validate=async()=>({status:'valid',inputs:{}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  engine.python=async()=>({valid:true,score:0.5});
+  const result=await engine.grade(question,{},{});
+  assert.equal(result.prts.hint.feedback,'Advice');
+  assert.ok(Math.abs(result.score-3/5)<1e-15);
+});
+
+test('a submission with only the formative input filled has feedback but no verdict',async()=>{
+  const prts=[{name:'hint',value:1},{name:'mark',value:1}];
+  const compiled={prts:{hint:{feedbackStyle:0,required:{a:true}},mark:{required:{b:true}}},statics:{}};
+  const question={prts,inputs:[{name:'a'},{name:'b'}],native:{compiled}};
+  const engine=new Engine(async()=>({hint:[[],1,0,'Advice',[]],mark:[[],0,0,'',[]]}));
+  engine.validate=async(q,v,answers)=>({inputs:{a:{valid:true},b:{valid:true,blank:!answers.b}}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  const hint=await engine.grade(question,{},{a:'1'});
+  assert.equal(hint.feedbackOnly,true);
+  assert.equal(hint.score,0);
+  assert.equal(hint.feedback,'Advice');
+  assert.deepEqual(hint.unattempted,['mark']);
+  const attempted=await engine.grade(question,{},{a:'1',b:'2'});
+  assert.equal(attempted.score,0);
+  assert.equal(attempted.feedbackOnly,undefined);
+});
+
+test('a silent formative tree does not hide a scored input awaiting verification',async()=>{
+  const prts=[{name:'hint',value:1},{name:'mark',value:1}];
+  const compiled={prts:{hint:{feedbackStyle:0,required:{a:true}},mark:{required:{b:true}}},statics:{}};
+  const question={prts,inputs:[{name:'a'},{name:'b',mustverify:true}],native:{compiled}};
+  const engine=new Engine(async()=>({hint:[[],1,0,'',[]],mark:[[],1,0,'',[]]}));
+  engine.validate=async()=>({inputs:{a:{valid:true},b:{valid:true}}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  const answers={a:'1',b:'2'};
+  const first=await engine.grade(question,{},answers);
+  assert.equal(first.feedbackOnly,true);
+  assert.equal(first.verify,true);
+  assert.equal(first.inputs.b.state,'valid');
+  assert.equal(first.feedback,'');
+  assert.deepEqual(first.unattempted,['mark']);
+  const second=await engine.grade(question,{},answers,{verified:['b']});
+  assert.equal(second.feedbackOnly,undefined);
+  assert.equal(second.score,1);
+  // A missing input would still prevent the mark on the next Check.
+  compiled.prts.mark.required.c=true;
+  question.inputs.push({name:'c'});
+  engine.validate=async()=>({inputs:{a:{valid:true},b:{valid:true},c:{blank:true}}});
+  assert.equal((await engine.grade(question,{},answers)).verify,false);
+});
+
+test('a formative tree cannot supply the minimum mark for scored trees',async()=>{
+  const prts=[{name:'hint',value:1},{name:'mark',value:0}];
+  const compiled={prts:{hint:{feedbackStyle:0},mark:{}},statics:{}};
+  const question={prts,inputs:[],native:{compiled}};
+  const engine=new Engine(async()=>({hint:[[],1,0,'',[]],mark:[[],1,0,'',[]]}));
+  engine.validate=async()=>({status:'valid',inputs:{}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  await assert.rejects(engine.grade(question,{},{}),/at least 0\.0000001/);
+  prts[1].value=1e-7;
+  assert.equal((await engine.grade(question,{},{})).score,1);
+});
+
+test('authored field scores omit formative marks and preserve their answer notes',async()=>{
+  const prts=['hint','mark'].map(name=>({name,value:1,nodes:[{student:'ans1'}]}));
+  const compiled={prts:{hint:{feedbackStyle:0},mark:{feedbackStyle:1}}};
+  const question={prts,inputs:[{name:'ans1'}],native:{compiled},qtests:[],authored_tests:[{name:'review'}]};
+  const engine=new Engine(async()=>{});
+  engine.grade=async()=>({status:'graded',score:1,inputs:{ans1:{valid:true}},prts:{hint:{score:0,note:'Try again'},mark:{score:1}}});
+  engine.checker=async({candidate,results})=>({candidate,passed:true,results:results.map(r=>({...r,passed:true}))});
+  const test=await engine.tests(question,{id:'seed=1',hash:'abcd',authoredInputs:[{ans1:'2'}]});
+  assert.deepEqual(test.results[0].fields.ans1,{score:1,status:'correct'});
+  assert.equal(test.results[0]['answer-note'],'Try again');
+});
+
 test('Python feedback bypasses CASText marker expansion and is escaped once',()=>{
   const compiled={statics:{'//compiler-marker//':'author text'}};
   assert.equal(casttext('QMCHAR',compiled),'QMCHAR');
@@ -89,8 +167,21 @@ test('what a learner types for the value of a text, a notes, a textarea or a var
   assert.equal(inputText(input('notes'), 'true'), 'Notes');
   assert.equal(inputText(input('textarea'), '[x^2+1,3*x]'), 'x^2+1\n3*x');
   assert.equal(inputText(input('textarea'), 'EMPTYANSWER'), '');
+  for (const value of ['[x = 1 #pm# a]', '["#pm#"(a)]']) {
+    assert.throws(() => inputText(input('textarea'), value), {kind:'author', message:/textarea input a cannot read the plus\/minus operator #pm#/});
+  }
+  assert.equal(inputText(input('textarea'), '["literal #pm# text"]'), '"literal #pm# text"');
+  assert.equal(inputText(input('equiv'), '[x = 1 #pm# a]'), 'x = 1 +- a');
   assert.equal(inputText(input('varmatrix'), 'matrix([1,2*x],[3,4])'), '1 2*x\n3 4');
   assert.equal(inputText(input('algebraic'), 'x+1'), 'x+1');
+});
+
+test('an evaluated textarea model with plus/minus is refused before the question tests', async () => {
+  const question = {inputs:[{name:'ans1', type:'textarea', teacher:'ta'}],
+    native:{compiled:{variables:{references:{write:{}}}, texts:{}}}};
+  const engine = new Engine(async () => ({teachers:{ans1:{source:'[x = 1 #pm# a]'}}}));
+  engine.program = () => '';
+  await assert.rejects(engine.prepare(question, 1), {kind:'author', message:/textarea input ans1 cannot read the plus\/minus operator #pm#/});
 });
 
 test('the engine runs in the page\'s worker: it uses no Node-only global', async () => {

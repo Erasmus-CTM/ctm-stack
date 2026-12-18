@@ -1094,11 +1094,13 @@
     var output = card.querySelector('.stack-result');
     clearMath(output);
     output.replaceChildren();
-    output.dataset.state = result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : 'retry';
-    if (result.status === 'invalid') {
-      output.appendChild(node('p', 'stack-verdict', native(card) && result.verify ? tx(card, 'validatedSubmitAgain', {},
-        'Your answers are valid. Check them, then press Check again.') : t(card, 'checkInput')));
-    } else {
+    output.dataset.state = result.status === 'invalid' ? 'invalid' : result.feedbackOnly ? 'feedback' : result.score >= 1 ? 'correct' : 'retry';
+    if (native(card) && result.verify) {
+      output.appendChild(node('p', 'stack-verdict', tx(card, 'validatedSubmitAgain', {},
+        'Your answers are valid. Check them, then press Check again.')));
+    } else if (result.status === 'invalid') {
+      output.appendChild(node('p', 'stack-verdict', t(card, 'checkInput')));
+    } else if (!result.feedbackOnly) {
       output.appendChild(node('p', 'stack-verdict', result.score >= 1 ? t(card, 'correct') :
         result.score > 0 ? t(card, 'partial', {pct: Math.round(result.score * 100)}) : t(card, 'retry')));
     }
@@ -1614,8 +1616,8 @@
         }
         if (type === 'grade') {
           showGrade(card, result);
-          checkedEvidence = { identity: responseIdentity(), summary: safeCheckEvidence(card, result) };
-          if (storeHandle) storeHandle.result({score: result.score, status: result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : result.score > 0 ? 'partial' : 'wrong', variant: identity()});
+          checkedEvidence = result.feedbackOnly ? null : { identity: responseIdentity(), summary: safeCheckEvidence(card, result) };
+          if (storeHandle && !result.feedbackOnly) storeHandle.result({score: result.score, status: result.status === 'invalid' ? 'invalid' : result.score >= 1 ? 'correct' : result.score > 0 ? 'partial' : 'wrong', variant: identity()});
         }
         else if (type === 'validate') {
           showValidation(card, result);
@@ -1627,7 +1629,7 @@
             var detail = (result.inputs || {})[host.dataset.name];
             // Only an explicit Python answer test supplies vector assessment.
             // These colors explain its result; PRT branches still award credit.
-            editor.setState(type === 'grade' && result.status === 'graded' && detail &&
+            editor.setState(type === 'grade' && result.status === 'graded' && !result.feedbackOnly && detail &&
               detail.valid !== false && detail.assessment ? detail.assessment :
               {status: detail && detail.valid === false ? 'invalid' : 'empty'});
           });
@@ -1635,7 +1637,7 @@
           parsonsEditors.forEach(function (editor, host) {
             var detail = (result.inputs || {})[host.dataset.name];
             // One drag-and-drop input and no other: the mark of the question is the mark of the arrangement.
-            var alone = payload.common.inputs.length === 1 && typeof result.score === 'number';
+            var alone = payload.common.inputs.length === 1 && typeof result.score === 'number' && !result.feedbackOnly;
             parsonsStatus(detail && detail.valid === false ? 'invalid' : type === 'grade' && result.status === 'graded' && alone
               ? (result.score >= 1 ? 'correct' : result.score > 0 ? 'partial' : 'incorrect') : null, editor);
           });
