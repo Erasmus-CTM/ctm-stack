@@ -27,8 +27,8 @@
   const CAS_ERROR = 'Native STACK could not evaluate this expression';
   // STACK questiontype.php and question.php::grade_response exclude formative trees from both
   // the available and the earned marks. They still run for feedback and XML question tests.
-  const feedbackStyle = (question, prt) => question.native.compiled.prts?.[prt.name]?.feedbackStyle ?? prt.feedbackstyle ?? 1;
-  const scoringPrts = question => question.prts.filter(p => feedbackStyle(question, p) !== 0);
+  const feedbackStyle = (question, prt) => question.native?.compiled?.prts?.[prt.name]?.feedbackStyle ?? prt.feedbackstyle ?? 1;
+  const scoringPrts = question => (question.prts || []).filter(p => feedbackStyle(question, p) !== 0);
   // The symbol of the compact (2) and symbolic (3) feedback styles: the class of the score is correct, incorrect or
   // partiallycorrect (Moodle's graded states, with the thresholds 0.000001 and 0.999999).
   const scoreSymbol = fraction => {
@@ -40,6 +40,14 @@
   const block = (locals, values) => 'block([' + [...new Set(locals)].join(',') + '],' + values.filter(Boolean).join(',') + ')';
   const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
   const evaluate = source => 'eval_string(' + quote(source) + ')';
+  // assessment.mac::numerical_not_alg_equiv tries substitutions that can lie outside the domain.
+  // cassession2.class.php drops the diagnostic and the following marker. Match only a known pair
+  // on adjacent lines of stack_validate's own output. Maxima print adds a trailing space.
+  const probeMarkers = '[' + Array.from({length:11}, (_, i) => quote('STACK: ignore previous error. (' + (i+1) + ') ')).join(',') + ']';
+  const readValidationLine = 'if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines)';
+  const readTypeCheckLine = 'if member(ctm_previous,["log: encountered log(0).","expt: undefined: 0 to a negative exponent."])'
+    + ' and member(ctm_line,' + probeMarkers + ') then ctm_lines:reverse(rest(reverse(ctm_lines))) else '
+    + readValidationLine + ',ctm_previous:ctm_line';
   const aliases = Object.assign(Object.create(null), {ln: 'log', cosec: 'csc', cosech: 'csch',
     arcsin:'asin', arccos:'acos', arctan:'atan', arcsec:'asec', arccot:'acot', arccsc:'acsc',
     arcsinh:'asinh', arccosh:'acosh', arctanh:'atanh', arcsech:'asech', arccoth:'acoth', arccsch:'acsch',
@@ -345,6 +353,14 @@
     }
     return text.replace(/ #pm# /g, ' +- ');
   }
+  // A textarea uses ordinary expression admission. Only equivalence lines can read
+  // STACK's plus/minus operator. A quoted string containing its name is still text.
+  function checkTextareaValue(input, text) {
+    if (!text.includes('#pm#')) return;
+    const expression = text.replace(/"(?:\\.|[^"\\])*"/g, (s, i) =>
+      s === '"#pm#"' && text[i + s.length] === '(' ? '#pm#' : '""');
+    if (expression.includes('#pm#')) throw fault('The textarea input ' + input.name + ' cannot read the plus/minus operator #pm#. Only equivalence reasoning inputs support it.');
+  }
   // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
   function inputText(input, source, complexno = 'i') {
     const text = String(source).trim();
@@ -358,7 +374,10 @@
     }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
     if (input.type === 'notes') return 'Notes';
-    if (input.type === 'textarea') return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), undefined, complexno)).join('\n');
+    if (input.type === 'textarea') {
+      checkTextareaValue(input, text);
+      return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), undefined, complexno)).join('\n');
+    }
     if (input.type === 'varmatrix') {
       const inner = /^matrix\(([\s\S]*)\)$/.exec(text);
       if (!inner) return written(text, undefined, complexno);
@@ -869,6 +888,9 @@
         ['authoredInputs',block(['simp',...question.inputs.map(i => name(i.name))],[
           ...question.inputs.map(i => name(i.name)+':'+teacherSource(i)),'simp:false',c.authoredInputs||'[]'])]]);
       const prepared = await this.evaluateProgram(this.program(question, null, [expression]));
+      // A full-mark test can replace the model response when grading the teacher vector.
+      // Check the evaluated model itself even in that case.
+      for (const input of question.inputs) if (input.type === 'textarea') checkTextareaValue(input, prepared.teachers[input.name].source);
       for (const input of question.inputs) if (input.type === 'matrix') {
         const shape = prepared.teachers[input.name].shape;
         if (!Array.isArray(shape) || shape.length !== 2 || shape.some(n => !Number.isSafeInteger(n) || n < 1 || n > 16) || shape[0]*shape[1] > 64) throw fault('Native matrix teacher exceeds its shape bound');
@@ -886,7 +908,9 @@
         const input = question.inputs.find(i => i.name === key);
         if (input && CHOICE_TYPES.includes(input.type)) return choiceAnswer(input, choices[key], value);
         // A test input of a text or a multi-line input is the value that the test names, written as the learner writes it.
-        if (input && !raw && (isText(input) || input.type === 'notes' || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno);
+        // A notes test supplies the text itself. Only a model answer uses the placeholder "Notes".
+        if (input?.type === 'notes') return value;
+        if (input && !raw && (isText(input) || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno);
         return raw ? value : written(value, new Set(Object.keys(prepared.env)), complexno);
       };
       variant.testInputs=prepared.testInputs.map((row,index)=>Object.fromEntries(Object.entries(row).map(([key,value])=>
@@ -951,7 +975,8 @@
           continue;
         }
         if (isText(input) || input.type === 'notes') {
-          // Text is kept as typed. Notes are never graded: their answer is always `true` (stack_notes_input::contents_to_maxima).
+          // Text is kept as typed. STACK accepts notes for display but never evaluates a tree
+          // that reads them, so keep them out of both the CAS and the checker inputs.
           const text = String(answers[input.name] ?? '');
           const allowEmpty = phpTruthy(input.inputoptions?.allowempty) || (!!options.teacher && input.type !== 'notes');
           if (text.trim() === '' && !allowEmpty) { blank.add(input.name); inputs[input.name] = {valid:false,blank:true,latex:'',feedback:''}; }
@@ -959,7 +984,8 @@
           else if (input.type === 'freetext' && byteLength(maximaString(text)) > FREETEXT_LIMIT)
             // The length of STACK's value of the answer: the Maxima string, with its quotes and escapes.
             inputs[input.name] = {valid:false,latex:'',feedback:'Your answer should not be more than ' + FREETEXT_LIMIT + ' characters long. It is currently ' + byteLength(maximaString(text)) + ' characters.'};
-          else admitted[input.name] = input.type === 'notes' ? {source:'true',expression:true,raw:text,canonical:'true'} : {source:studentString(text),raw:text,canonical:text};
+          else if (input.type === 'notes') inputs[input.name] = {valid:true,latex:textLatex(text),feedback:'(This input is not assessed automatically by STACK.)'};
+          else admitted[input.name] = {source:studentString(text),raw:text,canonical:text};
           continue;
         }
         if (input.type === 'equiv') {
@@ -1101,8 +1127,6 @@
           continue;
         }
         if (entry.emptyAnswer) { inputs[input.name] = {valid:true,latex:'',feedback:''}; continue; }
-        // stack_notes_input::validate_contents: always valid; the text is shown with a notice that nothing assesses it.
-        if (input.type === 'notes') { inputs[input.name] = {valid:true,latex:textLatex(entry.raw),feedback:'(This input is not assessed automatically by STACK.)'}; continue; }
         // A units input is checked by stack_validate_units (ast.container.class.php: the command of the validation methods `units` and `unitsnegpow`, run with the
         // spaces of products written as STACK writes them), whose value, stackunits(number, units), is the answer that is shown and whose variables are the units found.
         const units = input.type === 'units';
@@ -1113,7 +1137,7 @@
         const filename = '"/ctm/tmp/native-validation.txt"';
         const checks = ['ctm_s:' + (entry.expression ? entry.source : evaluate(entry.source)), 'with_stdout(' + filename + ',' + validation + ')',
           'ctm_stream:openr(' + filename + ')', 'ctm_line:readline(ctm_stream)',
-          'while not is(ctm_line=false) do (if slength(ctm_line)>0 then ctm_lines:endcons(ctm_line,ctm_lines),ctm_line:readline(ctm_stream))',
+          'while not is(ctm_line=false) do (' + (!units && input.checkanswertype ? readTypeCheckLine : readValidationLine) + ',ctm_line:readline(ctm_stream))',
           'close(ctm_stream)'];
         // A numerical input takes no variables (its "novars" option); constants such as pi and expressions such as sqrt(2) are numbers.
         if (input.type === 'numerical') checks.push('if ctm_lines#[] then ctm_lines:endcons("This input expects a number.",ctm_lines) '
@@ -1136,7 +1160,7 @@
             ['lvars',units ? 'if ctm_x#false and stack_validate_listofvars(ctm_x)#[] then tex1(stack_validate_listofvars(ctm_x)) else ""'
               : 'if ctm_lines=[] and stack_validate_listofvars(ctm_s)#[] then tex1(stack_validate_listofvars(ctm_s)) else ""'],
             ['feedback','simplode(ctm_lines," ")']]));
-        rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line','ctm_x:false','ctm_xd','ctm_d',
+        rows.push([input.name, block(['ctm_s','ctm_t','ctm_r','ctm_lines:[]','ctm_stream','ctm_line','ctm_previous:false','ctm_x:false','ctm_xd','ctm_d',
           '%ERR:["stack_map"]','%NOTES:["stack_map"]','%FEEDBACK:["stack_map"]'], [
           // The teacher's answer is evaluated as the question evaluates its values (with the simplification of the question);
           // the answer is then checked against it with simp:false.
@@ -1215,7 +1239,7 @@
       const state = {};
       for (const input of question.inputs) {
         const detail = validation.inputs[input.name];
-        state[input.name] = detail.blank ? 'blank' : !detail.valid ? 'invalid'
+        state[input.name] = detail.blank ? 'blank' : !detail.valid || input.type === 'notes' ? 'invalid'
           : input.mustverify && !options.acceptValid && verified !== true && !verified.has(input.name) && !admitted[input.name]?.emptyAnswer ? 'valid' : 'score';
         detail.state = state[input.name];
       }
@@ -1224,9 +1248,11 @@
       const everything = question.inputs.every(i => state[i.name] === 'score');
       const checkerRuns = !!question.checker && everything;
       if (!evaluating.length && !checkerRuns) {
-        const message = question.inputs.some(i => state[i.name] === 'invalid') ? 'Check your answers before grading'
-          : question.inputs.some(i => state[i.name] === 'valid') ? 'Check your answers, then submit again' : 'Enter an answer';
-        return {status:'invalid',score:0,inputs:validation.inputs,prts:{},unattempted,verify:question.inputs.some(i => state[i.name] === 'valid') && !question.inputs.some(i => state[i.name] === 'invalid'),feedback:message};
+        // A displayed note does not prevent a second submission of a separate mustverify answer.
+        const invalid = question.inputs.some(i => state[i.name] === 'invalid' && !validation.inputs[i.name].valid);
+        const verify = !invalid && question.inputs.some(i => state[i.name] === 'valid');
+        const message = invalid ? 'Check your answers before grading' : verify ? 'Check your answers, then submit again' : 'Enter an answer';
+        return {status:'invalid',score:0,inputs:validation.inputs,prts:{},unattempted,verify,feedback:message};
       }
       const scored = Object.entries(admitted).filter(([k]) => state[k] === 'score');
       const evaluated = Object.fromEntries(evaluating.map(p => [p.name, c.prts[p.name]]));
@@ -1311,7 +1337,10 @@
         for(const p of weighted)score+=(prts[p.name]?.score??0)*p.value/total;
         score=full?1:Math.min(1-Number.EPSILON,Math.max(0,score));
       }
-      return {status:'graded',score,inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
+      // PHP gives zero marks when only formative trees ran. Keep that total for question tests,
+      // but there is no verdict to show or save until a scored tree or the checker has run.
+      const feedbackOnly=!weighted.some(p=>own(prts,p.name));
+      return {status:'graded',score,...(feedbackOnly?{feedbackOnly:true}:{}),inputs:validation.inputs,prts,...(report.length?{warnings:[...new Set(report)]}:{}),unattempted:question.checker&&!checkerRuns?[...unattempted,'checker']:unattempted,
         feedback:Object.values(prts).map(p => p.feedback).filter(Boolean).join(' ')};
     }
     async python(question,variant,admitted,node){

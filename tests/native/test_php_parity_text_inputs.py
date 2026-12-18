@@ -65,10 +65,37 @@ def test_a_variable_size_matrix_is_read_by_rows_and_spaces(tmp_path):
 
 
 def test_a_notes_input_is_always_valid_and_never_assessed(tmp_path):
-    xml = make([input_xml('ans', 'x', type='algebraic', mustverify='0'), input_xml('n', 'true', type='notes', mustverify='0')],
-               [prt_xml('p', 'ans', 'x')])
-    out = run(tmp_path, xml, [{'op': 'validate', 'answers': {'ans': 'x', 'n': 'any text at all'}},
-                              {'op': 'grade', 'answers': {'ans': 'x', 'n': 'any text at all'}, 'options': {'acceptValid': True}}])['results']
-    assert out[0]['inputs']['n']['valid'] is True
-    assert '(This input is not assessed automatically by STACK.)' in out[0]['inputs']['n']['feedback']
-    assert out[1]['score'] == 1
+    xml = make([input_xml('ans', 'x'), input_xml('n', 'true', type='notes', mustverify='0')],
+               [prt_xml('p', 'ans', 'x')], text=' [[input:n]] [[validation:n]]')
+    answers = {'ans': 'x', 'n': 'any text at all'}
+    shown, pending, graded = run(tmp_path, xml, [
+        {'op': 'validate', 'answers': answers},
+        {'op': 'grade', 'answers': answers},
+        {'op': 'grade', 'answers': answers, 'options': {'verified': ['ans']}},
+    ])['results']
+    assert shown['inputs']['n']['valid'] is True
+    assert '(This input is not assessed automatically by STACK.)' in shown['inputs']['n']['feedback']
+    assert pending['verify'] is True
+    assert graded['score'] == 1 and graded['inputs']['n']['state'] == 'invalid'
+
+
+def test_a_tree_requiring_notes_never_runs(tmp_path):
+    # STACK's Notes.xml supplies free writing and expects no result from AlgEquiv(ans1, true).
+    xml = make([input_xml('ans1', 'true', type='notes')], [prt_xml('prt1', 'ans1', 'true')],
+               qtests='<qtest><testcase>1</testcase><description/>'
+                      '<testinput><name>ans1</name><value>We can add in anything.</value></testinput>'
+                      '<expected><name>prt1</name><expectedscore/><expectedpenalty/>'
+                      '<expectedanswernote>NULL</expectedanswernote></expected></qtest>')
+    tests, zero, one, teacher = run(tmp_path, xml, [
+        {'op': 'tests'},
+        {'op': 'grade', 'answers': {'ans1': '0'}, 'options': {'verified': True}},
+        {'op': 'grade', 'answers': {'ans1': '1'}, 'options': {'acceptValid': True}},
+        {'op': 'grade', 'answers': {'ans1': 'Notes'}, 'options': {'acceptValid': True, 'teacher': True}},
+    ])['results']
+    assert tests['passed']
+    actual = tests['results'][0]['actual']
+    assert 'We can add in anything.' in actual['inputs']['ans1']['latex']
+    for result in (actual, zero, one, teacher):
+        assert result['status'] == 'invalid' and result['score'] == 0
+        assert result['prts'] == {} and result['unattempted'] == ['prt1']
+        assert result['inputs']['ans1']['state'] == 'invalid' and not result['verify']

@@ -195,10 +195,14 @@ and every call whose head is not a plain name are refused.
   attribute such as `onclick=` and the MathJax delimiters are broken with an entity or a zero-width space
   (`question-engine.js`, `sanitise`; `test_php_parity_inputs.py` compares the result with the PHP function on a list of texts). A single character
   input refuses a second character (`You can only enter a single character here.`) and otherwise reads an expression. A text
-  area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines. A variable-size matrix takes one row on each line and the
+  area takes one expression on each non-empty line and gives the list of them (an invalid line makes the whole input invalid, with the message of that line), at most 200 lines.
+  A `textarea` model answer or computed test value using the plus/minus operator `#pm#` stops the build. Only equivalence reasoning inputs support this operator.
+  A variable-size matrix takes one row on each line and the
   entries of a row separated by spaces (a comma is refused with STACK's message, a row that is shorter than the longest is padded with `?`, which is shown red), at most 256 cells; its model answer must be
-  `matrix(...)` (the model answers `c(...)`, `r(...)` and `aug_matrix(...)` are refused with a message). A notes input is always valid
-  and is never graded: its value is `true` and its feedback reads `(This input is not assessed automatically by STACK.)`. The card
+  `matrix(...)` (the model answers `c(...)`, `r(...)` and `aug_matrix(...)` are refused with a message).
+  A notes input displays the learner's writing with the notice `(This input is not assessed automatically by STACK.)`.
+  A response tree that requires notes never runs, even after verification. A scored tree that requires notes therefore fails the build's
+  teacher answer check. Use notes alongside independent graded inputs. The card
   draws the multi-line inputs as a text area of bounded size and the single character input as a box of one character; the
   page's sanitizer rebuilds them from the engine's markup like every other input, so nothing of the author's HTML survives.
   The options that these inputs apply are `hideanswer`, `allowempty` (free text and notes), `nounits`

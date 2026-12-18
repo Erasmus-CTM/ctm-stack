@@ -47,6 +47,23 @@ test('only the scored trees and the Python checker contribute to the total',asyn
   assert.ok(Math.abs(result.score-3/5)<1e-15);
 });
 
+test('a submission with only the formative input filled has feedback but no verdict',async()=>{
+  const prts=[{name:'hint',value:1},{name:'mark',value:1}];
+  const compiled={prts:{hint:{feedbackStyle:0,required:{a:true}},mark:{required:{b:true}}},statics:{}};
+  const question={prts,inputs:[{name:'a'},{name:'b'}],native:{compiled}};
+  const engine=new Engine(async()=>({hint:[[],1,0,'Advice',[]],mark:[[],0,0,'',[]]}));
+  engine.validate=async(q,v,answers)=>({inputs:{a:{valid:true},b:{valid:true,blank:!answers.b}}});
+  engine.admit=()=>({admitted:{}});engine.program=()=>'';
+  const hint=await engine.grade(question,{},{a:'1'});
+  assert.equal(hint.feedbackOnly,true);
+  assert.equal(hint.score,0);
+  assert.equal(hint.feedback,'Advice');
+  assert.deepEqual(hint.unattempted,['mark']);
+  const attempted=await engine.grade(question,{},{a:'1',b:'2'});
+  assert.equal(attempted.score,0);
+  assert.equal(attempted.feedbackOnly,undefined);
+});
+
 test('a formative tree cannot supply the minimum mark for scored trees',async()=>{
   const prts=[{name:'hint',value:1},{name:'mark',value:0}];
   const compiled={prts:{hint:{feedbackStyle:0},mark:{}},statics:{}};
@@ -126,6 +143,11 @@ test('what a learner types for the value of a text, a notes, a textarea or a var
   assert.equal(inputText(input('notes'), 'true'), 'Notes');
   assert.equal(inputText(input('textarea'), '[x^2+1,3*x]'), 'x^2+1\n3*x');
   assert.equal(inputText(input('textarea'), 'EMPTYANSWER'), '');
+  for (const value of ['[x = 1 #pm# a]', '["#pm#"(a)]']) {
+    assert.throws(() => inputText(input('textarea'), value), {kind:'author', message:/textarea input a cannot read the plus\/minus operator #pm#/});
+  }
+  assert.equal(inputText(input('textarea'), '["literal #pm# text"]'), '"literal #pm# text"');
+  assert.equal(inputText(input('equiv'), '[x = 1 #pm# a]'), 'x = 1 +- a');
   assert.equal(inputText(input('varmatrix'), 'matrix([1,2*x],[3,4])'), '1 2*x\n3 4');
   assert.equal(inputText(input('algebraic'), 'x+1'), 'x+1');
 });

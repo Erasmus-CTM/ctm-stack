@@ -118,9 +118,9 @@ def test_all_formative_trees_give_feedback_without_awarding_marks(tmp_path):
     ])['results']
     assert 'error' not in seed, seed
     teacher = seed['tests']['teacher']
-    assert teacher['score'] == 0 and teacher['prts']['p']['score'] == 1
+    assert teacher['feedbackOnly'] and teacher['score'] == 0 and teacher['prts']['p']['score'] == 1
     assert 'Well done' in teacher['feedback']
-    assert wrong['score'] == 0 and wrong['prts']['p']['score'] == 0
+    assert wrong['feedbackOnly'] and wrong['score'] == 0 and wrong['prts']['p']['score'] == 0
 
 
 def test_a_blank_input_leaves_its_tree_unattempted_and_the_others_graded(tmp_path):
@@ -256,6 +256,42 @@ def test_matrix_resize_limits_are_independent_of_the_correct_answer(tmp_path):
     impossible=xml.replace('M:matrix([1,2]);','M:matrix([1,2],[3,4]);')
     with pytest.raises(AssertionError,match='The model answer for a does not fit the matrix input'):
         run(tmp_path,impossible,[])
+
+
+def test_a_failed_substitution_in_the_type_check_keeps_real_validation_errors(tmp_path):
+    # numerical_not_alg_equiv first tries x=2. Only this probe is outside the domain of the model.
+    model='log(abs(x-2))'
+    xml=make([input_xml('a',model,checkanswertype='1',requirelowestterms='1',mustverify='0')],
+        [prt_xml('pa','a',model)])
+    answers=['0','1/2',model,'2/4','1/0','log(0)']
+    zero,half,correct,uncancelled,division,logarithm=run(tmp_path,xml,
+        [{'op':'grade','answers':{'a':a}} for a in answers])['results']
+    for wrong in (zero,half):
+        assert wrong['status']=='graded' and wrong['prts']['pa']['score']==0
+        assert wrong['prts']['pa']['penalty']==0.1 and wrong['inputs']['a']['feedback']==''
+    assert correct['status']=='graded' and correct['score']==1
+    for bad in (uncancelled,division,logarithm):
+        assert bad['status']=='invalid' and bad['unattempted']==['pa'] and bad['inputs']['a']['feedback']
+    assert 'lowest terms' in uncancelled['inputs']['a']['feedback']
+    assert 'log(0)' not in uncancelled['inputs']['a']['feedback']
+    assert 'ignore previous error' not in uncancelled['inputs']['a']['feedback']
+
+
+def test_computed_integral_displays_a_single_fraction_without_a_quoted_product(tmp_path):
+    # The unsimplified result in Maxima can contain a product with the sole factor 1/4.
+    def case(index,value):
+        return ('<qtest><testcase>%s</testcase><testinput><name>a</name><value>%s</value></testinput>'
+            '<expected><name>pa</name><expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty>'
+            '<expectedanswernote>pa-T</expectedanswernote></expected></qtest>')%(index,value)
+    model='int(p,x,1,5)'
+    quoted='("*"(1/4))'
+    xml=make([input_xml('a',model,forbidwords='int',checkanswertype='1',requirelowestterms='1')],
+        [prt_xml('pa','a',model)],variables='p:2*x*log(x);',qtests=case(1,model)+case(2,'RAW:'+quoted))
+    tests,learner=run(tmp_path,xml,[{'op':'tests'},{'op':'validate','answers':{'a':quoted}}])['results']
+    computed,raw=tests['results']
+    assert computed['passed'] and computed['actual']['score']==1
+    assert not raw['passed'] and raw['actual']['status']=='invalid'
+    assert learner['status']=='invalid' and learner['inputs']['a']['feedback']==raw['actual']['inputs']['a']['feedback']
 
 
 def test_syntax_hint_is_the_value_or_the_placeholder(tmp_path):

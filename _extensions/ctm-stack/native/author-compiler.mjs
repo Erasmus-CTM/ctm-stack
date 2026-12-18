@@ -13,7 +13,14 @@ export const withSemicolons=withSemicolonsOf;
 const bool=x=>x?'true':'false';
 const map=pairs=>'["stack_map"'+Object.entries(pairs).map(([k,v])=>',['+quote(k)+','+v+']').join('')+']';
 const scope=(locals,steps)=>'block(['+[...new Set(locals)].join(',')+'],'+steps.filter(Boolean).join(',')+')';
-const dispvalue=expression=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression+',if stringp(ctm_tv) then ctm_tv else stack_dispvalue(ctm_tv))';
+// With simp:false Maxima can leave a one-factor product, printed as e.g. "*"(1/4).
+// Its value is its only factor. Use the display text just to skip the walk in the common case.
+// Only rewrite multiplication nodes in the computed value, never a string or a learner's answer.
+const algebraicDisplay='block([ctm_display:stack_dispvalue(ctm_tv)],if ssearch('+quote('"*"(')+',ctm_display)=false then ctm_display else '
+  +'stack_dispvalue(scanmap(lambda([ctm_v],if not atom(ctm_v) and is(op(ctm_v)="*") and is(length(args(ctm_v))=1) '
+  +'then first(args(ctm_v)) else ctm_v),ctm_tv,bottomup)))';
+const dispvalue=(expression,algebraic)=>'block([simp:false,fpprintprec:12,ctm_tv],ctm_tv:'+expression
+  +',if stringp(ctm_tv) then ctm_tv else '+(algebraic?algebraicDisplay:'stack_dispvalue(ctm_tv)')+')';
 const exact=expression=>'block([ctm_print_value:'+expression+',fpprintprec:0],string(ctm_print_value))';
 // A value that the build only previews (the review snapshot of what a node's arguments evaluate to, with the inputs unassigned): an
 // argument that cannot be evaluated there (first(ans1) with ans1 still a symbol) is shown as its own text instead of ending the
@@ -481,7 +488,7 @@ export function compileIR(question,{includes={},language='en'}={}){
     // STACK evaluates a computed test input with simp:false and prints it with its own
     // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
     let text;try{text=operand(value,'question test',false,true).text;}catch(error){return [key,quote(value)];}
-    return [key,dispvalue(text)];
+    return [key,dispvalue(text,question.inputs.some(input=>input.name===key&&input.type==='algebraic'))];
   })))).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];

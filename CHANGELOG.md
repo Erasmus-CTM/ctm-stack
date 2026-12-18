@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A response with only formative feedback shows the feedback without saving an incorrect result. Notes cannot earn marks. The compiler explains when an unsupported plus/minus operator is used in a text area.
+- Calculated algebraic test inputs keep single factors readable. A failed internal substitution that STACK explicitly discards no longer prevents grading. Invalid student expressions still receive a diagnostic.
+
 - Formative response trees still give feedback. Their scores and weights no longer affect the total mark. Check the totals on questions that combine formative and scored trees.
 - The model matrix must fit the editor. XML tests use the same size limits as student submissions. A smaller matrix is still allowed when the question offers that size.
 - An unavailable dropdown choice counts as an empty response when checking whether an XML test exercises the question.

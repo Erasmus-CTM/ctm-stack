@@ -63,20 +63,28 @@ export function unitNameWarnings(question) {
     + '" is read as that unit; rename the variable if that is not wanted');
 }
 // What the question's own XML tests are evidence of (recorded for every seed; scripts/measure reports "pass" by it):
-//   xml-mixed      some test expects less than full marks from a response tree (the question says what a wrong answer is worth),
+//   xml-mixed      some test expects less than full marks from a scored response tree (the question says what a wrong answer is worth),
 //   xml-full-only  there are tests and every one of them expects full marks,
 //   self-check-only  there is no test: only the build's own check (the teacher's answer scores full marks, and the probes below) stands.
 export function testEvidence(question) {
   const tests=question.qtests||[];
-  const below=tests.filter(t=>Object.values(t.expected||{}).some(e=>e&&typeof e.score==='number'&&e.score>=0&&e.score<1-1e-8)).length;
+  const scored=questionEngine.scoringPrts(question);
+  const below=tests.filter(t=>scored.some(p=>{
+    const score=t.expected?.[p.name]?.score;
+    return typeof score==='number'&&score>=0&&score<1-1e-8;
+  })).length;
   return {kind:!tests.length?'self-check-only':below?'xml-mixed':'xml-full-only',qtests:tests.length,belowFull:below};
 }
-// Whether an XML test of the question expects full marks from the inputs: every response tree of the question scores 1 for them.
+// A full-credit XML example needs at least one scored tree. All expected tree results,
+// including the formative ones, still have to pass the question's own tests.
+function fullMarksExample(question, matches=()=>true) {
+  const scored=questionEngine.scoringPrts(question);
+  if(!scored.length)return -1;
+  return (question.qtests||[]).findIndex((t,index)=>scored.every(p=>t.expected?.[p.name]?.score===1)&&matches(index));
+}
 export function fullMarksTest(question,plan,inputs) {
   const same=(a,b)=>String(a??'').replace(/\s+/g,'')===String(b??'').replace(/\s+/g,'');
-  const names=question.prts.map(p=>p.name);
-  return (question.qtests||[]).some((t,index)=>names.length&&names.every(n=>t.expected?.[n]?.score===1)
-    &&question.inputs.every(input=>same(plan.testInputs?.[index]?.[input.name],inputs[input.name])));
+  return fullMarksExample(question,index=>question.inputs.every(input=>same(plan.testInputs?.[index]?.[input.name],inputs[input.name])))>=0;
 }
 // What a full-marks probe says about the question (the probe is an answer, 0 or 1, that scores full marks and that no XML test of the question expects).
 // A question gives full marks as it is written (`as-authored`) only when the engine shows that no answer test took part in them; whatever the engine does not show is
@@ -107,15 +115,17 @@ export const OTHER_ANSWERS_USED = 5;
 // quoted input prints as its name, and the walk takes a printed name of an input for a dependence.
 const PRINT_FLAGS = ['fpprintprec:0', 'stringdisp:false', 'lispdisp:false', 'display2d:false', 'powerdisp:false', 'pfeformat:false', 'exptdispflag:true', 'sqrtdispflag:true', '%edispflag:false'];
 const PROBE_FUNCTION = 'ctm_probe_at(ctm_f,[ctm_r]):=block([ctm_v],ctm_v:apply(ctm_f,ctm_r),if listp(ctm_v) then append(ctm_v,block([' + PRINT_FLAGS.join(',') + '],makelist(string(ctm_e),ctm_e,ctm_r))) else ctm_v)';
-// The question with the answer tests of every response tree called through ctm_probe_at (null when the build cannot: a Python continuation, or a tree whose text is not
+// The question with the answer tests of every scored tree called through ctm_probe_at (null when the build cannot: a Python continuation, or a tree whose text is not
 // the text of this compiler). Used by the build alone: the program of the page never sees it.
 export function tracedQuestion(question) {
   const compiled = question.native?.compiled;
   if (!compiled?.prts || question.checker) return null;
+  const scored = new Set(questionEngine.scoringPrts(question).map(p=>p.name));
   const prts = {};
   let first = true;
   for (const [name, tree] of Object.entries(compiled.prts)) {
     const model = (question.prts || []).find(t => t.name === name);
+    if (model && !scored.has(name)) { prts[name]=tree; continue; }
     if (tree.continuations || !model || typeof tree.def !== 'string') return null;
     let count = 0;
     const def = tree.def.replace(/ctm_classified_errcatch\(AT([A-Za-z]\w*)\(/g, (all, test) => { count++; return 'ctm_classified_errcatch(ctm_probe_at(AT' + test + ','; });
@@ -174,7 +184,7 @@ export function overmarkOrigin(question, probe, others) {
   const origins = [];
   const names = (question.inputs || []).map(input => String(input.name).replace(/[^A-Za-z0-9_]/g, '')).filter(Boolean);
   const mentions = names.length ? new RegExp('(?<![A-Za-z0-9_%])(?:' + names.join('|') + ')(?![A-Za-z0-9_])') : /(?!)/;
-  for (const prt of question.prts || []) {
+  for (const prt of questionEngine.scoringPrts(question)) {
     const run = probe.prts?.[prt.name];
     if (!run || Math.abs(run.score - 1) >= 1e-8 || !(prt.value > 0)) continue;
     const seen = visitedNodes(prt, run), runs = others.map(o => o.prts?.[prt.name]), around = runs.map(r => r && visitedNodes(prt, r));
@@ -291,7 +301,7 @@ export class QuestionCompiler {
     };
     const probe=await grade(answer);
     // the traced grade must be the grade that was made
-    const same=probe&&question.prts.every(p=>probe.prts?.[p.name]?.score===result.prts?.[p.name]?.score&&JSON.stringify((probe.prts?.[p.name]?.path||[]).map(e=>e[1]))===JSON.stringify((result.prts?.[p.name]?.path||[]).map(e=>e[1])));
+    const same=probe&&questionEngine.scoringPrts(question).every(p=>probe.prts?.[p.name]?.score===result.prts?.[p.name]?.score&&JSON.stringify((probe.prts?.[p.name]?.path||[]).map(e=>e[1]))===JSON.stringify((result.prts?.[p.name]?.path||[]).map(e=>e[1])));
     const others=[];
     for(const value of OTHER_ANSWERS) {
       if(others.filter(Boolean).length===OTHER_ANSWERS_USED)break;
@@ -327,8 +337,7 @@ export class QuestionCompiler {
     if(assigned)Object.assign(plan,assigned);
     const tests=await this.during('the question\'s own tests',()=>this.engine.tests(question,plan));
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
-    const names=new Set(question.prts.map(p=>p.name));
-    const full=question.qtests.findIndex(t=>[...names].every(n=>t.expected[n]?.score===1));
+    const full=fullMarksExample(question);
     const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source,questionEngine.questionOptions(question).complexno)])):plan.testInputs[full];
     // The model answer of an equivalence reasoning input is read as a learner's answer is: its lines, the kind of reasoning (an expression chain or an equation
     // chain, not both), the first line, STACK's own validation. A model answer that STACK refuses as input could never be typed, whatever a response tree
@@ -346,9 +355,9 @@ export class QuestionCompiler {
     // The teacher's answer must be graded. When it scores below full marks, the build is refused unless the question's own XML tests
     // pass and at least one of them is there: the question then states what it awards (a teacher's answer worth part of the marks
     // is how some questions are written), the shortfall is reported with the build's warnings and the question runs as written.
-    const graded=teacher.status==='graded'&&!teacher.unattempted?.length;
     const scoredNames=new Set(questionEngine.scoringPrts(question).map(p=>p.name));
     if(question.checker)scoredNames.add('checker');
+    const graded=teacher.status==='graded'&&!teacher.unattempted?.some(name=>scoredNames.has(name));
     const shortfall=Object.entries(teacher.prts||{}).filter(([n,p])=>scoredNames.has(n)&&p.score!==1).map(([n,p])=>n+' '+p.score);
     // Information items and questions with only formative trees have no marks to earn.
     const belowFull=scoredNames.size>0&&(Math.abs(teacher.score-1)>1e-8||shortfall.length>0);

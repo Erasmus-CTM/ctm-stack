@@ -42,6 +42,24 @@ def probes(record):
     return {(p['input'], p['answer']): p for p in record['tests']['wrongProbes']}
 
 
+def test_full_mark_xml_examples_can_score_zero_on_a_formative_tree(tmp_path):
+    # The model answer 1/2 and both probes 0 and 1 are roots. An extra hint has no marks.
+    hint = prt_xml('hint', 'ans1', '2').replace('<feedbackstyle>1', '<feedbackstyle>0')
+    expected_hint = ('<expected><name>hint</name><expectedscore>0</expectedscore><expectedpenalty>0.1</expectedpenalty>'
+                     '<expectedanswernote>hint-F</expectedanswernote></expected>')
+    tests = ''.join(qtest(i, answer, '1').replace('</qtest>', expected_hint + '</qtest>')
+                    for i, answer in enumerate(['0', '1'], 1))
+    xml = make([input_xml('ans1', '1/2')], [prt_xml('p', 'ans1*(ans1-1)*(2*ans1-1)', '0'), hint],
+               text='[[feedback:hint]]', qtests=tests)
+    record = run(tmp_path, xml, [{'op': 'seed'}])['results'][0]
+    assert 'error' not in record, record
+    assert record['teacherInputs'] == {'ans1': '0'}
+    assert record['tests']['evidence'] == {'kind': 'xml-full-only', 'qtests': 2, 'belowFull': 0}
+    assert probes(record)[('ans1', '1')]['expectedByTest'] is True
+    for row in record['tests']['qtests']['results']:
+        assert row['passed'] and {check['prt'] for check in row['checks']} == {'p', 'hint'}
+
+
 def test_a_wrong_answer_that_an_answer_test_calls_the_teachers_stops_the_build(tmp_path):
     result = seed(tmp_path, '1', 'ans1*(ans1-1)', '0')                # AlgEquiv(ans1*(ans1-1),0) is true for the answer 0: the engine's answer test said so
     assert 'overmark-answertest' in result['error'] and 'the answer 0 to ans1' in result['error'] and 'self-check-only' in result['error'], result

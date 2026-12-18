@@ -68,6 +68,9 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
           probe.requests.push(request);
           if (behavior === 'pending' || behavior === 'startup-pending') return new Promise(resolve => { probe.finish = resolve; });
           if (behavior === 'author' || behavior === 'runtime') return {ok:false,error:{kind:behavior,code:'controlled',message:'controlled failure'}};
+          if (behavior === 'feedback-only' && request.type === 'grade') return {ok:true,result:{
+            status:'graded',score:0,feedbackOnly:true,inputs:{a:{valid:true}},prts:{hint:{score:1,feedback:'Check the sign.'}}
+          }};
           return {ok:true,result:{status:request.type === 'grade' ? 'graded' : 'valid',score:1,inputs:{a:{valid:true,latex:request.answers.a}},prts:{}}};
         },
         stop: async () => { probe.stops++; probe.finish({ok:false,error:{kind:'runtime',code:'interrupt',message:'interrupted'}}); return {restarted:false}; },
@@ -123,6 +126,25 @@ def test_future_backend_opaque_plans_and_store_result():
             assert page.evaluate('probe.results') == [{'score': 1, 'status': 'correct', 'variant': {'n': 7, 'id': 'seed=9', 'hash': '0123456789abcdef'}}]
             assert page.evaluate('probe.storeOptions.read()') == {'answers': {'a': 'x+1'}, 'matrices': {}}
             assert page.locator('.stack-answer').get_attribute('aria-describedby')
+        finally:
+            browser.close()
+
+
+def test_feedback_only_shows_the_hint_without_displaying_or_saving_a_mark():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            mount(page, behavior='feedback-only', store=True)
+            page.locator('.stack-answer').fill('x+1')
+            page.locator('.stack-validate').click()
+            page.locator('.stack-result[data-state=valid]').wait_for()
+            page.locator('.stack-check').click()
+            page.locator('.stack-result[data-state=feedback] .stack-prt-feedback').wait_for()
+            assert page.locator('.stack-result').inner_text().strip() == 'Check the sign.'
+            assert page.locator('.stack-verdict').count() == 0
+            assert page.evaluate('probe.results') == []
+            assert page.evaluate('probe.storeOptions.read()')['answers'] == {'a': 'x+1'}
         finally:
             browser.close()
 
