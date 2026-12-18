@@ -333,12 +333,16 @@ export class QuestionCompiler {
     }
     await this.session.start();
     this.slowCalls.length=0;
-    const plan=await this.engine.prepare(question,seed);
+    const full=fullMarksExample(question),numericalResponses=full<0?new Map():null;
+    const plan=await this.engine.prepare(question,seed,numericalResponses);
     if(assigned)Object.assign(plan,assigned);
     const tests=await this.during('the question\'s own tests',()=>this.engine.tests(question,plan));
     if(!tests.passed)throw new Error('seed='+seed+': XML question tests failed: '+JSON.stringify(tests));
-    const full=fullMarksExample(question);
-    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>[k,plan.choices?.[k]?questionEngine.teacherChoice(question.inputs.find(i=>i.name===k),plan.choices[k]):questionEngine.inputText(question.inputs.find(i=>i.name===k),v.source,questionEngine.questionOptions(question).complexno)])):plan.testInputs[full];
+    const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>{
+      const input=question.inputs.find(i=>i.name===k);
+      return [k,plan.choices?.[k]?questionEngine.teacherChoice(input,plan.choices[k])
+        :questionEngine.inputText(input,numericalResponses.get(k)??v.source,questionEngine.questionOptions(question).complexno)];
+    })):plan.testInputs[full];
     // The model answer of an equivalence reasoning input is read as a learner's answer is: its lines, the kind of reasoning (an expression chain or an equation
     // chain, not both), the first line, STACK's own validation. A model answer that STACK refuses as input could never be typed, whatever a response tree
     // makes of it (the grade of the model answer against itself below is that of the tree: an Equiv or EquivFirst node that does not give it full marks stops the build).

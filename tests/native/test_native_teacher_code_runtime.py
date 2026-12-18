@@ -79,6 +79,37 @@ def test_a_numerical_input_takes_constants_and_refuses_variables(tmp_path):
     assert bad['inputs']['ans']['feedback']=='This input expects a number, and so may not contain variables.'
 
 
+def test_displaydp_numerical_teacher_uses_stack_display_value_without_changing_the_model(tmp_path):
+    # The printed value must retain the zeroes that the numerical input requires.
+    # dispdp can also be hidden behind a question variable, as in a computed model.
+    options='mindp:4,maxdp:4'
+    xml=make([input_xml('a','dispdp(-1.389,4)',type='numerical',options=options),
+              input_xml('b','ta',type='numerical',options=options),
+              input_xml('c','dispdp(7,0)',type='numerical'),
+              input_xml('d','%pi',type='numerical')],
+             [prt_xml('pa','a','-1.389'),prt_xml('pb','b','0'),
+              prt_xml('pc','c','7'),prt_xml('pd','d','%pi')],variables='ta:dispdp(0,4);')
+    record,learner=run(tmp_path,xml,[{'op':'seed'},
+        {'op':'validate','answers':{'a':'displaydp(-1.389,4)','b':'0','c':'7','d':'pi'}}])['results']
+    assert 'error' not in record,record
+    assert record['teacherInputs']=={'a':'-1.3890','b':'0.0000','c':'7','d':'pi'}
+    assert record['plan']['teachers']['a']=={'source':'displaydp(-1.389,4)','type':'scalar','shape':[]}
+    assert record['tests']['teacher']['score']==1
+    assert learner['inputs']['a']['valid'] is False
+    assert learner['inputs']['b']['valid'] is False
+
+
+def test_displaydp_teacher_keeps_the_full_mark_xml_example(tmp_path):
+    test=('<qtest><testcase>1</testcase><testinput><name>ans</name><value>RAW:1.20</value></testinput>'
+          '<expected><name>p</name><expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty>'
+          '<expectedanswernote>p-T</expectedanswernote></expected></qtest>')
+    xml=make([input_xml('ans','dispdp(1.2,4)',type='numerical')],[prt_xml('p','ans','1.2')],qtests=test)
+    record=run(tmp_path,xml,[{'op':'seed'}])['results'][0]
+    assert 'error' not in record,record
+    assert record['teacherInputs']=={'ans':'1.20'}
+    assert record['tests']['teacher']['score']==1
+
+
 def test_a_teacher_answer_written_as_a_computation_is_evaluated_with_the_simplification_of_the_question(tmp_path):
     # int(...) of an unsimplified expression does not return in Maxima; the teacher's answer is evaluated as the question
     # variables are, and the learner's answer is then checked against it.

@@ -609,13 +609,17 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
         return;
       }
       if(head.kind!=='MPIdentifier') fail(where,'dynamic function calls require a separate capability');
-      const target=aliases[head.value]||head.value;
+      // STACK filter 002_log_candy turns these two one-argument calls into lg(argument,10).
+      // Only the parsed call changes. Its argument still goes through the ordinary compiler.
+      const base10=head.value==='log10'||head.value==='log_10';
+      if(base10&&n.args.length!==1)fail(where,head.value+' needs one argument');
+      const target=base10?'lg':aliases[head.value]||head.value;
       if(!random&&/^(rand|random|multiselqn)/.test(target)&&n!==options.xmlPermutation)
         fail(where,'unsupported native author call '+target);
       const refusal=functions.has(target)?'':callRefusal(target);
       if(refusal)fail(where,'unsupported native author call '+target+': '+refusal);
       // An input holds the learner's text; calling it would apply learner text as a function.
-      if(state.inputs.has(head.value))fail(where,'an input is called as a function: '+head.value);
+      if(state.inputs.has(head.value)||base10&&state.inputs.has(target))fail(where,'an input is called as a function: '+head.value);
       // plot(expr, [x,a,b], [box,false], ...): the first item of an option list is a keyword, not a function value.
       if(target==='plot')for(const arg of n.args)if(arg.kind==='MPList'&&arg.items[0]?.kind==='MPIdentifier'&&PLOT_OPTIONS.has(arg.items[0].value))arg.items[0].plotOption=true;
       // Names a lambda, block, iteration or loop binds are written names.
@@ -702,6 +706,7 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       if(aliases[head.value]) replacements.push([head.position.start.offset,head.position.end.offset,target]);
       const calleeAt=calleePosition(target,n.args.length);
       for(const arg of n.args)visit(arg,depth+1);
+      if(base10)replace(n,'lg('+render(n.args[0])+',10)');
       // Quoted (noun) calls are not wrapped, as in 996. The allowlisted pure functions are exempt: nothing in them reaches a
       // forbidden symbol.
       let text=null;
