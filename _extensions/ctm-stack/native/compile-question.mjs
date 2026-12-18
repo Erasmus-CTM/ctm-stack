@@ -341,7 +341,7 @@ export class QuestionCompiler {
     const teacherInputs=full<0?Object.fromEntries(Object.entries(plan.teachers).map(([k,v])=>{
       const input=question.inputs.find(i=>i.name===k);
       return [k,plan.choices?.[k]?questionEngine.teacherChoice(input,plan.choices[k])
-        :questionEngine.inputText(input,numericalResponses.get(k)??v.source,questionEngine.questionOptions(question).complexno)];
+        :questionEngine.inputText(input,numericalResponses.get(k)??v.source,questionEngine.questionOptions(question).complexno,Object.keys(plan.env))];
     })):plan.testInputs[full];
     // The model answer of an equivalence reasoning input is read as a learner's answer is: its lines, the kind of reasoning (an expression chain or an equation
     // chain, not both), the first line, STACK's own validation. A model answer that STACK refuses as input could never be typed, whatever a response tree

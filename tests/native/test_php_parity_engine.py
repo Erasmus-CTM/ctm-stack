@@ -415,3 +415,15 @@ def test_xml_constant_keeps_its_percent_when_the_short_name_is_forbidden(tmp_pat
     assert 'error' not in seed, seed
     assert [row['actual']['score'] for row in seed['tests']['qtests']['results']] == [1, 0]
     assert 'prt3' in bare['unattempted']
+
+
+def test_model_constant_without_an_xml_example_uses_the_allowed_name(tmp_path):
+    xml = make([input_xml('a', '%e', forbidwords='e')], [prt_xml('pa', 'a', '%e')])
+    seed, allowed, forbidden = run(tmp_path, xml, [
+        {'op': 'seed'},
+        {'op': 'grade', 'answers': {'a': '%e'}, 'options': {'verified': True}},
+        {'op': 'grade', 'answers': {'a': 'e'}, 'options': {'verified': True}},
+    ])['results']
+    assert 'error' not in seed, seed
+    assert allowed['score'] == 1
+    assert 'pa' in forbidden['unattempted']

@@ -383,28 +383,29 @@
     if (expression.includes('#pm#')) throw fault('The textarea input ' + input.name + ' cannot read the plus/minus operator #pm#. Only equivalence reasoning inputs support it.');
   }
   // What a learner types for the Maxima value `source` of an input of the given type (the model answer, a test input).
-  function inputText(input, source, complexno = 'i') {
+  function inputText(input, source, complexno = 'i', variables = []) {
+    const keep = new Set([...variables, ...(input.forbiddenWords || [])]);
     const text = String(source).trim();
     if (input.type === 'equiv') {
       // A line is an expression, `= expression` (stackeq: the learner left out the left side), `let name = value` (stacklet), or a comment in quotes.
       if (text === 'EMPTYANSWER') return '';
       return listToArray(text).map(item => {
         const line = item.trim(), prefix = /^stackeq\(([\s\S]*)\)$/.exec(line), let_ = /^stacklet\(([^,()]+),([\s\S]*)\)$/.exec(line);
-        return prefix ? '= ' + written(prefix[1].trim(), undefined, complexno) : let_ ? 'let ' + written(let_[1].trim(), undefined, complexno) + '=' + written(let_[2].trim(), undefined, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, undefined, complexno));
+        return prefix ? '= ' + written(prefix[1].trim(), keep, complexno) : let_ ? 'let ' + written(let_[1].trim(), keep, complexno) + '=' + written(let_[2].trim(), keep, complexno) : /^"(?:\\.|[^"\\])*"$/.test(line) ? line : plusMinusText(written(line, keep, complexno));
       }).join('\n');
     }
     if (isText(input)) return /^"(?:\\.|[^"\\])*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, '$1') : text;
     if (input.type === 'notes') return 'Notes';
     if (input.type === 'textarea') {
       checkTextareaValue(input, text);
-      return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), undefined, complexno)).join('\n');
+      return text === 'EMPTYANSWER' ? '' : listToArray(text).map(item => written(item.trim(), keep, complexno)).join('\n');
     }
     if (input.type === 'varmatrix') {
       const inner = /^matrix\(([\s\S]*)\)$/.exec(text);
-      if (!inner) return written(text, undefined, complexno);
-      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim(), undefined, complexno).replace(/\s+/g, '')).join(' ')).join('\n');
+      if (!inner) return written(text, keep, complexno);
+      return listToArray('[' + inner[1] + ']').map(row => listToArray(row.trim()).map(cell => written(cell.trim(), keep, complexno).replace(/\s+/g, '')).join(' ')).join('\n');
     }
-    return written(text, undefined, complexno);
+    return written(text, keep, complexno);
   }
   // stack_utils::all_substring_strings
   function substringStrings(text) {
@@ -947,7 +948,7 @@
         // A test input of a text or a multi-line input is the value that the test names, written as the learner writes it.
         // A notes test supplies the text itself. Only a model answer uses the placeholder "Notes".
         if (input?.type === 'notes') return value;
-        if (input && !raw && (isText(input) || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno);
+        if (input && !raw && (isText(input) || LINE_INPUTS.includes(input.type))) return inputText(input, value, complexno, Object.keys(prepared.env));
         // Keep explicit Maxima constants when a shorthand such as e is forbidden.
         // A literal RAW response still goes through validation exactly as supplied.
         return raw ? value : written(value, new Set([...Object.keys(prepared.env), ...(input?.forbiddenWords || [])]), complexno);
