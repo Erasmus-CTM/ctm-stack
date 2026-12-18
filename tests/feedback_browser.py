@@ -78,6 +78,14 @@ def test_feedback_copy_prompt_and_context_modes(browser_site):
         assert wrapped[0]["content"] == "Visible course context."
 
         page.goto(url + "/examples.html", wait_until="domcontentloaded")
+        # An explicitly named note belongs to the exercise in its reading step.
+        page.locator("#measurement-context").evaluate("""note => {
+          const group = document.querySelector('[data-stack-id="measurements"]').closest('.stack-question-group');
+          const step = document.createElement('details');
+          step.open = true;
+          note.before(step);
+          step.append(note, group);
+        }""")
         cards = page.locator(".ctm-stack[data-stack-feedback]")
         assert cards.count() > 0
         seen_modes = set()
@@ -89,7 +97,8 @@ def test_feedback_copy_prompt_and_context_modes(browser_site):
             context = json.loads(card.get_attribute("data-stack-feedback"))["context"]
             seen_modes.add(context["mode"])
             if context["mode"] == "explicit":
-                assert any("Visible measurement context" in m["text"] for m in data["materials"])
+                assert any(m["id"] == "measurement-context" and "Visible measurement context" in m["text"]
+                           for m in data["materials"])
             elif context["mode"] == "none":
                 assert data["materials"] == []
             assert "<quiz>" not in json.dumps(data)

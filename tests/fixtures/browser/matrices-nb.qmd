@@ -1,0 +1,14 @@
+---
+title: Begrensede matriser
+lang: nb
+---
+
+```{#bounded-matrices .stack-question}
+#| label: bounded-matrices
+#| file: questions/bounded-matrices.xml
+#| question: Bounded matrices
+#| variants: 2
+#| review: true
+#| feedback: true
+#| context: none
+```

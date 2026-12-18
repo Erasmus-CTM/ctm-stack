@@ -1,5 +1,6 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
 local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 2})
+local pythonCommand = dofile(quarto.utils.resolve_path('python-command.lua'))
 local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false
 local feedbackDefault = 'auto'
@@ -61,18 +62,7 @@ local function setup()
     resources = {{name = 'backends/sympy.js', path = 'backends/sympy.js'},
       {name = 'backends/maxima.js', path = 'backends/maxima.js'}}})
 end
--- `stack: runtime-url:` names one shared copy of the Maxima runtime files, a folder on the same site. The pages then do not
--- copy the 45 MB runtime into the site (the documentation site keeps one copy for all its pages and previews). The folder is
--- the staged package's own layout (package.json, runtime/ and stack/ in it); the browser checks every file against the hash
--- that the page carries, so a copy that differs does not run. Only a path is accepted, so nothing leaves the site.
-local function sharedRuntime()
-  local value = ctm.settings.string('stack', 'runtime-url')
-  if value == nil or value == '' then return nil end
-  if not value:match('^[%w%._~/%-]+/$') or value:find('//', 1, true) then
-    fail('stack: runtime-url must be a folder on this site, written as a path that ends with / (for example ../../runtime/maxima-0123456789abcdef/); found ' .. value)
-  end
-  return value
-end
+local sharedRuntimeURL
 local function nativeResources(runtime)
   if type(runtime) ~= 'table' or type(runtime.root) ~= 'string' or type(runtime.files) ~= 'table'
       or type(runtime.packageHash) ~= 'string' or #runtime.packageHash ~= 64
@@ -85,13 +75,8 @@ local function nativeResources(runtime)
   for _, name in ipairs({'stack-pin.js','card-worker.js','direct-runtime.js','browser-package.js','question-engine.js','equiv-engine.js','feedback.js','parsons-answer.js'}) do
     resources[#resources+1] = {name=name,path=quarto.utils.resolve_path('native/' .. name)}
   end
-  local shared = sharedRuntime()
-  for _, name in ipairs(runtime.files) do
-    if type(name) ~= 'string' or name:sub(1,1) == '/' or name:find('\\',1,true)
-        or name:find('..',1,true) or name:find('//',1,true) then fail('unsafe native resource path') end
-    -- With a shared runtime the page carries only the small files of this extension.
-    if not shared then resources[#resources+1] = {name='runtime-v4/' .. name,path=pandoc.path.join({runtime.root,name})} end
-  end
+  local register = dofile(quarto.utils.resolve_path('native/runtime-assets.lua'))
+  sharedRuntimeURL = register(ctm, quarto.utils.resolve_path('native'), version(), runtime)
   nativePackageHash = runtime.packageHash
   quarto.doc.add_html_dependency({name='ctm-stack-native',version=version(),
     scripts={{path=quarto.utils.resolve_path('native/runtime-config.js'),afterBody=true}},resources=resources})
@@ -177,15 +162,18 @@ local function render(block)
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
+  local python, pythonSource = pythonCommand.choose(os.getenv, pandoc.system.os)
   local ok, output = pcall(function()
     local environment = ctm.checkers.environment(nil,'stack')
     environment.CTM_VARIANTS_QUARTO = quarto.config.cli_path()
     return pandoc.system.with_environment(environment, function()
-      return pandoc.pipe(os.getenv('CTM_STACK_PYTHON') or os.getenv('STACK_SYMPY_PYTHON') or 'python3', args, json(request))
+      return pandoc.pipe(python, args, json(request))
     end)
   end)
   if not ok then
     local detail = type(output) == 'table' and (output.output or tostring(output.error_code)) or tostring(output)
+    -- A Python that is missing or lacks SymPy or PyYAML: say how to check it, in words and not as a traceback.
+    if pythonCommand.looksLikeSetup(output) then detail = detail .. '\n' .. pythonCommand.advice(python, pythonSource) end
     if bool(opts,'diagnostics') then
       return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic tex2jax_ignore mathjax_ignore" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
@@ -199,6 +187,9 @@ local function render(block)
   if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end
   if cas == 'maxima' and resolved.nativeFiles then fileResources(resolved.nativeFiles) end
   for _,warning in ipairs(resolved.warnings or {}) do quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. warning) end
+  -- Notes are information only, always shown (at `approval: agent`, that some variants were approved by an agent only: the level was chosen on purpose),
+  -- so a strict build does not stop on them. An older ctm-checkers has no notes.
+  for _,note in ipairs(resolved.notes or {}) do quarto.log.output('ctm-stack: ' .. opts.label .. ': ' .. note) end
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
@@ -229,9 +220,10 @@ local function render(block)
   -- The class that holds the card's text back from the page's own typesetting until ctm-stack.js has put its filters into MathJax (see releaseCard).
   local attrs = ' class="ctm-stack tex2jax_ignore mathjax_ignore" data-stack-id="' .. escape(identifier) .. '" data-backend="' .. cas
     .. '" data-lang="' .. documentLanguage .. '" data-stop-after="' .. tostring(ctm.runtime.stopAfter('stack')) .. '"'
-  local validation = opts.validation or ctm.settings.choice('stack','validation',{'instant','button'},{default='instant'})
-  if validation ~= 'instant' and validation ~= 'button' then fail('validation must be instant or button') end
-  -- SymPy's bounded/cancellable automatic-validation admission is not shipped.
+  local validation = opts.validation or ctm.settings.choice('stack','validation',{'button','instant'},{default='button'})
+  if validation ~= 'instant' and validation ~= 'button' then fail('validation must be button or instant') end
+  -- The Validate button is the only behaviour. `instant` is accepted so that pages that set it still build, and is reserved:
+  -- the bounded, cancellable automatic validation that it would need is not shipped.
   attrs = attrs .. ' data-validation="button"'
   local useFeedback = feedbackRequested and (opts.feedback or feedbackDefault) ~= 'false'
   if opts.feedback and opts.feedback ~= 'true' and opts.feedback ~= 'false' and opts.feedback ~= 'auto' then fail('feedback must be auto, true or false') end
@@ -248,7 +240,7 @@ local function render(block)
     for key,value in pairs(record.attributes or {}) do attrs = attrs .. ' ' .. key .. '="' .. escape(value) .. '"' end
   end
   -- The toolbar and the buttons are hidden, and the buttons disabled, until ctm-stack.js has set the card up: where it does not run, there is nothing to press.
-  local toolbar = '<div class="stack-toolbar" hidden><span class="stack-variant-number" aria-live="polite"></span>'
+  local toolbar = '<div class="stack-toolbar" hidden><span class="stack-variant-number visually-hidden ctm-sr-only" aria-live="polite"></span>'
     .. '<button type="button" class="stack-new-variant" disabled>' .. escape(text('newVariant')) .. '</button>'
     .. '<span class="stack-variant-approval" role="status"></span></div>'
   local buttons = '<button type="button" class="stack-validate" disabled>' .. escape(text('validateButton')) .. '</button>'
@@ -256,7 +248,7 @@ local function render(block)
     .. (payload.review and '<button type="button" class="stack-tests" disabled>' .. escape(text('testsButton')) .. '</button>' or '')
   local descriptor = firstBackend and '<script type="application/json" class="ctm-stack-backend" data-backend="' .. cas .. '">'
     .. json({id=cas,version=ctm.checkers.require('ctm-stack','1.1').version,adapter='backends/' .. cas .. '.js',
-      runtimeHash=cas == 'maxima' and nativePackageHash or nil,runtimeURL=cas == 'maxima' and sharedRuntime() or nil,
+      runtimeHash=cas == 'maxima' and nativePackageHash or nil,runtimeURL=cas == 'maxima' and sharedRuntimeURL or nil,
       warm=(cas == 'maxima') or nil,requires={isolation=false}}) .. '</script>' or ''
   local sourcePanels = bool(opts,'source-panels',ctm.settings.bool('stack','source-panels',{default=false}))
   local source = sourcePanels and '<div class="stack-source-panels tex2jax_ignore mathjax_ignore">'

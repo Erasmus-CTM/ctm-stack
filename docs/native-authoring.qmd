@@ -86,8 +86,9 @@ export CTM_STACK_NATIVE_PACKAGE=/path/to/new-native-package
 A missing package is a build error that names the staging command and
 `stack: cas: sympy`. The default never falls back to SymPy.
 
-Publishing a site with native questions copies the staged runtime into it:
-about 45 MB (156 files). To keep one copy for a whole site, stage the runtime once, publish its
+Publishing a site with native questions copies about 48 MB of runtime files and notices into it.
+The same copy serves the equivalence reasoning exercises of math-exercise.
+To share these files across online sites, stage the runtime once, publish its
 folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
 `stack: runtime-url: ../../runtime/maxima-0123456789abcdef/` (a path on the same site, relative to the page
 or starting with `/`, ending with `/`). Name the folder by the package's content, `maxima-` and the first 16 hex digits of the SHA-256 of its `package.json`, so a changed runtime never meets an old folder. The pages then carry only this extension's small files; the
@@ -109,7 +110,8 @@ stock Maxima 5.46 loading the unchanged STACK library
 reproduce a Moodle attempt's other state). A deployed seed whose XML tests fail is
 skipped with a message in the batch's skipped list, and generation goes on. SymPy still has its own seeds. A
 history that already holds seeds is offered the deployed ones next and keeps its
-approvals; its own sequence continues where it stopped. Approval is required by default. Preview proposals are visibly
+approvals; its own sequence continues where it stopped. Approval is required by default (a page can let an agent's approvals count, see
+[review by an agent](#native-agent-review)). Preview proposals are visibly
 unapproved. Publication replays retained candidates, requires current approval,
 and checks source/history leases using the same producer as SymPy. A prose edit
 refreshes the display while preserving approval; changed mathematics or grading
@@ -126,6 +128,23 @@ same question. The rule belongs in ctm-checkers (a rejection should apply to
 the same content hash only), not in this repository, whose dependency pin
 stays as it is; until then, review the Maxima variants again after a backend
 switch.
+
+## Review by an agent {#native-agent-review}
+
+A page can accept the approval of an AI agent in place of a person's: `ctm-assessment: variants:
+approval: agent`. The three levels (`required`, `agent`, `optional`), the commands of the agent and
+what the agent should judge are described in
+[Authoring and support](authoring.qmd#review-by-an-agent); they are the same for Maxima and SymPy
+cards. For a Maxima card, the export an agent reads holds, for each variant, the generated question
+text, the general and the specific feedback, the question note and the response trees, and, in the
+template, the page's block and the question variables of the XML, which hold the random ranges. An
+agent can judge from them whether the variant has the size and difficulty that the question
+intends.
+
+A person's decision on a variant stands over an agent's. A move of the STACK pin, of the runtime or
+of the checker wheel makes the approvals of Maxima cards stale, the agent's approvals too:
+`agent-approve-again --agent NAME` approves again the variants whose model answers did not change
+and whose tests pass, as the agent's, and a person can look at them on the review page.
 
 ## Current capability boundary
 
@@ -891,11 +910,11 @@ validation is not enabled. One question/variant owns a fresh worker heap;
 switching variants retires it. This proves state separation at the cost of
 runtime startup on a switch. Loading is outside the calculation clock.
 
-To hide that start-up, a page with native cards fetches the runtime files into
-the browser cache while idle, starts the worker for a card that has been in view
-for 400 ms or has focus (never while a request runs or waits), keeps one worker
-for the whole page, and terminates it after two minutes without a request. The
-[overview](../native/index.qmd#start-up-cost) gives measured times.
+A native card starts preparing Maxima after 400 ms in view, or immediately on focus.
+A card with a Python checker downloads only the Maxima files on view and starts its workers on focus or a check.
+The cards share one Maxima worker, which closes after two minutes without a request.
+A replacement worker uses the files the page has kept and verifies them again.
+The [overview](../native/index.qmd#start-up-cost) gives measured times.
 The page needs neither cross-origin isolation nor SharedArrayBuffer. Ordinary native
 questions do not download or start Pyodide. Questions using PythonCheckers or
 declarative tests warm a private Pyodide worker before the calculation clock.
@@ -1040,9 +1059,12 @@ following the H1 author trust model. Process isolation, output bounds and
 deadlines limit accidental failures; they do not sandbox filesystem, network
 or host access. Only trusted authored checker source may be built. Browser
 checkers run in the card's private Pyodide worker. The author Python identity
-records its actual interpreter and SymPy versions and the checker wheel hash.
-The Python identity also records `browserSympyVersion`; this backend requires
-host and browser SymPy versions to match. After installing its packages, each
+records the SymPy version of the build and the checker wheel hash. It does not
+record the host's Python version: that has no effect on what the browser runs,
+so a new Python version on the build machine (a patch or a minor update, or a
+colleague's machine, or CI) does not make approvals stale. The Python identity
+also records `browserSympyVersion`; this backend requires host and browser
+SymPy versions to match. After installing its packages, each
 private Pyodide worker measures `sympy.__version__` and compares it to the
 compiled identity before grading or authored-test execution. Missing or changed
 versions retire both heaps. A browser SymPy upgrade needs a matching host rebuild

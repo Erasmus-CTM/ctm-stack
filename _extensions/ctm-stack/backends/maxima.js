@@ -5,12 +5,12 @@
   'use strict';
   const registry=root.CTMStackAdapters=root.CTMStackAdapters||{};
   registry.maxima=function(descriptor){
-    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,prefetching=null,starting=false;
+    let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,starting=false;
     const pending=new Map();
     // One worker at a time, and it goes after IDLE_MS without a request: a page
     // with many cards never holds more than one Wasm heap, and a card left alone
     // gives its memory back. The next request starts a worker again from the
-    // browser's cache.
+    // page's copy of the runtime files.
     const IDLE_MS=Number(descriptor.idleMs)>0?Number(descriptor.idleMs):120000;
     function touch(){
       clearTimeout(idleTimer);
@@ -18,11 +18,11 @@
       idleTimer=setTimeout(()=>{if(!starting&&!pending.size&&child)retire('Idle native runtime released');else touch();},IDLE_MS);
     }
     const fault=(message,code='maxima-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
-    // The folder of the runtime files: the copy that sits with the page (runtime-v4/ next to the other native files), or the one shared
+    // The folder of the runtime files: the copy in the page’s dependencies, or the one shared
     // copy that `stack: runtime-url:` names. The shared copy must come from the page's own site; the files are checked against the
     // package hash of the page (browser-package.js) either way.
     function runtimeFolder(base){
-      if(!descriptor.runtimeURL)return new URL('runtime-v4/',base);
+      if(!descriptor.runtimeURL)return root.CTMMaximaFiles?.folder||new URL('runtime-v4/',base);
       const page=root.document?.baseURI||root.location?.href;
       let folder=null;
       try{folder=new URL(descriptor.runtimeURL,page);}catch(_){folder=null;}
@@ -35,12 +35,21 @@
       pending.clear();old?.terminate();
       if(python){python.terminate(reason);python=null;}
     }
-    function rpc(message,timeout){
+    function rpc(message,timeout,files){
       return new Promise((resolve,reject)=>{
         const id=++sequence;
-        const timer=setTimeout(()=>retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'maxima-load-timeout':'maxima-call-timeout')),timeout);
-        pending.set(id,{resolve,reject,timer,type:message.type});
-        try{child.postMessage({...message,id});}catch(error){retire(fault(error.message||'Native worker could not accept the request'));}
+        const timer=setTimeout(()=>{
+          root.CTMMaximaFiles?.discard(files);
+          retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'maxima-load-timeout':'maxima-call-timeout'));
+        },timeout);
+        pending.set(id,{resolve,reject,timer,type:message.type,files});
+        // Count the download against the same startup deadline. Stop and
+        // variant changes remove this id before a new heap can be started.
+        function send(packageFiles){
+          if(!pending.has(id))return;
+          try{child.postMessage({...message,id,packageFiles});}catch(error){retire(fault(error.message||'Native worker could not accept the request'));}
+        }
+        if(files)files.then(send);else send();
       });
     }
     async function prepareRequest(request){
@@ -90,13 +99,15 @@
             item.reject(fault('Malformed native worker error'));retire(fault('Malformed native worker error'));return;
           }
           const error=Object.assign(new Error(data.error?.message||'Native worker failed'),data.error||{});
+          // Never pin an invalid manifest or asset after a failed startup.
+          if(item.type==='init')root.CTMMaximaFiles?.discard(item.files);
           item.reject(error);
           if(data.poisoned||data.retire===true)retire(error);
         }
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
       const native=rpc({type:'init',baseURL:folder.href,packageHash:descriptor.runtimeHash,
-        checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000);
+        checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000,prefetch());
       const checked=async()=>{
         if(!request.question.native.python)return;
         const R=root.MathExerciseRuntime,W=root.CTMWorker;
@@ -104,7 +115,7 @@
         if(root.CTMCheckers?.sha256!==request.question.native.pythonBaseWheelSha256)throw fault('Native checker plan and base Python wheel differ');
         let timer;
         const loading=(async()=>{
-          const py=await W.start({indexURL:R.indexURL,publish:false,loadTimeout:R.loadTimeout});
+          const py=await W.start({indexURL:R.indexURL,publish:false,page:false,loadTimeout:R.loadTimeout});
           const live=()=>{if(current!==epoch){py.terminate('Native checker startup superseded');throw fault('Native checker startup superseded');}};
           live();python=py;
           await py.loadPackage('sympy');live();
@@ -125,38 +136,9 @@
       ready.then(settled,settled);
       return ready;
     }
-    // Fetch the runtime files into the browser's cache while the page is idle, a
-    // few at a time and without starting anything. Workers then read them from
-    // the cache instead of the network.
     function prefetch(){
-      if(prefetching)return prefetching;
       const base=root.CTMStackNativeAssets;
-      if(!base||typeof root.fetch!=='function')return Promise.resolve();
-      const stopper=typeof AbortController==='function'?new AbortController():null;
-      // Leaving the page cancels the downloads quietly.
-      if(stopper&&typeof root.addEventListener==='function'){
-        root.addEventListener('pagehide',()=>stopper.abort(),{once:true});
-        // A page restored from the back/forward cache starts the downloads again.
-        const restore=event=>{
-          if(!event||!event.persisted||!stopper.signal.aborted)return;
-          root.removeEventListener('pageshow',restore);prefetching=null;prefetch();
-        };
-        root.addEventListener('pageshow',restore);
-      }
-      const signal=stopper?{signal:stopper.signal}:{};
-      prefetching=(async()=>{
-        const dir=runtimeFolder(base);
-        const response=await fetch(new URL('package.json',dir),signal);
-        if(!response.ok)throw new Error('prefetch');
-        const spec=await response.json();
-        const urls=[...spec.runtimeAssets.map(item=>new URL('runtime/'+item.path,dir).href),...spec.stackFiles.map(item=>new URL('stack/'+item.path,dir).href)];
-        // The large files first: they decide the start-up time.
-        const order=[...spec.runtimeAssets].sort((a,b)=>b.bytes-a.bytes).map(item=>new URL('runtime/'+item.path,dir).href);
-        const queue=[...new Set([...order,...urls])];
-        const lane=async()=>{while(queue.length){const url=queue.shift();try{await (await fetch(url,signal)).arrayBuffer();}catch(_){if(signal.signal&&signal.signal.aborted)return;}}};
-        await Promise.all([lane(),lane(),lane(),lane()]);
-      })().catch(()=>{prefetching=null;});
-      return prefetching;
+      return base&&root.CTMMaximaFiles?.get(runtimeFolder(base),descriptor.runtimeHash);
     }
     // Start the worker for a card before its first request, unless a request is
     // already running: a warm-up never takes the worker from a learner's check.
@@ -164,7 +146,7 @@
       if(pending.size&&ready)return;
       // A question with a PythonChecker loads Pyodide too: that waits for the learner (focus or a check),
       // so a page where such a card is only in view downloads no Python.
-      if(request.question?.native?.python&&request.reason!=='focus')return;
+      if(request.question?.native?.python&&request.reason!=='focus')return prefetch();
       try{await prepareRequest(request);}catch(_){}
     }
     return {

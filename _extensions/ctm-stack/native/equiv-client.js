@@ -4,7 +4,7 @@
 // math-exercise's equivalence reasoning cells; the runtime is the package that this extension serves (nothing is fetched from another origin).
 (function(root){
   'use strict';
-  // The folder that serves this script: the worker and the runtime package are beside it.
+  // The folder that serves this script: the worker is beside it.
   const HOME=root.document&&root.document.currentScript&&root.document.currentScript.src?new URL('./',root.document.currentScript.src).href:null;
   const clients=new Map();
   // A check of the lines (validate) is short work on a line that a learner can read; a line that takes longer is too large. The grade has more room.
@@ -20,16 +20,26 @@
       pending.clear();if(old)old.terminate();
     }
     function touch(){clearTimeout(idle);idle=setTimeout(()=>{if(pending.size)touch();else if(child)retire('Idle equivalence runtime released');},IDLE_MS);}
-    function rpc(message,timeout){
+    function rpc(message,timeout,files){
       return new Promise((resolve,reject)=>{
-        const id=++sequence,timer=setTimeout(()=>retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'equiv-load-timeout':'equiv-call-timeout')),timeout);
-        pending.set(id,{resolve,reject,timer});
-        try{child.postMessage({...message,id});}catch(error){retire(fault(error.message||'The equivalence worker could not accept the request'));}
+        const id=++sequence,timer=setTimeout(()=>{
+          root.CTMMaximaFiles?.discard(files);
+          retire(fault(message.type==='init'?'Maxima loading timed out':'Maxima calculation timed out',message.type==='init'?'equiv-load-timeout':'equiv-call-timeout'));
+        },timeout);
+        pending.set(id,{resolve,reject,timer,files});
+        function send(packageFiles){
+          // Stop or a timeout may have replaced the worker during download.
+          if(!pending.has(id))return;
+          try{child.postMessage({...message,id,packageFiles});}catch(error){retire(fault(error.message||'The equivalence worker could not accept the request'));}
+        }
+        if(files)files.then(send);else send();
       });
     }
     function start(){
       if(ready)return ready;
       if(!base||!checker?.scriptURL||!/^[a-f0-9]{64}$/.test(config.packageHash||''))throw fault('The equivalence runtime, the shared admission or the package identity is missing on this page');
+      const folder=root.CTMMaximaFiles?.folder||new URL('runtime-v4/',base);
+      const files=root.CTMMaximaFiles?.get(folder,config.packageHash);
       const current=++epoch;
       child=new Worker(new URL('equiv-worker.js',base));
       child.onmessage=({data})=>{
@@ -39,12 +49,13 @@
         if(!item){retire(fault('Unexpected equivalence worker response'));return;}
         clearTimeout(item.timer);pending.delete(data.id);
         if(data.ok===true){item.resolve(data.result);if(data.retire===true)retire('Equivalence heap replaced');return;}
+        root.CTMMaximaFiles?.discard(item.files);
         if(!data.error||!['author','runtime'].includes(data.error.kind)||typeof data.error.message!=='string'){item.reject(fault('Malformed equivalence worker error'));retire(fault('Malformed equivalence worker error'));return;}
         item.reject(Object.assign(new Error(data.error.message),data.error));
         if(data.poisoned||data.retire===true)retire(Object.assign(new Error(data.error.message),data.error));
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'The equivalence worker failed'));};
-      ready=rpc({type:'init',baseURL:new URL('runtime-v4/',base).href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS)
+      ready=rpc({type:'init',baseURL:folder.href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS,files)
         .catch(error=>{if(current===epoch)retire(error);throw error;});
       touch();
       return ready;

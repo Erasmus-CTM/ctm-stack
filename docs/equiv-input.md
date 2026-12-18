@@ -147,25 +147,25 @@ A model answer that no learner could answer in full is an author's error, and a 
 | the check of the model answers at the build | this extension, `native/equiv-build-check.mjs` (node, `NodeMaximaSession`) |
 | runtime package | the staged runtime-v4: `CTM_STACK_NATIVE_PACKAGE`, else `_ctm-stack-native` in the project, else `native/runtime-v4` of this extension (`stage-native.py --download --output _ctm-stack-native`); `native/runtime-resources.py` lists its files and hash |
 
-The page serves the runtime from its own folder (`site_libs`); the worker checks every file against the hash in `package.json` and
-that file against the hash the page was built with. Nothing is fetched from another origin, so the page works offline once it is loaded.
+The worker checks the hash of `package.json` against the hash recorded when the page was built.
+It checks every runtime file against that package before use.
 
 ## Size and loading
 
-| | |
+| Files | Size |
 |---|---|
-| staged package | about 47 MB, 79 runtime assets and 77 STACK files (1.1 MB) |
-| `maxima.wasm` | 21.6 MB, about 3.7 MB gzipped |
-| what a page downloads at the first check | about 26 MB uncompressed (the runtime files that the page serves), about 4 MB when the server compresses (gzip or brotli) |
-| start of a Maxima heap | about 13 s in Node on a development machine; a browser is of the same order the first time and faster from the cache |
+| Maxima and the STACK library, including the package list | 47.6 MB uncompressed, 7.6 MB with gzip applied to each file |
+| `maxima.wasm` alone | 21.6 MB uncompressed, 3.8 MB with gzip |
 
-The runtime is requested when the first line is checked (not when the page loads), by one worker; the worker is released after two
-minutes without a request, and a failure replaces it. The 4 MB assumes a server that compresses what it sends: GitHub Pages and the usual web servers do,
-a plain file share or `python -m http.server` do not, and then a learner downloads the 26 MB. For an exam, serve the site from a server that compresses (and
-open the page once before the exam so that the browser has the runtime in its cache); the page does not need the network after that. A page with a
-STACK card and an equivalence cell carries the runtime twice in `site_libs` (the dependency of the card and the dependency of the cell, `ctm-stack-equiv-<version>`,
-have their own names) and downloads the copy that the first check uses; keep the two on separate pages where the size matters. A page with no equivalence cell carries none of these files in its dependency list;
-`tests/browser/equiv.spec.mjs` of math-exercise checks that no request for them is made there.
+The actual download depends on which files the server compresses. A server such as `python -m http.server` sends the full 47.6 MB.
+On a page with only equivalence exercises, Maxima loads when a student first checks an argument. Starting it can take ten seconds or more.
+The worker closes after two minutes without a request. A later check starts a fresh worker using the files already on the page.
+
+A native STACK card on the same page can start the download earlier, when the card stays in view or receives focus.
+Both types of exercise use one copy of the runtime files in `site_libs` and run in separate workers.
+For an online course, `stack: runtime-url` can point both to a shared folder on the same site.
+A build with local assets keeps the files with the site. Keep the server available for worker scripts and for anyone reloading the page.
+Test a complete check from a fresh browser profile on the network your students will use.
 
 ## Differences from STACK
 

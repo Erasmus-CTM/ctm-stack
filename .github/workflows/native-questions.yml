@@ -189,6 +189,7 @@ jobs:
           node tests/native/question-engine.test.mjs
           node tests/native/parsons.test.mjs
           node tests/native/python-checker.test.mjs
+          node tests/native/python-identity.test.mjs
           node tests/native/equiv-session.test.mjs
           node tests/native/equiv-build-check.test.mjs
           node tests/native/author-lang.test.mjs

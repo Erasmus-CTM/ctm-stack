@@ -9,8 +9,12 @@ function safePath(path) {
   if (typeof path !== 'string' || !path || path.includes('\\') || path.split('/').some(p => !p || p === '.' || p === '..') || path.startsWith('/')) throw new Error('Unsafe native runtime path');
   return path;
 }
-async function fetchBytes(url, record) {
-  const response = await fetch(url);
+function resource(url, files) {
+  const body = files?.get(url.href);
+  return body ? new Response(body) : fetch(url);
+}
+async function fetchBytes(url, record, files) {
+  const response = await resource(url, files);
   if (!response.ok) throw new Error('Native runtime HTTP ' + response.status);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== record.bytes || await digest(bytes) !== record.sha256) throw new Error('Native runtime hash mismatch');
@@ -20,7 +24,7 @@ async function open(message) {
   const base = new URL(message.baseURL, self.location.href);
   if (base.origin !== self.location.origin || !base.pathname.endsWith('/')) throw new Error('Native runtime must be a same-origin package directory');
   if (!/^[a-f0-9]{64}$/.test(message.packageHash || '')) throw new Error('Native package needs an expected SHA-256');
-  const response = await fetch(new URL('package.json', base));
+  const response = await resource(new URL('package.json', base), message.packageFiles);
   if (!response.ok) throw new Error('Native package HTTP ' + response.status);
   const encoded = await response.arrayBuffer();
   if (encoded.byteLength > 1024 * 1024 || await digest(encoded) !== message.packageHash) throw new Error('Native package hash mismatch');
@@ -30,12 +34,12 @@ async function open(message) {
   for (const item of spec.runtimeAssets) {
     safePath(item.path);
     if (bytes.has(item.path)) throw new Error('Duplicate runtime asset');
-    bytes.set(item.path, await fetchBytes(new URL('runtime/' + item.path, base), item));
+    bytes.set(item.path, await fetchBytes(new URL('runtime/' + item.path, base), item, message.packageFiles));
   }
   for (const item of spec.stackFiles) {
     safePath(item.path);
     if (stackFiles.some(file => file.path === item.path)) throw new Error('Duplicate STACK source');
-    stackFiles.push({path: item.path, bytes: await fetchBytes(new URL('stack/' + item.path, base), item)});
+    stackFiles.push({path: item.path, bytes: await fetchBytes(new URL('stack/' + item.path, base), item, message.packageFiles)});
   }
   for (const [name, body] of bytes) {
     const url = URL.createObjectURL(new Blob([body], {type: name.endsWith('.js') ? 'text/javascript' : 'application/wasm'}));

@@ -76,6 +76,8 @@ jobs:
         run: python _extensions/ctm-stack/stage-native.py --download --output _ctm-stack-native
       # The render (Quarto with Maxima in Node, most of the time of this job) is
       # in this step: the tests of the rendered pages run on its output.
+      - name: Graph-to-answer synchronization controls
+        run: node --test tests/stack-board-flush.test.mjs
       - run: python -m pytest -q tests
       # The tested site: the publish job takes it as it is, and the browser job
       # runs the browser files of each browser against it.
@@ -301,7 +303,7 @@ jobs:
         run: |
           base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
           path=""
-          lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-native-*' | head -1)
+          lib=$(cd publish-site && find site_libs -type d -name 'ctm-stack-runtime-*' | head -1)
           echo "### Runtime files as GitHub Pages sends them" >> "$GITHUB_STEP_SUMMARY"
           echo "Base: $base/$path$lib/runtime-v4/" >> "$GITHUB_STEP_SUMMARY"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do

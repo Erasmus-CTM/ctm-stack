@@ -59,9 +59,11 @@ def test_project_renders_cards_and_deployable_assets():
             payloads = list(card.find("script", "ctm-stack-data"))
             assert len(payloads) == 1
             assert json.loads(payloads[0].text)["backend"]["question"]["name"]
-        scripts = [node.attrs["src"].split("?", 1)[0] for node in doc.find("script")
-                   if "/ctm-stack-" in node.attrs.get("src", "") and "ctm-locale-" not in node.attrs.get("src", "")
-                   and "/ctm-stack-native-" not in node.attrs.get("src", "") and "/ctm-stack-jsxgraph-" not in node.attrs.get("src", "")]
+        # Select the card controller itself. Its runtime, board and
+        # equivalence helpers can all have a /ctm-stack- dependency path.
+        page_scripts = [node.attrs['src'].split('?', 1)[0] for node in doc.find('script')
+                        if node.attrs.get('src')]
+        scripts = [src for src in page_scripts if "/ctm-stack-" in src and Path(src).name == "ctm-stack.js"]
         assert len(scripts) == 1, qmd
         asset = page.parent / scripts[0]
         assert asset.is_file(), asset
@@ -78,8 +80,6 @@ def test_project_renders_cards_and_deployable_assets():
         assert head_scripts.index("ctm-checkers-stack.js") < head_scripts.index("ctm-stack.js")
         # Quarto may flatten registered scripts/stylesheets. Follow the HTML
         # references rather than assuming dependency-resource paths for them.
-        page_scripts = [node.attrs['src'].split('?', 1)[0] for node in doc.find('script')
-                        if node.attrs.get('src')]
         editor_scripts = [src for src in page_scripts if Path(src).name == 'ctm-matrix-input.js']
         editor_styles = [node.attrs['href'].split('?', 1)[0] for node in doc.find('link')
                          if Path(node.attrs.get('href', '').split('?', 1)[0]).name == 'ctm-matrix-input.css']
@@ -528,7 +528,9 @@ def _approve_first(project: Path) -> None:
     decision.write_text(json.dumps({"version": 1, "label": "fixture-stack", "action": "decide",
         "baseHash": response["baseHash"], "manifest": "_variants/fixture-stack.yml",
         "decision": {"id": record["id"], "hash": record["hash"], "status": "approved", "by": "test"}}))
-    applied = _variants(project, "apply", str(decision))
+    # A person's click on the review page: the review server marks its child process so, and a plain
+    # `apply` is refused in an agent session (tests/test_agent_approval.py).
+    applied = _variants(project, "apply", str(decision), env=dict(ctm_parts.render_env(), CTM_VARIANTS_REVIEW_PAGE="1"))
     assert applied.returncode == 0, applied.stderr
 
 

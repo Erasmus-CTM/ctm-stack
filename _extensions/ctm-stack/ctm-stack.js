@@ -5,6 +5,12 @@
   function t(card, key, args) {
     return window.CTMLocales.format('ctm-stack', key, card.dataset.lang || 'en', args || {});
   }
+  var MATRIX_LABELS = ['matrixRows', 'matrixColumns', 'matrixAddRow', 'matrixRemoveRow', 'matrixAddColumn', 'matrixRemoveColumn', 'matrixSizeControls', 'emptyMatrix',
+    'matrixCell', 'matrixRow', 'matrixColumn', 'matrixCellStatus', 'statusCorrect', 'statusDependent', 'statusPartial', 'statusIncorrect', 'statusInvalid', 'statusError'];
+  function matrixLabels(card) {
+    var table = window.CTMLocales.table('ctm-stack', card.dataset.lang || 'en');
+    return Object.fromEntries(MATRIX_LABELS.map(function (key) { return [key, table[key]]; }));
+  }
   // Texts of STACK's own validation display (lang/en/qtype_stack.php, GPL-3.0-or-later,
   // studentValidation_invalidAnswer and studentValidation_listofvariables). The catalogue
   // of ctm-libs may not hold them: the English text is the fallback.
@@ -37,14 +43,8 @@
       })().catch(function (error) { starting = null; throw error; });
       return starting;
     };
-    // Backends that start slowly (the native runtime) are warmed early: the
-    // adapter's files are fetched while the page is idle, and the worker starts
-    // when a card is in view for a moment or an input is focused. Never while a
-    // request is running or queued, and never more than one worker.
-    state.prefetch = function () {
-      if (descriptor.warm !== true) return;
-      state.start().then(function (a) { if (typeof a.prefetch === 'function') return a.prefetch(); }).catch(function () {});
-    };
+    // Start preparing Maxima when a card stays in view or receives focus.
+    // A reader who never reaches a card need not download its runtime.
     state.warm = function (request) {
       if (descriptor.warm !== true || state.active || state.queue.length) return;
       state.start().then(function (a) {
@@ -60,14 +60,14 @@
   }
   // Requests superseded while queued never reach a backend. Loading and waiting
   // in this queue do not consume the calculation clock.
-  function evaluate(card, payload, onSlow) {
+  function evaluate(card, payload, onSlow, retry) {
     var state = backendFor(card), key = card.dataset.stackId + ':' + payload.type;
     return new Promise(function (resolve, reject) {
       state.queue = state.queue.filter(function (item) {
         if (item.key !== key) return true;
         item.resolve({superseded: true}); return false;
       });
-      state.queue.push({key: key, resolve: resolve, reject: reject, payload: payload, card: card, onSlow: onSlow});
+      state.queue.push({key: key, resolve: resolve, reject: reject, payload: payload, card: card, onSlow: onSlow, retry: retry});
       pump(state);
     });
   }
@@ -75,8 +75,11 @@
     if (state.active) return;
     state.active = true;
     while (state.queue.length) {
-      var job = state.queue.shift(), slowTimer, ceiling, cancelSlow, stopping, stopped = false, stopResult;
+      let job = state.queue.shift(), slowTimer, ceiling, cancelSlow, stopping, stopped = false, stopResult, restarting;
       try {
+        // A restart affects every card using this backend. Wait for the
+        // active calculation to finish before restarting for this job.
+        if (job.retry) await state.restart('Retry');
         var adapter = await state.start();
         // Backends may need a fresh question/variant heap. Its loading time
         // belongs before the calculation/Stop clock, just like initial start.
@@ -94,7 +97,7 @@
         var linesCheck = job.payload.type === 'validate' && !!job.card.querySelector('.stack-equiv');
         var limit = new Promise(function (_, reject) {
           ceiling = setTimeout(function () {
-            state.restart('Calculation ceiling').catch(function () {});
+            restarting = state.restart('Calculation ceiling').catch(function () {});
             reject({kind: 'runtime', code: 'stack-timeout', message: t(job.card, 'calculationTimeout'), restarted: true, tooLarge: linesCheck});
           }, linesCheck ? 30000 : Math.max(120000, ms * 6));
         });
@@ -117,6 +120,7 @@
         job.reject(error);
       } finally {
         clearTimeout(slowTimer); clearTimeout(ceiling); if (cancelSlow) cancelSlow();
+        if (restarting) await restarting;
       }
     }
     state.active = false;
@@ -1068,8 +1072,18 @@
   function resetAnswer(item) {
     if (item.dataset.choice) setAnswer(item, ''); else item.value = item.defaultValue;
   }
-  // The names that group radio buttons are one per card and input: two cards of a page may both have an input ans1.
+  var choiceLabels = new WeakMap();
   function groupChoices(card) {
+    // Keep the original maths for copying. MathJax replaces the TeX in a
+    // radio button or checkbox label with glyphs when it typesets the card.
+    card.querySelectorAll('.stack-choice input').forEach(function (input) {
+      var label = input.closest('label').cloneNode(true);
+      label.querySelectorAll('sup, sub').forEach(function (part) {
+        part.replaceWith((part.localName === 'sup' ? '^' : '_') + '{' + part.textContent + '}');
+      });
+      choiceLabels.set(input, label.textContent.trim());
+    });
+    // Two cards on a page may both have a radio group called ans1.
     card.querySelectorAll('.stack-choice[data-choice="radio"]').forEach(function (group) {
       group.querySelectorAll('input[type="radio"]').forEach(function (button) { button.name = card.dataset.stackId + '-' + group.dataset.name; });
     });
@@ -1370,7 +1384,9 @@
         var renderer = MatrixInput.create({
           idPrefix: card.dataset.stackId + '-matrix-' + index,
           zeroDimensions: 'reject', maxEntries: 64,
-          labels: Object.fromEntries(['matrixRows','matrixColumns','matrixAddRow','matrixRemoveRow','matrixAddColumn','matrixRemoveColumn','matrixSizeControls','emptyMatrix'].map(function (key) { return [key, t(card, key)]; })),
+          // The texts of the matrix editor: the size controls, the cell name and the status texts. A message with
+          // arguments (matrixCell, matrixCellStatus) is passed as the catalogue's function, which the editor calls.
+          labels: matrixLabels(card),
           onChange: function () { invalidate(); if (storeHandle && !restoring) storeHandle.changed(); }
         });
         // The specification is data of the place; a place that does not hold a readable one (the clean-up drops the places that are not the build's, so this
@@ -1471,7 +1487,7 @@
             responses: names.map(function (name) {
               return { id: name, label: name, value: answers[name], format: 'text' };
             }),
-            materials: F.contextMaterials(config.context || {}),
+            materials: F.contextMaterials(config.context || {}, card),
             evidence: checkedEvidence && checkedEvidence.identity === identity ? checkedEvidence.summary : [],
             feedback: { language: config.language || config.uiLanguage || document.documentElement.lang || 'en' }
           };
@@ -1488,10 +1504,13 @@
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (item) {
         var editor = matrixEditors.get(item) || parsonsEditors.get(item), argued = equivEditors.get(item);
         // A syntax hint with syntaxattribute 0 is the box's initial text.
-        if (argued) {
+        if (argued || editor) {
           var kept = restoring; restoring = true;
-          try { argued.write(''); argued.setValidation({seq: argued.seq, state: 'blank', lines: [], messages: []}); } finally { restoring = kept; }
-        } else if (editor) editor.reset(); else resetAnswer(item);
+          try {
+            if (argued) argued.write('', {silent: true});
+            else editor.reset();
+          } finally { restoring = kept; }
+        } else resetAnswer(item);
         item.removeAttribute('aria-invalid');
       });
       var output = card.querySelector('.stack-result');
@@ -1537,11 +1556,30 @@
     card.addEventListener('input', answerChanged);
     // A group of radio buttons or checkboxes reports a change on the element inside the group.
     card.addEventListener('change', function (event) { if (event.target.closest('.stack-choice[data-name]') && !event.target.matches('select')) answerChanged(event); });
-    card.addEventListener('reset', function () { clear(); });
-    async function act(type, button) {
+    function resetAnswers() {
+      clear();
+      if (storeHandle) { storeHandle.changed(); storeHandle.flush(); }
+    }
+    card.addEventListener('reset', resetAnswers);
+    // The number of actions that are running. A key pressed while one runs is ignored (see keyAction), so a quick second press never starts a
+    // second action over the first or replaces the grade with a validation. A click is not ignored: a newer click supersedes an older one.
+    var running = 0;
+    async function act(type, button, retrying) {
+      running++;
+      try { await runAction(type, button, retrying); } finally { running--; }
+    }
+    async function runAction(type, button, retrying) {
       var resultBox = card.querySelector('.stack-result');
       // A graph's last change must be in its input before the answers are read.
-      if (window.CTMStackBoards && card.querySelector('.stack-jsxgraph')) await window.CTMStackBoards.flush(card);
+      if (card.querySelector('.stack-jsxgraph')) {
+        var synced = false;
+        try { synced = window.CTMStackBoards && await window.CTMStackBoards.flush(card); }
+        catch (error) { /* report a failed synchronization, never grade stale values */ }
+        if (!synced) {
+          message(resultBox, t(card, 'errorCheck', {reason: 'The interactive graph is not ready. Wait for it to load and try again.'}), 'error');
+          return;
+        }
+      }
       if (type === 'grade') {
         checkedEvidence = null;
         if (feedbackHandle) feedbackHandle.reset('run');
@@ -1565,7 +1603,7 @@
           button.addEventListener('click', function () { button.disabled = true; stop(); });
           card.querySelector('.stack-actions').appendChild(button);
           return function () { button.remove(); };
-        });
+        }, retrying);
         if (result && result.superseded) return;
         if (generation !== version || JSON.stringify(readAnswers()) !== snapshot) return;
         if (native(card) && result.inputs && type !== 'tests') {
@@ -1614,7 +1652,7 @@
               var retry = node('button', 'stack-retry', t(card, 'retryButton')); retry.type = 'button';
               retry.addEventListener('click', async function () {
                 retry.disabled = true;
-                try { await backendFor(card).restart('Retry'); await act(type, button); }
+                try { await act(type, button, true); }
                 catch (reason) { message(resultBox, t(card, 'errorCheck', {reason: reason.message || String(reason)}), 'error'); }
               }); resultBox.appendChild(retry);
             }
@@ -1628,9 +1666,6 @@
     (function warming() {
       var state = backendFor(card);
       if (state.descriptor.warm !== true) return;
-      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
-      // Not at once: a page left within seconds should not start a 45 MB download.
-      setTimeout(function () { idle(function () { state.prefetch(); }, {timeout: 4000}); }, 5000);
       var warmNow = function (reason) {
         var value = variantAt();
         if (value && value.plan) state.warm({type: 'warm', reason: reason, question: payload.backend.question, variant: value.plan, answers: {}});
@@ -1652,7 +1687,7 @@
     if (actions) {
       var reset = node('button', 'stack-reset', t(card, 'resetButton'));
       reset.type = 'button';
-      reset.addEventListener('click', function () { clear(); if (storeHandle) storeHandle.flush(); });
+      reset.addEventListener('click', resetAnswers);
       actions.appendChild(reset);
     }
     function identity() { var value = variantAt(); return value.proposal ? null : {n: value.n, id: value.id, hash: value.hash}; }
@@ -1679,11 +1714,41 @@
       if (parsonsEditors.size) result.parsons = {};
       card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
         var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
-        if (argued) result.answers[input.dataset.name] = argued.read().text;
+        if (argued) result.answers[input.dataset.name] = argued.read().rows.join('\n');
         else if (arranged) result.parsons[input.dataset.name] = arranged.read().json;
         else if (editor) result.matrices[input.dataset.name] = editor.read(); else result.answers[input.dataset.name] = answerOf(input);
       });
       return result;
+    }
+    // Read live answers even when the learner has turned saving off. The
+    // checker trims lines and replaces incomplete matrix entries, so its
+    // representation would lose work in progress.
+    function exportItem() {
+      var inputs = storedInputs(), parts = [];
+      card.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
+        var name = input.dataset.name, value = inputs.answers[name];
+        if (matrixEditors.has(input)) {
+          var matrix = inputs.matrices[name], rows = [];
+          for (var r = 0; r < matrix.rows; r++) {
+            rows.push('[' + matrix.raw.slice(r * matrix.cols, (r + 1) * matrix.cols).join(', ') + ']');
+          }
+          value = '[' + rows.join(', ') + ']';
+        } else if (parsonsEditors.has(input)) {
+          var editor = parsonsEditors.get(input);
+          value = editor.answerText ? editor.answerText() : inputs.parsons[name];
+        } else if (input.dataset.choice && value) {
+          value = Array.from(input.querySelectorAll('option:checked, input:checked')).map(function (choice) {
+            return choiceLabels.get(choice) || choice.textContent.trim() || choice.value;
+          }).join('\n');
+        }
+        parts.push({kind: 'answer', label: input.getAttribute('aria-label') || name, text: value});
+      });
+      return {title: card.dataset.ctmId || card.dataset.stackId, parts: parts};
+    }
+    function forgetSaved() {
+      var old = card.querySelector('.stack-withdrawn');
+      if (old) old.remove();
+      if (nextVariant && payload.variants.length < 2) nextVariant.hidden = nextVariant.disabled = true;
     }
     accessibility(); mountMatrices(); mountParsons(); mountEquiv();
     if (!catalogReview && !informationItem && window.CTMStore && card.dataset.ctmSource) {
@@ -1705,7 +1770,7 @@
               var editor = matrixEditors.get(input), arranged = parsonsEditors.get(input), argued = equivEditors.get(input);
               if (argued) {
                 var text = (value.answers || {})[input.dataset.name];
-                if (typeof text === 'string') { try { argued.write(text); } catch (error) { console.warn('CTM STACK equivalence reasoning input:', error); } }
+                if (typeof text === 'string') { try { argued.write(text, {silent: true}); } catch (error) { console.warn('CTM STACK equivalence reasoning input:', error); } }
               } else if (arranged) {
                 // A saved arrangement that the editor does not accept (the question changed) leaves the editor as it is.
                 var saved = value.parsons && value.parsons[input.dataset.name];
@@ -1715,7 +1780,7 @@
             }); invalidate();
             card.dispatchEvent(new CustomEvent('ctm-stack:answers-replaced', {detail: {reason: 'restore'}}));
           } finally { restoring = false; }
-        }, clear: clear});
+        }, clear: clear, forget: forgetSaved, exportItem: exportItem});
     }
     if (!catalogReview && window.CTMVariants && window.CTMStore && typeof window.CTMStore.seed==='function') {
       chooser=window.CTMVariants.create({label:card.dataset.ctmId || payload.id,variants:payload.variants,allowProposals:true,
@@ -1732,19 +1797,45 @@
     } else if(storeHandle && chooser && storeHandle.choice) storeHandle.choice(chooser.state());
     var nextVariant=card.querySelector('.stack-new-variant');
     if(nextVariant){
+      if(actions)actions.appendChild(nextVariant);
+      nextVariant.classList.add('ctm-version-switch');
       nextVariant.disabled=payload.variants.length<2 && !(restored && ['changed','withdrawn'].includes(restored.state));
+      nextVariant.hidden=nextVariant.disabled || catalogReview;
       nextVariant.addEventListener('click',function(){
         if(hasAnswers() && !window.confirm(t(card,'confirmNewVariant')))return;
         if(storeHandle)storeHandle.flush();
         chooser.next();selectedIndex=payload.variants.indexOf(chooser.current());renderVariant();
-        var old=card.querySelector('.stack-withdrawn');if(old)old.remove();
+        forgetSaved();
         if(storeHandle && storeHandle.choice)storeHandle.choice(chooser.state());
         var prompt=card.querySelector('.stack-prompt');prompt.tabIndex=-1;prompt.focus();
       });
     }
+    // The keys that check. One guard for both: no action while an input method is composing (isComposing or keyCode 229) and none with Alt.
+    function checkKey(event) {
+      return event.key === 'Enter' && !event.altKey && !event.isComposing && event.keyCode !== 229 && !!event.target.closest && !!event.target.closest('.stack-answer');
+    }
+    function keyAction() { if (running > 0) return; if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate); }
+    // Enter checks from a one-line input only (a text area, a choice, an equivalence reasoning line and a drag-and-drop item keep Enter for themselves).
     card.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' || event.shiftKey || !event.target.closest('.stack-answer') || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.localName === 'textarea') return;
-      event.preventDefault(); if (check && !check.disabled) act('grade', check); else if (validate && !validate.disabled) act('validate', validate);
+      if (!checkKey(event) || event.shiftKey || event.ctrlKey || event.metaKey || event.target.closest('.stack-choice') || event.target.closest('.stack-equiv') || event.target.closest('.stack-parsons') || event.target.localName === 'textarea') return;
+      event.preventDefault(); keyAction();
+    });
+    // Ctrl+Enter (Cmd+Enter on a Mac) does what Enter does from every answer input, a text area, a choice, an equivalence reasoning line and a
+    // drag-and-drop item included (Enter itself keeps its meaning there: a new line, choosing, picking up). It is taken before the input sees the key,
+    // so one press is one action.
+    card.addEventListener('keydown', function (event) {
+      if (!checkKey(event) || !(event.ctrlKey || event.metaKey) || event.target.closest('button, a, summary')) return;
+      event.preventDefault(); event.stopPropagation();
+      keyAction();
+    }, true);
+    // The inputs say so, from their first focus (equivalence reasoning lines are made later).
+    card.addEventListener('focusin', function (event) {
+      var target = event.target;
+      if (!target || !target.closest || !target.closest('.stack-answer') || target.hasAttribute('aria-keyshortcuts')) return;
+      var item = target.closest('.ctm-parsons-item') ? target : null;
+      if (!item && !target.matches('input, textarea, select')) return;
+      var plain = !item && target.localName === 'input' && !/^(radio|checkbox)$/.test(target.type) && !target.closest('.stack-choice') && !target.closest('.stack-equiv');
+      target.setAttribute('aria-keyshortcuts', plain ? 'Enter Control+Enter Meta+Enter' : 'Control+Enter Meta+Enter');
     });
     // The build wrote the toolbar and the buttons hidden, and the buttons disabled (a page whose script does not run has nothing to press): the card is set up.
     if (validate) validate.disabled = false;
