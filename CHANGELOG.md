@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- XML tests can shuffle a question variable or reorder the terms of its sum. Each test restores the random state before the next one.
+
 - A response with only formative feedback shows the feedback without saving an incorrect result. Notes cannot earn marks. The compiler explains when an unsupported plus/minus operator is used in a text area.
 - Calculated algebraic test inputs keep single factors readable. A failed internal substitution that STACK explicitly discards no longer prevents grading. Invalid student expressions still receive a diagnostic.
 

@@ -346,6 +346,14 @@ stopped at and parsing goes on (`utils.php:231-260`). A computed question-test i
 `stack_dispvalue` under `simp:false` and `fpprintprec:12` (`questiontest.php:215-290`), so `17.50`
 reaches the input as `17.5`; write `RAW:17.50` to send the text unchanged.
 
+An XML question test can use `random_permutation(L)` to shuffle a list or
+`apply("+",random_permutation(args(S)))` to reorder the terms of a sum.
+Define `L` and `S` in the question variables. Each test case starts its
+permutations from the random state left by the question's draws. Inputs in
+one case share that state, so adding another case leaves their order unchanged.
+These two forms are for generating XML test answers. Learners enter the
+resulting list or sum. Use `RAW:` to test the literal text instead.
+
 Teacher code (question variables, feedback variables, node expressions, CASText expressions and question tests) is read by
 `_extensions/ctm-stack/native/teacher-code.mjs` with the pinned upstream grammar and written as the Maxima text of the native
 program; the compiler never evaluates author mathematics in JavaScript. It is no longer a transpiler of a subset: the text

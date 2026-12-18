@@ -348,6 +348,27 @@ def test_a_computed_test_input_is_written_as_stack_writes_it(tmp_path):
     assert result['passed'], result
 
 
+def test_xml_permutations_start_at_the_same_point_after_the_question_draws(tmp_path):
+    # Each compute_response in questiontest.php has a new session under the same seed.
+    def case(index,a='L',b='S'):
+        return ('<qtest><testcase>%s</testcase><testinput><name>a</name><value>%s</value></testinput>'
+            '<testinput><name>b</name><value>%s</value></testinput>'%(index,a,b)+''.join(
+            '<expected><name>%s</name><expectedscore>1</expectedscore><expectedpenalty>0</expectedpenalty>'
+            '<expectedanswernote>%s-T</expectedanswernote></expected>'%(p,p) for p in ('pa','pb'))+'</qtest>')
+    tests=case(1)+case(2,a='random_permutation(L)')+case(3,b='apply("+",random_permutation(args(S)))')+case(4)
+    xml=make([input_xml('a','L'),input_xml('b','S')],
+        [prt_xml('pa','setify(a)','setify(L)'),prt_xml('pb','b','S')],
+        variables='d:rand(15);n1:rand(10);n2:rand(8);n3:rand(6);L:[11,22,33];S:x+y+z;',qtests=tests)
+    seed,=run(tmp_path,xml,[{'op':'seed'}])['results']
+    assert 'error' not in seed,seed
+    assert seed['tests']['qtests']['passed']
+    before,shuffled_list,shuffled_sum,after=seed['plan']['testInputs']
+    assert before==after and before['a']=='[11,22,33]'
+    assert shuffled_list==dict(before,a='[22,33,11]')
+    terms=before['b'].split('+')
+    assert shuffled_sum==dict(before,b='+'.join(terms[1:]+terms[:1]))
+
+
 def test_prt_xml_keeps_the_empty_options_element_that_other_tests_fill_in():
     # tests/native_card_php_parity.py fills the options of a node by replacing this exact element
     assert '<testoptions/>' in prt_xml('a', 'b', 'c')

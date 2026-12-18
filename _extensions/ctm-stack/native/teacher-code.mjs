@@ -610,7 +610,8 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
       }
       if(head.kind!=='MPIdentifier') fail(where,'dynamic function calls require a separate capability');
       const target=aliases[head.value]||head.value;
-      if(!random&&/^(rand|random|multiselqn)/.test(target)) fail(where,'unsupported native author call '+target);
+      if(!random&&/^(rand|random|multiselqn)/.test(target)&&n!==options.xmlPermutation)
+        fail(where,'unsupported native author call '+target);
       const refusal=functions.has(target)?'':callRefusal(target);
       if(refusal)fail(where,'unsupported native author call '+target+': '+refusal);
       // An input holds the learner's text; calling it would apply learner text as a function.
@@ -746,12 +747,26 @@ export function createTeacherCode({texCheck=()=>null,includes={}}={}){
     return {text:render(node),read,calls,written,defined};
   }
 
+  // Only this exact call in an XML test may shuffle a question variable or the terms of a sum.
+  // All arguments and the outer apply still go through the usual call and callback checks.
+  function xmlTestPermutation(expr,names){
+    const call=(node,name,count)=>node.kind==='MPFunctionCall'&&node.name.kind==='MPIdentifier'&&node.name.value===name&&node.args.length===count;
+    const sum=call(expr,'apply',2)&&expr.args[0].kind==='MPString'&&expr.args[0].value==='+';
+    const permutation=sum?expr.args[1]:expr;
+    if(!call(permutation,'random_permutation',1))return null;
+    const value=permutation.args[0];
+    if(sum&&!call(value,'args',1))return null;
+    const ref=sum?value.args[0]:value;
+    return ref.kind==='MPIdentifier'&&names.includes(ref.value)&&!state.inputs.has(ref.value)?permutation:null;
+  }
+
   // One author expression (answer-test arguments, input teachers, CASText blocks, options): no assignments or
   // definitions of its own.
-  function operand(source,where,random=false,logicnoun=false){
+  function operand(source,where,random=false,logicnoun=false,xmlVariables=null){
     const root=parse(source,where),items=root.items.filter(i=>i.kind!=='MPComment');
     if(items.length!==1||items[0].kind!=='MPStatement'||items[0].flags.length)fail(where,'expected one author expression without evaluation flags');
-    const found=analyse(items[0].expression,source,where,random,{noDefinitions:true,logicnoun});
+    const expr=items[0].expression,xmlPermutation=xmlVariables&&xmlTestPermutation(expr,xmlVariables);
+    const found=analyse(expr,source,where,random,{noDefinitions:true,logicnoun,xmlPermutation});
     if(found.written.size||found.defined.size)fail(where,'nested writes or function definitions require a separate capability');
     return found;
   }

@@ -482,14 +482,23 @@ export function compileIR(question,{includes={},language='en'}={}){
     if(input.type==='matrix')fail('input/'+input.name+'/syntaxhint','a syntax hint on a matrix input is not supported (STACK fills the cells with it)');
     texts['hint:'+input.name]=casttext(input.syntaxhint,'input/'+input.name+'/syntaxhint');
   }
-  const testInputs='['+question.qtests.map(test=>map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
-    if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
-    if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
-    // STACK evaluates a computed test input with simp:false and prints it with its own
-    // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
-    let text;try{text=operand(value,'question test',false,true).text;}catch(error){return [key,quote(value)];}
-    return [key,dispvalue(text,question.inputs.some(input=>input.name===key&&input.type==='algebraic'))];
-  })))).join(',')+']';
+  const testInputs='['+question.qtests.map(test=>{
+    let permuted=false;
+    const row=map(Object.fromEntries(Object.entries(test.inputs).map(([key,value])=>{
+      if(value.startsWith('CT:'))fail('question test','CASText input needs a separate capability');
+      if(value.startsWith('RAW:'))return [key,quote(value.slice(4))];
+      // STACK evaluates a computed test input with simp:false and prints it with its own
+      // stack_dispvalue (questiontest.php:215-290, _CS2dv); a literal 17.50 therefore reaches the input as 17.5.
+      let parsed;
+      try{parsed=operand(value,'question test',false,true,variables.names);}catch(error){return [key,quote(value)];}
+      if(parsed.calls.has('random_permutation'))permuted=true;
+      return [key,dispvalue(parsed.text,question.inputs.some(input=>input.name===key&&input.type==='algebraic'))];
+    })));
+    // questiontest.php::compute_response starts a seeded session for each case. Keep the draws
+    // made by the question variables, then restore that state after all inputs in this case.
+    return permuted?scope(['ctm_test_state:make_random_state(false)','ctm_test_result'],
+      ['ctm_test_result:'+row,'set_random_state(ctm_test_state)','ctm_test_result']):row;
+  }).join(',')+']';
   const authoredInputs='['+(question.native_test_inputs||[]).map(row=>map(Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if(Object.hasOwn(value,'raw'))return [key,quote(value.raw)];
     const source=operand(value.expression,'authored test',false,true).text;
