@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import options_drift as drift  # noqa: E402
 
 EXTENSION = ROOT / '_extensions' / 'ctm-stack'
-LUA = ['_extensions/ctm-stack/ctm-stack.lua']
+LUA = ['_extensions/ctm-stack/ctm-stack.lua', '_extensions/ctm-stack/native/runtime-assets.lua']
 PYTHON = ['_extensions/ctm-stack/*.py']
 KEY = r'''["'](?P<key>[a-z][a-z-]*)["']'''
 
