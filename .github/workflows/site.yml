@@ -238,7 +238,11 @@ jobs:
           test "${PIPESTATUS[0]}" = 0 || exit 1
           if grep -q SKIPPED "$RUNNER_TEMP/equiv-browser.txt"; then echo "::error::an equivalence reasoning browser test was skipped"; exit 1; fi
 
-  publish:
+  # The tested site and the compliance report go to GitHub Pages together, with
+  # the Actions deploy in the github-pages environment (its deployment branches
+  # are set to main only). This job alone can write Pages. It has no checkout and
+  # no repository token.
+  deploy:
     name: Publish tested site and compliance report together
     needs: [site, browser, card-php-parity, browser-safety, compliance]
     # Only a push to main publishes. Pull requests and other branches build and test
@@ -249,27 +253,24 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.site.result == 'success' && needs.browser.result == 'success' && needs.card-php-parity.result == 'success' && needs.browser-safety.result == 'success' && needs.compliance.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
       group: ctm-stack-pages
       cancel-in-progress: false
     steps:
-      - name: Check main head under publication lock
+      # A run for an older commit of main must not deploy over a newer one. The head of
+      # main is read without a token.
+      - name: Check that this commit is still the head of main
         id: head
-        uses: actions/github-script@v7
-        with:
-          script: |
-            // A push run publishes the commit it was started for, and only while it is still
-            // the head of main.
-            const {data} = await github.rest.git.getRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: 'heads/main'
-            });
-            const current = context.ref === 'refs/heads/main' && data.object.sha === context.sha;
-            core.info(current ? `Publishing current commit ${context.sha}` :
-              `Skipping stale commit ${context.sha}; main is now ${data.object.sha}`);
-            core.setOutput('current', String(current));
+        run: |
+          head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1)
+          test -n "$head" || { echo "::error::could not read the head of main"; exit 1; }
+          if [ "$head" = "$GITHUB_SHA" ]; then echo current=true >> "$GITHUB_OUTPUT"; echo "Deploying $GITHUB_SHA"
+          else echo current=false >> "$GITHUB_OUTPUT"; echo "Not deploying $GITHUB_SHA: main is now $head"; fi
       - name: Download tested site
         if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@v4
@@ -282,16 +283,20 @@ jobs:
         with:
           name: native-compliance-html
           path: ./publish-site/compliance
-      # The whole site is written at the root and everything else on the branch is
-      # replaced (no keep_files), so the branch holds exactly the last tested main.
-      - name: Publish the site
+      # The artifact name carries the attempt, so a re-run of the workflow does not meet the
+      # artifact of the first attempt.
+      - name: Pages artifact (the whole site)
         if: steps.head.outputs.current == 'true'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: actions/upload-pages-artifact@v5
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./publish-site
-          publish_branch: gh-pages
-          destination_dir: .
+          name: github-pages-${{ github.run_attempt }}
+          path: ./publish-site
+      - name: Deploy to GitHub Pages
+        if: steps.head.outputs.current == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Measure what GitHub Pages sends for the native runtime
         if: steps.head.outputs.current == 'true'
         continue-on-error: true

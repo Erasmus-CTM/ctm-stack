@@ -88,7 +88,7 @@ In the 7 files sampled below, GitHub Pages compressed every one with gzip, inclu
 | `stack/stack/maxima/stackstrings.mac` | `application/octet-stream` | | 6,214 |
 
 These measurements are from an earlier build. The actual download for a new build depends on which files GitHub Pages compresses.
-The site publishes the whole runtime to the `gh-pages` branch, and only from `main`.
+The site publishes the whole runtime to GitHub Pages only from `main`.
 After the cache time expires, the browser may ask the server whether files have changed.
 
 ### Tests

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The site is deployed with the GitHub Pages Actions deploy, not by pushing to `gh-pages`.** A deploy job, the only one that can write Pages (`pages: write`, `id-token: write`), uploads the tested site and the compliance report together as the Pages artifact and runs `actions/deploy-pages` in the `github-pages` environment, only for a push to `main`. Nothing is pushed to a `gh-pages` branch any more. The repository settings for this are: Pages, Source: GitHub Actions; Environments, github-pages, deployment branches: main only. Test: `tests/test_ci_follow_main.py`.
+
+
 - Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.
 
 - **Export my answers** includes STACK responses, including unfinished calculations, matrices and placed steps.
