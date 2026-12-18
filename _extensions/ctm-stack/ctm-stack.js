@@ -1487,7 +1487,7 @@
             responses: names.map(function (name) {
               return { id: name, label: name, value: answers[name], format: 'text' };
             }),
-            materials: F.contextMaterials(config.context || {}),
+            materials: F.contextMaterials(config.context || {}, card),
             evidence: checkedEvidence && checkedEvidence.identity === identity ? checkedEvidence.summary : [],
             feedback: { language: config.language || config.uiLanguage || document.documentElement.lang || 'en' }
           };

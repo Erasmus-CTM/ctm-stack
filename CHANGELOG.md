@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.
+
 - **Export my answers** includes STACK responses, including unfinished calculations, matrices and placed steps.
 
 - **A page downloads Maxima once for STACK and equivalence reasoning.** A STACK card starts preparing when it stays in view or receives focus. A page with only equivalence reasoning exercises waits for the first check. Separate workers reuse the files even when the browser cache is too small. Online courses can use the same `stack: runtime-url` for both.
