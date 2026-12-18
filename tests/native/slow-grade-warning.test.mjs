@@ -15,7 +15,7 @@ function compiler(takes,q=question()) {
   c.session={start:async()=>{},evaluate:async()=>{clock.t+=takes(c.phase);return 'done';}};
   c.engine={
     // the calls outside grading (the variables of the question, the check against the teacher's answer) go through the same wrapper
-    prepare:async()=>{await c.timed('p');return {teachers:{ans1:{source:'x'}},testInputs:[]};},
+    prepare:async()=>{await c.timed('p');return {env:{},teachers:{ans1:{source:'x'}},testInputs:[]};},
     tests:async()=>{await c.timed('t');return {passed:true,results:[]};},
     // the teacher's answer scores 1, the probes 0
     grade:async(_q,_p,answers)=>{await c.timed('g');return {status:'graded',score:answers.ans1==='x'?1:0,prts:{prt1:{score:answers.ans1==='x'?1:0}}};},
