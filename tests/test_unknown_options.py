@@ -7,6 +7,7 @@ about a card's options itself; ctm-libs warns about the keys of the `stack:` sec
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -25,6 +26,36 @@ STOPPED = "strict: true stops the render"
 
 def log(result) -> str:
     return result.stdout + result.stderr
+
+
+OPTIONS = ROOT / "_extensions/ctm-stack/options.yml"
+
+
+def option_names(tmp_path: Path, body: str) -> str:
+    """Runs `body` with `m`, option-names.lua, and `text`, options.yml, in Quarto's own Lua; returns what it prints."""
+    script = tmp_path / "option-names-check.lua"
+    script.write_text("local m = dofile(" + json.dumps(str(ROOT / "_extensions/ctm-stack/option-names.lua")) + ")\n"
+                      "local f = assert(io.open(" + json.dumps(str(OPTIONS)) + ")); local text = f:read('*a'); f:close()\n" + body)
+    done = subprocess.run([os.environ.get("QUARTO", "quarto"), "pandoc", "lua", str(script)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def test_option_names_reads_the_cell_and_settings_keys_of_options_yml(tmp_path):
+    listed = yaml.safe_load(OPTIONS.read_text())["options"]
+    cell = sorted({option["key"] for option in listed if option["where"] == "cell"})
+    settings = sorted({option["key"] for option in listed if option["where"] == "settings" and option.get("section", "stack") == "stack"})
+    out = option_names(tmp_path, "local keys = {}; for key in pairs(m.cellKeys(text)) do keys[#keys + 1] = key end; table.sort(keys)\n"
+                                 "print(table.concat(keys, ',')); print(table.concat(m.settingsKeys(text, 'stack'), ','))")
+    assert out.split("\n") == [",".join(cell), ",".join(settings)]
+
+
+def test_option_names_suggests_a_near_option_and_names_the_unknown_ones_in_order(tmp_path):
+    out = option_names(tmp_path, "for _, o in ipairs(m.unknown({label = 'x', feedbak = 'false', colour = 'red', varaints = '3', fil = 'q.xml'}, text)) do\n"
+                                 "  print(o.name .. '=' .. tostring(o.suggestion)) end")
+    assert out.split("\n") == ["colour=nil", "feedbak=feedback", "fil=file", "varaints=variants"]
+    # An unreadable list names nothing rather than every option.
+    assert option_names(tmp_path, "print(#m.unknown({feedbak = 'false'}, ''))") == "0"
 
 
 @pytest.fixture(scope="module")
