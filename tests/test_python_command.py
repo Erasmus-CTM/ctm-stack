@@ -89,8 +89,13 @@ def test_a_python_that_ran_and_stopped_is_read_from_the_text_of_the_error(tmp_pa
         "print(tostring(m.looksLikeSetup('Error running C:\\\\Program Files (x86)\\\\Python\\\\python.exe (error code 1): ModuleNotFoundError: yaml')))",
         "print(tostring(m.looksLikeSetup('Error running python (error code 1): <no output>')))",
         "print(tostring(m.looksLikeSetup('Error running python3 (error code 1): ctm-stack variants: the question \"Q\" was not found in q.xml')))",
-        "print(tostring(m.looksLikeSetup('Error running python3 (error code 2): The label \"t\" is used by more than one question')))"]))
-    assert out.split("\n") == ["true", "true", "true", "false", "false"]
+        "print(tostring(m.looksLikeSetup('Error running python3 (error code 2): The label \"t\" is used by more than one question')))",
+        # ctm_checkers comes with CTM Assessment, not from pip; a negative code is a program that the system stopped (here with nothing printed).
+        "print(tostring(m.looksLikeSetup(\"Error running python3 (error code 1): ctm-stack variants: No module named 'ctm_checkers'\")))",
+        "print(tostring(m.looksLikeSetup('Error running python3 (error code -9): <no output>')))",
+        "print(tostring(m.looksLikeSetup({error_code = -9, output = ''})))",
+        "print(tostring(m.looksLikeSetup(\"Error running python3 (error code 1): ModuleNotFoundError: No module named 'sympy.core'\")))"]))
+    assert out.split("\n") == ["true", "true", "true", "false", "false", "false", "false", "false", "true"]
 
 
 def test_the_error_of_a_run_inside_a_changed_environment_is_text(tmp_path):

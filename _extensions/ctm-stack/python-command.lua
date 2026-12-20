@@ -39,14 +39,23 @@ end
 -- `failure` is what pcall returned. A program that ran and stopped: a table with .output, or, inside pandoc.system.with_environment (where
 -- ctm-stack.lua runs Python), an error whose text is "Error running <program> (error code <n>): <what it printed>" ("<no output>" when it
 -- printed nothing). A program that did not start: the text of the error.
+-- Only the packages that the advice installs count (and mpmath, which SymPy needs): a missing ctm_checkers is a fault of the CTM Assessment
+-- installation, which `pip install` does not mend. A negative error code is a program that the system stopped, not a missing Python.
+local PACKAGES = {sympy = true, yaml = true, mpmath = true}
 local function missingPackage(output)
-  return output == '' or output:find('No module named', 1, true) ~= nil or output:find('ModuleNotFoundError', 1, true) ~= nil
+  if output == '' then return true end
+  local name = output:match("No module named '([%w_]+)") or output:match('ModuleNotFoundError:%s*([%w_]+)')
+  return name ~= nil and PACKAGES[name] == true
 end
 function M.looksLikeSetup(failure)
-  if type(failure) == 'table' then return missingPackage(failure.output or '') end
+  if type(failure) == 'table' then
+    if (tonumber(failure.error_code) or 0) < 0 then return false end
+    return missingPackage(failure.output or '')
+  end
   local message = tostring(failure)
-  local output = message:match('^Error running .- %(error code %-?%d+%): (.*)$')
+  local code, output = message:match('^Error running .- %(error code (%-?%d+)%): (.*)$')
   if output then
+    if tonumber(code) < 0 then return false end
     output = output:gsub('%s+$', '')
     return missingPackage(output == '<no output>' and '' or output)
   end
