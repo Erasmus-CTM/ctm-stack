@@ -122,7 +122,7 @@ MUTANTS = {
     'tex-of-the-learner-is-typeset': ("if (bad && TEXISH.test(String(line.raw))) out.plain = true;", ""),
     'tex-of-the-learner-only-with-a-dollar': ("const TEXISH = /[\\\\$]/;", "const TEXISH = /[$]/;"),
     'plain-messages-never': ("plainMessages: lines.some(line => line.plain === true)};", "plainMessages: false};"),
-    # --- the second review: the form of the last line (the plus/minus, the inequalities), the lines that count, a text that a function makes, the model answer
+    # --- the form of the last line (the plus/minus, the inequalities), the lines that count, a text that a function makes, the model answer
     'form-plus-minus-not-written-out': ("',pm_replace(if safe_op(ctm_w)=\"stackeq\" then first(args(ctm_w)) else ctm_w),bottomup))'", "',(if safe_op(ctm_w)=\"stackeq\" then first(args(ctm_w)) else ctm_w),bottomup))'"),
     'form-unary-plus-kept': ("and safe_op(ctm_v)=\"+\" then first(args(ctm_v))", "and safe_op(ctm_v)=\"+\" then ctm_v"),
     'form-inequalities-not-turned': ("(safe_op(ctm_v)=\"<\" or safe_op(ctm_v)=\"<=\")", "false"),

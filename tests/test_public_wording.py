@@ -1,4 +1,4 @@
-"""Public text about the runtime and about variable names (audit 2026-12-12, F08 and F10)."""
+"""Public text about the runtime (where Maxima and ECL come from) and about the names of question variables."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

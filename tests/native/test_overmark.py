@@ -206,7 +206,7 @@ def test_accept_overmark_does_not_turn_an_as_authored_question_into_anything_els
     assert [o['reason'] for o in record['tests']['overmark']['asAuthored']] == ['self-comparison'] * 2, record['tests'].get('overmark')
 
 
-# ---- the shapes of the F05 sample: the question gives the marks as it is written ----
+# ---- the shapes of the measured sample: the question gives the marks as it is written ----
 
 def node(name, test, sans, tans, true, false):
     """One node; true and false are (mode, score, next node or -1)."""

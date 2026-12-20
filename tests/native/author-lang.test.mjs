@@ -1,4 +1,4 @@
-// The language of the [[lang]] blocks (stack_multilang::languages_used and pick_lang, audit 2026-12-12 F14): no runtime needed.
+// The language of the [[lang]] blocks, as STACK's stack_multilang::languages_used and pick_lang choose it: no runtime needed.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {languagesUsed, pickLanguage} from '../../_extensions/ctm-stack/native/author-compiler.mjs';

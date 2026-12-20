@@ -10,7 +10,7 @@ page is noted once at build time. Each backend generates its own variants:
 SymPy seeds use Python's RNG and do not reproduce Moodle's deployed seeds.
 
 The [native authoring guide](native-authoring.qmd) describes staging, supported
-features, the Python compiler and the independent/upstream audit.
+features, the Python compiler and its cross-checks against an independent reference and STACK's own compiler.
 
 The version-2 JSON island contains `common` input/qtest/checker data,
 `backend.question` and per-variant `plan` data that the controller treats as

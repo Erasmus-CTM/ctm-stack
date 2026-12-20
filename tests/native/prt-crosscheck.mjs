@@ -20,7 +20,7 @@ try {
     } catch(error) {report.cases.push({id:row.id,matched:false,expected,actual,message:error.message});}
   }
   report.passed=report.cases.every(c=>c.matched);
-  assert.ok(report.passed,'Independent PRT audit found '+report.cases.filter(c=>!c.matched).length+' mismatch(es)');
+  assert.ok(report.passed,'The runtime and the independent reference disagree on '+report.cases.filter(c=>!c.matched).length+' response tree verdict(s)');
 } finally {
   await session.stop();await fs.mkdir(path.dirname(output),{recursive:true});
   await fs.writeFile(output,JSON.stringify(report,null,2)+'\n');

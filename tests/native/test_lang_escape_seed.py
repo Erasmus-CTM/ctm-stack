@@ -1,9 +1,9 @@
-"""Audit 2026-12-12 part 2: F14 (the language of the [[lang]] blocks), F15 ([[escape]] and the refusal of MathJax's writing and defining macros) and F16 (stack_seed).
+"""The language of the [[lang]] blocks, [[escape]] and the refusal of MathJax's writing and defining macros, and stack_seed.
 
-F14. STACK collects the languages that the question text writes in [[lang]] blocks, and picks one for the learner (stack_multilang::pick_lang): the learner's language
+Languages. STACK collects the languages that the question text writes in [[lang]] blocks, and picks one for the learner (stack_multilang::pick_lang): the learner's language
 if the text uses it, otherwise `other`, otherwise the first language used; a text with no [[lang]] block is `en`. The learner's language is the language of the page.
-F15. The build refuses a text that writes \\href, \\style, \\def, ... in a question, inside [[escape]] too (both forms).
-F16. The engine binds stack_seed to the seed of the variant right after stack_randseed. A learner may not write it.
+TeX commands. The build refuses a text that writes \\href, \\style, \\def, ... in a question, inside [[escape]] too (both forms).
+Seed. The engine binds stack_seed to the seed of the variant right after stack_randseed. A learner may not write it.
 Needs the staged runtime (CTM_STACK_NATIVE_PACKAGE) and CTM_CHECKERS_FOLDER, like test_php_parity_engine.py."""
 import os
 from pathlib import Path
@@ -40,9 +40,9 @@ ENGLISH = '[[lang code="en"]]Differentiate.[[/lang]][[lang code="fi"]]Derivoi.[[
 
 
 @pytest.mark.parametrize('language, text, wanted, absent', [
-    ('en', OTHER, 'Differentiate.', 'Derivoi.'),                 # the audit: only fi and other
+    ('en', OTHER, 'Differentiate.', 'Derivoi.'),                 # only fi and other: other
     (None, OTHER, 'Differentiate.', 'Derivoi.'),                 # no language given: en
-    ('en', FIRST, 'Derivoi.', 'Derivera.'),                      # the audit: only fi and sv, the first one
+    ('en', FIRST, 'Derivoi.', 'Derivera.'),                      # only fi and sv: the first one
     ('en', ENGLISH, 'Differentiate.', 'Derivoi.'),               # en is used and the learner's: unchanged
     (None, ENGLISH, 'Differentiate.', 'Derivoi.'),
     ('fi', ENGLISH, 'Derivoi.', 'Differentiate.'),               # the page is in a language that the text uses
@@ -72,7 +72,7 @@ def test_a_question_text_without_lang_blocks_is_english_whatever_the_page_langua
         assert 'Well done.' in feedback and 'Oikein.' not in feedback, (language, feedback)
 
 
-# F15 --------------------------------------------------------------------------------------------------------------------------------------------------------
+# TeX commands inside [[escape]] and across nodes ------------------------------------------------------------------------------------------------------------
 
 def build(tmp_path, text):
     tmp_path.mkdir(parents=True, exist_ok=True)
@@ -171,7 +171,7 @@ def test_a_text_that_can_be_joined_in_too_many_ways_is_still_refused_with_the_sa
     build(tmp_path / 'fewer', r'\(x' + '\\' + ''.join('[[if test="true"]]a[[else]]b[[/if]]' for k in range(8)) + r'\)')
 
 
-# F16 --------------------------------------------------------------------------------------------------------------------------------------------------------
+# stack_seed -------------------------------------------------------------------------------------------------------------------------------------------------
 
 def seed_question():
     xml = make([input_xml('ans1', 'ta')], [prt_xml('p', 'ans1', 'ta')], variables='n:mod(stack_seed,7)+1; ta:n;',

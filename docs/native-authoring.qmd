@@ -1015,7 +1015,7 @@ of STACK's table) takes about 28 to 38 s of Maxima on an idle machine of the siz
   timed out at random on loaded runners at 30 s, which made the run fail by chance. The value stops that and changes no assertion; the report above is what keeps
   the gap to the learner's 30 s in view.
 
-## Compiler and audit
+## Compiler and its cross-checks
 
 The PRT compiler is a clean Python implementation with typed IR and a single
 active-node transition. The emitted program runs in Maxima; Python and
@@ -1025,7 +1025,7 @@ pinned upstream PHP compiler passed the same 120 graphs and 2,572 verdict
 assignments against that reference. This tests routing and score arithmetic,
 not the mathematical correctness of each answer test.
 
-The [adversarial audit](audits/upstream-compiler-2026-10-27.md) provides two
+The [adversarial cross-check against STACK's own compiler](audits/upstream-compiler-2026-10-27.md) provides two
 reproduced upstream rendering defects and one score-precision concern, with
 raw evidence and standalone reproduction. Since the STACK PHP parity work (batch 1) the native engine
 applies the same step as upstream PHP: the PRT's three-decimal score and
@@ -1070,7 +1070,7 @@ Declarative `tests:` answers are evaluated in Maxima, including question
 variables; `raw("literal")` bypasses that evaluation for invalid-input tests.
 Expectations use the common `stack.test-results` verifier, which never resolves
 mathematics. XML and declarative tests must pass before approval. The native
-continuation audit covers 32 mixed-tree verdict cases, sequential Python nodes,
+continuation cross-check covers 32 mixed-tree verdict cases, sequential Python nodes,
 branch skipping and an exact 39-digit state value. Installed browser acceptance
 covers custom/library checkers, Stop, errors, variant changes and matrix axes.
 

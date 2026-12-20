@@ -61,9 +61,9 @@ test('every step valid but a last line that is not the model answer\'s is not fu
   assert.equal((await grade('x^2-1=0\nx=-1 or x=1', {}, MODEL)).passed, true, 'the same last line, written the other way round');
 });
 
-// Trivial arguments (the audit of 2026-12-12, F02): the first line of a correct argument is equivalent to its last, so a check of the last line by
+// Trivial arguments: the first line of a correct argument is equivalent to its last, so a check of the last line by
 // equivalence took the first line written again. The default is the form of the model answer's last line (up to commutativity and associativity), and a line
-// that is the line before it written again is no line of the argument (the second review: `minlines` counts the lines that are new in form).
+// that is the line before it written again is no line of the argument (`minlines` counts the lines that are new in form).
 // [what, answer, model answer, why it has no marks]: 'last' the last line is not the model answer's, 'repeat' the argument has lines that only repeat.
 const TRIVIAL = [
   ['the given first line restated', 'x^2-5*x+6=0\nx^2-5*x+6=0', 'x^2-5*x+6=0\n(x-2)*(x-3)=0\nx=2 or x=3', 'repeat'],
@@ -249,7 +249,7 @@ test('a model answer of one expression asks for neither the first line nor a sec
   assert.deepEqual([commented.status, commented.passed], ['graded', true]);
 });
 
-// ---- the second review of the batch
+// ---- lines that repeat earlier lines, the form of the last line, and texts made by functions
 const QUADRATIC = 'x^2-5*x+6=0\n(x-2)*(x-3)=0\nx=2 or x=3';
 const NINE = 'x^2=9\nx=3 or x=-3';
 
@@ -287,7 +287,7 @@ test('a line cannot be repeated to make an argument as long as minlines asks (mi
 });
 
 test('a line that is an earlier line again (not only the line just before it) does not count either (minlines=3)', async () => {
-  // the review of round 3: A, B, A, B has two lines that count, not four
+  // A, B, A, B has two lines that count, not four
   for (const answer of ['x^2-5*x+6=0\nx=2 or x=3\nx^2-5*x+6=0\nx=2 or x=3', 'x^2-5*x+6=0\nx=2 or x=3\n0=x^2-5*x+6\nx=3 or x=2', 'x^2-5*x+6=0\nx=2 or x=3\nx^2-5*x+6=0']) {
     const graded = await grade(answer, {minlines: 3, final: 'none'}, QUADRATIC);
     assert.deepEqual([graded.passed, graded.score, graded.short, graded.reason, graded.minlines], [false, 0, true, 'repeat', 3], answer);
@@ -372,7 +372,7 @@ test('the plus/minus is the same last line as its alternatives, in both directio
   assert.equal((await grade('2*x=1\nx=0.5', {}, '2*x=1\nx=1/2')).passed, false);
   assert.equal((await grade('2*x=1\nx=0.5', {final: 'equiv'}, '2*x=1\nx=1/2')).passed, true);
   assert.equal((await grade('x^2=2\nx=2^(1/2) or x=-2^(1/2)', {}, 'x^2=2\nx=sqrt(2) or x=-sqrt(2)')).passed, false);
-  // the trivial arguments of the first audit are still not full marks with the written-out form
+  // the trivial arguments above are still not full marks with the written-out form
   for (const [, answer, teacher] of TRIVIAL) assert.equal((await grade(answer, {}, teacher)).passed, false, answer);
 });
 

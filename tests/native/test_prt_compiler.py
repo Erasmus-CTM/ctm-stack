@@ -1,6 +1,6 @@
 """Compiler invariants and independent graph/arithmetic reference.
 
-The optional native audit executes the emitted programs in runtime-v4. Its
+The optional native cross-check executes the emitted programs in runtime-v4. Its
 reference follows one path and uses decimal arithmetic; it does not evaluate
 the emitter's topological guards or treat upstream output as ground truth.
 """

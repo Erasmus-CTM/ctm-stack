@@ -1,4 +1,4 @@
-"""F14 through the Quarto filter: the [[lang]] blocks of a question follow the language tag of the page (`lang:` of the page, `stack: lang`), not the language of the
+"""Through the Quarto filter: the [[lang]] blocks of a question follow the language tag of the page (`lang:` of the page, `stack: lang`), not the language of the
 extension's own messages. A page in Finnish (the extension has no Finnish catalogue, so its messages are English) shows the Finnish block; a page in Norwegian Bokmal
 (`nb`, which the extension's catalogue calls `nb`; Moodle's code is `no`) shows the `no` block. Needs quarto, the staged runtime (CTM_STACK_NATIVE_PACKAGE), the built
 checkers (CTM_CHECKERS_EXTENSION) and ctm-libs (CTM_LIBS_EXTENSION), like tests/native/render-card.py."""

@@ -288,7 +288,7 @@ def test_feedback_false_is_optional_even_with_auto_default():
 
 @pytest.mark.parametrize("switch", ["CTM_FEEDBACK=off", "ai-feedback: enabled: false"])
 def test_feedback_cards_in_a_build_without_ai(switch):
-    # P22 (S-15): a build without AI feedback gives a feedback card none (no
+    # A build without AI feedback gives a feedback card none (no
     # data-stack-feedback, no feedback assets) and names it in its message.
     env, front = ctm_parts.render_env(), ""
     if switch.startswith("CTM_FEEDBACK"):

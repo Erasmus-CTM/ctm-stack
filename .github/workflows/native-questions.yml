@@ -253,10 +253,10 @@ jobs:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
         run: node tests/native/result-channel.test.mjs
 
-  # The audits of the runtime, the generation and the Python checkers: the
+  # The cross-checks of the runtime, the generation and the Python checkers: the
   # evidence files of test-results/native-questions.
-  audit:
-    name: Emitter and upstream audit, generation and Python checkers
+  crosscheck:
+    name: Emitter and upstream cross-checks, generation and Python checkers
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -264,15 +264,15 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/native-setup
-      - name: Independent Python emitter and upstream adversarial audit
+      - name: Independent Python emitter and adversarial cross-check against STACK's compiler
         run: |
           mkdir -p test-results/native-questions
           python -c 'import json,runpy; print(json.dumps(runpy.run_path("tests/native/test_prt_compiler.py")["programs"]()))' > test-results/native-questions/python-prt-input.json
           node tests/native/function-security.mjs .cache/native-v4 test-results/native-questions/function-security.json
           node tests/native/exact-replay.mjs .cache/native-v4 test-results/native-questions/exact-replay.json
-          node tests/native/prt-audit.mjs .cache/native-v4 test-results/native-questions/python-prt-input.json test-results/native-questions/python-prt-native.json
-          python tests/native/continuation-audit.py test-results/native-questions/continuation-input.json
-          node tests/native/continuation-audit.mjs .cache/native-v4 test-results/native-questions/continuation-input.json test-results/native-questions/continuations.json
+          node tests/native/prt-crosscheck.mjs .cache/native-v4 test-results/native-questions/python-prt-input.json test-results/native-questions/python-prt-native.json
+          python tests/native/continuation-crosscheck.py test-results/native-questions/continuation-input.json
+          node tests/native/continuation-crosscheck.mjs .cache/native-v4 test-results/native-questions/continuation-input.json test-results/native-questions/continuations.json
           python tests/native/oracle/run-adversarial.py --stack-source .cache/stack --runtime .cache/native-v4 --output test-results/native-questions/upstream
       - name: Native generation, leased approvals, replay and change invalidation without SymPy
         run: |
@@ -286,7 +286,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-question-evidence-audit
+          name: native-question-evidence-crosscheck
           path: test-results/native-questions/
           if-no-files-found: error
 

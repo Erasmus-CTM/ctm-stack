@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the pinned upstream audit without modifying upstream sources.
+"""Reproduce the cross-check of the compiler against STACK's own (PHP) compiler at the pin, without modifying upstream sources.
 
 Requires Python with pytest, Node, and either PHP (intl/mbstring) or an existing
 PHP Docker image. Docker runs offline. PHP is used exclusively as a test oracle.
@@ -32,7 +32,7 @@ def main():
     source, runtime, output = (p.resolve() for p in (args.stack_source, args.runtime, args.output))
     revision = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
     if revision != PIN:
-        raise ValueError('Use the audited STACK pin '+PIN)
+        raise ValueError('Use the pinned STACK revision '+PIN)
     subprocess.run(['git', '-C', str(source), 'diff', '--exit-code', PIN, '--',
         'stack', 'api/emulation', 'lang/en/qtype_stack.php'], check=True, stdout=subprocess.DEVNULL)
     output.mkdir(parents=True, exist_ok=True)
@@ -69,7 +69,7 @@ def main():
         compiled_file = output/'compiled.json'
         compiled_file.write_text(json.dumps(compiled, indent=2)+'\n')
         native_file = output/'native.json'
-        subprocess.run(['node', str(HERE/'native-audit.mjs'), str(runtime), str(input_file),
+        subprocess.run(['node', str(HERE/'native-crosscheck.mjs'), str(runtime), str(input_file),
             str(compiled_file), str(native_file)], check=True, timeout=1800)
         native = json.loads(native_file.read_text())
         restored = oracle({'replacements': native['replacements']})

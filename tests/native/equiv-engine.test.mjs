@@ -297,7 +297,7 @@ test('the value of a test input with a plus/minus is written as a learner writes
   for (const line of text.split('\n')) assert.equal(admit(line).status, 'admitted', line);
 });
 
-// ---- the fixes of the review of the batch (stub of the CAS: the verdicts are written here)
+// ---- faults, messages and options of the check (stub of the CAS: the verdicts are written here)
 const stubVerdict = {ok: true, lines: [['', 'x=1'], ['', 'x=1']], whole: '', rows: [[' ', 'x=1', ' '], ['\\color{green}{\\Leftrightarrow}', 'x=1', ' ']], display: '', argument: 'true', reasoning: 'true', firstline: 'true', note: ''};
 // (the program of the lines that count, formProgram, is the one with the variable ctm_form: the stub says that every line counts and the argument does not start at its result)
 const stubbed = reply => equiv.create(async program => /stack_validate_typeless/.test(program) ? stubVerdict : /ctm_form:/.test(program) ? {distinct: 99, start: 'false'} : reply(program), admission, {schema: 1, language: 'en', messages: {}, latexReplacements: {'!LEFTSQ!': '\\left[', '!RIGHTR!': '\\right)', '!OR!': 'or'}});
