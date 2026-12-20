@@ -435,3 +435,22 @@ test('the workers load the STACK engine from the blob: URL, and from the file on
     assert.equal(foreign.ok,false,name);assert.match(foreign.error.message,/same-origin/,name);assert.deepEqual(script.imported(),[],name);
   }
 });
+
+test('Stop cancels an answer still waiting for the engine without losing the next one',async()=>{
+  const p=setup({CTMCheckersStack:undefined});
+  let release;
+  const loading=new Promise(resolve=>{release=resolve;});
+  p.context.MathExerciseRuntime={whenCheckers:()=>loading};
+  vm.runInNewContext(equivCode,p.context);
+  const client=p.context.CTMEquivRuntime.create({base:'https://course.test/native/',packageHash:'a'.repeat(64)});
+  const old=assert.rejects(client.grade({answer:'old'}),/Stopped/);
+  client.stop();
+  const next=client.grade({answer:'new'});
+  p.context.CTMCheckersStack=ENGINES[0][0];release();
+  await old;await p.adapter.prefetch();await tick();
+  p.workers[0].reply({ok:true});await tick();
+  assert.deepEqual(Array.from(p.workers[0].sent.slice(1),row=>row.request.answer),['new']);
+  p.workers[0].reply({ok:true,result:{valid:true}});
+  assert.equal((await next).valid,true);
+  client.stop();
+});

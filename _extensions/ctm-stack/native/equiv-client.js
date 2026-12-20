@@ -18,11 +18,11 @@
     return {url,file:checker?.fileURL&&checker.fileURL!==url?checker.fileURL:undefined};
   }
   function open(config){
-    let child=null,ready=null,sequence=0,epoch=0,idle=0;
+    let child=null,ready=null,sequence=0,epoch=0,retired=0,idle=0;
     const pending=new Map();
     const base=config.base||HOME;
     function retire(reason){
-      epoch++;clearTimeout(idle);const old=child;child=null;ready=null;
+      retired++;epoch++;clearTimeout(idle);const old=child;child=null;ready=null;
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
       pending.clear();if(old)old.terminate();
     }
@@ -70,9 +70,13 @@
       return ready;
     }
     async function call(type,request){
+      const generation=retired;
       // A check before the STACK engine has run waits for it (MathExerciseRuntime.whenCheckers of ctm-libs, where the page has it).
       if(!ready&&!config.checker&&typeof root.MathExerciseRuntime?.whenCheckers==='function')await root.MathExerciseRuntime.whenCheckers();
-      await start();touch();
+      if(generation!==retired)throw fault('Stopped before the engine was ready');
+      await start();
+      if(generation!==retired)throw fault('Stopped before the worker was ready');
+      touch();
       return rpc({type,request},CALL_MS[type]||60000);
     }
     return {
