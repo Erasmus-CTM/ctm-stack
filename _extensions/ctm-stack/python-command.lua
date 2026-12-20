@@ -36,17 +36,25 @@ function M.advice(python, source)
 end
 
 -- Whether a failed run looks like a Python that is missing or incomplete, and not a problem with the question or with something else.
--- `failure` is what pcall returned: a table with .output when the program ran and stopped, or the text of the error when it did not start.
-function M.looksLikeSetup(failure)
-  if type(failure) ~= 'table' then
-    local message = tostring(failure):lower()
-    for _, sign in ipairs({'does not exist', 'cannot find', 'not found', 'no such file', 'permission denied', 'cannot run', 'could not find'}) do
-      if message:find(sign, 1, true) then return true end
-    end
-    return false
-  end
-  local output = failure.output or ''
+-- `failure` is what pcall returned. A program that ran and stopped: a table with .output, or, inside pandoc.system.with_environment (where
+-- ctm-stack.lua runs Python), an error whose text is "Error running <program> (error code <n>): <what it printed>" ("<no output>" when it
+-- printed nothing). A program that did not start: the text of the error.
+local function missingPackage(output)
   return output == '' or output:find('No module named', 1, true) ~= nil or output:find('ModuleNotFoundError', 1, true) ~= nil
+end
+function M.looksLikeSetup(failure)
+  if type(failure) == 'table' then return missingPackage(failure.output or '') end
+  local message = tostring(failure)
+  local output = message:match('^Error running .- %(error code %-?%d+%): (.*)$')
+  if output then
+    output = output:gsub('%s+$', '')
+    return missingPackage(output == '<no output>' and '' or output)
+  end
+  message = message:lower()
+  for _, sign in ipairs({'does not exist', 'cannot find', 'not found', 'no such file', 'permission denied', 'cannot run', 'could not find'}) do
+    if message:find(sign, 1, true) then return true end
+  end
+  return false
 end
 
 return M

@@ -75,6 +75,29 @@ def test_a_missing_python_or_a_missing_package_is_a_setup_problem_and_a_question
     assert out.split("\n") == ["true", "true", "true", "true", "false", "false"]
 
 
+def test_a_python_that_ran_and_stopped_is_read_from_the_text_of_the_error(tmp_path):
+    # ctm-stack.lua runs Python inside pandoc.system.with_environment, where a program that stops with an error code is an error whose text is
+    # "Error running <program> (error code <n>): <what it printed>", not a table. Only a missing package (or nothing printed) is about Python
+    # itself; "not found" in what a question's error says is not.
+    out = lua(tmp_path, "\n".join([
+        "print(tostring(m.looksLikeSetup(\"Error running python3 (error code 1): ctm-stack variants: No module named 'sympy'\\n\")))",
+        "print(tostring(m.looksLikeSetup('Error running C:\\\\Program Files (x86)\\\\Python\\\\python.exe (error code 1): ModuleNotFoundError: yaml')))",
+        "print(tostring(m.looksLikeSetup('Error running python (error code 1): <no output>')))",
+        "print(tostring(m.looksLikeSetup('Error running python3 (error code 1): ctm-stack variants: the question \"Q\" was not found in q.xml')))",
+        "print(tostring(m.looksLikeSetup('Error running python3 (error code 2): The label \"t\" is used by more than one question')))"]))
+    assert out.split("\n") == ["true", "true", "true", "false", "false"]
+
+
+def test_the_error_of_a_run_inside_a_changed_environment_is_text(tmp_path):
+    # What the test above relies on: Pandoc turns the error of pandoc.pipe into text inside pandoc.system.with_environment.
+    out = lua(tmp_path, "local ok, e = pcall(pandoc.system.with_environment, pandoc.system.environment(), function()\n"
+                        "  return pandoc.pipe(" + json.dumps(sys.executable) + ", {'-c', 'import sys; sys.exit(3)'}, '') end)\n"
+                        "print(type(e) ~= 'table', tostring(m.looksLikeSetup(e)))\nprint(tostring(e))")
+    first, text = out.split("\n", 1)
+    assert first == "true\ttrue", out
+    assert text.startswith("Error running ") and "(error code 3): <no output>" in text, out
+
+
 def test_a_path_with_a_space_is_quoted_so_that_the_command_can_be_pasted(tmp_path):
     path = "C:\\Program Files\\Python312\\python.exe"
     quoted = json.dumps(path)
