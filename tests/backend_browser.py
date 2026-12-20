@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import sync_playwright
 
 import ctm_parts
@@ -75,6 +76,17 @@ def mount(page, behavior='valid', *, stop_after=20, store=False, variants=1, cha
             status:'graded',score:0,feedbackOnly:true,verify:true,inputs:{a:{valid:true,state:'valid'}},
             prts:{hint:{score:1,feedback:''}},unattempted:['mark']
           }};
+          if (behavior === 'by-answer') {
+            // `x+` is invalid, `x+2` earns half the marks, any other answer full marks; a Maxima card first shows how it read a new answer.
+            const answer = request.answers.a;
+            if (answer === 'x+') return {ok:true,result:{status:'invalid',score:0,inputs:{a:{valid:false,feedback:'The answer ends with an operator.'}},prts:{}}};
+            if (request.type === 'validate') return {ok:true,result:{status:'valid',inputs:{a:{valid:true,latex:answer}}}};
+            if (backend === 'maxima' && !request.verified.includes('a')) return {ok:true,result:{
+              status:'graded',score:0,feedbackOnly:true,verify:true,inputs:{a:{valid:true,state:'valid',latex:answer}},prts:{},unattempted:['prt1']}};
+            const score = answer === 'x+2' ? 0.5 : 1;
+            return {ok:true,result:{status:'graded',score,inputs:{a:{valid:true,latex:answer}},
+              prts:{prt1:{score,feedback:score < 1 ? 'Expand the second bracket too.' : 'Well done.'}}}};
+          }
           return {ok:true,result:{status:request.type === 'grade' ? 'graded' : 'valid',score:1,inputs:{a:{valid:true,latex:request.answers.a}},prts:{}}};
         },
         stop: async () => { probe.stops++; probe.finish({ok:false,error:{kind:'runtime',code:'interrupt',message:'interrupted'}}); return {restarted:false}; },
@@ -168,6 +180,93 @@ def test_feedback_only_prompts_for_verification_before_showing_or_saving_a_mark(
             page.locator('.stack-result[data-state=correct]').wait_for(timeout=5000)
             assert page.evaluate('probe.requests.map(r => r.verified)') == [[], ['a']]
             assert page.evaluate('probe.results.map(r => r.status)') == ['correct']
+        finally:
+            browser.close()
+
+
+def result_lines(page):
+    """The paragraphs and blocks of the card's result box, in the order the learner reads them."""
+    return page.evaluate("[...document.querySelector('.stack-result').children].map(el => el.className + ': ' + el.textContent.trim())")
+
+
+@pytest.mark.parametrize('backend', ['future-backend', 'maxima'])
+def test_an_invalid_answer_then_a_partial_mark_each_replace_what_was_shown(backend):
+    # With Validate (SymPy and other backends) and with Check alone (Maxima, which first shows how it read a new answer): the message of
+    # the invalid answer is shown and marked, then gone once the corrected answer is checked; the partial mark comes with its feedback, after
+    # the verdict, and is the only result saved.
+    native = backend == 'maxima'
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            mount(page, behavior='by-answer', store=True, backend=backend)
+            answer, validation, check = page.locator('.stack-answer'), page.locator('.stack-validation'), page.locator('.stack-check')
+            answer.fill('x+')
+            page.locator('.stack-check' if native else '.stack-validate').click()
+            page.locator('.stack-result[data-state=invalid]').wait_for(timeout=5000)
+            assert result_lines(page) == ['stack-verdict: ' + ('Check the input and try again.' if native else
+                                                               'Please correct the marked input and validate again.')]
+            assert validation.inner_text() == ('This answer is invalid. ' if native else '') + 'The answer ends with an operator.'
+            assert validation.get_attribute('data-state') == 'invalid' and answer.get_attribute('aria-invalid') == 'true'
+            assert check.is_enabled() == native  # with Validate, Check waits for a valid answer
+            answer.fill('x+2')
+            if native:
+                check.click()
+                page.locator('.stack-result[data-state=feedback] .stack-verdict').wait_for(timeout=5000)
+                assert 'Check again' in page.locator('.stack-result').inner_text()
+            else:
+                page.locator('.stack-validate').click()
+                page.locator('.stack-result[data-state=valid]').wait_for(timeout=5000)
+                assert check.is_enabled()
+            assert answer.get_attribute('aria-invalid') == 'false' and 'operator' not in validation.inner_text()
+            check.click()
+            page.locator('.stack-result[data-state=retry] .stack-prt-feedback').wait_for(timeout=5000)
+            assert result_lines(page) == ['stack-verdict: Partially correct (50%).', 'stack-prt-feedback: Expand the second bracket too.']
+            assert 'operator' not in page.locator('.ctm-stack').inner_text()
+            assert validation.get_attribute('data-state') == 'valid' and answer.get_attribute('aria-invalid') == 'false'
+            requests = page.evaluate('probe.requests.map(r => [r.type, r.answers.a])')
+            assert requests == ([['grade', 'x+'], ['grade', 'x+2'], ['grade', 'x+2']] if native else
+                                [['validate', 'x+'], ['validate', 'x+2'], ['grade', 'x+2']])
+            if native:
+                assert page.evaluate('probe.requests.map(r => r.verified)') == [[], [], ['a']]
+            # The invalid check of a Maxima card is saved as invalid; the reading of the corrected answer (feedback only) is not saved.
+            saved = [(item['status'], item['score']) for item in page.evaluate('probe.results')]
+            assert saved == ([('invalid', 0), ('partial', 0.5)] if native else [('partial', 0.5)])
+        finally:
+            browser.close()
+
+
+def test_a_reload_after_a_revised_mark_restores_the_revised_answer_and_its_mark():
+    with sync_playwright() as pw:
+        browser = browser_for(pw)
+        try:
+            page = browser.new_page(service_workers="block")
+            page.route('https://ctm.test/', lambda route: route.fulfill(body='<html></html>', content_type='text/html'))
+            page.goto('https://ctm.test/')
+            mount(page, behavior='by-answer', store='real')
+            card = page.locator('.ctm-stack')
+            record = ("() => Object.values(localStorage).map(s => {try{return JSON.parse(s)}catch(e){return null}})"
+                      ".find(r => r && r.component === 'ctm-stack' && r.inputs)")
+            for text, state, score in [('x+2', 'retry', 0.5), ('x^2+3*x+2', 'correct', 1)]:
+                card.locator('.stack-answer').fill(text)
+                card.locator('.stack-validate').click()
+                card.locator('.stack-result[data-state=valid]').wait_for(timeout=5000)
+                card.locator('.stack-check').click()
+                card.locator(f'.stack-result[data-state={state}]').wait_for(timeout=5000)
+                page.wait_for_function(f"(() => {{ const r = ({record})(); return r && r.result && r.result.score === {score}; }})()")
+            saved = page.evaluate(record)
+            assert saved['inputs']['answers'] == {'a': 'x^2+3*x+2'} and saved['result']['score'] == 1
+            page.goto('https://ctm.test/')
+            mount(page, behavior='by-answer', store='real')
+            # The revised answer is back, with its mark kept in the record; the page asks for a fresh check before showing a mark.
+            assert card.locator('.stack-answer').input_value() == 'x^2+3*x+2'
+            assert page.evaluate(record)['result']['score'] == 1
+            assert card.locator('.stack-check').is_disabled() and card.locator('.stack-result').inner_text().strip() == ''
+            card.locator('.stack-validate').click()
+            card.locator('.stack-result[data-state=valid]').wait_for(timeout=5000)
+            card.locator('.stack-check').click()
+            card.locator('.stack-result[data-state=correct]').wait_for(timeout=5000)
+            assert page.evaluate('probe.requests.map(r => [r.type, r.answers.a])') == [['validate', 'x^2+3*x+2'], ['grade', 'x^2+3*x+2']]
         finally:
             browser.close()
 
