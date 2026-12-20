@@ -8,8 +8,9 @@ function key or of a percentile of timings.
 Not read: the folders that keep dated records as they were written (reports/, the published comparison of the compiler with
 STACK's own under docs/, and tests/compare-rendered/, the expected differences between two renders of earlier commits), and the
 files that are vendored or generated from upstream sources (a minified library, the parsers and data generated from STACK). The
-path of that folder under docs/, and a quoted name in code, are not text: the compiler's cross-check gives its response trees a
-name that the compiled programs carry.
+path of that folder under docs/, where the site's configuration and pages need it, and a quoted name in code, are not text: the
+compiler's cross-check gives its response trees a name that the compiled programs carry. The changelog and the README do not
+need the path, so there it counts as text.
 """
 from pathlib import Path
 import re
@@ -35,10 +36,14 @@ PATTERNS = (
 CODE_NAME = re.compile(r"""(['"])""" + WORD + r"""(?=\1|/)""")
 # The folder under docs/ that keeps the published comparison, and a link to it from a page in docs/.
 FOLDER = re.compile(r"(?:\bdocs/|\]\()" + WORD + r"s/")
+# The files that say what changed in words, where the path of that folder counts as text.
+PROSE = ("CHANGELOG.md", "README.md")
 
 
-def labels(line):
-    line = FOLDER.sub("", CODE_NAME.sub("", line))
+def labels(line, name=""):
+    line = CODE_NAME.sub("", line)
+    if name not in PROSE:
+        line = FOLDER.sub("", line)
     return [match.group(0) for pattern in PATTERNS for match in pattern.finditer(line)]
 
 
@@ -63,7 +68,7 @@ def test_tracked_text_names_no_review_and_no_finding_number():
         if b"\0" in data:
             continue  # binary, a compressed fixture
         for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
-            if labels(line):
+            if labels(line, name):
                 found.append(f"{name}:{number}: {line.strip()[:140]}")
     assert not found, "say what the code does instead:\n" + "\n".join(found)
 
@@ -82,6 +87,9 @@ def test_the_check_finds_each_kind_of_label_and_leaves_names_in_code():
                  "Press " + "F" + "12 to open the developer tools", "a " + "P" + "95 of 2 s", "the key " + "F-" + "12",
                  "Ctrl+" + "F" + "12: the developer tools"):
         assert not labels(text), text
+    # The changelog and the README name no such folder.
+    for name in PROSE:
+        assert labels("The notes under `docs/" + word + "s/` moved", name) and labels("[the cross-check](docs/" + word + "s/x.md)", name)
 
 
 def test_vendored_and_generated_files_are_not_read():
