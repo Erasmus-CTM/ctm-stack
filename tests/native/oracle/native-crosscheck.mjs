@@ -32,7 +32,7 @@ try {
         JSON.stringify(visited) === JSON.stringify(expected.visited);
       report.cases.push({id: row.id, matched, ...(matched ? {} : {actual, expected})});
     } catch(error) {report.cases.push({id: row.id, matched: false, error: error.message});}
-    if (report.cases.length % 256 === 0) console.error('Upstream PRT audit '+report.cases.length+'/'+input.cases.length);
+    if (report.cases.length % 256 === 0) console.error('Upstream PRT cross-check '+report.cases.length+'/'+input.cases.length);
   }
   report.passed = report.cases.every(c => c.matched);
 } finally {

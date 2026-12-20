@@ -231,7 +231,7 @@ jobs:
           CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/parsons_browser.py 2>&1 | tee "$RUNNER_TEMP/parsons-browser.txt"
           test "${PIPESTATUS[0]}" = 0 || exit 1
           if grep -q SKIPPED "$RUNNER_TEMP/parsons-browser.txt"; then echo "::error::a Parsons browser test was skipped"; exit 1; fi
-      - name: The equivalence reasoning input of a card (a chain, a wrong step, refused lines, offline, phone and desktop sizes) in this browser
+      - name: The equivalence reasoning input of a card (a chain, a wrong step, refused lines, offline, phone and desktop sizes, two equivalence cells beside a card) in this browser
         if: ${{ !cancelled() }}
         run: |
           CTM_STACK_NATIVE_PACKAGE="$PWD/_ctm-stack-native" CTM_STACK_BROWSER="${{ matrix.browser }}" python -u -m pytest -v -s -rsx tests/equiv_browser.py 2>&1 | tee "$RUNNER_TEMP/equiv-browser.txt"

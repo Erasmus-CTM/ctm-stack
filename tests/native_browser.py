@@ -8,6 +8,7 @@ It serves `_site` (or the folder in CTM_STACK_SITE) and uses the real Maxima
 runtime-v4 in the page. The graph frame has an opaque origin, so everything
 about it is observed from the page and, for the sandbox, from inside the frame.
 """
+import collections
 import functools
 import json
 import os
@@ -42,6 +43,20 @@ class Pixel(BaseHTTPRequestHandler):
         pass
 
 
+class NoStore(Quiet):
+    """The site as a server that forbids caching sends it (Cache-Control: no-store), counting the requests for each path
+    in `counts` (a Counter that the fixture gives a subclass)."""
+    counts: collections.Counter
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
+    def do_GET(self):
+        self.counts[self.path.split('?', 1)[0]] += 1
+        super().do_GET()
+
+
 @pytest.fixture(scope='module')
 def server():
     if not (SITE / 'native/jsxgraph.html').is_file():
@@ -49,6 +64,19 @@ def server():
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(SITE)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield 'http://127.0.0.1:%d' % httpd.server_port
+    httpd.shutdown()
+
+
+@pytest.fixture()
+def no_store_server():
+    """The built site, sent with Cache-Control: no-store, and the number of requests for each path."""
+    if not (SITE / 'native/simple.html').is_file():
+        pytest.skip('the site is not built (quarto render)')
+    counts = collections.Counter()
+    handler = type('CountingNoStore', (NoStore,), {'counts': counts})
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(handler, directory=str(SITE)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield 'http://127.0.0.1:%d' % httpd.server_port, counts
     httpd.shutdown()
 
 
@@ -339,6 +367,25 @@ def test_graph_works_on_a_cross_origin_isolated_page(server):
             browser.close()
 
 
+def grade_the_teacher_answer(page, label, python=False):
+    """Types the model answer of the card's variant, validates it and checks that it is graded correct."""
+    card = page.locator('.ctm-stack[data-stack-id="%s"]' % label)
+    card.scroll_into_view_if_needed()
+    card.locator('.stack-answer').first.wait_for()
+    page.wait_for_function('el => !!el.dataset.stackVariantId', arg=card.element_handle())
+    data = json.loads(card.locator('.ctm-stack-data').text_content())
+    identity = card.get_attribute('data-stack-variant-id')
+    variant = next(v for v in data['variants'] if v['id'] == identity)
+    teachers = variant['plan']['teachers']
+    for field in card.locator('.stack-answer[data-name]').all():
+        name = field.get_attribute('data-name')
+        field.fill(teachers[name]['source'].replace('%', '') if python else teachers[name]['source'])
+    card.locator('.stack-validate').click()
+    card.locator('.stack-result[data-state="valid"]').wait_for(timeout=240000)
+    card.locator('.stack-check').click()
+    card.locator('.stack-result[data-state="correct"]').wait_for(timeout=120000)
+
+
 @pytest.mark.parametrize('page_name,label,python', [
     ('simple', 'native-rational', False),
     ('simple', 'native-algmap-6-1', False),
@@ -356,23 +403,66 @@ def test_native_pages_validate_and_grade_the_teacher_answer(server, page_name, l
             requests = []
             page.on('request', lambda r: requests.append(r.url))
             page.goto('%s/native/%s.html' % (server, page_name))
-            card = page.locator('.ctm-stack[data-stack-id="%s"]' % label)
-            card.scroll_into_view_if_needed()
-            card.locator('.stack-answer').first.wait_for()
-            page.wait_for_function('el => !!el.dataset.stackVariantId', arg=card.element_handle())
-            data = json.loads(card.locator('.ctm-stack-data').text_content())
-            identity = card.get_attribute('data-stack-variant-id')
-            variant = next(v for v in data['variants'] if v['id'] == identity)
-            teachers = variant['plan']['teachers']
-            for field in card.locator('.stack-answer[data-name]').all():
-                name = field.get_attribute('data-name')
-                field.fill(teachers[name]['source'].replace('%', '') if python else teachers[name]['source'])
-            card.locator('.stack-validate').click()
-            card.locator('.stack-result[data-state="valid"]').wait_for(timeout=240000)
-            card.locator('.stack-check').click()
-            card.locator('.stack-result[data-state="correct"]').wait_for(timeout=120000)
+            grade_the_teacher_answer(page, label, python)
             pyodide = [u for u in requests if u.endswith(('pyodide.js', 'pyodide.asm.wasm', 'pyodide.asm.js'))]
             assert bool(pyodide) == python, pyodide
+        finally:
+            browser.close()
+
+
+def test_a_site_that_forbids_caching_sends_the_stack_engine_once(no_store_server):
+    """ctm-checkers' STACK engine (ctm-checkers-stack.js, about 0.5 MB) runs on the page and in every Maxima worker, and a page
+    starts a new worker for each question it checks. ctm-libs downloads the engine once, checks it and runs it from a blob: URL
+    (CTMCheckersStack.blobURL), and the workers load that URL, so a server that forbids caching sends the file once: not again
+    for each worker, here two questions graded one after the other."""
+    server, counts = no_store_server
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.goto('%s/native/simple.html' % server)
+            page.wait_for_function('() => !!(window.CTMCheckersStack && CTMCheckersStack.blobURL)', timeout=60000)
+            assert page.evaluate('CTMCheckersStack.blobURL.startsWith("blob:")')
+            for label in ('native-rational', 'native-algmap-6-1'):
+                grade_the_teacher_answer(page, label)
+            engine = {path: number for path, number in counts.items() if path.endswith('/ctm-checkers-stack.js')}
+            assert sum(engine.values()) == 1, engine
+            # Two questions, two workers: each loaded the engine (the second grade needed it), with no download.
+            assert counts[next(path for path in counts if path.endswith('/card-worker.js'))] >= 2, dict(counts)
+        finally:
+            browser.close()
+
+
+# Before a card's worker starts, the page's blob: URL of the engine is revoked: the worker cannot load it, as where a policy forbids blob: URLs.
+REVOKE_BEFORE_EACH_WORKER = """(() => {
+  const Native = window.Worker;
+  window.Worker = function (url, options) {
+    if (String(url).endsWith('card-worker.js') && window.CTMCheckersStack && CTMCheckersStack.blobURL) URL.revokeObjectURL(CTMCheckersStack.blobURL);
+    return new Native(url, options);
+  };
+  window.Worker.prototype = Native.prototype;
+})();"""
+
+
+def test_a_worker_that_cannot_load_the_checked_copy_of_the_engine_downloads_the_file(no_store_server):
+    """A worker that cannot load the page's blob: URL of the STACK engine loads the file itself (CTMCheckersStack.fileURL): the grades
+    are the same, at the cost of one more download for each worker. Here the page revokes the blob: URL before each worker starts."""
+    server, counts = no_store_server
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.add_init_script(REVOKE_BEFORE_EACH_WORKER)
+            page.goto('%s/native/simple.html' % server)
+            page.wait_for_function('() => !!(window.CTMCheckersStack && CTMCheckersStack.blobURL && CTMCheckersStack.fileURL)', timeout=60000)
+            engine_file = page.evaluate("new URL(CTMCheckersStack.fileURL).pathname")
+            for label in ('native-rational', 'native-algmap-6-1'):
+                grade_the_teacher_answer(page, label)
+            workers = counts[next(path for path in counts if path.endswith('/card-worker.js'))]
+            assert workers >= 2, dict(counts)
+            # The page's own download, and one for each worker: all of them the file that the page names.
+            engine = {path: number for path, number in counts.items() if path.endswith('/ctm-checkers-stack.js')}
+            assert engine == {engine_file: 1 + workers}, (engine, workers)
         finally:
             browser.close()
 

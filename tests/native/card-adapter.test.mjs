@@ -344,3 +344,119 @@ test('stopping a pending equivalence download never sends the old request to the
   assert.equal(p.workers[1].sent[1].request.answer,'new');
   p.workers[1].reply({ok:true});await next;
 });
+
+// The STACK engine (ctm-checkers-stack.js) in a worker. ctm-libs downloads it once for the page, checks it and runs it from a blob: URL
+// (CTMCheckersStack.blobURL), which has the page's origin: a worker that loads that URL needs no second download, also from a server that
+// forbids caching. CTMCheckersStack.fileURL is the file's own URL, for a worker that cannot load the blob: URL.
+const BLOB='blob:https://course.test/5f0c',FILE='https://course.test/site_libs/ctm-checkers-stack-0/ctm-checkers-stack.js';
+const ENGINES=[
+  [{blobURL:BLOB,scriptURL:BLOB,fileURL:FILE},{checkerURL:BLOB,checkerFileURL:FILE}],
+  // ctm-libs could not run it from a blob: URL and ran the file: one URL and no fallback.
+  [{scriptURL:FILE,fileURL:FILE},{checkerURL:FILE,checkerFileURL:undefined}],
+  // A ctm-libs from before the blob: URL.
+  [{scriptURL:'https://course.test/checkers.js'},{checkerURL:'https://course.test/checkers.js',checkerFileURL:undefined}],
+];
+
+test('a card worker is given the STACK engine\'s blob: URL, and the file\'s own URL only as a fallback',async()=>{
+  for(const [engine,expected] of ENGINES){
+    const p=setup({CTMCheckersStack:engine});await initialize(p);
+    const init=p.workers[0].sent[0];
+    assert.equal(init.type,'init');
+    assert.deepEqual([init.checkerURL,init.checkerFileURL],[expected.checkerURL,expected.checkerFileURL]);
+  }
+});
+
+test('an equivalence worker is given the STACK engine\'s blob: URL too, read when it starts',async()=>{
+  for(const [engine,expected] of ENGINES){
+    const p=setup({CTMCheckersStack:undefined});
+    let ran;
+    // The engine runs after the page's own scripts: a check before that waits for it (MathExerciseRuntime.whenCheckers of ctm-libs).
+    p.context.MathExerciseRuntime={whenCheckers:()=>new Promise(resolve=>{ran=resolve;})};
+    vm.runInNewContext(equivCode,p.context);
+    const client=p.context.CTMEquivRuntime.create({base:'https://course.test/native/',packageHash:'a'.repeat(64)});
+    const checking=client.validate({answer:'x=1'});await tick();
+    assert.equal(p.workers.length,0,'no worker before the engine has run');
+    p.context.CTMCheckersStack=engine;ran();
+    await p.adapter.prefetch();await tick();
+    const init=p.workers[0].sent[0];
+    assert.equal(init.type,'init');
+    assert.deepEqual([init.checkerURL,init.checkerFileURL],[expected.checkerURL,expected.checkerFileURL]);
+    p.workers[0].reply({ok:true});await tick();
+    p.workers[0].reply({ok:true,result:{valid:true}});assert.equal((await checking).valid,true);
+  }
+});
+
+// The worker scripts themselves, in a context of their own: `importScripts` records what it is asked to load, and fails for the blob: URL
+// when the test says so, as a browser does for a URL it cannot load (a NetworkError).
+const NATIVE=new URL('../../_extensions/ctm-stack/native/',import.meta.url);
+async function workerScript(name,blobFails){
+  const imported=[],posted=[];
+  const context=vm.createContext({URL,Error,Promise,Object,Array,JSON,String,Map,
+    location:new URL('https://course.test/site_libs/ctm-stack-native-0/'+name),
+    postMessage:message=>posted.push(message),
+    fetch:async url=>{
+      if(url===BLOB&&blobFails==='revoked')throw new TypeError('Object URL no longer available');
+      return {ok:true,json:async()=>({schema:1,stackRevision:'rev'})};
+    },
+    CTMStackRevision:'rev',
+    CTMMaximaQuestions:{Engine:class{check(){}}},
+    CTMMaximaPackage:{open:async message=>({packageHash:message.packageHash,maximaVersion:'5.47.0'})},
+    CTMEquivEngine:{create:()=>({})},
+    importScripts(...urls){
+      for(const url of urls){
+        imported.push(url);
+        if(url.startsWith('blob:')&&blobFails)throw Object.assign(new Error('The script at '+url+' failed to load.'),{name:blobFails});
+        if(url===BLOB||url===FILE)context.CTMCheckersStack={admission:{stackCommit:'rev'},sha256:'w'.repeat(64)};
+      }
+    }});
+  context.self=context;
+  vm.runInContext(await fs.readFile(new URL(name,NATIVE),'utf8'),context);
+  return {context,imported:()=>imported.filter(url=>url===BLOB||url===FILE||url.startsWith('https://elsewhere')),posted};
+}
+async function init(script,urls){
+  script.context.onmessage({data:{type:'init',id:1,packageHash:'p'.repeat(64),...urls,languageURL:'https://course.test/equiv-language.json',
+    question:{native:{checkerWheelSha256:'w'.repeat(64),packageHash:'p'.repeat(64)}},variant:{}}});
+  for(let i=0;i<10;i++)await tick();
+  return script.posted.find(message=>message.id===1);
+}
+
+test('the workers load the STACK engine from the blob: URL, and from the file only when the blob: URL cannot be loaded',async()=>{
+  for(const name of ['card-worker.js','equiv-worker.js']){
+    let script=await workerScript(name,null);
+    assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
+    assert.deepEqual(script.imported(),[BLOB],name+': one load, from the blob: URL');
+    script=await workerScript(name,'revoked');
+    assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
+    assert.deepEqual(script.imported(),[FILE],name+': do not import a revoked object URL');
+    script=await workerScript(name,'NetworkError');
+    assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
+    assert.deepEqual(script.imported(),[BLOB,FILE],name+': the file after a blob: URL that could not load');
+    // An engine that loaded but failed is not run twice.
+    script=await workerScript(name,'TypeError');
+    const failed=await init(script,{checkerURL:BLOB,checkerFileURL:FILE});
+    assert.equal(failed.ok,false,name);assert.deepEqual(script.imported(),[BLOB],name);
+    // Only the page's own origin.
+    script=await workerScript(name,null);
+    const foreign=await init(script,{checkerURL:BLOB,checkerFileURL:'https://elsewhere.test/ctm-checkers-stack.js'});
+    assert.equal(foreign.ok,false,name);assert.match(foreign.error.message,/same-origin/,name);assert.deepEqual(script.imported(),[],name);
+  }
+});
+
+test('Stop cancels an answer still waiting for the engine without losing the next one',async()=>{
+  const p=setup({CTMCheckersStack:undefined});
+  let release;
+  const loading=new Promise(resolve=>{release=resolve;});
+  p.context.MathExerciseRuntime={whenCheckers:()=>loading};
+  vm.runInNewContext(equivCode,p.context);
+  const client=p.context.CTMEquivRuntime.create({base:'https://course.test/native/',packageHash:'a'.repeat(64)});
+  const old=assert.rejects(client.grade({answer:'old'}),/Stopped/);
+  client.stop();
+  const next=client.grade({answer:'new'});
+  p.context.CTMCheckersStack=ENGINES[0][0];release();
+  await old;await p.adapter.prefetch();await tick();
+  p.workers[0].reply({ok:true});await tick();
+  assert.deepEqual(Array.from(p.workers[0].sent.slice(1),row=>row.request.answer),['new']);
+  p.workers[0].reply({ok:true,result:{valid:true}});
+  assert.equal((await next).valid,true);
+  client.stop();
+});

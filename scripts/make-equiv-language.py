@@ -23,7 +23,9 @@ def replacements(messages):
 
 def render():
     data = json.loads((NATIVE / 'compiler-data.json').read_text())
-    document = {'schema': 1, 'stackRevision': data['stackRevision'], 'language': 'en', 'messages': data['messages'], 'latexReplacements': replacements(data['messages'])}
+    # STACK's messages, so the licence of compiler-data.json, which they come from (NOTICE).
+    document = {'schema': 1, 'licence': data['licence'], 'stackRevision': data['stackRevision'], 'language': 'en', 'messages': data['messages'],
+                'latexReplacements': replacements(data['messages'])}
     return json.dumps(document, indent=1, sort_keys=True, ensure_ascii=False) + '\n'
 
 

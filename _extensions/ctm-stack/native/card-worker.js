@@ -7,6 +7,23 @@ const send=self.postMessage.bind(self);
 let configured=false,engine,session,question,variant,queue=Promise.resolve();
 let active=0,sequence=0;
 const checks=new Map();
+// The STACK engine (ctm-checkers-stack.js) that the page passes: the blob: URL of the bytes that the page has downloaded and checked (no second
+// download), or the URL it ran from. When this worker cannot load a blob: URL, the file's own URL (checkerFileURL), with one more download.
+// Every URL must have the page's origin (a blob: URL that the page made has it).
+async function importChecker(message){
+  const urls=[message.checkerURL,message.checkerFileURL].filter(Boolean).map(url=>new URL(url,self.location.href));
+  if(!urls.length||urls.some(url=>url.origin!==self.location.origin))throw new Error('Native admission must use the installed same-origin checker payload');
+  for(let i=0;;i++){
+    // Avoid a synchronous import of a revoked blob. Firefox may never return
+    // from that import. Reading a live object URL makes no network request.
+    if(urls[i].protocol==='blob:' && i+1<urls.length){
+      try{if(!(await fetch(urls[i].href)).ok)continue;}
+      catch{continue;}
+    }
+    try{importScripts(urls[i].href);return;}
+    catch(error){if(i+1>=urls.length||!['NetworkError','SecurityError'].includes(error?.name))throw error;}
+  }
+}
 function python(request){
   return new Promise((resolve,reject)=>{
     const call=++sequence;checks.set(call,{resolve,reject,id:active});
@@ -20,9 +37,7 @@ async function handle(message){
     if(message.type==='init'){
       if(configured)throw new Error('Native card worker configuration is immutable');
       configured=true;
-      const checker=new URL(message.checkerURL,self.location.href);
-      if(checker.origin!==self.location.origin)throw new Error('Native admission must use the installed same-origin checker payload');
-      importScripts(checker.href);
+      await importChecker(message);
       if(!self.CTMCheckersStack?.admission||CTMCheckersStack.sha256!==message.question?.native?.checkerWheelSha256)throw new Error('Native plan and shared admission wheel differ');
       question=message.question;variant=message.variant;
       if(question.native.packageHash!==message.packageHash)throw new Error('Native plan and runtime package differ');

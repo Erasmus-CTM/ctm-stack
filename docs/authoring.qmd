@@ -43,7 +43,31 @@ one-way: its variants are generated and reviewed again.
 Work on a copy of the course first. Keep the original XML, question files,
 variant history and a few graded examples for comparison.
 
-1. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
+1. List what must change. Run the inventory
+   [`stack-sympy-inventory.py`](https://github.com/Erasmus-CTM/ctm-stack/blob/main/tools/stack-sympy-inventory.py)
+   in the course folder. It needs only Python: download the file, or run it
+   from a ctm-stack checkout (`tools/stack-sympy-inventory.py`).
+
+   ```bash
+   python3 stack-sympy-inventory.py .
+   ```
+
+   On Windows, write `python` or `py` instead of `python3`:
+   `python stack-sympy-inventory.py .`
+
+   For every page it lists the STACK cards with their line, `label:`, `seed:`
+   and `python-checkers:`, and what each card must change in the steps below
+   (a missing or shared label, a removed option, a misspelt option, the
+   engine). It reads the pages that Quarto finds in the course (`.qmd`, `.md`
+   and `.Rmd`, without `README` files, without files and folders whose names
+   start with `_` or `.`, and without the folders `node_modules`, `renv`,
+   `packrat`, `rsconnect`, `venv` and `env`), also a page that a `render:` list
+   in `_quarto.yml` leaves out, and the files that they include with
+   `{{</* include */>}}`: a card in an included file is listed under the page,
+   with the file and line it is written on. It does not read notebooks
+   (`.ipynb`). It reads the pages and changes nothing. It ends with status 0
+   when no card needs a change, so run it again when you are done.
+2. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
    existing project settings and add the following under the same top-level
    `stack` key.
 
@@ -52,17 +76,17 @@ variant history and a few graded examples for comparison.
      cas: sympy
    ```
 
-2. Use the `ctm-assessment` filter. Keep each card's XML file and exact
+3. Use the `ctm-assessment` filter. Keep each card's XML file and exact
    question name. Give each distinct question a stable project-wide label,
    such as `week3-product`. Keep existing labels wherever possible.
-3. Remove `seed:`. A `variants:` count requests a batch of proposals.
+4. Remove `seed:`. A `variants:` count requests a batch of proposals.
    It does not select the old seed. Compare the actual numbers, wording,
    correct answers, partial credit and feedback with the original course.
-4. Replace `python-checkers:` using the [Python answer test guide](python-checker-api.qmd).
+5. Replace `python-checkers:` using the [Python answer test guide](python-checker-api.qmd).
    A built-in matrix predicate can live in the XML. For a custom rule, use
    `checker:` with `check(response, symbols)`. Renaming the setting alone
    does not convert a checker.
-5. Follow the generation and review steps below. Try a correct answer, a
+6. Follow the generation and review steps below. Try a correct answer, a
    common mistake and a partially correct answer where applicable.
    Keep the course's approval policy. Publish only after the required
    approvals are current. If you change to Maxima, repeat the comparison and
@@ -324,12 +348,30 @@ block. File paths are relative to the containing `.qmd` page.
 | `context` | `auto` | Nearby prose, `none`, or comma-separated context IDs. |
 | `feedback-language` | Document `lang` | Language for AI explanations. |
 | `feedback-policy` | Inherited policy | Name of a policy loaded by CTM Assessment's AI feedback. |
+| `feedback-context` | Omitted | The same as `context`; when both are given, this one is used. |
+| `source-panels` | `false`; `stack: source-panels:` in the settings | Closed panels with the card's Quarto source and the question's XML under it. |
+| `validation` | `button` | Answers are validated when a student presses the Validate button, the only behaviour; `instant` is accepted but reserved and changes nothing. |
+| `save` | The page setting | `false` keeps this card's answers out of the browser's saved answers; `true` keeps them. |
 | `cas` | `maxima`; `stack: cas:` in the settings | Backend: native Maxima (runtime-v4) or `sympy`. |
 | `label` | Required, unique in the project | Stable exercise key for variant history, saved answers and policy overrides. |
 | `checker` | Omitted | Trusted `check(response, symbols)` source; see the [checker API](python-checker-api.qmd). |
 | `checker-value` | `1` | Positive weight of the implicit `checker` response tree. |
 | `tests` | Omitted | Declarative answers and expected verdicts, run for every variant at build time. |
 | `accept-overmark` | none | Native Maxima only (`cas: sympy` refuses it: SymPy builds do not run the check). The build grades the answers `0` and `1` of every algebraic input. When one scores full marks and no XML test of the question expects it, the build grades it again with other sampled answers (rational, irrational and with a name of its own: what depends on the answer is what changes for these answers) and with the answer tests traced (every argument of every test, its options too), and the engine has to show that no answer test took part in the marks (the marks and the visited nodes do not change with the answer, and every visited node that depends on the answer compares two expressions that print the same or leaves the marks as they are whatever it says, as additive scoring that clamps at 1 does, or no node depends on the answer): the question then gives those marks as it is written, and the build continues with a warning that says so. Whatever the engine does not show (an answer test returned true for the answer against another expression, a property test such as `LowestTerms` said true, the marks change with the answer or hang on a false result) may be a fault of the engine, and the build stops (`overmark-answertest`). A card whose question really grades that way, a demonstration, names the answers that it accepts: `accept-overmark: [ans1=0, ans1=1]` (the input, `=`, `0` or `1`); only those answers are reported as warnings instead; the input must be an input of the question. |
+
+An option that is not in this table, such as a misspelt `#| feedbak: false`,
+is ignored: the build warns and names the card, the option and the option it
+looks like:
+
+```text
+ctm-stack: week3-product: `#| feedbak` is not an option of ctm-stack (did you mean `feedback`?) and is ignored.
+```
+
+The table and the warning follow the
+same list, `options.yml` next to the extension. The same holds for a key under `stack:`
+in `_quarto.yml` or a page that is not one of `cas`, `validation`, `feedback`,
+`source-panels`, `runtime-url` or the shared `lang`, `stop-after` and `save`.
+With `ctm-assessment: strict: true` the build stops on such a warning.
 
 The extension requires CTM Assessment (with ctm-checkers 0.2.0 or later;
 0.3.0 or later forbids learners the names of question and feedback variables,

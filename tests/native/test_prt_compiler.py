@@ -1,6 +1,6 @@
 """Compiler invariants and independent graph/arithmetic reference.
 
-The optional native audit executes the emitted programs in runtime-v4. Its
+The optional native cross-check executes the emitted programs in runtime-v4. Its
 reference follows one path and uses decimal arithmetic; it does not evaluate
 the emitter's topological guards or treat upstream output as ground truth.
 """
@@ -125,7 +125,7 @@ def test_a_branch_penalty_is_assigned_by_the_branch_taken_and_an_expression_is_e
         prt.compile_tree(replace(tree,nodes=(replace(nodes[0],on_true=replace(nodes[0].on_true,penalty=float('nan'))),*nodes[1:])))
 
 
-def test_audit_inventory_exercises_many_paths():
+def test_the_crosscheck_inventory_exercises_many_paths():
     rows=programs()
     assert len(rows)>2000
     assert any(row['expected']['score']==0 for row in rows)

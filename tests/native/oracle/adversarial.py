@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare a deterministic upstream audit; PHP remains a test oracle only.
+"""Prepare a deterministic cross-check against STACK's own compiler; PHP remains a test oracle only.
 
 Run with the project test environment (pytest is used by the independent
-reference module). Emits input for adversarial.php and native-audit.mjs.
+reference module). Emits input for adversarial.php and native-crosscheck.mjs.
 """
 import argparse
 import importlib.util

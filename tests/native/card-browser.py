@@ -24,7 +24,8 @@ def run(project,output,*,engine='chromium',executable=None):
         with sync_playwright() as p:
             browser=getattr(p,engine).launch(**({'executable_path':executable} if executable else {}))
             try:
-                page=browser.new_page();errors=[];requests=[]
+                # Keep this non-isolated page from reloading under the isolation service worker.
+                page=browser.new_page(service_workers="block");errors=[];requests=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.on('request',lambda request:requests.append(request.url))
                 page.add_init_script('''(() => {

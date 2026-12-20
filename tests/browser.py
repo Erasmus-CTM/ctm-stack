@@ -530,7 +530,7 @@ def test_browser_worker_grades_and_runs_authored_tests(browser_site):
         assert card.locator(".stack-result").get_attribute("data-state") == "invalid"
         assert card.locator(".stack-check").is_disabled()
 
-        # S-01 (ctm-checkers 0.3.0): the teacher's answer variable is no answer,
+        # Since ctm-checkers 0.3.0 the teacher's answer variable is no answer,
         # alone or inside an expression; STACK's message, no preview.
         for answer in ("ta", "ta+0"):
             card.locator(".stack-answer").first.fill(answer)
@@ -542,7 +542,7 @@ def test_browser_worker_grades_and_runs_authored_tests(browser_site):
             assert card.locator(".stack-result").get_attribute("data-state") == "invalid"
             assert card.locator(".stack-check").is_disabled()
 
-        # S-13 (ctm-checkers 0.6.0): STACK's rules for the text of an answer,
+        # Since ctm-checkers 0.6.0: STACK's rules for the text of an answer,
         # with STACK's messages; π is STACK's pi.
         for answer, message in (("sinx", "Forbidden variable or constant: sinx."),
                                 ("x²+8x+15", "CAS commands may not contain the following characters: ²."),
@@ -803,7 +803,7 @@ def test_browser_corpus_native_author_tests_and_form_sensitive_answers():
             quadratic_card.locator(".stack-validate").click()
             quadratic_card.locator('.stack-result[data-state="valid"] .stack-verdict').wait_for(timeout=120000)
             quadratic_card.locator(".stack-check").click()
-            # ctm-checkers 0.10.0 (S-11): an answer outside FacForm's domain is not an
+            # Since ctm-checkers 0.10.0 an answer outside FacForm's domain is not an
             # error of the question; the test is false and the tree takes its false branch.
             undecided = quadratic_card.locator('.stack-result[data-state="retry"]')
             undecided.locator(".stack-prt-feedback").wait_for(timeout=120000)

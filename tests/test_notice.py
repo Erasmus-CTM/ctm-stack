@@ -30,26 +30,54 @@ def test_notice_does_not_call_stack_gpl_3_or_later_without_saying_what_the_upstr
     assert "units-maximalocal.mac" in squashed("NOTICE")
 
 
-def test_every_native_file_of_ours_is_marked_agpl_and_the_derived_ones_name_the_pin():
-    # AC's decision: all of CTM is AGPL-3.0-or-later; STACK stays attributed (pin, copyright holders) and COPYING-STACK.txt
-    # keeps STACK's own text. No file combines two licences any more.
+# The files that derive from STACK (NOTICE lists them): source files with an SPDX line, and the JSON data that holds STACK's own data.
+DERIVED = ("author-compiler.mjs", "teacher-code.mjs", "question-engine.js", "prt_compiler.py", "feedback.js",
+           "maxima-parser.cjs", "castext-parser.cjs", "units-maximalocal.mac", "equiv-engine.js")
+DERIVED_DATA = ("compiler-data.json", "equiv-language.json")
+BOTH = "AGPL-3.0-or-later AND GPL-3.0-or-later"
+TOOLS = NATIVE.parents[2] / "tools" / "compiler"
+
+
+def spdx_of(text):
+    return [item.strip() for item in re.findall(r"SPDX-License-Identifier: ([^\n*]+)", text[:900])]
+
+
+def test_the_files_derived_from_stack_carry_both_licences_and_the_files_of_ours_the_agpl():
+    # The maintainer's decision of 20 December 2026: a file derived from STACK is AGPL-3.0-or-later AND GPL-3.0-or-later (the terms of both
+    # licences apply) and names the pin and STACK's copyright holders; a file that is ours alone is AGPL-3.0-or-later.
     pin = json.loads((NATIVE / "stack-pin.json").read_text())["revision"][:12]
-    derived = ("author-compiler.mjs", "teacher-code.mjs", "question-engine.js", "prt_compiler.py", "feedback.js",
-               "maxima-parser.cjs", "castext-parser.cjs", "units-maximalocal.mac", "equiv-engine.js")
     sources = [path for path in sorted(NATIVE.iterdir()) if path.suffix in (".mjs", ".js", ".cjs", ".py", ".lua", ".mac")]
     assert {"equiv-engine.js", "runtime-resources.py", "units-maximalocal.mac", "equiv-assets.lua"} <= {path.name for path in sources}
+    assert set(DERIVED) <= {path.name for path in sources}
     for path in sources:
         head = path.read_text(encoding="utf-8")[:900]
-        spdx = re.findall(r"SPDX-License-Identifier: ([^\n*]+)", head)
-        assert [item.strip() for item in spdx] == ["AGPL-3.0-or-later"], (path.name, spdx)
+        assert spdx_of(head) == [BOTH if path.name in DERIVED else "AGPL-3.0-or-later"], (path.name, spdx_of(head))
         assert "section 13" not in head, path.name
-        if path.name in derived:
+        if path.name in DERIVED:
             words = " ".join(re.sub(r"^(//|#|/\*|\*/)", "", line.strip()).strip() for line in head.splitlines())
             assert pin in words and "University of Edinburgh" in words and "See NOTICE" in words, path.name
-    data = json.loads((NATIVE / "compiler-data.json").read_text(encoding="utf-8"))
-    assert data["licence"].startswith("AGPL-3.0-or-later"), data["licence"]
+    for name in DERIVED_DATA:
+        licence = json.loads((NATIVE / name).read_text(encoding="utf-8"))["licence"]
+        assert licence.startswith(BOTH + ";") and "NOTICE" in licence, (name, licence)
+    # The generated parsers take their SPDX line from the node classes, which follow STACK's MP_classes.php and CTP_classes.php,
+    # and the generator writes the licence of compiler-data.json (its --check compares the committed files with STACK at the pin).
+    nodes = (TOOLS / "ast.cjs").read_text(encoding="utf-8")
+    assert spdx_of(nodes) == [BOTH] and pin in nodes and "MP_classes.php" in nodes and "CTP_classes.php" in nodes
+    assert "licence:'" + BOTH + ";" in (TOOLS / "generate.mjs").read_text(encoding="utf-8")
+
+
+def test_the_notice_names_every_file_derived_from_stack_and_both_licences():
     notice = squashed("NOTICE")
-    assert "AGPL-3.0-or-later AND GPL-3.0-or-later" not in notice and "section 13" not in notice
+    listed = notice.split("used by:")[1].split("See compiler-provenance.json")[0]
+    named = {name for name in re.findall(r"[\w.-]+\.(?:json|mjs|cjs|js|py|mac)\b", listed) if (NATIVE / name).is_file()}
+    assert named == set(DERIVED + DERIVED_DATA), named ^ set(DERIVED + DERIVED_DATA)
+    assert "tools/compiler/ast.cjs" in listed
+    assert "licensed AGPL-3.0-or-later AND GPL-3.0-or-later: the terms of both licences apply" in notice
+    assert 'SPDX line "AGPL-3.0-or-later AND GPL-3.0-or-later"' in notice and 'SPDX line "AGPL-3.0-or-later".' in notice
+    assert "section 13" not in notice
+    for name in ("README.md",):
+        assert BOTH in squashed(name), name
+    assert BOTH in " ".join((NATIVE.parents[2] / "README.md").read_text(encoding="utf-8").split())
 
 
 def test_the_notice_names_the_runtime_that_the_release_record_pins():

@@ -70,7 +70,12 @@ at 256 MiB each and follow redirects only to GitHub's hosts (`github.com`,
 `codeload.github.com`, `objects.githubusercontent.com` and
 `release-assets.githubusercontent.com`). It does not rebuild or modify the
 runtime, change the release record format, or change the release archive
-layout. An existing folder is never overwritten: remove it to stage again.
+layout. The package keeps the licence texts of the release (`LICENSES/`, among
+them those of ECL, Maxima and STACK) and `BUILD-NOTICES.md`, and gets a
+`SOURCE-OFFER.txt` that names the release's source archive and its SHA-256;
+staging stops when the archive lacks one of these licence texts or the release
+record names no source archive. A page serves these notices with the runtime.
+An existing folder is never overwritten: remove it to stage again.
 Staging claims the new folder atomically and, if it fails, removes it and any
 parent folders it created.
 Without a network, give the files instead: `--release` names a folder with
@@ -89,7 +94,7 @@ A missing package is a build error that names the staging command and
 Publishing a site with native questions copies about 48 MB of runtime files and notices into it.
 The same copy serves the equivalence reasoning exercises of math-exercise.
 To share these files across online sites, stage the runtime once, publish its
-folder (the staged package: `package.json`, `runtime/`, `stack/`) at one place on the site, and set
+folder (the staged package: `package.json`, `runtime/`, `stack/` and the notices `LICENSES/`, `BUILD-NOTICES.md` and `SOURCE-OFFER.txt`) at one place on the site, and set
 `stack: runtime-url: ../../runtime/maxima-0123456789abcdef/` (a path on the same site, relative to the page
 or starting with `/`, ending with `/`). Name the folder by the package's content, `maxima-` and the first 16 hex digits of the SHA-256 of its `package.json`, so a changed runtime never meets an old folder. The pages then carry only this extension's small files; the
 browser checks every runtime file against the package hash of the page. The site workflow publishes the site only from `main`, and replaces what was published
@@ -1010,7 +1015,7 @@ of STACK's table) takes about 28 to 38 s of Maxima on an idle machine of the siz
   timed out at random on loaded runners at 30 s, which made the run fail by chance. The value stops that and changes no assertion; the report above is what keeps
   the gap to the learner's 30 s in view.
 
-## Compiler and audit
+## Compiler and its cross-checks
 
 The PRT compiler is a clean Python implementation with typed IR and a single
 active-node transition. The emitted program runs in Maxima; Python and
@@ -1020,7 +1025,7 @@ pinned upstream PHP compiler passed the same 120 graphs and 2,572 verdict
 assignments against that reference. This tests routing and score arithmetic,
 not the mathematical correctness of each answer test.
 
-The [adversarial audit](audits/upstream-compiler-2026-10-27.md) provides two
+The [adversarial cross-check against STACK's own compiler](audits/upstream-compiler-2026-10-27.md) provides two
 reproduced upstream rendering defects and one score-precision concern, with
 raw evidence and standalone reproduction. Since the STACK PHP parity work (batch 1) the native engine
 applies the same step as upstream PHP: the PRT's three-decimal score and
@@ -1065,7 +1070,7 @@ Declarative `tests:` answers are evaluated in Maxima, including question
 variables; `raw("literal")` bypasses that evaluation for invalid-input tests.
 Expectations use the common `stack.test-results` verifier, which never resolves
 mathematics. XML and declarative tests must pass before approval. The native
-continuation audit covers 32 mixed-tree verdict cases, sequential Python nodes,
+continuation cross-check covers 32 mixed-tree verdict cases, sequential Python nodes,
 branch skipping and an exact 39-digit state value. Installed browser acceptance
 covers custom/library checkers, Stop, errors, variant changes and matrix axes.
 

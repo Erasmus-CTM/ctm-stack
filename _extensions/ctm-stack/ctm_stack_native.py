@@ -314,7 +314,7 @@ class NativeBackend:
     def runtime_resources(self):
         spec=json.loads((self.runtime_root/'package.json').read_text())
         notices=[]
-        for name in ('LICENSES','BUILD-NOTICES.md','SITE-NOTICES-context.md'):
+        for name in ('LICENSES','BUILD-NOTICES.md','SITE-NOTICES-context.md','SOURCE-OFFER.txt'):
             source=self.runtime_root/name
             if source.is_file():notices.append(name)
             elif source.is_dir():

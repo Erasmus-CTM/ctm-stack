@@ -4,6 +4,13 @@
 (function(root){
   'use strict';
   const registry=root.CTMStackAdapters=root.CTMStackAdapters||{};
+  // The STACK engine for a worker (CTMCheckersStack of ctm-libs): its blob: URL, the bytes that the page has downloaded once and checked, so
+  // that a worker loads it without a download, also from a server that forbids caching; else the URL it ran from (an older ctm-libs, or a page
+  // that could not run it from a blob: URL). `file` is the file's own URL, which a worker loads only when it cannot load the blob: URL.
+  function checkerURLs(checker){
+    const url=checker?.blobURL||checker?.scriptURL;
+    return {url,file:checker?.fileURL&&checker.fileURL!==url?checker.fileURL:undefined};
+  }
   registry.maxima=function(descriptor){
     let child,ready,key,lastRequest,python,epoch=0,sequence=0,lastCheck=0,idleTimer=0,starting=false;
     const pending=new Map();
@@ -58,8 +65,8 @@
       if(ready&&key===identity){touch();return ready;}
       retire('Native question or variant changed');key=identity;
       const current=epoch;
-      const base=root.CTMStackNativeAssets,checker=root.CTMCheckersStack;
-      if(!base||!checker?.scriptURL)throw fault('Native runtime assets or shared admission are missing on this page');
+      const base=root.CTMStackNativeAssets,checker=root.CTMCheckersStack,checkerAt=checkerURLs(checker);
+      if(!base||!checkerAt.url)throw fault('Native runtime assets or shared admission are missing on this page');
       const folder=runtimeFolder(base);
       child=new Worker(new URL('card-worker.js',base));
       child.onmessage=({data})=>{
@@ -107,7 +114,7 @@
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'Native worker failed'));};
       const native=rpc({type:'init',baseURL:folder.href,packageHash:descriptor.runtimeHash,
-        checkerURL:checker.scriptURL,question:request.question,variant:request.variant},180000,prefetch());
+        checkerURL:checkerAt.url,checkerFileURL:checkerAt.file,question:request.question,variant:request.variant},180000,prefetch());
       const checked=async()=>{
         if(!request.question.native.python)return;
         const R=root.MathExerciseRuntime,W=root.CTMWorker;

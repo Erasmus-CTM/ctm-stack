@@ -1,0 +1,8 @@
+Included by a file that is itself included, with a path from the folder of the project.
+
+```{.stack-question}
+#| label: w3-note
+#| file: questions/expand.xml
+#| question: Expand a product
+#| cas: sympy
+```

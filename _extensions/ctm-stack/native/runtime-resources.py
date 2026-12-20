@@ -32,7 +32,7 @@ def resources(root):
     document = (root / 'package.json').read_bytes()
     spec = json.loads(document)
     notices = []
-    for name in ('LICENSES', 'BUILD-NOTICES.md', 'SITE-NOTICES-context.md'):
+    for name in ('LICENSES', 'BUILD-NOTICES.md', 'SITE-NOTICES-context.md', 'SOURCE-OFFER.txt'):
         source = root / name
         if source.is_file():
             notices.append(name)

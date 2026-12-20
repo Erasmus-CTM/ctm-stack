@@ -1,0 +1,5 @@
+No page includes this file, so Quarto does not build its card.
+
+```{.stack-question}
+#| seed: 7
+```

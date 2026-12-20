@@ -75,6 +75,11 @@ end
     assert done.returncode == 0, done.stderr[:2500]
     own_copy = list(tmp_path.glob('own_files/**/runtime-v4/package.json'))
     assert len(own_copy) == 1, 'the page copies the runtime next to itself'
+    # with its notices: the licence texts of ECL, Maxima and STACK, the build notices and the offer of the runtime's sources
+    copy = own_copy[0].parent
+    for name in ('LICENSES/ECL-LICENSE.txt', 'LICENSES/LGPL-2.1-or-later.txt', 'LICENSES/Maxima-COPYING.txt', 'LICENSES/GPL-2.0-only.txt',
+                 'LICENSES/GPL-3.0-or-later.txt', 'BUILD-NOTICES.md', 'SOURCE-OFFER.txt'):
+        assert (copy / name).is_file(), name
     assert 'runtimeURL' not in descriptor(tmp_path, 'own')
     assert list(tmp_path.glob('own_files/**/equiv-worker.js'))
     assert (tmp_path / 'own.html').read_text().count('runtime-files.js') == 1

@@ -72,6 +72,6 @@ for(const name of factNames) {
   };
   factSheets[name]={name:entry(name+'_name'),fact:entry(name+'_fact')};
 }
-await write('compiler-data.json',JSON.stringify({schema:1,licence:'AGPL-3.0-or-later; STACK-derived metadata (copyright and pin in NOTICE)',stackRevision:revision,security,messages,factSheets,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
+await write('compiler-data.json',JSON.stringify({schema:1,licence:'AGPL-3.0-or-later AND GPL-3.0-or-later; STACK-derived metadata (copyright and pin in NOTICE)',stackRevision:revision,security,messages,factSheets,answerTests,replacements:[...Object.entries(symbols),...Object.entries(letters)]},null,2)+'\n');
 await write('compiler-provenance.json',JSON.stringify({schema:1,stackRevision:revision,generator:'pegjs@0.10.0',
   transformation:'Use upstream JavaScript grammar actions; erase TypeScript annotations; retain source text for all emitted mathematical expressions',sourceFiles:records},null,2)+'\n');
