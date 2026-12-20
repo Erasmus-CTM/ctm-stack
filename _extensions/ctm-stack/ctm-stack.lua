@@ -1,8 +1,10 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
--- The interface level of ctm-libs that this filter needs (the table "Interface levels" in ctm-libs' docs/api.md): 4, for the `stack`
--- settings section, the ctm-stack catalogue, ctm.assets, ctm.variants and ctm.matrix. An older ctm-libs stops the render with the update command.
-local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 4})
+-- The interface level of ctm-libs that this filter needs (the table "Interface levels" in ctm-libs' docs/api.md): 5, for ctm.settings.declare;
+-- level 4 brought the `stack` settings section, the ctm-stack catalogue, ctm.assets, ctm.variants and ctm.matrix. An older ctm-libs stops the
+-- render with the update command.
+local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 5})
 local pythonCommand = dofile(quarto.utils.resolve_path('python-command.lua'))
+local optionNames = dofile(quarto.utils.resolve_path('option-names.lua'))
 local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false
 local feedbackDefault = 'auto'
@@ -25,6 +27,26 @@ local function readFile(path)
   local value = f:read('*a'); f:close(); return value
 end
 local function requireCheckers() ctm.checkers.require('ctm-stack', '1.1') end
+-- options.yml, the one list of the `#|` options of a card and of the keys of the `stack:` section (read by option-names.lua); nil when it cannot be read.
+local optionsText
+local function optionList()
+  if optionsText == nil then
+    local f = io.open(quarto.utils.resolve_path('options.yml'), 'r')
+    optionsText = f and f:read('*a') or false
+    if f then f:close() end
+  end
+  return optionsText or nil
+end
+-- A `#|` option that options.yml does not list is a misspelling or an option that does not exist: the card would be built without it
+-- (`#| feedbak: false` leaves the Feedback button on). quarto.log.warning is what `ctm-assessment: strict: true` collects and stops on.
+local function warnUnknownOptions(opts)
+  local list = optionList()
+  if not list then return end
+  for _, option in ipairs(optionNames.unknown(opts, list)) do
+    quarto.log.warning('ctm-stack: ' .. (opts.label or 'a card without a label') .. ': `#| ' .. option.name .. '` is not an option of ctm-stack'
+      .. (option.suggestion and (' (did you mean `' .. option.suggestion .. '`?)') or '') .. ' and is ignored.')
+  end
+end
 local function options(source)
   local opts, active = {}, nil
   for line in (source .. '\n'):gmatch('([^\r\n]*)\n') do
@@ -133,6 +155,7 @@ local function render(block)
   local opts = options(block.text)
   if opts['python-checkers'] then fail('python-checkers: was removed; use checker: with check(response, symbols)') end
   if opts.seed then fail('seed: was removed; generate and review STACK variants instead') end
+  warnUnknownOptions(opts)
   if not opts.label or not opts.label:match('^[%w][%w_.-]*$') or opts.label:find('..',1,true) then fail('STACK variants require a unique safe #| label:') end
   if seenLabels[opts.label] then fail('duplicate STACK label: ' .. opts.label) end
   seenLabels[opts.label] = true
@@ -269,6 +292,10 @@ local function render(block)
 end
 local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
+  -- The keys of the `stack:` section are the `where: settings` entries of options.yml (stop-after, lang and save are shared, and ctm-libs knows them).
+  -- ctm-libs warns once about every other key written there, so that `ctm-assessment: strict: true` stops on a misspelt setting.
+  local list = optionList()
+  if list then ctm.settings.declare('stack', optionNames.settingsKeys(list, 'stack')) end
   -- The language that the [[lang]] blocks of a question are chosen by is the page's own tag (stack: lang, ctm-assessment: lang, then Quarto's lang), lower-cased with `_` for `-`
   -- (fi-FI is fi_fi), not the language of this extension's own messages: documentLanguage is the catalogue that has the tag (fi has none, so it is en there).
   pageLanguage = (tostring((ctm.locale.tag('stack','lang'))):lower():gsub('%-','_'))

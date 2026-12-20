@@ -440,8 +440,8 @@ def _ctm_libs_at_level(level: int) -> str:
 
 def test_the_filter_asks_ctm_libs_for_the_level_of_the_interfaces_it_uses():
     """Level 4 (ctm-libs' docs/api.md, "Interface levels") brought the `stack` settings section, the ctm-stack catalogue,
-    ctm.assets, ctm.variants and ctm.matrix, which every card uses: a ctm-libs below the level the filter asks for stops the render
-    with the update command instead of failing on a missing function."""
+    ctm.assets, ctm.variants and ctm.matrix, which every card uses, and level 5 ctm.settings.declare, which every page calls:
+    a ctm-libs below the level the filter asks for stops the render with the update command instead of failing on a missing function."""
     level = interface_level()
     assert level >= 4
     # The assets of an equivalence reasoning cell (math-exercise loads them) read `stack: runtime-url` with ctm.assets too.
