@@ -3,12 +3,14 @@
 
     python3 stack-sympy-inventory.py [COURSE OR PAGE ...]   (default: the current folder; on Windows `python` or `py`)
 
-For every page that Quarto would build it lists the STACK cards with their line, `label:`, `seed:` and `python-checkers:`,
+For every page of the course it lists the STACK cards with their line, `label:`, `seed:` and `python-checkers:`,
 and the changes that ctm-stack asks of each card. The pages are the `.qmd`, `.md` and `.Rmd` files of the course, without
-those that Quarto leaves out of a project: files and folders whose names start with `_` or `.`, and `README.md`,
-`README.qmd` and `README.Rmd`. A file that a page pulls in with `{{< include _parts/_card.qmd >}}` is read where the page
-includes it, also when its name starts with `_`, and its cards are listed under the page with the file and line they are
-written on. Notebooks (`.ipynb`) are not read. A page or file given by name is read whatever its name.
+those that Quarto leaves out of a project: files and folders whose names start with `_` or `.`, `README.md`,
+`README.qmd` and `README.Rmd`, and what is in folders named `node_modules`, `renv`, `packrat`, `rsconnect`, `venv` or
+`env`. A `render:` list under `project:` in `_quarto.yml` is not followed: a page that it leaves out is read too. A file
+that a page pulls in with `{{< include _parts/_card.qmd >}}` is read where the page includes it, also when its name starts
+with `_`, and its cards are listed under the page with the file and line they are written on. Notebooks (`.ipynb`) are
+not read. A page or file given by name is read whatever its name.
 
 The changes that ctm-stack asks of a card:
 
@@ -48,6 +50,8 @@ REMOVED = {"seed", "python-checkers"}
 SUFFIXES = (".qmd", ".md", ".Rmd")
 # The files that Quarto leaves out of a project wherever they are (its pattern README.?([Rrq])md).
 README = re.compile(r"README\.[Rrq]?md")
+# The folders whose files Quarto leaves out of a project wherever they are: packages, and the libraries of R and Python.
+IGNORED = frozenset({"node_modules", "renv", "packrat", "rsconnect", "venv", "env"})
 # {{< include path >}} on a line of its own, as Quarto reads it (the path may be quoted; {{</* include */>}} is an escaped example).
 INCLUDE = re.compile(r"""^\s*\{\{<\s+include\s+(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>\}\}\s*$""")
 
@@ -62,7 +66,7 @@ def pages(paths: list[Path]) -> list[tuple[Path, Path]]:
         for page in sorted(path.rglob("*")):
             relative = page.relative_to(path).parts
             if (page.suffix in SUFFIXES and page.is_file() and not README.fullmatch(page.name)
-                    and not any(part.startswith(("_", ".")) for part in relative)):
+                    and not any(part.startswith(("_", ".")) for part in relative) and IGNORED.isdisjoint(relative[:-1])):
                 found.append((page, path))
     return found
 

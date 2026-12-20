@@ -145,6 +145,28 @@ def test_readme_files_are_not_pages_but_a_file_given_by_name_is_read(tmp_path):
     assert status == 1 and [entry["page"] for entry in result["pages"]] == ["README.md"]
 
 
+def test_the_folders_that_quarto_leaves_out_are_not_read(tmp_path):
+    # Quarto leaves out what is in folders named node_modules, renv, packrat, rsconnect, venv or env, at any depth, and only those:
+    # a folder with another name is built, also a Python environment (pyvenv.cfg) with another name.
+    course = tmp_path / "course"
+    card = "# Page\n\n```{.stack-question}\n#| seed: 1\n```\n"
+    for name in ("node_modules/pkg/doc.md", "renv/lib/doc.md", "packrat/doc.qmd", "rsconnect/doc.md", "venv/doc.md", "notes/env/doc.md",
+                 "envs/doc.md", "python/doc.md", "index.qmd"):
+        (course / name).parent.mkdir(parents=True, exist_ok=True)
+        (course / name).write_text(card, encoding="utf-8")
+    (course / "python/pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    (course / "_quarto.yml").write_text("project:\n  type: default\n", encoding="utf-8")
+    status, result = inventory(course)
+    read = [entry["page"] for entry in result["pages"]]
+    assert status == 1 and read == ["envs/doc.md", "index.qmd", "python/doc.md"]
+    quarto = shutil.which("quarto")
+    if quarto:  # the same pages as the project's inputs in Quarto's own view
+        done = subprocess.run([quarto, "inspect", str(course)], capture_output=True, text=True, encoding="utf-8", timeout=120)
+        assert done.returncode == 0, done.stderr
+        inputs = json.loads(done.stdout)["files"]["input"]
+        assert sorted(Path(name).resolve().relative_to(course.resolve()).as_posix() for name in inputs) == read
+
+
 def test_a_math_exercise_with_the_label_of_a_card_is_another_question(tmp_path):
     course = tmp_path / "course"
     course.mkdir()
@@ -231,4 +253,4 @@ def test_the_authoring_guide_starts_the_move_with_the_inventory():
     first = move[move.index("\n1. "):move.index("\n2. ")]
     assert "stack-sympy-inventory.py" in first
     # The command for Windows, where Python is `python` or `py`, and what the inventory does not read.
-    assert "python stack-sympy-inventory.py ." in first and "`.ipynb`" in first
+    assert "python stack-sympy-inventory.py ." in first and "`.ipynb`" in first and "`node_modules`" in first
