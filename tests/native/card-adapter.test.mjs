@@ -394,7 +394,10 @@ async function workerScript(name,blobFails){
   const context=vm.createContext({URL,Error,Promise,Object,Array,JSON,String,Map,
     location:new URL('https://course.test/site_libs/ctm-stack-native-0/'+name),
     postMessage:message=>posted.push(message),
-    fetch:async()=>({ok:true,json:async()=>({schema:1,stackRevision:'rev'})}),
+    fetch:async url=>{
+      if(url===BLOB&&blobFails==='revoked')throw new TypeError('Object URL no longer available');
+      return {ok:true,json:async()=>({schema:1,stackRevision:'rev'})};
+    },
     CTMStackRevision:'rev',
     CTMMaximaQuestions:{Engine:class{check(){}}},
     CTMMaximaPackage:{open:async message=>({packageHash:message.packageHash,maximaVersion:'5.47.0'})},
@@ -422,6 +425,9 @@ test('the workers load the STACK engine from the blob: URL, and from the file on
     let script=await workerScript(name,null);
     assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
     assert.deepEqual(script.imported(),[BLOB],name+': one load, from the blob: URL');
+    script=await workerScript(name,'revoked');
+    assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
+    assert.deepEqual(script.imported(),[FILE],name+': do not import a revoked object URL');
     script=await workerScript(name,'NetworkError');
     assert.equal((await init(script,{checkerURL:BLOB,checkerFileURL:FILE})).ok,true,name);
     assert.deepEqual(script.imported(),[BLOB,FILE],name+': the file after a blob: URL that could not load');

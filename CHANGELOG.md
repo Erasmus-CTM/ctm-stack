@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the browser has already discarded the shared copy of the engine, the next check loads the installed file directly.
+
 - Stop also cancels a check while the page is still loading the algebra engine. The next check uses the new answer.
 
 - **Test, script and CI job names say what they check** (text and test names only, no change to the extension). The headers and comments of the tests of the `[[lang]]` blocks, `[[escape]]` and `stack_seed`, of equivalence reasoning and of the public wording describe the behaviour they check, or give the ctm-checkers version that brought it, as do the entries of 12 December below and the README. Two tests have new names: the `complexno: j` test in `tests/native/test_complexno.py` and the test of the trees that the cross-check compiles in `tests/native/test_prt_compiler.py`. The comparisons of the compiler with an independent reference and with STACK's own compiler are cross-checks: `tests/native/prt-crosscheck.mjs`, `continuation-crosscheck.py`, `continuation-crosscheck.mjs` and `oracle/native-crosscheck.mjs`, run by the job `crosscheck` of `native-questions.yml`, whose evidence artifact is `native-question-evidence-crosscheck`. Test: `tests/test_public_text.py` (comments, test names and the changelog say what the code does), outside the folders that keep dated records as they were written.
