@@ -6,6 +6,7 @@ file on Linux (site.yml) and on Windows (windows.yml), where the build runs `pyt
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -20,14 +21,16 @@ from rendered_html import Document
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "_extensions/ctm-stack/python-command.lua"
-QUARTO = os.environ.get("QUARTO", "quarto")
+# The full path of Quarto, found once with the PATH that the tests start with (on Windows it may be quarto.cmd, which a program name
+# without its extension does not start); every call below uses it, also when a test puts another folder first on the PATH.
+QUARTO = shutil.which(os.environ.get("QUARTO", "quarto")) or os.environ.get("QUARTO", "quarto")
 
 
 def lua(tmp_path: Path, body: str) -> str:
     script = tmp_path / "check.lua"
     script.write_text("local m = dofile(" + json.dumps(str(MODULE)) + ")\n"
                       "local function env(t) return function(k) return t[k] end end\n" + body)
-    done = subprocess.run([QUARTO, "pandoc", "lua", str(script)], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([QUARTO, "pandoc", "lua", str(script)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 
@@ -143,7 +146,7 @@ def build(project: Path, **variables: str) -> subprocess.CompletedProcess:
     # Neither variable is set unless the test sets it, so that the build chooses as it does for a teacher who set nothing.
     env = {key: value for key, value in ctm_parts.render_env().items() if key not in ("CTM_STACK_PYTHON", "STACK_SYMPY_PYTHON")}
     env.update(variables)
-    return subprocess.run([shutil.which(QUARTO) or QUARTO, "render", "test.qmd"], cwd=project, env=env,
+    return subprocess.run([QUARTO, "render", "test.qmd"], cwd=project, env=env,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
 
 
@@ -227,3 +230,29 @@ def test_a_windows_runner_builds_with_this_file_and_nothing_set():
     assert len(runs) == 1 and runs[0]["env"]["CTM_STACK_REQUIRE_DEFAULT_PYTHON"] == "1"
     text = (ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8")
     assert "CTM_STACK_PYTHON:" not in text and "STACK_SYMPY_PYTHON" not in text
+
+
+def local_imports(*names: str) -> set[str]:
+    """The modules of tests/ that pytest imports to collect these files (conftest.py included), and what they import in turn."""
+    tests, found, todo = ROOT / "tests", set(), list(names)
+    while todo:
+        name = todo.pop()
+        if name in found:
+            continue
+        found.add(name)
+        for node in ast.walk(ast.parse((tests / (name + ".py")).read_text(encoding="utf-8"))):
+            imported = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                        else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
+            todo += [module.split(".")[0] for module in imported if (tests / (module.split(".")[0] + ".py")).is_file()]
+    return found
+
+
+def test_a_change_to_any_module_that_the_windows_run_imports_starts_it():
+    # A change that breaks the collection of this file on Windows must run windows.yml on the pull request.
+    import yaml
+    workflow = yaml.safe_load((ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8"))
+    triggers = workflow.get(True, workflow.get("on"))  # YAML 1.1 reads the key `on` as true
+    paths = set(triggers["pull_request"]["paths"])
+    modules = local_imports("test_python_command", "conftest")
+    assert {"test_python_command", "conftest", "test_render", "ctm_parts", "rendered_html"} <= modules
+    assert {"tests/" + module + ".py" for module in modules} <= paths, sorted({"tests/" + m + ".py" for m in modules} - paths)

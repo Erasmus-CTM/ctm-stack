@@ -15,7 +15,11 @@ on:
   pull_request:
     paths:
       - '_extensions/ctm-stack/**'
+      # The test file and every module of tests/ that pytest imports to collect it
+      # (tests/test_python_command.py checks that this list names them all).
       - 'tests/test_python_command.py'
+      - 'tests/conftest.py'
+      - 'tests/test_render.py'
       - 'tests/ctm_parts.py'
       - 'tests/rendered_html.py'
       - 'scripts/fetch-examples.py'
