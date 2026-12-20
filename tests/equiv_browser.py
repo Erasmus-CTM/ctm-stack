@@ -9,7 +9,9 @@ A Quarto page with a STACK question that has an `equiv` input is built with the 
     ever markup on the page (the text of a line, the message of a line and a comment are set as text);
   * the runtime comes from the page's own server and every other origin is refused (the page works offline once it is loaded);
   * on a phone (Pixel 7, iPhone 13) and on a desktop the boxes are 16px or more with targets of 44px and the page does not scroll sideways;
-  * a page that lacks the widget shows a visible notice in place of the input, and the card stays usable otherwise.
+  * a page that lacks the widget shows a visible notice in place of the input, and the card stays usable otherwise;
+  * two equivalence reasoning cells with different options (as math-exercise has them, sharing the page's one equivalence worker) and a native
+    card, checked in turn and at the same time, each give the verdict that a fresh page gives for that cell or card alone.
 
 Environment: CTM_STACK_NATIVE_PACKAGE (a staged runtime-v4), CTM_STACK_BROWSER, QUARTO, CTM_STACK_EXTENSION, CTM_LIBS_EXTENSION and CTM_CHECKERS_EXTENSION, and the
 offline MathJax stand-ins of tex_safety_browser.py. CTM_EQUIV_SHOTS names a folder where the screenshots of the card are saved.
@@ -184,6 +186,113 @@ def watch(page, label):
 def settled(page, label):
     page.wait_for_function("""label => { const r = document.querySelector('.ctm-stack[data-stack-id="' + label + '"] .stack-result'); return r.dataset.state && r.dataset.state !== 'loading'; }""", arg=label, timeout=240000)
     page.wait_for_timeout(500)
+
+
+# What a math-exercise page with equivalence reasoning cells loads from this extension (native/equiv-assets.lua), without that extension: the
+# client and the worker of the cells, and the identity of the runtime package, which a cell passes to CTMEquivRuntime.open.
+EQUIV_CELLS = """
+function Pandoc(doc)
+  local folder = pandoc.path.join({quarto.project.directory, '_extensions', 'ctm-stack'})
+  local hash = dofile(pandoc.path.join({folder, 'native', 'equiv-assets.lua'}))({folder = folder, project = quarto.project.directory})
+  doc.blocks:insert(pandoc.RawBlock('html', '<script>window.equivPackageHash = "' .. hash .. '";</script>'))
+  return doc
+end
+"""
+# Two cells with the same lines and model answer: A assumes positive variables and allows calculus, B has the default options, so that
+# x^2=4 to x=2 is an equivalence for A only.
+CELL = {'answer': 'x^2=4\nx=2', 'teacher': 'x^2=4\nx=2'}
+CELLS = {'A': {'assumepos': True, 'calculus': True}, 'B': {}}
+
+
+@pytest.fixture(scope='module')
+def mixed_site(tmp_path_factory):
+    """A page with a native card (equivalence reasoning, graded in the card's worker) and the two cells above (graded in the page's one
+    equivalence worker, which the first check starts)."""
+    quarto = os.environ.get('QUARTO', 'quarto')
+    folder = tmp_path_factory.mktemp('mixed') / 'project'
+    (folder / '_extensions').mkdir(parents=True)
+    shutil.copytree(EXTENSION, folder / '_extensions/ctm-stack', ignore=shutil.ignore_patterns('__pycache__'))
+    ctm_parts.install(folder, '')
+    (folder / '_quarto.yml').write_text('project:\n  type: website\n  output-dir: _site\nwebsite:\n  title: mixed\nfilters:\n  - ctm-stack\n  - cells.lua\n'
+                                        'format:\n  html:\n    html-math-method: mathjax\n')
+    (folder / 'cells.lua').write_text(EQUIV_CELLS)
+    (folder / 'equiv.xml').write_text(FIXTURE)
+    (folder / 'index.qmd').write_text('---\ntitle: Cells and a card\nstack:\n  cas: maxima\n---\n\n'
+                                      '```{.stack-question}\n#| label: equiv\n#| file: equiv.xml\n#| question: Solve a quadratic in steps\n#| variants: 1\n```\n')
+    env = {**ctm_parts.render_env(), 'CTM_STACK_NATIVE_PACKAGE': PACKAGE}
+    result = subprocess.run([quarto, 'render'], cwd=folder, env=env, text=True, capture_output=True, timeout=1800)
+    assert result.returncode == 0, result.stdout + result.stderr
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(folder / '_site')))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd
+    httpd.shutdown()
+
+
+def count_workers(page):
+    page.evaluate("""() => { window.__workers = []; window.Worker = new Proxy(window.Worker, {construct(target, args) {
+        window.__workers.push(String(args[0])); return new target(...args); }}); }""")
+
+
+def start_cell(page, name):
+    """A cell's check as math-exercise makes it (the page's shared client), not awaited: its verdict is read with verdict()."""
+    page.evaluate("""([name, cell, options]) => {
+        window.__cells = window.__cells || {};
+        window.__cells[name] = CTMEquivRuntime.open({packageHash: window.equivPackageHash}).grade({...cell, options}).catch(error => ({error: String(error)}));
+    }""", [name, CELL, CELLS[name]])
+
+
+def verdict(page, name):
+    return page.evaluate('name => window.__cells[name]', name)
+
+
+def grade_cell(page, name):
+    start_cell(page, name)
+    return verdict(page, name)
+
+
+def card_verdict(page):
+    return check(page), page.locator('.ctm-stack .stack-result .stack-verdict').first.inner_text()
+
+
+def test_two_equivalence_cells_and_a_native_card_checked_in_turn_give_the_verdicts_of_a_fresh_page(mixed_site):
+    # Each alone on a fresh page: the verdict to expect.
+    alone = {}
+    for name in CELLS:
+        for page in open_page(mixed_site):
+            alone[name] = grade_cell(page, name)
+            assert not problems(page), page.log
+    assert 'error' not in alone['A'] and 'error' not in alone['B'], alone
+    assert (alone['A']['passed'], alone['A']['score']) == (True, 1)
+    assert (alone['B']['status'], alone['B']['passed'], alone['B']['score']) == ('graded', False, 0)
+    for page in open_page(mixed_site):
+        write(page, CHAIN)
+        card_right = card_verdict(page)
+        write(page, ['x^2-1=0', 'x=1'])
+        card_wrong = card_verdict(page)
+        assert not problems(page), page.log
+    assert card_right[0] == 'correct' and card_wrong[0] != 'correct', (card_right, card_wrong)
+
+    # All on one page, one after the other and at the same time: A, the card, B, A while the card is checked, B and A together, B.
+    for page in open_page(mixed_site):
+        count_workers(page)
+        seen = [('A', grade_cell(page, 'A'))]
+        write(page, CHAIN)
+        assert card_verdict(page) == card_right
+        seen.append(('B', grade_cell(page, 'B')))
+        start_cell(page, 'A')
+        write(page, ['x^2-1=0', 'x=1'])
+        assert card_verdict(page) == card_wrong
+        seen.append(('A', verdict(page, 'A')))
+        start_cell(page, 'B')
+        start_cell(page, 'A')
+        seen += [('B', verdict(page, 'B')), ('A', verdict(page, 'A'))]
+        seen.append(('B', grade_cell(page, 'B')))
+        for number, (name, found) in enumerate(seen):
+            assert found == alone[name], (number, name, found, alone[name])
+        assert not any(found['passed'] or found['score'] for name, found in seen if name == 'B')
+        # One equivalence worker for both cells (the card has its own).
+        assert sum(url.endswith('/equiv-worker.js') for url in page.evaluate('window.__workers')) == 1, page.evaluate('window.__workers')
+        assert not problems(page), page.log
 
 
 def test_export_reads_live_answers_and_restores_unfinished_lines(kinds):
