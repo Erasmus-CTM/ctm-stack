@@ -433,6 +433,40 @@ def test_a_site_that_forbids_caching_sends_the_stack_engine_once(no_store_server
             browser.close()
 
 
+# Before a card's worker starts, the page's blob: URL of the engine is revoked: the worker cannot load it, as where a policy forbids blob: URLs.
+REVOKE_BEFORE_EACH_WORKER = """(() => {
+  const Native = window.Worker;
+  window.Worker = function (url, options) {
+    if (String(url).endsWith('card-worker.js') && window.CTMCheckersStack && CTMCheckersStack.blobURL) URL.revokeObjectURL(CTMCheckersStack.blobURL);
+    return new Native(url, options);
+  };
+  window.Worker.prototype = Native.prototype;
+})();"""
+
+
+def test_a_worker_that_cannot_load_the_checked_copy_of_the_engine_downloads_the_file(no_store_server):
+    """A worker that cannot load the page's blob: URL of the STACK engine loads the file itself (CTMCheckersStack.fileURL): the grades
+    are the same, at the cost of one more download for each worker. Here the page revokes the blob: URL before each worker starts."""
+    server, counts = no_store_server
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        try:
+            page = browser.new_page(service_workers='block')
+            page.add_init_script(REVOKE_BEFORE_EACH_WORKER)
+            page.goto('%s/native/simple.html' % server)
+            page.wait_for_function('() => !!(window.CTMCheckersStack && CTMCheckersStack.blobURL && CTMCheckersStack.fileURL)', timeout=60000)
+            engine_file = page.evaluate("new URL(CTMCheckersStack.fileURL).pathname")
+            for label in ('native-rational', 'native-algmap-6-1'):
+                grade_the_teacher_answer(page, label)
+            workers = counts[next(path for path in counts if path.endswith('/card-worker.js'))]
+            assert workers >= 2, dict(counts)
+            # The page's own download, and one for each worker: all of them the file that the page names.
+            engine = {path: number for path, number in counts.items() if path.endswith('/ctm-checkers-stack.js')}
+            assert engine == {engine_file: 1 + workers}, (engine, workers)
+        finally:
+            browser.close()
+
+
 HOSTILE_HTML = [
     '<img src=x onerror="window.__ran=1"><script>window.__ran=2</script><details class="stack-hint"><summary><b onmouseover="window.__ran=3">t</b></summary>x</details>',
     '<a href="java\tscript:window.__ran=4">x</a><a href=" javascript:window.__ran=5">y</a><img src="data:text/html,<script>window.__ran=6</script>"><a href="https://example.org/" target="_blank" onclick="window.__ran=7">z</a>',
