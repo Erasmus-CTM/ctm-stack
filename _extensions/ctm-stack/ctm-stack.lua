@@ -256,7 +256,8 @@ local function render(block)
   local source = sourcePanels and '<div class="stack-source-panels tex2jax_ignore mathjax_ignore">'
     .. sourcePanel(text('showSource'),'markdown',authoredSource(block))
     .. sourcePanel(text('showStackSource'),'xml',readFile(file)) .. '</div>' or ''
-  local mathjax = ctm.assets and ctm.assets.url('mathjax3','es5/tex-chtml.js') or 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'
+  -- The MathJax that ctm-stack.js starts when the page has none: the one of ctm-libs' asset list (assets.json), the version every CTM component uses.
+  local mathjax = ctm.assets.url('mathjax3','es5/tex-chtml.js')
   return pandoc.RawBlock('html','<div class="stack-question-group ai-feedback-ignore">' .. descriptor
     .. '<section' .. attrs .. ' data-mathjax="' .. escape(mathjax) .. '">' .. toolbar
     -- The page holds none of the question's text: it is written by the question's author (and by the engine, from values that the build cannot see), so

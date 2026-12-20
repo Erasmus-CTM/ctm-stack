@@ -477,6 +477,21 @@ def test_lua_shell_at_its_interface_level_reads_stack_settings_without_source_pa
     assert descriptor['adapter'] == 'backends/sympy.js'
 
 
+def test_the_card_names_the_mathjax_of_the_shared_asset_list():
+    """The MathJax that the card starts when the page has none (data-mathjax) comes from ctm-libs' asset list, the one place for
+    the versions of every component's browser libraries. The filter keeps no address of its own to fall back on."""
+    source = (ROOT / '_extensions/ctm-stack/ctm-stack.lua').read_text(encoding='utf-8')
+    assert 'cdn.jsdelivr.net/npm/mathjax' not in source
+    assets = json.loads((ctm_parts.CTM_LIBS / 'assets.json').read_text())
+    # Another version in the list: the card follows it.
+    assets['assets']['mathjax3']['version'] = '3.2.1'
+    result, output = _fixture_render('# Question\n\n' + _card(), files={'_extensions/ctm-libs/assets.json': json.dumps(assets)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    named = re.findall(r'<section class="ctm-stack[^"]*"[^>]*\sdata-mathjax="([^"]*)"', output)
+    expected = assets['assets']['mathjax3']['cdn'].replace('{version}', '3.2.1') + 'es5/tex-chtml.js'
+    assert named == [expected], named
+
+
 def test_a_card_without_its_script_has_nothing_to_press_and_says_so_in_the_page_language():
     """The build writes the buttons disabled and their rows hidden (ctm-stack.js enables and shows them when the card is set up), and the notice that stands
     where the question will be is in the language of the page."""
