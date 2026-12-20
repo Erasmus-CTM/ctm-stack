@@ -68,7 +68,7 @@ def test_the_marks_and_the_preview_follow_the_option_as_stock_maxima_does(tmp_pa
             assert re.sub(r'\s+', '', validation['latex']) == tex, context
 
 
-def test_the_cases_that_the_audit_found(tmp_path):
+def test_with_complexno_j_an_answer_with_i_scores_0_and_its_preview_shows_i(tmp_path):
     """complexno j: the answer R+i*w*L against the model answer R+j*w*L scores 0 and the preview shows i; j*R against i*R scores 0."""
     plain, = engine(tmp_path / 'a', 'j', 'R+j*w*L', ['R+i*w*L']) if (tmp_path / 'a').mkdir() is None else None
     assert plain[1]['score'] == 0 and plain[0]['latex'].replace(' ', '') == 'R+i\\cdotw\\cdotL', plain
