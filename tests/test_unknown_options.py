@@ -48,6 +48,11 @@ def test_option_names_reads_the_cell_and_settings_keys_of_options_yml(tmp_path):
     out = option_names(tmp_path, "local keys = {}; for key in pairs(m.cellKeys(text)) do keys[#keys + 1] = key end; table.sort(keys)\n"
                                  "print(table.concat(keys, ',')); print(table.concat(m.settingsKeys(text, 'stack'), ','))")
     assert out.split("\n") == [",".join(cell), ",".join(settings)]
+    # The same file with Windows line ends (a course copied from Windows and built elsewhere, where Lua keeps the `\r`) reads the same.
+    out = option_names(tmp_path, "text = text:gsub('\\r?\\n', '\\r\\n'); assert(text:find('\\r\\n', 1, true))\n"
+                                 "local keys = {}; for key in pairs(m.cellKeys(text)) do keys[#keys + 1] = key end; table.sort(keys)\n"
+                                 "print(table.concat(keys, ',')); print(table.concat(m.settingsKeys(text, 'stack'), ','))")
+    assert out.split("\n") == [",".join(cell), ",".join(settings)]
 
 
 def test_option_names_suggests_a_near_option_and_names_the_unknown_ones_in_order(tmp_path):
@@ -66,10 +71,12 @@ def approved(tmp_path_factory) -> Path:
     return project
 
 
-def strict_build(approved: Path, folder: Path, options: str = "", stack: str = "") -> subprocess.CompletedProcess:
+def strict_build(approved: Path, folder: Path, options: str = "", stack: str = "", before=None) -> subprocess.CompletedProcess:
     """A strict build (ctm-assessment: strict: true, with ctm-libs' last filter) of a copy of the approved course,
-    with more `#|` options on its card and more keys under `stack:`."""
+    with more `#|` options on its card and more keys under `stack:`; `before(folder)` may change the copy first."""
     shutil.copytree(approved, folder)
+    if before:
+        before(folder)
     (folder / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n" + "".join("  - %s\n" % name for name in STRICT_FILTERS)
                                         + "ctm-assessment:\n  strict: true\nstack:\n  cas: sympy\n" + stack)
     (folder / "test.qmd").write_text(_card(extra="#| variants: 1\n" + options))
@@ -124,6 +131,29 @@ def test_a_misspelt_key_under_stack_warns_and_stops_a_strict_build(approved, tmp
     result = strict_build(approved, tmp_path / "setting", stack="  sorce-panels: true\n")
     assert result.returncode != 0, log(result)
     assert "stack: unknown option sorce-panels" in log(result) and STOPPED in log(result), log(result)
+
+
+def test_an_options_yml_with_windows_line_ends_gives_the_same_strict_build(approved, tmp_path):
+    """A course copied from Windows may have options.yml with `\\r\\n` line ends. Its settings and options are known all the same:
+    the strict build passes with keys under `stack:`, and still stops on a misspelt option."""
+    def crlf(folder: Path) -> None:
+        options = folder / "_extensions/ctm-stack/options.yml"
+        options.write_bytes(options.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    stack = "  source-panels: false\n  feedback: auto\n"
+    result = strict_build(approved, tmp_path / "windows", "#| source-panels: true\n", stack=stack, before=crlf)
+    assert result.returncode == 0, log(result)
+    assert "unknown option" not in log(result) and STOPPED not in log(result), log(result)
+    result = strict_build(approved, tmp_path / "windows-misspelt", "#| feedbak: false\n", stack=stack, before=crlf)
+    assert result.returncode != 0 and "`#| feedbak` is not an option of ctm-stack (did you mean `feedback`?)" in log(result), log(result)
+
+
+def test_an_options_yml_that_names_no_option_warns_about_nothing(approved, tmp_path):
+    """If options.yml lists nothing (a damaged installation), the build says nothing rather than calling every key unknown."""
+    def empty(folder: Path) -> None:
+        (folder / "_extensions/ctm-stack/options.yml").write_text("options: []\n", encoding="utf-8")
+    result = strict_build(approved, tmp_path / "empty", "#| source-panels: true\n", stack="  source-panels: false\n", before=empty)
+    assert result.returncode == 0, log(result)
+    assert "unknown option" not in log(result) and "is not an option" not in log(result) and STOPPED not in log(result), log(result)
 
 
 def test_every_setting_that_options_yml_lists_passes_a_strict_build(approved, tmp_path):

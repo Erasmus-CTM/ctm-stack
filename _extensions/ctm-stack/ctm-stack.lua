@@ -294,8 +294,10 @@ local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
   -- The keys of the `stack:` section are the `where: settings` entries of options.yml (stop-after, lang and save are shared, and ctm-libs knows them).
   -- ctm-libs warns once about every other key written there, so that `ctm-assessment: strict: true` stops on a misspelt setting.
+  -- A list that names no key (options.yml unreadable) declares nothing, as for a card's options: saying nothing rather than warning about every key.
   local list = optionList()
-  if list then ctm.settings.declare('stack', optionNames.settingsKeys(list, 'stack')) end
+  local settingsKeys = list and optionNames.settingsKeys(list, 'stack') or {}
+  if #settingsKeys > 0 then ctm.settings.declare('stack', settingsKeys) end
   -- The language that the [[lang]] blocks of a question are chosen by is the page's own tag (stack: lang, ctm-assessment: lang, then Quarto's lang), lower-cased with `_` for `-`
   -- (fi-FI is fi_fi), not the language of this extension's own messages: documentLanguage is the catalogue that has the tag (fi has none, so it is en there).
   pageLanguage = (tostring((ctm.locale.tag('stack','lang'))):lower():gsub('%-','_'))

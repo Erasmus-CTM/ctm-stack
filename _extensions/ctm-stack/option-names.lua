@@ -10,9 +10,11 @@
 local M = {}
 
 -- The entries of options.yml: {key, where, section} for every `- key:` line and the `where:` and `section:` lines under it.
+-- A file with Windows line ends (a course copied from Windows and built elsewhere) reads the same: each line loses its `\r`.
 local function entries(text)
   local list, entry = {}, nil
-  for line in (text .. "\n"):gmatch("([^\r\n]*)\n") do
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    line = line:gsub("\r$", "")
     local name = line:match("^%s*%-%s*key:%s*([%w%-]+)%s*$")
     if name then
       entry = {key = name}
