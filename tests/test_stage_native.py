@@ -6,7 +6,10 @@ native-questions workflow's step; these checks need no network.
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+import hashlib
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -15,10 +18,13 @@ import urllib.request
 
 import pytest
 
+import ctm_parts
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "_extensions/ctm-stack/stage-native.py"
-RELEASE = ROOT / ".cache/release"
+RELEASE = Path(os.environ.get("CTM_STACK_RELEASE", ROOT / ".cache/release"))
+STACK_SOURCE = Path(os.environ.get("CTM_STACK_SOURCE", ROOT / ".cache/stack"))
 
 
 def test_downloads_follow_redirects_only_to_github_over_https():
@@ -227,3 +233,141 @@ def test_a_runtime_asset_path_is_judged_as_text_whatever_the_system():
     assert not unsafe("lib/maxima/share/x.wasm")
     for raw in ("/etc/passwd", "../x", "a/../../x", "a\\b", "C:\\x", "a/..", 7):
         assert unsafe(raw), raw
+
+
+# The licence texts and the source offer of a staged package: the runtime serves Maxima (GPL version 2), ECL (LGPL-2.1-or-later) and STACK's
+# Maxima library (STACK's COPYING.txt: GPL version 3), so the package carries their texts and the offer of the runtime's sources.
+LICENCE_FILES = [name for _, name, _ in runpy.run_path(str(TOOL))["LICENCE_TEXTS"]]
+TITLES = {"LICENSES/LGPL-2.1-or-later.txt": ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 2.1, February 1999"),
+          "LICENSES/ECL-LICENSE.txt": ("ECL is free software", "GNU Lesser General Public"),
+          "LICENSES/GPL-2.0-only.txt": ("GNU GENERAL PUBLIC LICENSE", "Version 2, June 1991"),
+          "LICENSES/Maxima-COPYING.txt": ("Maxima", "Version 2, June 1991"),
+          "LICENSES/GPL-3.0-or-later.txt": ("GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007")}
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _squashed(path):
+    return " ".join(path.read_text(encoding="utf-8", errors="replace").split())
+
+
+def _served(package):
+    """The files that a page serves from the package, as math-exercise's cells (native/runtime-resources.py) and as a card (ctm_stack_native.py)."""
+    cells = runpy.run_path(str(ROOT / "_extensions/ctm-stack/native/runtime-resources.py"))["resources"](package)["files"]
+    sys.path[:0] = [str(ctm_parts.CTM_CHECKERS / "native-authoring"), str(ROOT / "_extensions/ctm-stack")]
+    try:
+        from ctm_stack_native import NativeBackend
+    finally:
+        del sys.path[:2]
+    card = NativeBackend.runtime_resources(SimpleNamespace(runtime_root=package, identity={"packageHash": "p"}))["files"]
+    assert card == cells
+    return cells
+
+
+def _assert_licences_and_offer(package, pin, record):
+    for name in LICENCE_FILES:
+        assert (package / name).is_file(), name
+    for name, words in TITLES.items():
+        text = _squashed(package / name)
+        assert all(word in text for word in words), (name, words)
+    offer = (package / "SOURCE-OFFER.txt").read_text()
+    sources = "maxima-" + pin["tag"] + "-sources.tar.gz"
+    assert "https://github.com/" + pin["repository"] + "/releases/tag/" + pin["tag"] + "\n" in offer
+    assert "Source archive: " + sources + "\nSHA-256: " + record["files"][sources]["sha256"] + "\n" in offer
+    stack = json.loads((ROOT / "_extensions/ctm-stack/native/stack-pin.json").read_text())["revision"]
+    assert "https://github.com/maths/moodle-qtype_stack/tree/" + stack in offer
+    served = _served(package)
+    licences = [path.relative_to(package).as_posix() for path in sorted((package / "LICENSES").rglob("*")) if path.is_file()]
+    assert set(licences + ["BUILD-NOTICES.md", "SOURCE-OFFER.txt"]) <= set(served), set(licences) - set(served)
+
+
+@pytest.mark.skipif(not ((RELEASE / "maxima-runtime-v4.tar.gz").is_file() and (STACK_SOURCE / ".git").exists()),
+                    reason="needs the runtime-v4 release files in .cache/release (or CTM_STACK_RELEASE) and STACK's source (.cache/stack or CTM_STACK_SOURCE)")
+def test_the_staged_runtime_v4_carries_the_licence_texts_of_ecl_maxima_and_stack_and_the_source_offer(tmp_path):
+    package = tmp_path / "package"
+    subprocess.run([sys.executable, str(TOOL), "--release", str(RELEASE), "--stack-source", str(STACK_SOURCE), "--output", str(package)],
+                   check=True, capture_output=True, text=True, timeout=600)
+    pin = json.loads((ROOT / "_extensions/ctm-stack/native/release.json").read_text())
+    record = json.loads((RELEASE / pin["record"]).read_bytes())
+    _assert_licences_and_offer(package, pin, record)
+    # The upstream notices that the release keeps beside the texts (ECL's and Maxima's own COPYING files).
+    assert (package / "LICENSES/upstream/ecl/COPYING").is_file() and (package / "LICENSES/upstream/maxima/COPYING").is_file()
+
+
+def _texts():
+    """Each licence file that the runtime archive must hold, with the words that the staging tool looks for in it."""
+    return {name: (" ".join(words) + "\n").encode() for _, name, words in _tool()["LICENCE_TEXTS"]}
+
+
+def _release_fixture(tmp_path, texts=None, sources=True):
+    """A small release of the shape of runtime-v4 (one runtime file), the STACK library as a source tarball, and a native folder whose
+    release.json pins the release. `texts` are the licence files of the runtime archive (by default each with the words that it must hold)."""
+    tool = _tool()
+    real = ROOT / "_extensions/ctm-stack/native"
+    native = tmp_path / "native"
+    native.mkdir()
+    for name in ("stack-pin.json", "classified-errcatch.lisp", "units-maximalocal.mac"):
+        (native / name).write_bytes((real / name).read_bytes())
+    if texts is None:
+        texts = _texts()
+    asset = b"\0asm"
+    manifest = json.dumps({"runtimeAssets": [{"path": "maxima.wasm", "bytes": len(asset), "sha256": _sha(asset)}],
+                           "startupAdapter": {"content": ""}}).encode()
+    release = tmp_path / "release"
+    release.mkdir()
+    archive = _tarball(release / "maxima-runtime-v4.tar.gz", {"manifest.json": manifest, "runtime/maxima.wasm": asset, **texts}).read_bytes()
+    files = {"maxima-runtime-v4.tar.gz": {"sha256": _sha(archive), "bytes": len(archive)}}
+    if sources:
+        files["maxima-runtime-v4-sources.tar.gz"] = {"sha256": "5" * 64, "bytes": 1}
+    record = json.dumps({"tag": "runtime-v4", "compilerProfile": "ecl-oz-maxima-oz", "runtimeManifestSha256": _sha(manifest), "files": files}).encode()
+    (release / "maxima-runtime-v4.json").write_bytes(record)
+    (native / "release.json").write_text(json.dumps({"schema": 1, "repository": "Example/runtime-releases", "tag": "runtime-v4",
+                                                     "record": "maxima-runtime-v4.json", "recordSha256": _sha(record)}))
+    library = b"stackmaximaversion:2025010100$\n"
+    (native / "stack-files.json").write_text(json.dumps({"revision": tool["STACK"], "files": [
+        {"path": "stack/maxima/stackmaxima.mac", "bytes": len(library), "sha256": _sha(library)}]}))
+    stack = _tarball(tmp_path / "stack.tar.gz", {"moodle-qtype_stack-x/stack/maxima/stackmaxima.mac": library})
+    tool["stage"].__globals__["NATIVE"] = native
+    return tool, release, stack, json.loads((native / "release.json").read_text()), json.loads(record)
+
+
+def test_staging_keeps_the_licence_texts_and_writes_the_source_offer_of_the_pinned_release(tmp_path):
+    tool, release, stack, pin, record = _release_fixture(tmp_path)
+    tool["stage"](release, stack, tmp_path / "package")
+    package = tmp_path / "package"
+    for name, body in _texts().items():
+        assert (package / name).read_bytes() == body, name
+    offer = (package / "SOURCE-OFFER.txt").read_text()
+    assert offer.startswith("Runtime-v4 source archives, exact build recipe and licence notices:\n"
+                            "https://github.com/Example/runtime-releases/releases/tag/runtime-v4\n"
+                            "Source archive: maxima-runtime-v4-sources.tar.gz\nSHA-256: " + "5" * 64 + "\n"), offer
+    served = _served(package)
+    assert set(LICENCE_FILES) | {"SOURCE-OFFER.txt"} <= set(served)
+
+
+@pytest.mark.parametrize("missing", LICENCE_FILES)
+def test_a_runtime_archive_without_a_licence_text_is_not_staged(tmp_path, missing):
+    texts = {name: body for name, body in _texts().items() if name != missing}
+    tool, release, stack, *_ = _release_fixture(tmp_path, texts)
+    with pytest.raises(ValueError, match="Runtime archive has no licence text of .*: " + missing.replace(".", r"\.") + " is missing"):
+        tool["stage"](release, stack, tmp_path / "out" / "package")
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_licence_file_that_holds_another_text_is_not_staged(tmp_path):
+    texts = _texts()
+    # The text of the GPL version 3 in place of Maxima's version 2.
+    texts["LICENSES/GPL-2.0-only.txt"] = texts["LICENSES/GPL-3.0-or-later.txt"]
+    tool, release, stack, *_ = _release_fixture(tmp_path, texts)
+    with pytest.raises(ValueError, match=r'Maxima \(GPL-2.0\): LICENSES/GPL-2.0-only.txt does not say "Version 2, June 1991"'):
+        tool["stage"](release, stack, tmp_path / "package")
+    assert not (tmp_path / "package").exists()
+
+
+def test_a_release_without_its_source_archive_is_not_staged(tmp_path):
+    tool, release, stack, *_ = _release_fixture(tmp_path, sources=False)
+    with pytest.raises(ValueError, match="names no source archive maxima-runtime-v4-sources.tar.gz"):
+        tool["stage"](release, stack, tmp_path / "package")
+    assert not (tmp_path / "package").exists()

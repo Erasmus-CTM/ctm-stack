@@ -44,6 +44,17 @@ ARCHIVE_LIMIT = 1024 * 1024 * 1024
 ARCHIVE_MEMBERS = 100_000
 FILTERS = ('needs Python 3.9.17, 3.10.12, 3.11.4 or 3.12+ (tarfile extraction filters); this is Python '
            + '.'.join(map(str, sys.version_info[:3])))
+# The licence texts that the package must carry for what it serves, from the runtime archive (copied unchanged): whose they are, the file, and
+# words of the text itself. ECL is LGPL-2.1-or-later, Maxima's COPYING holds the GPL version 2 (as do the headers of STACK's Maxima library),
+# and STACK's COPYING.txt is the GPL version 3 (native/NOTICE quotes what each says).
+LICENCE_TEXTS = (
+    ('ECL', 'LICENSES/ECL-LICENSE.txt', ('ECL is free software', 'GNU Lesser General Public')),
+    ('ECL (LGPL-2.1)', 'LICENSES/LGPL-2.1-or-later.txt', ('GNU LESSER GENERAL PUBLIC LICENSE', 'Version 2.1, February 1999')),
+    ('Maxima', 'LICENSES/Maxima-COPYING.txt', ('Maxima', 'GNU GENERAL PUBLIC LICENSE', 'Version 2, June 1991')),
+    ('Maxima (GPL-2.0)', 'LICENSES/GPL-2.0-only.txt', ('GNU GENERAL PUBLIC LICENSE', 'Version 2, June 1991')),
+    ('STACK (GPL-3.0)', 'LICENSES/GPL-3.0-or-later.txt', ('GNU GENERAL PUBLIC LICENSE', 'Version 3, 29 June 2007')),
+    ('the build of the runtime', 'BUILD-NOTICES.md', ('LICENSES', 'source')),
+)
 
 
 # The same rule as unitLine of startup.mjs: a list of numbers, names, strings and the arithmetic of the units; outside the strings no name followed by `(`,
@@ -72,6 +83,33 @@ def unit_statements(text):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def check_licence_texts(unpacked):
+    """The runtime archive holds the licence text of each part that the package serves (LICENCE_TEXTS), or nothing is staged."""
+    for whose, name, words in LICENCE_TEXTS:
+        path = unpacked / name
+        text = ' '.join(path.read_text(encoding='utf-8', errors='replace').split()) if path.is_file() else ''
+        if not text:
+            raise ValueError('Runtime archive has no licence text of ' + whose + ': ' + name + ' is missing')
+        for word in words:
+            if word not in text:
+                raise ValueError('Runtime archive has no licence text of ' + whose + ': ' + name + ' does not say "' + word + '"')
+
+
+def source_offer(pin, record):
+    """SOURCE-OFFER.txt: where the release named in release.json (repository, tag) offers its sources, and the hash of its source archive."""
+    tag = pin['tag']
+    name = 'maxima-' + tag + '-sources.tar.gz'
+    sources = record['files'].get(name) or {}
+    if not re.fullmatch(r'[0-9a-f]{64}', str(sources.get('sha256', ''))):
+        raise ValueError('Runtime release record names no source archive ' + name + ' with its SHA-256; a runtime is not staged without its source offer')
+    return (tag[:1].upper() + tag[1:] + ' source archives, exact build recipe and licence notices:\n'
+            'https://github.com/' + pin['repository'] + '/releases/tag/' + tag + '\n'
+            'Source archive: ' + name + '\n'
+            'SHA-256: ' + sources['sha256'] + '\n'
+            'STACK source revision (STACK states GPL version 3 or later): ' + STACK + '\n'
+            'https://github.com/maths/moodle-qtype_stack/tree/' + STACK + '\n')
 
 
 def unsafe_asset_path(raw):
@@ -219,6 +257,7 @@ def remove(created):
 
 
 def build(stack, output, pin, encoded, record, archive_bytes):
+    offer = source_offer(pin, record)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         work = Path(temporary)
         unpacked = work / 'release'
@@ -234,6 +273,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
         if digest(manifest_bytes) != record['runtimeManifestSha256']:
             raise ValueError('Runtime manifest differs from the release record')
         manifest = json.loads(manifest_bytes)
+        check_licence_texts(unpacked)
         package = work / 'package'
         package.mkdir()
         shutil.copytree(unpacked / 'runtime', package / 'runtime')
@@ -278,13 +318,7 @@ def build(stack, output, pin, encoded, record, archive_bytes):
             elif source.is_file(): shutil.copy2(source, package / name)
         (package / pin['record']).write_bytes(encoded)
         (package / 'release-manifest.json').write_bytes(manifest_bytes)
-        (package / 'SOURCE-OFFER.txt').write_text(
-            'Runtime-v4 source archives, exact build recipe and licence notices:\n'
-            'https://github.com/Erasmus-CTM/stack-wasm-maxima/releases/tag/runtime-v4\n'
-            'Source archive: maxima-runtime-v4-sources.tar.gz\n'
-            'SHA-256: ' + record['files']['maxima-runtime-v4-sources.tar.gz']['sha256'] + '\n'
-            'STACK source revision (STACK states GPL version 3 or later): ' + STACK + '\n'
-            'https://github.com/maths/moodle-qtype_stack/tree/' + STACK + '\n')
+        (package / 'SOURCE-OFFER.txt').write_text(offer)
         # Into the claimed folder; package.json, which marks a staged package, last.
         for entry in sorted(package.iterdir(), key=lambda path: path.name == 'package.json'):
             os.rename(entry, output / entry.name)

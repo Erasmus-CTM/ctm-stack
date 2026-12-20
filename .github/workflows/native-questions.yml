@@ -169,7 +169,7 @@ jobs:
           python scripts/fetch-examples.py
           # Both halves must run: a skip means the staged package, the release files or Node was not found.
           python -m pytest -q -rs tests/test_stage_native.py tests/test_render.py \
-            -k "sympy_approvals or default_maxima or default_is_announced or student_export or failed_staging or tarball or download or archive or deployed_seeds_first" \
+            -k "sympy_approvals or default_maxima or default_is_announced or student_export or failed_staging or tarball or download or archive or licence or deployed_seeds_first" \
             > "$RUNNER_TEMP/default-tests.txt" || { cat "$RUNNER_TEMP/default-tests.txt"; exit 1; }
           cat "$RUNNER_TEMP/default-tests.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/default-tests.txt"; then echo "::error::a test of the Maxima default was skipped"; exit 1; fi
