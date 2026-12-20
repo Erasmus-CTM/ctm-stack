@@ -43,7 +43,7 @@ def spdx_of(text):
 
 
 def test_the_files_derived_from_stack_carry_both_licences_and_the_files_of_ours_the_agpl():
-    # AC's decision of 20 December 2026: a file derived from STACK is AGPL-3.0-or-later AND GPL-3.0-or-later (the terms of both
+    # The maintainer's decision of 20 December 2026: a file derived from STACK is AGPL-3.0-or-later AND GPL-3.0-or-later (the terms of both
     # licences apply) and names the pin and STACK's copyright holders; a file that is ours alone is AGPL-3.0-or-later.
     pin = json.loads((NATIVE / "stack-pin.json").read_text())["revision"][:12]
     sources = [path for path in sorted(NATIVE.iterdir()) if path.suffix in (".mjs", ".js", ".cjs", ".py", ".lua", ".mac")]

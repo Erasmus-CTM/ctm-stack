@@ -359,7 +359,13 @@ block. File paths are relative to the containing `.qmd` page.
 
 An option that is not in this table, such as a misspelt `#| feedbak: false`,
 is ignored: the build warns and names the card, the option and the option it
-looks like (`did you mean feedback?`). The table and the warning follow the
+looks like:
+
+```text
+ctm-stack: week3-product: `#| feedbak` is not an option of ctm-stack (did you mean `feedback`?) and is ignored.
+```
+
+The table and the warning follow the
 same list, `options.yml` next to the extension. The same holds for a key under `stack:`
 in `_quarto.yml` or a page that is not one of `cas`, `validation`, `feedback`,
 `source-panels`, `runtime-url` or the shared `lang`, `stop-after` and `save`.
