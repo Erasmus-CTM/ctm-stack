@@ -1,0 +1,5 @@
+# A course written for stack-sympy, before it moves to ctm-stack (tests/test_stack_sympy_inventory.py).
+project:
+  type: website
+filters:
+  - stack-sympy

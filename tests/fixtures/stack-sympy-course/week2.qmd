@@ -1,0 +1,27 @@
+---
+title: Week 2
+stack:
+  cas: sympy
+---
+
+Already moved: a label, no seed, SymPy chosen in the header.
+
+```{.stack-question}
+#| label: w2-expand
+#| file: questions/expand.xml
+#| question: Expand a product
+#| variants: 5
+```
+
+Another question with the label of a card in week 1.
+
+```{.stack-question}
+#| label: w1-basis
+#| file: questions/rank.xml
+#| question: The rank of a matrix
+```
+
+```{.math-exercise}
+#| label: w2-sum
+a + b
+```

@@ -1,0 +1,10 @@
+# Review
+
+The card of week 2 again: the same XML file and the same options, so it may share its label.
+
+```{.stack-question}
+#| label: w2-expand
+#| file: ../questions/expand.xml
+#| question: Expand a product
+#| variants: 5
+```

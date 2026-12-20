@@ -43,7 +43,21 @@ one-way: its variants are generated and reviewed again.
 Work on a copy of the course first. Keep the original XML, question files,
 variant history and a few graded examples for comparison.
 
-1. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
+1. List what must change. Run the inventory
+   [`stack-sympy-inventory.py`](https://github.com/Erasmus-CTM/ctm-stack/blob/main/tools/stack-sympy-inventory.py)
+   in the course folder. It needs only Python: download the file, or run it
+   from a ctm-stack checkout (`tools/stack-sympy-inventory.py`).
+
+   ```bash
+   python3 stack-sympy-inventory.py .
+   ```
+
+   For every page it lists the STACK cards with their line, `label:`, `seed:`
+   and `python-checkers:`, and what each card must change in the steps below
+   (a missing or shared label, a removed option, a misspelt option, the
+   engine). It reads the pages and changes nothing. It ends with status 0
+   when no card needs a change, so run it again when you are done.
+2. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
    existing project settings and add the following under the same top-level
    `stack` key.
 
@@ -52,17 +66,17 @@ variant history and a few graded examples for comparison.
      cas: sympy
    ```
 
-2. Use the `ctm-assessment` filter. Keep each card's XML file and exact
+3. Use the `ctm-assessment` filter. Keep each card's XML file and exact
    question name. Give each distinct question a stable project-wide label,
    such as `week3-product`. Keep existing labels wherever possible.
-3. Remove `seed:`. A `variants:` count requests a batch of proposals.
+4. Remove `seed:`. A `variants:` count requests a batch of proposals.
    It does not select the old seed. Compare the actual numbers, wording,
    correct answers, partial credit and feedback with the original course.
-4. Replace `python-checkers:` using the [Python answer test guide](python-checker-api.qmd).
+5. Replace `python-checkers:` using the [Python answer test guide](python-checker-api.qmd).
    A built-in matrix predicate can live in the XML. For a custom rule, use
    `checker:` with `check(response, symbols)`. Renaming the setting alone
    does not convert a checker.
-5. Follow the generation and review steps below. Try a correct answer, a
+6. Follow the generation and review steps below. Try a correct answer, a
    common mistake and a partially correct answer where applicable.
    Keep the course's approval policy. Publish only after the required
    approvals are current. If you change to Maxima, repeat the comparison and

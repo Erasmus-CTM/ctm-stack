@@ -1,0 +1,41 @@
+---
+title: Week 1
+---
+
+An old card: a fixed seed, no label, and the engine left to the default.
+
+```{.stack-question}
+#| file: questions/expand.xml
+#| question: Expand a product
+#| seed: 4
+```
+
+A card with its own Python check, a seed and a misspelt option.
+
+```{#basis .stack-question}
+#| label: w1-basis
+#| file: questions/basis.xml
+#| question: A basis of the null space
+#| seed: 1
+#| feedbak: true
+#| python-checkers: |
+#|   def check(answer):
+#|       return True
+```
+
+How a card is written (an example on the page, not a card):
+
+````markdown
+```{.stack-question}
+#| seed: 9
+```
+````
+
+A block with braces and no dot is shown as code:
+
+```{stack-question}
+#| label: w1-braces
+#| file: questions/expand.xml
+#| question: Expand a product
+#| cas: sympy
+```
