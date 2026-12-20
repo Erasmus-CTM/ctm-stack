@@ -52,10 +52,18 @@ variant history and a few graded examples for comparison.
    python3 stack-sympy-inventory.py .
    ```
 
+   On Windows, write `python` or `py` instead of `python3`:
+   `python stack-sympy-inventory.py .`
+
    For every page it lists the STACK cards with their line, `label:`, `seed:`
    and `python-checkers:`, and what each card must change in the steps below
    (a missing or shared label, a removed option, a misspelt option, the
-   engine). It reads the pages and changes nothing. It ends with status 0
+   engine). It reads the pages that Quarto builds (`.qmd`, `.md` and `.Rmd`,
+   without `README` files and without files and folders whose names start
+   with `_` or `.`), and the files that they include with
+   `{{</* include */>}}`: a card in an included file is listed under the page,
+   with the file and line it is written on. It does not read notebooks
+   (`.ipynb`). It reads the pages and changes nothing. It ends with status 0
    when no card needs a change, so run it again when you are done.
 2. To keep using SymPy, choose it explicitly in `_quarto.yml`. Keep the
    existing project settings and add the following under the same top-level

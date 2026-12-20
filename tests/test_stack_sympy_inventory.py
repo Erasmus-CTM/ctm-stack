@@ -2,7 +2,8 @@
 
 The fixture course (tests/fixtures/stack-sympy-course) has old cards (a seed, no label, python-checkers, a misspelt option, the engine
 left to the default, a block with braces and no dot), cards that are already moved, a label that two questions use, the same card on two
-pages, an example of a card inside a longer fence, and a page in a folder that Quarto does not build.
+pages, an example of a card inside a longer fence, a page in a folder that Quarto does not build, a README that Quarto leaves out of the
+project, and a page whose cards are in files that it includes ({{< include >}}), one of them included by the other.
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ def inventory(path=COURSE) -> tuple[int, dict]:
 
 
 def cards(result: dict) -> dict:
-    return {(entry["page"], card["line"]): card for entry in result["pages"] for card in entry["cards"]}
+    """The cards by the file and line they are written on (an included file, or the page)."""
+    return {(card["included"] or entry["page"], card["line"]): card for entry in result["pages"] for card in entry["cards"]}
 
 
 def changes(card: dict) -> str:
@@ -39,11 +41,15 @@ def test_the_fixture_course_lists_every_card_with_its_options_and_needs_changes(
     status, result = inventory()
     assert status == 1
     found = cards(result)
-    # _drafts/ is not built by Quarto, and the example inside the longer fence is not a card.
-    assert sorted(found) == [("review/copy.qmd", 5), ("week1.qmd", 7), ("week1.qmd", 15), ("week1.qmd", 36), ("week2.qmd", 9), ("week2.qmd", 18)]
+    # _drafts/ is not built by Quarto, nor is README.md or a file that no page includes (_parts/_unused.qmd, named only in an escaped
+    # example), and the example inside the longer fence is not a card. The cards of week 3 are in the files that it includes.
+    assert sorted(found) == [("_parts/_card.qmd", 3), ("_parts/_note.qmd", 3), ("review/copy.qmd", 5), ("week1.qmd", 7), ("week1.qmd", 15),
+                             ("week1.qmd", 36), ("week2.qmd", 9), ("week2.qmd", 18)]
     assert [(card["label"], card["seed"], card["pythonCheckers"]) for card in found.values()] == [
-        ("w2-expand", None, False), (None, "4", False), ("w1-basis", "1", True), ("w1-braces", None, False), ("w2-expand", None, False), ("w1-basis", None, False)]
-    assert result["cards"] == 6 and result["needChanges"] == 4
+        ("w2-expand", None, False), (None, "4", False), ("w1-basis", "1", True), ("w1-braces", None, False), ("w2-expand", None, False), ("w1-basis", None, False),
+        ("w3-limit", "3", True), ("w3-note", None, False)]
+    assert [entry["page"] for entry in result["pages"]] == ["review/copy.qmd", "week1.qmd", "week2.qmd", "week3.qmd"]
+    assert result["cards"] == 8 and result["needChanges"] == 5
     assert result["optionsFile"].replace("\\", "/").endswith("_extensions/ctm-stack/options.yml")
 
 
@@ -62,6 +68,10 @@ def test_each_card_names_the_restrictions_it_hits():
     assert "write ```{.stack-question}" in changes(found[("week1.qmd", 36)])
     # SymPy chosen in the page's header (week2) and in the folder's _metadata.yml (review); the same card on two pages shares its label
     assert found[("week2.qmd", 9)]["changes"] == [] and found[("review/copy.qmd", 5)]["changes"] == []
+    # An included card has the restrictions of a card on the page, and the engine of the page that includes it.
+    included = changes(found[("_parts/_card.qmd", 3)])
+    assert "remove `seed:`" in included and "replace `python-checkers:`" in included and "built with Maxima now" in included
+    assert found[("_parts/_note.qmd", 3)]["changes"] == []
 
 
 def test_the_report_counts_the_cards_of_each_page_and_points_to_the_guide():
@@ -71,14 +81,16 @@ def test_the_report_counts_the_cards_of_each_page_and_points_to_the_guide():
     assert "week1.qmd: 3 cards (seed: 2, label: 2, python-checkers: 1); 3 need changes" in lines
     assert "review/copy.qmd: 1 card (seed: 0, label: 1, python-checkers: 0); nothing to change" in lines
     assert "  line 7: label (none), seed 4, python-checkers no" in lines
-    assert lines[-1] == ('3 pages, 6 cards (seed: 2, label: 5, python-checkers: 1); 4 cards need changes. '
+    assert "week3.qmd: 2 cards (seed: 1, label: 2, python-checkers: 1); 1 needs changes" in lines
+    assert "  line 3 of _parts/_card.qmd: label w3-limit, seed 3, python-checkers yes" in lines
+    assert lines[-1] == ('4 pages, 8 cards (seed: 3, label: 7, python-checkers: 2); 5 cards need changes. '
                          'See the authoring guide of ctm-stack, "Moving an older stack-sympy course".')
 
 
 def test_a_course_that_has_moved_needs_nothing_and_exits_zero(tmp_path):
     course = tmp_path / "course"
     shutil.copytree(COURSE, course)
-    for page in ("week1.qmd", "week2.qmd"):
+    for page in ("week1.qmd", "week2.qmd", "week3.qmd"):
         (course / page).unlink()
     done = run(course)
     assert done.returncode == 0, done.stdout
@@ -93,6 +105,44 @@ def test_a_page_given_alone_uses_its_project_settings_and_a_missing_path_is_an_e
     assert status == 0 and [entry["page"] for entry in result["pages"]] == ["copy.qmd"]
     done = run(COURSE / "no-such-page.qmd")
     assert done.returncode == 2 and "not found" in done.stderr
+
+
+def test_a_card_in_an_included_file_is_listed_under_each_page_that_includes_it(tmp_path):
+    # A course whose only STACK card is in a file that Quarto includes: the build of the page stops on `seed:`, so the list must name it.
+    course = tmp_path / "course"
+    (course / "_parts").mkdir(parents=True)
+    (course / "_quarto.yml").write_text("project:\n  type: website\n", encoding="utf-8")
+    (course / "_parts/_card.qmd").write_text("Text\n\n```{.stack-question}\n#| label: kept\n#| file: q.xml\n#| question: Q\n#| seed: 2\n"
+                                             "#| python-checkers: |\n#|   def check(a):\n#|       return True\n```\n", encoding="utf-8")
+    (course / "index.qmd").write_text("# Home\n\n{{< include _parts/_card.qmd >}}\n\n{{< include _parts/_missing.qmd >}}\n", encoding="utf-8")
+    status, result = inventory(course)
+    assert status == 1
+    assert [(entry["page"], [(card["included"], card["line"], card["label"]) for card in entry["cards"]]) for entry in result["pages"]] == [
+        ("index.qmd", [("_parts/_card.qmd", 3, "kept")])]
+    assert "remove `seed:`" in changes(result["pages"][0]["cards"][0]) and "replace `python-checkers:`" in changes(result["pages"][0]["cards"][0])
+    done = run(course)
+    assert "index.qmd: 1 card (seed: 1, label: 1, python-checkers: 1); 1 needs changes" in done.stdout.splitlines()
+    assert "  line 3 of _parts/_card.qmd: label kept, seed 2, python-checkers yes" in done.stdout.splitlines()
+    # The same card included by another page is the same question; included twice on one page, its label is used twice there.
+    (course / "other.qmd").write_text("# Other\n\n{{< include /_parts/_card.qmd >}}\n", encoding="utf-8")
+    (course / "twice.qmd").write_text("# Twice\n\n{{< include _parts/_card.qmd >}}\n\n{{< include '_parts/_card.qmd' >}}\n", encoding="utf-8")
+    found = {(entry["page"], number): card for entry in inventory(course)[1]["pages"] for number, card in enumerate(entry["cards"])}
+    assert sorted(found) == [("index.qmd", 0), ("other.qmd", 0), ("twice.qmd", 0), ("twice.qmd", 1)]
+    assert "also used by another question" not in changes(found[("index.qmd", 0)]) + changes(found[("other.qmd", 0)])
+    assert "the label `kept` is also used by another question (twice.qmd (_parts/_card.qmd:3))" in changes(found[("twice.qmd", 0)])
+
+
+def test_readme_files_are_not_pages_but_a_file_given_by_name_is_read(tmp_path):
+    # Quarto leaves README.md, README.qmd and README.Rmd out of a project; .Rmd pages are built.
+    course = tmp_path / "course"
+    (course / "notes").mkdir(parents=True)
+    card = "```{.stack-question}\n#| seed: 1\n```\n"
+    for name in ("README.md", "README.qmd", "notes/README.Rmd", "notes/week.Rmd"):
+        (course / name).write_text("# Page\n\n" + card, encoding="utf-8")
+    status, result = inventory(course)
+    assert status == 1 and [entry["page"] for entry in result["pages"]] == ["notes/week.Rmd"]
+    status, result = inventory(course / "README.md")
+    assert status == 1 and [entry["page"] for entry in result["pages"]] == ["README.md"]
 
 
 def test_a_math_exercise_with_the_label_of_a_card_is_another_question(tmp_path):
@@ -121,6 +171,39 @@ def test_without_an_options_file_the_option_names_are_not_checked_and_it_says_so
     assert "feedbak" not in done.stdout and "remove `seed:`" in done.stdout
 
 
+def older_options(course: Path) -> Path:
+    """An options.yml of an older ctm-stack installed in the course: it does not list `feedback`."""
+    options = course / "_extensions/ctm-stack/options.yml"
+    options.parent.mkdir(parents=True)
+    options.write_text("options:\n" + "".join(f"  - key: {key}\n    where: cell\n" for key in ("label", "file", "question", "variants")),
+                       encoding="utf-8")
+    return options
+
+
+def test_the_option_names_are_those_of_the_checkout_before_those_installed_in_the_course(tmp_path):
+    course = tmp_path / "course"
+    shutil.copytree(COURSE, course)
+    older_options(course)
+    status, result = inventory(course)
+    assert result["ownOptions"] and result["optionsFile"] == str(ROOT / "_extensions/ctm-stack/options.yml")
+    assert "`#| feedbak` is not an option of ctm-stack (did you mean `feedback`?)" in changes(cards(result)[("week1.qmd", 15)])
+    assert not run(course).stdout.startswith("Option names")
+
+
+def test_a_file_downloaded_alone_uses_the_options_installed_in_the_course_and_says_so(tmp_path):
+    alone = tmp_path / "download" / "stack-sympy-inventory.py"
+    alone.parent.mkdir()
+    shutil.copyfile(TOOL, alone)
+    course = tmp_path / "course"
+    shutil.copytree(COURSE, course)
+    options = older_options(course)
+    done = run(course, tool=alone)
+    assert done.returncode == 1
+    assert done.stdout.splitlines()[0] == f"Option names are those of the ctm-stack installed in the course ({options}), which may be older than this file."
+    # That list has no `feedback`, so the misspelling is reported without a suggestion.
+    assert "`#| feedbak` is not an option of ctm-stack and is ignored" in done.stdout
+
+
 def test_without_pyyaml_the_engine_is_read_from_the_usual_layout(monkeypatch):
     spec = importlib.util.spec_from_file_location("stack_sympy_inventory", TOOL)
     tool = importlib.util.module_from_spec(spec)
@@ -147,3 +230,5 @@ def test_the_authoring_guide_starts_the_move_with_the_inventory():
     move = guide[guide.index("### Moving an older stack-sympy course"):]
     first = move[move.index("\n1. "):move.index("\n2. ")]
     assert "stack-sympy-inventory.py" in first
+    # The command for Windows, where Python is `python` or `py`, and what the inventory does not read.
+    assert "python stack-sympy-inventory.py ." in first and "`.ipynb`" in first

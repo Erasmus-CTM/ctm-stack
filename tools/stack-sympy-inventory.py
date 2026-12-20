@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Before a course moves from stack-sympy to ctm-stack: list its STACK cards and what each one must change.
 
-    python3 stack-sympy-inventory.py [COURSE OR PAGE ...]   (default: the current folder)
+    python3 stack-sympy-inventory.py [COURSE OR PAGE ...]   (default: the current folder; on Windows `python` or `py`)
 
-For every page that Quarto would build (`.qmd` and `.md`; files and folders whose names start with `_` or `.` are
-skipped, as Quarto skips them) it lists the STACK cards with their line, `label:`, `seed:` and `python-checkers:`,
-and the changes that ctm-stack asks of each card:
+For every page that Quarto would build it lists the STACK cards with their line, `label:`, `seed:` and `python-checkers:`,
+and the changes that ctm-stack asks of each card. The pages are the `.qmd`, `.md` and `.Rmd` files of the course, without
+those that Quarto leaves out of a project: files and folders whose names start with `_` or `.`, and `README.md`,
+`README.qmd` and `README.Rmd`. A file that a page pulls in with `{{< include _parts/_card.qmd >}}` is read where the page
+includes it, also when its name starts with `_`, and its cards are listed under the page with the file and line they are
+written on. Notebooks (`.ipynb`) are not read. A page or file given by name is read whatever its name.
+
+The changes that ctm-stack asks of a card:
 
   * `seed:` was removed: ctm-stack generates variants, which a teacher reviews;
   * `python-checkers:` was removed: a custom check is `checker:` with `check(response, symbols)`;
@@ -19,8 +24,9 @@ and the changes that ctm-stack asks of each card:
 
 It reads the pages only and changes nothing. It needs Python 3.9 or later and nothing else; with PyYAML it also
 reads the YAML of `_quarto.yml`, `_metadata.yml` and page headers in full (without, it reads `stack: cas:` in the
-usual layout). The option names come from the `options.yml` of the ctm-stack installed in the course, or else of
-the ctm-stack checkout this file is in; without either, option names are not checked (it says so).
+usual layout). The option names come from the `options.yml` of the ctm-stack checkout this file is in, or else of the
+ctm-stack installed in the course (it says so, as that list may be older than this file); without either, option names
+are not checked (it says so too).
 
 Exit status: 0 when no card needs a change, 1 when at least one does, 2 when a path does not exist.
 `--json` prints the same as JSON.
@@ -39,6 +45,11 @@ OPTION = re.compile(r"^#\| ?(.*)$")
 KEY = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*?)\s*$")
 GUIDE = "the authoring guide of ctm-stack, \"Moving an older stack-sympy course\""
 REMOVED = {"seed", "python-checkers"}
+SUFFIXES = (".qmd", ".md", ".Rmd")
+# The files that Quarto leaves out of a project wherever they are (its pattern README.?([Rrq])md).
+README = re.compile(r"README\.[Rrq]?md")
+# {{< include path >}} on a line of its own, as Quarto reads it (the path may be quoted; {{</* include */>}} is an escaped example).
+INCLUDE = re.compile(r"""^\s*\{\{<\s+include\s+(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>\}\}\s*$""")
 
 
 def pages(paths: list[Path]) -> list[tuple[Path, Path]]:
@@ -50,14 +61,49 @@ def pages(paths: list[Path]) -> list[tuple[Path, Path]]:
             continue
         for page in sorted(path.rglob("*")):
             relative = page.relative_to(path).parts
-            if page.suffix in (".qmd", ".md") and page.is_file() and not any(part.startswith(("_", ".")) for part in relative):
+            if (page.suffix in SUFFIXES and page.is_file() and not README.fullmatch(page.name)
+                    and not any(part.startswith(("_", ".")) for part in relative)):
                 found.append((page, path))
     return found
 
 
-def blocks(text: str):
-    """The fenced blocks of a page that are not inside another fence: (line of the opening fence, info string, body lines)."""
-    lines = text.splitlines()
+def shown(path: Path, base: Path) -> str:
+    """A file as the report names it: relative to the folder it was found in, else in full."""
+    try:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def expand(page: Path) -> list[tuple[str, Path, int]]:
+    """The lines of a page with the files that it includes in their place, each with the file and the line it comes from.
+
+    As Quarto does: the path of `{{< include path >}}` is read from the folder of the page that is built, also in a file
+    that is itself included, or from the project's folder when it starts with `/`; an included file is followed by an
+    empty line. A file that is missing or already being included is left out (Quarto stops the build on both).
+    """
+    page = page.resolve()
+    root = project_root(page) or page.parent
+    lines: list[tuple[str, Path, int]] = []
+
+    def read(path: Path, within: tuple[Path, ...]) -> None:
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            include = INCLUDE.match(line)
+            if include:
+                target = next(group for group in include.groups() if group is not None)
+                found = ((root / target.lstrip("/")) if target.startswith("/") else page.parent / target).resolve()
+                if found.is_file() and found not in within:
+                    read(found, within + (found,))
+                    lines.append(("", path, number))
+                continue
+            lines.append((line, path, number))
+
+    read(page, (page,))
+    return lines
+
+
+def blocks(lines: list[str]):
+    """The fenced blocks of a page that are not inside another fence: (index of the opening fence, info string, body lines)."""
     index = 0
     while index < len(lines):
         opening = FENCE.match(lines[index])
@@ -73,7 +119,7 @@ def blocks(text: str):
             line = lines[end]
             body.append(line[indent:] if line[:indent].strip() == "" else line.lstrip())
             end += 1
-        yield index + 1, info, body
+        yield index, info, body
         index = end + 1
 
 
@@ -107,9 +153,13 @@ def options(body: list[str]) -> tuple[dict[str, str], list[int]]:
 
 
 # ---- the option names of ctm-stack (options.yml), as option-names.lua reads them ---------------------------------
+# The list of the ctm-stack checkout that this file is in: the one that goes with this file.
+OWN_OPTIONS = Path(__file__).resolve().parents[1] / "_extensions/ctm-stack/options.yml"
+
+
 def options_file(course: Path) -> Path | None:
-    here = Path(__file__).resolve().parents[1] / "_extensions/ctm-stack/options.yml"
-    candidates = [course / "_extensions/ctm-stack/options.yml", *sorted(course.glob("_extensions/*/ctm-stack/options.yml")), here]
+    """The checkout's own list, else that of the ctm-stack installed in the course (which may be older than this file)."""
+    candidates = [OWN_OPTIONS, course / "_extensions/ctm-stack/options.yml", *sorted(course.glob("_extensions/*/ctm-stack/options.yml"))]
     return next((path for path in candidates if path.is_file()), None)
 
 
@@ -207,13 +257,19 @@ def inventory(paths: list[Path]) -> dict:
     course = paths[0] if paths and paths[0].is_dir() else (project_root(paths[0]) if paths else None) or Path(".")
     known_file = options_file(course)
     known = cell_keys(known_file.read_text(encoding="utf-8")) if known_file else set()
-    result = {"optionsFile": str(known_file) if known_file else None, "pages": []}
+    result = {"optionsFile": str(known_file) if known_file else None,
+              "ownOptions": known_file is not None and known_file.resolve() == OWN_OPTIONS, "pages": []}
     labels: dict[str, list[dict]] = {}
     for page, base in listed:
         text = page.read_text(encoding="utf-8", errors="replace")
-        entry = {"page": page.relative_to(base).as_posix() if page.is_relative_to(base) else str(page), "cards": []}
+        entry = {"page": shown(page, base), "cards": []}
+        lines = expand(page)
         cas, cas_from = None, None
-        for line, info, body in blocks(text):
+        for index, info, body in blocks([line for line, _, _ in lines]):
+            _, written, line = lines[index]
+            # A card in a file that the page includes: the file it is written in, as the page is shown.
+            included = shown(written, base) if written != page.resolve() else None
+            where = f"{entry['page']} ({included}:{line})" if included else f"{entry['page']}:{line}"
             for name in ("stack-question", "math-exercise"):
                 found = kind(info, name)
                 if not found:
@@ -221,11 +277,11 @@ def inventory(paths: list[Path]) -> dict:
                 opts, other = options(body)
                 if name == "math-exercise":
                     if found == "card" and opts.get("label"):
-                        labels.setdefault(opts["label"], []).append({"page": entry["page"], "line": line, "same": None})
+                        labels.setdefault(opts["label"], []).append({"page": entry["page"], "where": where, "same": None})
                     continue
                 if cas_from is None:
                     cas, cas_from = engine(page, text)
-                card = {"line": line, "label": opts.get("label"), "seed": opts.get("seed"),
+                card = {"line": line, "included": included, "label": opts.get("label"), "seed": opts.get("seed"),
                         "pythonCheckers": "python-checkers" in opts, "changes": []}
                 changes = card["changes"]
                 if found == "braces":
@@ -242,7 +298,7 @@ def inventory(paths: list[Path]) -> dict:
                 else:
                     # The same card on several pages (the same XML file and the same options) is one question and may share its label.
                     same = json.dumps({**opts, "file": str((page.parent / opts.get("file", "")).resolve())}, sort_keys=True)
-                    labels.setdefault(label, []).append({"page": entry["page"], "line": line, "same": same, "card": card})
+                    labels.setdefault(label, []).append({"page": entry["page"], "where": where, "same": same, "card": card})
                 for key in ("file", "question"):
                     if not opts.get(key):
                         changes.append(f"add `{key}:`")
@@ -261,7 +317,7 @@ def inventory(paths: list[Path]) -> dict:
     for label, uses in labels.items():
         for use in uses:
             # Another question, or the same card twice on one page (a page may not show two cards with one label).
-            others = [f"{o['page']}:{o['line']}" for o in uses if o is not use and (o["same"] != use["same"] or o["page"] == use["page"])]
+            others = [o["where"] for o in uses if o is not use and (o["same"] != use["same"] or o["page"] == use["page"])]
             if use.get("card") and others:
                 use["card"]["changes"].append(f"the label `{label}` is also used by another question ({', '.join(others)}): rename one of them")
     result["cards"] = sum(len(entry["cards"]) for entry in result["pages"])
@@ -278,13 +334,15 @@ def report(result: dict) -> str:
     out = []
     if result["optionsFile"] is None:
         out.append("Option names were not checked: no options.yml of ctm-stack was found (install CTM Assessment in the course, or run this file from a ctm-stack checkout).")
+    elif not result["ownOptions"]:
+        out.append(f"Option names are those of the ctm-stack installed in the course ({result['optionsFile']}), which may be older than this file.")
     for entry in result["pages"]:
         cards = entry["cards"]
         changing = sum(1 for card in cards if card["changes"])
         out.append(f"{entry['page']}: {len(cards)} card{'s' * (len(cards) != 1)} ({counts(cards)}); "
                    + (f"{changing} need{'s' * (changing == 1)} changes" if changing else "nothing to change"))
         for card in cards:
-            out.append(f"  line {card['line']}: label {card['label'] or '(none)'}, seed {card['seed'] if card['seed'] is not None else '(none)'}, "
+            out.append(f"  line {card['line']}" + (f" of {card['included']}" if card["included"] else "") + f": label {card['label'] or '(none)'}, seed {card['seed'] if card['seed'] is not None else '(none)'}, "
                        f"python-checkers {'yes' if card['pythonCheckers'] else 'no'}")
             out.extend("    - " + change for change in card["changes"])
     every = [card for entry in result["pages"] for card in entry["cards"]]

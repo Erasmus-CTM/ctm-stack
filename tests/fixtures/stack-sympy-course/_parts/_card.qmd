@@ -1,0 +1,13 @@
+An old card kept in a file that a page includes.
+
+```{.stack-question}
+#| label: w3-limit
+#| file: questions/limit.xml
+#| question: A limit
+#| seed: 3
+#| python-checkers: |
+#|   def check(answer):
+#|       return True
+```
+
+{{< include "/_parts/_note.qmd" >}}
