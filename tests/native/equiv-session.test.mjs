@@ -24,9 +24,11 @@ const MODEL = 'x^2-1=0\n(x-1)*(x+1)=0\nx=1 or x=-1';
 const validate = (answer, options, teacher = MODEL) => run.validate({answer, teacher, options});
 const grade = (answer, options, teacher = MODEL) => run.grade({answer, teacher, options});
 
-test('the language file is the catalogue of the pinned STACK', () => {
+test('the language file is the catalogue of the pinned STACK, with its licence', () => {
   const data = JSON.parse(fs.readFileSync(new URL(native + 'compiler-data.json', import.meta.url), 'utf8'));
-  assert.deepEqual({...language, latexReplacements: undefined}, {schema: 1, stackRevision: data.stackRevision, language: 'en', messages: data.messages, latexReplacements: undefined});
+  assert.deepEqual({...language, latexReplacements: undefined},
+    {schema: 1, licence: data.licence, stackRevision: data.stackRevision, language: 'en', messages: data.messages, latexReplacements: undefined});
+  assert.ok(language.licence.startsWith('AGPL-3.0-or-later AND GPL-3.0-or-later;'), 'STACK\'s messages: both licences (NOTICE)');
   assert.equal(language.latexReplacements['!LEFTSQ!'], '\\left[', 'and the words of the markers of its TeX');
   assert.equal(language.stackRevision, require(native + 'stack-pin.js'));
 });
