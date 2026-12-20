@@ -1,7 +1,8 @@
 """Which Python the build runs for STACK cards, and what it says when that Python is not usable.
 
-The choice is a small Lua module (`python-command.lua`), run here with Quarto's own Lua. Windows cannot be run in this
-test: its choice is checked by passing the operating-system name that Pandoc reports there (`mingw32`).
+The choice is a small Lua module (`python-command.lua`), run here with Quarto's own Lua, for every operating system by passing the
+name that Pandoc reports (`mingw32` on Windows). The tests at the end build a page for real on the system that runs them: CI runs this
+file on Linux (site.yml) and on Windows (windows.yml), where the build runs `python` and a Python may be in a folder whose name has a space.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import sys
 import pytest
 
 import ctm_parts
+from rendered_html import Document
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "_extensions/ctm-stack/python-command.lua"
@@ -118,3 +120,110 @@ def test_a_page_built_with_a_python_that_does_not_exist_says_how_to_check_it(tmp
     assert done.returncode != 0
     assert 'no-such-python -c "import sympy, yaml; print(sympy.__version__)"' in log, log
     assert "(set by CTM_STACK_PYTHON)" in log and "It should print 1.13.3" in log
+
+
+# The build for real, on the system that runs the test: CI runs this file on Linux (site.yml) and on Windows (windows.yml), where the build
+# must run `python`. A SymPy card needs neither Node nor the Maxima runtime.
+DEFAULT = "python" if sys.platform == "win32" else "python3"
+QUESTION = ROOT / "questions/polynomial-expansion.xml"
+
+
+def sympy_course(tmp_path: Path) -> Path:
+    project = tmp_path / "course"
+    shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
+    ctm_parts.install(project)
+    (project / "_quarto.yml").write_text("project:\n  type: default\nfilters:\n  - ctm-stack\nstack:\n  cas: sympy\n", encoding="utf-8")
+    shutil.copyfile(QUESTION, project / "question.xml")
+    (project / "test.qmd").write_text("# T\n\n```{.stack-question}\n#| file: question.xml\n#| question: Expand a product (form-sensitive)\n"
+                                      "#| label: chosen-python\n#| variants: 1\n```\n", encoding="utf-8")
+    return project
+
+
+def build(project: Path, **variables: str) -> subprocess.CompletedProcess:
+    # Neither variable is set unless the test sets it, so that the build chooses as it does for a teacher who set nothing.
+    env = {key: value for key, value in ctm_parts.render_env().items() if key not in ("CTM_STACK_PYTHON", "STACK_SYMPY_PYTHON")}
+    env.update(variables)
+    return subprocess.run([shutil.which(QUARTO) or QUARTO, "render", "test.qmd"], cwd=project, env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+
+
+def virtual_environment(folder: Path, packages_of_this_python: bool = False) -> Path:
+    """A Python without pip in `folder`; with SymPy and PyYAML only if asked (those of the Python that runs the test). Returns the program.
+
+    On Windows its folder of programs has python.exe and no python3.exe.
+    """
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(folder)], check=True, capture_output=True, timeout=300)
+    python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if packages_of_this_python:
+        import sympy, yaml  # noqa: E401  (the test's own Python has them: requirements.txt)
+        site = subprocess.run([str(python), "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                              check=True, capture_output=True, text=True, timeout=60).stdout.strip()
+        Path(site).mkdir(parents=True, exist_ok=True)
+        # A .pth file is read also with -I (the build runs Python isolated), unlike PYTHONPATH.
+        (Path(site) / "ctm-test-packages.pth").write_text(
+            "".join(str(Path(module.__file__).resolve().parents[1]) + "\n" for module in (sympy, yaml)), encoding="utf-8")
+    return python
+
+
+def with_first_on_path(python: Path) -> str:
+    return str(python.parent) + os.pathsep + os.environ.get("PATH", "")
+
+
+def assert_the_card_was_built(project: Path, log: str) -> None:
+    doc = Document((project / "test.html").read_text(encoding="utf-8"))
+    cards = doc.find(css_class="ctm-stack")
+    assert len(cards) == 1 and not doc.find(css_class="stack-diagnostic"), log
+    payload = json.loads(next(cards[0].find("script", "ctm-stack-data")).text)
+    assert payload["backend"]["question"]["name"] == "Expand a product (form-sensitive)"
+
+
+def test_with_nothing_set_the_build_runs_python_on_windows_and_python3_elsewhere(tmp_path):
+    # The first `python` and `python3` on the PATH are those of a Python without SymPy, so the build stops, and its advice names the program
+    # that it ran. (On Windows a build that ran `python3` would find another Python, or none: either way this advice would not be printed.)
+    bare = virtual_environment(tmp_path / "bare")
+    done = build(sympy_course(tmp_path), PATH=with_first_on_path(bare))
+    log = done.stdout + done.stderr
+    assert done.returncode != 0, log
+    assert "No module named" in log, log
+    assert "The build used `" + DEFAULT + "`. To check it" in log, log
+    assert DEFAULT + ' -c "import sympy, yaml; print(sympy.__version__)"' in log
+    assert "(set by" not in log
+
+
+def test_with_nothing_set_the_build_prepares_the_card_with_the_python_on_the_path(tmp_path):
+    found = shutil.which(DEFAULT)
+    if not found or subprocess.run([found, "-c", "import sympy, yaml"], capture_output=True, timeout=120).returncode != 0:
+        # windows.yml installs them for the runner's `python`, and says so: there this test must run.
+        assert os.environ.get("CTM_STACK_REQUIRE_DEFAULT_PYTHON") != "1", "`" + DEFAULT + "` on the PATH has no SymPy and PyYAML"
+        pytest.skip("`" + DEFAULT + "` on the PATH has no SymPy and PyYAML")
+    project = sympy_course(tmp_path)
+    done = build(project)
+    log = done.stdout + done.stderr
+    assert done.returncode == 0, log
+    assert_the_card_was_built(project, log)
+
+
+def test_ctm_stack_python_in_a_folder_whose_name_has_a_space_prepares_the_card(tmp_path):
+    # The Python on the PATH has no SymPy, so only the Python that CTM_STACK_PYTHON names can build the card. It also runs the worker of the
+    # build (question-variants.py starts itself again with the same program).
+    python = virtual_environment(tmp_path / "Python with spaces" / "env", packages_of_this_python=True)
+    bare = virtual_environment(tmp_path / "bare")
+    project = sympy_course(tmp_path)
+    done = build(project, CTM_STACK_PYTHON=str(python), PATH=with_first_on_path(bare))
+    log = done.stdout + done.stderr
+    assert done.returncode == 0, log
+    assert_the_card_was_built(project, log)
+
+
+def test_a_windows_runner_builds_with_this_file_and_nothing_set():
+    import yaml
+    workflow = yaml.safe_load((ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8"))
+    job = workflow["jobs"]["windows"]
+    assert job["runs-on"].startswith("windows-")
+    steps = job["steps"]
+    assert any(step.get("with", {}).get("python-version") == "3.12" for step in steps)
+    assert any(str(step.get("with", {}).get("version")) == "1.8.27" for step in steps if "quarto-actions/setup" in step.get("uses", ""))
+    runs = [step for step in steps if "tests/test_python_command.py" in step.get("run", "")]
+    assert len(runs) == 1 and runs[0]["env"]["CTM_STACK_REQUIRE_DEFAULT_PYTHON"] == "1"
+    text = (ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8")
+    assert "CTM_STACK_PYTHON:" not in text and "STACK_SYMPY_PYTHON" not in text

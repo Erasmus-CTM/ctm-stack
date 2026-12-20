@@ -1,0 +1,65 @@
+name: Windows build
+
+# A STACK card is prepared when the page is built, by the Python that
+# python-command.lua chooses: CTM_STACK_PYTHON, else `python` on Windows and
+# `python3` elsewhere. Only a Windows runner runs that choice for real.
+# tests/test_python_command.py builds a SymPy card here with nothing set (the
+# build must run `python`: a Python without SymPy first on the PATH makes the
+# build stop and name the program it ran), with nothing set and the runner's
+# Python on the PATH (the card is built), and with CTM_STACK_PYTHON naming a
+# Python in a folder whose name has a space. Linux runs the same file in
+# site.yml. SymPy cards need neither Node nor the Maxima runtime.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '_extensions/ctm-stack/**'
+      - 'tests/test_python_command.py'
+      - 'tests/ctm_parts.py'
+      - 'tests/rendered_html.py'
+      - 'scripts/fetch-examples.py'
+      - 'requirements.txt'
+      - '.github/actions/ctm-dependencies/**'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+# A newer push to a pull request supersedes the run still going for it. Any other
+# run (main, manual) has a group of its own (the run id): it is neither cancelled
+# nor held back by another run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: The build's Python on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.8.27
+      - name: Install ctm-libs and ctm-checkers (main, review refs)
+        uses: ./.github/actions/ctm-dependencies
+      - name: SymPy 1.13.3, PyYAML and pytest for the runner's `python`
+        run: |
+          python -m pip install -r requirements.txt 'pytest>=8,<10'
+          python -c "import sympy, yaml; print(sympy.__version__)"
+      - run: python scripts/fetch-examples.py
+      - name: Build SymPy cards with the Python that Windows runs
+        env:
+          # The test that builds with the runner's `python` must run here, not skip.
+          CTM_STACK_REQUIRE_DEFAULT_PYTHON: '1'
+        run: python -m pytest -q -rs tests/test_python_command.py
