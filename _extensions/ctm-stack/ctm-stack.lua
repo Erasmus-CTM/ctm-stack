@@ -1,5 +1,7 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
-local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 2})
+-- The interface level of ctm-libs that this filter needs (the table "Interface levels" in ctm-libs' docs/api.md): 4, for the `stack`
+-- settings section, the ctm-stack catalogue, ctm.assets, ctm.variants and ctm.matrix. An older ctm-libs stops the render with the update command.
+local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 4})
 local pythonCommand = dofile(quarto.utils.resolve_path('python-command.lua'))
 local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
 local feedback, seenBackends, seenLabels, warnedDefault = nil, {}, {}, false

@@ -423,14 +423,41 @@ def test_invalid_shared_policies_stop_rendering(policy, diagnostic):
     assert diagnostic in result.stdout + result.stderr
 
 
-def test_lua_shell_uses_api_two_and_stack_settings_without_source_panels():
+def interface_level() -> int:
+    """The ctm-libs interface level that ctm-stack.lua asks the bootstrap for."""
+    asked = re.findall(r"\('ctm-stack', \{api = (\d+)\}\)", (ROOT / '_extensions/ctm-stack/ctm-stack.lua').read_text(encoding='utf-8'))
+    assert len(asked) == 1, asked
+    return int(asked[0])
+
+
+def _ctm_libs_at_level(level: int) -> str:
+    """ctm-libs' lua/ctm.lua, saying that it offers the given interface level."""
+    code = (ctm_parts.CTM_LIBS / 'lua/ctm.lua').read_text()
+    changed, count = re.subn(r'\bapi = \d+\}', 'api = %d}' % level, code)
+    assert count == 1, 'the level of ctm-libs is no longer written as `api = n}` in lua/ctm.lua'
+    return changed
+
+
+def test_the_filter_asks_ctm_libs_for_the_level_of_the_interfaces_it_uses():
+    """Level 4 (ctm-libs' docs/api.md, "Interface levels") brought the `stack` settings section, the ctm-stack catalogue,
+    ctm.assets, ctm.variants and ctm.matrix, which every card uses: a ctm-libs below the level the filter asks for stops the render
+    with the update command instead of failing on a missing function."""
+    level = interface_level()
+    assert level >= 4
+    # The assets of an equivalence reasoning cell (math-exercise loads them) read `stack: runtime-url` with ctm.assets too.
+    equiv = re.findall(r"\('ctm-stack', \{api = (\d+)\}\)", (ROOT / '_extensions/ctm-stack/native/equiv-assets.lua').read_text(encoding='utf-8'))
+    assert len(equiv) == 1 and int(equiv[0]) >= 4, equiv
+    result, _ = _fixture_render('# Question\n\n' + _card(), files={'_extensions/ctm-libs/lua/ctm.lua': _ctm_libs_at_level(level - 1)})
+    log = result.stdout + result.stderr
+    assert result.returncode != 0, log
+    assert 'ctm-stack needs a newer ctm-libs than' in log and 'Update CTM Assessment: ' in log, log
+
+
+def test_lua_shell_at_its_interface_level_reads_stack_settings_without_source_panels():
     source = ('---\nlang: en\nctm-assessment:\n  lang: de\n  stop-after: 9\n'
               'stack:\n  lang: nb\n  feedback: false\n---\n' + _card(extra='#| label: saved-stack\n'))
-    lib = ctm_parts.CTM_LIBS / 'lua/ctm.lua'
-    code = lib.read_text()
-    # API 2 remains supported even when the installed additive library has store.
-    code = re.sub(r'api = [23]', 'api = 2', code)
-    result, output = _fixture_render(source, files={'_extensions/ctm-libs/lua/ctm.lua': code})
+    # A ctm-libs at exactly the level that the filter asks for is enough.
+    result, output = _fixture_render(source, files={'_extensions/ctm-libs/lua/ctm.lua': _ctm_libs_at_level(interface_level())})
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'Valider svar' in output and 'Sjekk svar' in output
     assert 'data-lang="nb"' in output and 'data-stop-after="9"' in output

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A CTM Assessment with a library that is too old stops the build with the update command.** STACK cards use parts of ctm-libs that came with its interface level 4 (the `stack:` settings, the texts of the card, the shared asset addresses, variant review and the matrix editor), but the filter asked only for level 2, so an older library failed later with an error about a missing function. The filter, and the assets of an equivalence reasoning exercise, now ask for level 4, so such a build stops at once and says to update CTM Assessment. Tests: `tests/test_render.py` (a library one level below stops the build; one at the level builds the card).
+
 - STACK grades `log10(x)` and `log_10(x)` as base-ten logarithms. Numerical model answers keep trailing zeros when the question uses `displaydp`. XML tests keep the percent sign on a constant when its short name is forbidden.
 
 - XML tests can shuffle a question variable or reorder the terms of its sum. Each test restores the random state before the next one.

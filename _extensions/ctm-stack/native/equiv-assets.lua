@@ -45,7 +45,8 @@ return function(spec)
     resources[#resources + 1] = {name = name, path = pandoc.path.join({folder, 'native', name})}
   end
   local version = extensionVersion(folder) or spec.version or '0'
-  local ctm = dofile(pandoc.path.join({folder, 'ctm-bootstrap.lua'}))('ctm-stack', {api = 2})
+  -- Interface level 4 of ctm-libs: the `stack` settings section (runtime-url) and ctm.assets (runtime-assets.lua).
+  local ctm = dofile(pandoc.path.join({folder, 'ctm-bootstrap.lua'}))('ctm-stack', {api = 4})
   local native = pandoc.path.join({folder, 'native'})
   local register = dofile(pandoc.path.join({native, 'runtime-assets.lua'}))
   register(ctm, native, version, runtime)
