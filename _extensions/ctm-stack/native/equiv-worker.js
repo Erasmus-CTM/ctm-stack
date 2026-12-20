@@ -8,6 +8,17 @@ importScripts('stack-pin.js','direct-runtime.js','browser-package.js','feedback.
 const send=self.postMessage.bind(self);
 let configured=false,runtime,session,queue=Promise.resolve();
 const LIMIT=40000;
+// The STACK engine (ctm-checkers-stack.js) that the page passes: the blob: URL of the bytes that the page has downloaded and checked (no second
+// download), or the URL it ran from. When this worker cannot load a blob: URL, the file's own URL (checkerFileURL), with one more download.
+// Every URL must have the page's origin (a blob: URL that the page made has it).
+function importChecker(message){
+  const urls=[message.checkerURL,message.checkerFileURL].filter(Boolean).map(url=>new URL(url,self.location.href));
+  if(!urls.length||urls.some(url=>url.origin!==self.location.origin))throw new Error('Native admission must use the installed same-origin checker payload');
+  for(let i=0;;i++){
+    try{importScripts(urls[i].href);return;}
+    catch(error){if(i+1>=urls.length||error?.name!=='NetworkError')throw error;}
+  }
+}
 function text(value,name){
   if(typeof value!=='string'||value.length>LIMIT)throw new Error('Expected '+name+' as text of at most '+LIMIT+' characters');
   return value;
@@ -18,9 +29,9 @@ async function handle(message){
     if(message.type==='init'){
       if(configured)throw new Error('Native equivalence worker configuration is immutable');
       configured=true;
-      const checker=new URL(message.checkerURL,self.location.href),language=new URL(message.languageURL,self.location.href);
-      if(checker.origin!==self.location.origin||language.origin!==self.location.origin)throw new Error('Native admission and messages must be same-origin payloads');
-      importScripts(checker.href);
+      const language=new URL(message.languageURL,self.location.href);
+      if(language.origin!==self.location.origin)throw new Error('Native admission and messages must be same-origin payloads');
+      importChecker(message);
       if(!self.CTMCheckersStack?.admission||CTMCheckersStack.admission.stackCommit!==self.CTMStackRevision)throw new Error('Shared admission does not match native STACK');
       const response=await fetch(language);
       if(!response.ok)throw new Error('Native messages HTTP '+response.status);

@@ -10,10 +10,17 @@
   // A check of the lines (validate) is short work on a line that a learner can read; a line that takes longer is too large. The grade has more room.
   const IDLE_MS=120000,INIT_MS=180000,CALL_MS={validate:30000,grade:60000};
   const fault=(message,code='equiv-runtime')=>Object.assign(new Error(message),{kind:'runtime',code});
+  // The STACK engine for the worker (CTMCheckersStack of ctm-libs): its blob: URL, the bytes that the page has downloaded once and checked, so
+  // that the worker loads it without a download, also from a server that forbids caching; else the URL it ran from (an older ctm-libs, or a
+  // page that could not run it from a blob: URL). `file` is the file's own URL, which the worker loads only when it cannot load the blob: URL.
+  function checkerURLs(checker){
+    const url=checker?.blobURL||checker?.scriptURL;
+    return {url,file:checker?.fileURL&&checker.fileURL!==url?checker.fileURL:undefined};
+  }
   function open(config){
     let child=null,ready=null,sequence=0,epoch=0,idle=0;
     const pending=new Map();
-    const base=config.base||HOME,checker=config.checker||root.CTMCheckersStack;
+    const base=config.base||HOME;
     function retire(reason){
       epoch++;clearTimeout(idle);const old=child;child=null;ready=null;
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(reason instanceof Error?reason:fault(String(reason)));}
@@ -37,7 +44,9 @@
     }
     function start(){
       if(ready)return ready;
-      if(!base||!checker?.scriptURL||!/^[a-f0-9]{64}$/.test(config.packageHash||''))throw fault('The equivalence runtime, the shared admission or the package identity is missing on this page');
+      // Read when the worker starts, not when the client is made: ctm-libs runs the STACK engine after the page's own scripts.
+      const checkerAt=checkerURLs(config.checker||root.CTMCheckersStack);
+      if(!base||!checkerAt.url||!/^[a-f0-9]{64}$/.test(config.packageHash||''))throw fault('The equivalence runtime, the shared admission or the package identity is missing on this page');
       const folder=root.CTMMaximaFiles?.folder||new URL('runtime-v4/',base);
       const files=root.CTMMaximaFiles?.get(folder,config.packageHash);
       const current=++epoch;
@@ -55,12 +64,14 @@
         if(data.poisoned||data.retire===true)retire(Object.assign(new Error(data.error.message),data.error));
       };
       child.onerror=event=>{if(current===epoch)retire(fault(event.message||'The equivalence worker failed'));};
-      ready=rpc({type:'init',baseURL:folder.href,packageHash:config.packageHash,checkerURL:checker.scriptURL,languageURL:new URL('equiv-language.json',base).href},INIT_MS,files)
+      ready=rpc({type:'init',baseURL:folder.href,packageHash:config.packageHash,checkerURL:checkerAt.url,checkerFileURL:checkerAt.file,languageURL:new URL('equiv-language.json',base).href},INIT_MS,files)
         .catch(error=>{if(current===epoch)retire(error);throw error;});
       touch();
       return ready;
     }
     async function call(type,request){
+      // A check before the STACK engine has run waits for it (MathExerciseRuntime.whenCheckers of ctm-libs, where the page has it).
+      if(!ready&&!config.checker&&typeof root.MathExerciseRuntime?.whenCheckers==='function')await root.MathExerciseRuntime.whenCheckers();
       await start();touch();
       return rpc({type,request},CALL_MS[type]||60000);
     }
