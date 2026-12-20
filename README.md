@@ -153,3 +153,4 @@ The [backend contract](docs/backend-contract.qmd) documents the version-2 card p
 
 STACK-derived native files and generated compiler data are listed in the
 [native NOTICE](_extensions/ctm-stack/native/NOTICE), with their upstream provenance and licences.
+They are licensed `AGPL-3.0-or-later AND GPL-3.0-or-later`: the terms of both licences apply.

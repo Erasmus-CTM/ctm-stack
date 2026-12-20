@@ -1,4 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+// Derived from STACK (https://github.com/maths/moodle-qtype_stack, commit 33383047af39; copyright Matti Harjula, the University
+// of Edinburgh and STACK's other contributors; the headers say GPL version 3 or later): the node classes of
+// stack/maximaparser/MP_classes.php and stack/cas/castext2/CTP_classes.php, with their names and constructor arguments, as
+// STACK's grammar actions build them. See _extensions/ctm-stack/native/NOTICE.
 // Data nodes for the JavaScript actions in STACK's pinned PEG grammars.
 // Node fields preserve structure/positions; author source is never reprinted
 // through JavaScript floating point numbers.

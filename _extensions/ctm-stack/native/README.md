@@ -16,7 +16,8 @@ for v3. Source references:
 - [direct-call research worker](https://github.com/Erasmus-CTM/stack-wasm-maxima/blob/0ad2986/prototype/runtime-callentry/worker.js);
 - [classified condition boundary](https://github.com/Erasmus-CTM/stack-wasm-maxima/blob/0ad2986/prototype/native/classified-errcatch.lisp).
 
-These adapters are AGPL-3.0-or-later. STACK's licence statements (GPL version 3 in its
+These adapters are AGPL-3.0-or-later. The files that [NOTICE](NOTICE) lists as derived from STACK are
+AGPL-3.0-or-later AND GPL-3.0-or-later (the terms of both licences apply). STACK's licence statements (GPL version 3 in its
 COPYING.txt and PHP headers, "version two" in the headers of its Maxima files) are quoted in
 [NOTICE](NOTICE); the runtime's original notices and source offer are retained by the staging tool.
 The STACK Maxima library is loaded unchanged at the STACK pin. Maxima and ECL in the runtime (runtime-v4: Maxima 5.50.0_88_g81ab11aba, ECL 26.5.5

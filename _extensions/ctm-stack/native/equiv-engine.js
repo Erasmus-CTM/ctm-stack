@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
 // Derived from STACK (https://github.com/maths/moodle-qtype_stack, commit 33383047af39; copyright the University of Edinburgh, Aalto University and
 // STACK's other contributors): two messages of lang/en/qtype_stack.php are carried verbatim (equivfirstline, equivmixedreasoning). See NOTICE.
 // The equivalence reasoning input of STACK (stack_equiv_input) for the native engine: the learner's lines are admitted by the shared admission

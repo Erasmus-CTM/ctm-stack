@@ -23,6 +23,7 @@
   "!XOR!": "xor",
   "QMCHAR": "?"
  },
+ "licence": "AGPL-3.0-or-later AND GPL-3.0-or-later; STACK-derived metadata (copyright and pin in NOTICE)",
  "messages": {
   "ATAddConst_Opt": "The answer test failed to execute correctly: please alert your teacher. There is something wrong with the options given to the AddConst answer test.",
   "ATAddConst_generic": "You included an additional constant, but you didn't simply add it!",
