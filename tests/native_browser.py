@@ -329,12 +329,19 @@ def test_frame_document_is_shared_and_the_page_stays_small(server):
             seen = []
             page.on('response', lambda r: seen.append(r.url))
             page.goto(server + '/native/jsxgraph.html')
+            version = json.loads((ROOT / 'scripts/jsxgraph-pin.json').read_text())['version']
+            # Chromium can omit a sandboxed srcdoc frame's requests from page events.
+            # Check the resources loaded in each frame against the shared template URL.
+            resources = []
             for label in ('jsx-binding', 'jsx-two-way', 'jsx-json', 'jsx-prism'):
-                board_frame(page, page.locator('.ctm-stack[data-stack-id="%s"]' % label))
-            core = [u for u in seen if u.endswith('jsxgraphcore.min.js')]
+                _, frame = board_frame(page, page.locator('.ctm-stack[data-stack-id="%s"]' % label))
+                assert frame.evaluate('JXG.version') == version, label
+                resources.append(frame.evaluate("performance.getEntriesByType('resource').map(r => r.name)"))
             board = [u for u in seen if u.endswith('board.html')]
             assert len(board) == 1, board
-            assert len(set(core)) == 1, core  # one file for every board (each frame reads it from the browser cache)
+            for urls in resources:
+                for name in ('jsxgraphcore.min.js', 'jsxgraph.min.css'):
+                    assert {url for url in urls if url.endswith(name)} == {board[0].removesuffix('board.html') + name}
             html = (SITE / 'native/jsxgraph.html').read_text()
             assert len(html) < 2_000_000
             assert 'jsxgraphcore' not in html

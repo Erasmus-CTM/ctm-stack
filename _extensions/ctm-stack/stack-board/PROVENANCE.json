@@ -3,14 +3,6 @@
  "revision": "33383047af39c204bf4442802a058f8b918b2b1b",
  "path": "corsscripts/",
  "files": {
-  "jsxgraphcore.min.js": {
-   "sha256": "4a7e1ac3303d76f9ae84a4205e275beef5b45354b3e39f6037c30bf2743c975b",
-   "bytes": 961680
-  },
-  "jsxgraph.min.css": {
-   "sha256": "3d24edaf681ab6c04b17b9893d6c33777ba27894d29051d482fdfd0f7c0d071b",
-   "bytes": 1973
-  },
   "stackjsxgraph.js": {
    "sha256": "38ab0158bcc15995a49f5270efec090161fb2e116a4d9dd8d49755e95649edf7",
    "bytes": 19367
@@ -24,5 +16,31 @@
    "change": "module exports dropped; the text is wrapped in a function returning stack_jxg, declared as a global"
   }
  },
- "jsxgraph": "1.12.2"
+ "jsxgraph": "1.14.4",
+ "npm": {
+  "tarball": "https://registry.npmjs.org/jsxgraph/-/jsxgraph-1.14.4.tgz",
+  "integrity": "sha512-RefWP1eJxgbOdKXCXbEUnwb+t+CX9kzqg6zWblTSVPa9liBSCS805WdfY7XRxv0wnpdMMkJUGkXf/FJHa54Qxw==",
+  "files": {
+   "jsxgraphcore.min.js": {
+    "from": "package/distrib/jsxgraphcore.js",
+    "sha256": "b45b9040a63b888f90eefb3514f47b25be94e0f785379452ccacffcf924e26b6",
+    "bytes": 996717
+   },
+   "jsxgraph.min.css": {
+    "from": "package/distrib/jsxgraph.css",
+    "sha256": "03899cf509a058c131b898f3ffaf01e99f26bd91c681515647c76ded470562ee",
+    "bytes": 4822
+   },
+   "LICENSE.MIT.txt": {
+    "from": "package/LICENSE.MIT",
+    "sha256": "43e325001487de7f09745fbe086b054bb1b70d4ab58060e87153849365b23ff1",
+    "bytes": 1201
+   },
+   "COPYING.LGPL-3.0.txt": {
+    "from": "package/LICENSE.LGPL",
+    "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "bytes": 7652
+   }
+  }
+ }
 }
