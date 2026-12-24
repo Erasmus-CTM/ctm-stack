@@ -35,12 +35,39 @@ def test_every_kind_of_input_has_room_for_the_answer():
     assert text.count("bmatrix}") == 2 and "{" + "c" * 11 + "}" in text and "\n" + "_" * 20 + "\n" in text
 
 
+def test_nothing_of_the_question_gets_lost_and_nothing_hidden_is_printed():
+    text = print_question("gfm", "gfm-tex_math_gfm+tex_math_dollars")
+    # An input in <pre>, in bold text and in a caption; an element with display: none is left out, with its input.
+    for expected in ("    for i in range(_____):", "**Pick ☐ one, ☐ two**", "Caption ______", "After the hidden part.\n", "Local picture"):
+        assert expected in text, expected + "\n" + text
+    # MathJax reads a formula over a <br> or an empty line.
+    assert "$$\\begin{gathered} x = 1 \\\\\ny = 2 \\end{gathered}$$ and $$ a = 1\n+ b $$" in text, text
+    assert "\ue000" not in text and "\ue001" not in text
+
+
+def test_formulas_of_the_web_page_are_formulas_of_latex_and_no_other_command_runs():
+    result = subprocess.run([QUARTO, "pandoc", "lua", ROOT / "tests/print_tex.lua", ROOT / "_extensions/ctm-stack"], text=True, encoding="utf-8",
+                            capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+
+
 def test_latex_gets_no_formula_that_stops_it_or_reads_a_file():
     text = print_question("latex", "latex")
     assert "SECRET" not in text
-    assert "\\begin{align*}a&=b\\end{align*}" in text and "\\[\\begin{align*}" not in text
-    assert "\\input" not in text and "^^" not in text
-    assert "\\item[$\\square$]" in text
+    assert "\\[\\begin{aligned}a&=b\\end{aligned}\\]" in text
+    assert "\\input" not in text and "\\texttt{\\textbackslash{}input\\{/etc/passwd\\}}" in text and "^^" not in text
+    assert "\\item[$\\square$]" in text and "\\(\\square\\) one" in text and "☐" not in text
+    # A line to write on moves to the next row instead of into the margin, and a long sentence in a cell breaks its lines.
+    assert "{\\raggedright" in text and "\\par}" in text and "\\real{0.7" in text
+
+
+def test_fractions_and_fonts_of_maxima_are_formulas_in_every_format():
+    # Word shows {{3}\\over{8}} and {\\it foo} as source, and a LaTeX class without old fonts stops on \\it.
+    text = print_question("docx", "gfm-tex_math_gfm+tex_math_dollars")
+    assert "${{\\frac{{3}}{{8}}}}\\cdot{4}$" in text and "${\\mathit{foo}}+{\\mathbf{A}}$" in text and "$\\text{so}$" in text, text
+    result = subprocess.run([QUARTO, "pandoc", "-f", "markdown", "-t", "docx", "-o", os.devnull], text=True, encoding="utf-8", capture_output=True, timeout=60,
+                            input=text[text.index("${{\\frac"):].split("\n")[0])
+    assert "Could not convert" not in result.stderr, result.stderr
 
 
 def test_a_slide_keeps_the_table():
@@ -87,6 +114,30 @@ def test_an_unapproved_variant_is_named_and_stops_the_default_build():
     assert result.returncode == 0 and "**Nicht freigegeben**" in text, text
     result, text = render("gfm")
     assert result.returncode != 0 and "approved variant" in result.stderr
+
+
+def project(folder, config, front=""):
+    shutil.copytree(ROOT / "_extensions/ctm-stack", folder / "_extensions/ctm-stack")
+    ctm_parts.install(folder)
+    shutil.copy2(ROOT / "native-questions/fixed-matrix.xml", folder / "question.xml")
+    (folder / "_quarto.yml").write_text(config)
+    (folder / "page.qmd").write_text("---\ntitle: Page\n" + front + "---\n\n```{.stack-question}\n#| label: matrix\n#| file: question.xml\n"
+        "#| question: A fixed matrix\n#| variants: 1\n#| feedback: false\n```\n")
+    return subprocess.run([QUARTO, "render", "page.qmd", "--to", "gfm"], cwd=folder, text=True, capture_output=True, timeout=180,
+                          env={**ctm_parts.render_env(), "CTM_VARIANTS": ""})
+
+
+def test_a_page_that_sets_one_key_keeps_the_settings_of_the_project(tmp_path):
+    # In Quarto's metadata the page's `stack:` replaces the project's.
+    result = project(tmp_path, "filters: [ctm-stack]\nstack: {cas: sympy}\nctm-assessment: {variants: {approval: optional}}\n",
+                     "stack: {save: none}\nctm-assessment: {lang: de}\n")
+    assert result.returncode == 0, result.stderr
+    assert "**Nicht freigegeben**" in (tmp_path / "page.md").read_text(encoding="utf-8")
+
+
+def test_a_misspelt_approval_level_is_named(tmp_path):
+    result = project(tmp_path, "filters: [ctm-stack]\nstack: {cas: sympy}\nctm-assessment: {variants: {approval: optionel}}\n")
+    assert result.returncode != 0 and "variants.approval must be required, optional or agent (_quarto.yml)" in result.stderr, result.stderr
 
 
 def test_a_book_finds_the_question_beside_its_chapter(tmp_path):

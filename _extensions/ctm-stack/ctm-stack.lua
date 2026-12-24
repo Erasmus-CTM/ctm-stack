@@ -22,12 +22,38 @@ local BOARD_NOTE = {en = 'The interactive graph is on the web page.', nb = 'Den 
   de = 'Die interaktive Grafik ist auf der Webseite.', sv = 'Den interaktiva grafen finns på webbsidan.', da = 'Den interaktive graf er på websiden.'}
 -- A web page or slides, where the scripts run. Every other format prints the question (print-question.lua).
 local function onPage() return quarto.doc.is_format('html:js') end
-local pageMeta
--- ctm.settings reads the settings for web pages only. Elsewhere they are read from the document's metadata.
-local function printSetting(...)
-  local value = pageMeta
-  for _, key in ipairs({...}) do value = type(value) == 'table' and value[key] or nil end
-  return value ~= nil and pandoc.utils.stringify(value) or nil
+-- ctm.settings reads the settings for web pages only. For the other formats its reader is run here: in the metadata, a page that sets one key of a
+-- section has lost the project's other keys.
+local pageMeta, printSettings
+local function printSetting(section, key)
+  if not printSettings then
+    printSettings = {}
+    local sections = {'stack', 'ctm-assessment'}
+    local function plain(value)
+      local kind = pandoc.utils.type(value)
+      if kind ~= 'table' and kind ~= 'List' then return kind == 'boolean' and value or pandoc.utils.stringify(value) end
+      local out = {}
+      for name, item in pairs(value) do out[name] = plain(item) end
+      return out
+    end
+    local meta = {}
+    for _, name in ipairs(sections) do if pageMeta[name] ~= nil then meta[name] = plain(pageMeta[name]) end end
+    if next(meta) then
+      local cli = quarto.config and quarto.config.cli_path and quarto.config.cli_path() or 'quarto'
+      -- On stdin, as ctm-libs does it: other users can see a command line.
+      local read, output = pcall(pandoc.pipe, cli, {'run', ctm.path('read-settings.ts')}, quarto.json.encode({projectDirectory=quarto.project.directory,
+        inputFile=quarto.doc.input_file, profiles=quarto.project.profile, sections=sections, documentMeta=meta, assetsMeta={}}))
+      if not read then fail('the settings reader failed: ' .. tostring(output)) end
+      local result = quarto.json.decode((output:gsub('%s+$', '')))
+      printSettings = result.settings or {}
+      local strict = printSettings['ctm-assessment'] and printSettings['ctm-assessment'].strict
+      if strict and tostring(strict.value) == 'true' then ctm.settings.enableStrict() end
+      for _, warning in ipairs(result.warnings or {}) do quarto.log.warning(warning) end
+      if result.errors and #result.errors > 0 then fail(table.concat(result.errors, '\n')) end
+    end
+  end
+  local entry = printSettings[section] and printSettings[section][key]
+  return entry and entry.value ~= nil and tostring(entry.value) or nil
 end
 local function needsJavaScript() return NEEDS_JAVASCRIPT[tostring(documentLanguage):match('^[a-z]+')] or NEEDS_JAVASCRIPT.en end
 local function version()
@@ -108,6 +134,19 @@ local function setup()
     scripts = {{path = 'ctm-stack.js', afterBody = true}}, stylesheets = {'ctm-stack.css'},
     resources = {{name = 'backends/sympy.js', path = 'backends/sympy.js'},
       {name = 'backends/maxima.js', path = 'backends/maxima.js'}}})
+end
+-- The path of a picture of a question in a printed file. A Markdown file beside its source refers to it, and Git ignores the build's own folder: the
+-- picture is copied to PAGE_files, where Quarto keeps the figures of such a page.
+local function printedFile(path)
+  local folder = pandoc.path.directory(quarto.doc.input_file)
+  if quarto.doc.is_format('markdown') and pandoc.path.normalize(pandoc.path.directory(quarto.doc.output_file)) == pandoc.path.normalize(folder) then
+    local name = pandoc.path.split_extension(pandoc.path.filename(quarto.doc.input_file)) .. '_files/ctm-stack'
+    pandoc.system.make_directory(pandoc.path.join({folder,name}), true)
+    local from = assert(io.open(path,'rb')); local data = from:read('a'); from:close()
+    local to = assert(io.open(pandoc.path.join({folder,name,pandoc.path.filename(path)}),'wb')); to:write(data); to:close()
+    return name .. '/' .. pandoc.path.filename(path)
+  end
+  return pandoc.path.make_relative(path, folder, true)
 end
 local sharedRuntimeURL
 local function nativeResources(runtime)
@@ -204,7 +243,7 @@ local function render(block)
   local file = authoredPath(opts.file)
   integer(opts,'variants',25,1,100)
   local mode, approval = ctm.variants.renderMode(), ctm.variants.approval()
-  if not onPage() and (os.getenv('CTM_VARIANTS') or '') == '' then approval = printSetting('ctm-assessment','variants','approval') or approval end
+  if not onPage() and (os.getenv('CTM_VARIANTS') or '') == '' then approval = printSetting('ctm-assessment','variants.approval') or approval end
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
     file=pageFile(),label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
@@ -250,10 +289,9 @@ local function render(block)
     local variant = payload.variants[1]
     local printed, boards = dofile(quarto.utils.resolve_path('print-question.lua'))(variant.display, payload.common and payload.common.inputs, {
       notice = variant.proposal and text('unapprovedVariant') or nil,
+      warn = function(message) quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. message .. '.') end,
       boardNote = BOARD_NOTE[tostring(documentLanguage):match('^[a-z]+')] or BOARD_NOTE.en,
-      file = function(name)
-        return pandoc.path.make_relative(pandoc.path.join({resolved.nativeFiles.root,name}), pandoc.path.directory(quarto.doc.input_file), true)
-      end})
+      file = function(name) return printedFile(pandoc.path.join({resolved.nativeFiles.root,name})) end})
     if boards then quarto.log.output('ctm-stack: ' .. opts.label .. ': the interactive graph is not in this file.') end
     return printed
   end
@@ -333,6 +371,9 @@ local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
   if not onPage() then
     pageMeta = doc.meta
+    local found = false
+    doc:walk({CodeBlock=function(b) found = found or b.classes:includes('stack-question') end})
+    if not found then return doc end
     local own = printSetting('stack','lang') or printSetting('ctm-assessment','lang')
     if own then documentLanguage = ctm.locale.language('ctm-stack', own) end
     pageLanguage = (own or tostring((ctm.locale.tag('stack','lang')))):lower():gsub('%-','_')

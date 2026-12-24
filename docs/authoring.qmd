@@ -403,8 +403,17 @@ The grading data, the feedback and the worked solution are not printed.
 | a JSXGraph board | a sentence that the graph is on the web page |
 
 The steps of a drag-and-drop input are printed in the order of the question, as
-on the web page. In a book, set `stack:` and the approval of variants in
-`_quarto.yml`, not in a chapter.
+on the web page. Text that the question hides with `display: none` is not
+printed. In a book, set `stack:` and the approval of variants in `_quarto.yml`,
+not in a chapter.
+
+Two things are left out with a warning that names the card:
+
+- **A formula with an unusual command** is printed as code in a PDF. LaTeX can
+  read and write files on your computer, and a question can come from someone
+  else. So LaTeX gets only the commands that MathJax knows too.
+- **A picture from another place** than the question file or a web address is
+  replaced by its description.
 
 ### Input and XML reference {#input-and-xml-reference}
 
