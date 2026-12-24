@@ -1,0 +1,106 @@
+"""PDF, Word, EPUB and other formats print the question with room to write, and nothing of its grading data."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+import pytest
+
+import ctm_parts
+
+ROOT = Path(__file__).resolve().parents[1]
+QUARTO = os.environ.get("QUARTO", "quarto")
+
+
+def print_question(form: str, writer: str) -> str:
+    result = subprocess.run([QUARTO, "pandoc", "lua", ROOT / "tests/print_question.lua", ROOT / "_extensions/ctm-stack", form, writer],
+                            text=True, encoding="utf-8", capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.replace("\\_", "_")
+
+
+def test_every_kind_of_input_has_room_for_the_answer():
+    text = print_question("gfm", "gfm-tex_math_gfm+tex_math_dollars")
+    assert "SECRET" not in text
+    for expected in ("**Not approved**", "**Title 𝒳**", "Price \\$5, $x^2$: `x+<y` " + "_" * 12 + " units ____\n", "It is (up $a$ / down) here.",
+                     "- [ ] $b$ one\n\nand go on.", "**Proof**\n\n**Steps**\n\n- ____ First $p$\n- ____ **Second**", "| row | ", "    hint <1>\n",
+                     "**Hint**\n\nThink.", "    _[code]\n", "*See the web page.*", 'src="files/0a1b2c3d-a.png"'):
+        assert expected in text, expected + "\n" + text
+    assert "No answer given" not in text and "fig-x" not in text and "thm-title" not in text and "callout" not in text
+    # A matrix of a fixed size is empty; the size of a resizable one is not given away.
+    assert text.count("bmatrix}") == 2 and "{" + "c" * 11 + "}" in text and "\n" + "_" * 20 + "\n" in text
+
+
+def test_latex_gets_no_formula_that_stops_it_or_reads_a_file():
+    text = print_question("latex", "latex")
+    assert "SECRET" not in text
+    assert "\\begin{align*}a&=b\\end{align*}" in text and "\\[\\begin{align*}" not in text
+    assert "\\input" not in text and "^^" not in text
+    assert "\\item[$\\square$]" in text
+
+
+def test_a_slide_keeps_the_table():
+    # Pandoc loses a table in a Div on a slide.
+    assert not print_question("pptx", "native").startswith("[ Div")
+
+
+def render(form: str, front: str = "", env: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess, str]:
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder)
+        shutil.copytree(ROOT / "_extensions/ctm-stack", project / "_extensions/ctm-stack")
+        ctm_parts.install(project)
+        shutil.copy2(ROOT / "native-questions/fixed-matrix.xml", project / "question.xml")
+        (project / "page.qmd").write_text("---\ntitle: Page\nfilters: [ctm-stack]\nstack: {cas: sympy}\n" + front + "---\n\nBefore.\n\n"
+            "```{.stack-question}\n#| label: matrix\n#| file: question.xml\n#| question: A fixed matrix\n#| variants: 1\n#| feedback: false\n```\n\nAfter.\n",
+            encoding="utf-8")
+        result = subprocess.run([QUARTO, "render", "page.qmd", "--to", form], cwd=project, text=True, capture_output=True, timeout=180,
+                                env={**ctm_parts.render_env(), "CTM_VARIANTS": "", **(env or {})})
+        text = ""
+        for file in project.glob("page.*"):
+            if file.suffix in (".docx", ".epub"):
+                with zipfile.ZipFile(file) as archive:
+                    text = "".join(archive.read(n).decode("utf-8", "replace") for n in archive.namelist() if n.endswith(("xml", "html")))
+            elif file.suffix in (".md", ".tex", ".ipynb"):
+                text = file.read_text(encoding="utf-8")
+        return result, text
+
+
+OPTIONAL = "lang: de\nctm-assessment: {variants: {approval: optional}}\n"
+
+
+@pytest.mark.parametrize("form", ["gfm", "latex", "docx", "epub", "ipynb"])
+def test_a_page_prints_the_question_without_its_grading_data(form):
+    result, text = render(form, OPTIONAL)
+    assert result.returncode == 0, result.stderr
+    assert "Enter a matrix equivalent to" in text and "Before" in text and "After" in text
+    # The general feedback, the response tree and the options of the block.
+    for hidden in ("Dimensions and corresponding entries must agree", "matrix([", "stack-question", "question.xml", "stack-validation"):
+        assert hidden not in text, hidden
+
+
+def test_an_unapproved_variant_is_named_and_stops_the_default_build():
+    result, text = render("gfm", OPTIONAL)
+    assert result.returncode == 0 and "**Nicht freigegeben**" in text, text
+    result, text = render("gfm")
+    assert result.returncode != 0 and "approved variant" in result.stderr
+
+
+def test_a_book_finds_the_question_beside_its_chapter(tmp_path):
+    # A Word book is one document of all chapters; the path is relative to the chapter, as in the web book.
+    shutil.copytree(ROOT / "_extensions/ctm-stack", tmp_path / "_extensions/ctm-stack")
+    ctm_parts.install(tmp_path)
+    (tmp_path / "part/q").mkdir(parents=True)
+    shutil.copy2(ROOT / "native-questions/fixed-matrix.xml", tmp_path / "part/q/question.xml")
+    (tmp_path / "_quarto.yml").write_text("project: {type: book}\nbook: {title: Book, chapters: [index.qmd, part/one.qmd]}\nfilters: [ctm-stack]\n"
+        "stack: {cas: sympy}\nctm-assessment: {variants: {approval: optional}}\nformat: {docx: default}\n")
+    (tmp_path / "index.qmd").write_text("# Start\n")
+    (tmp_path / "part/one.qmd").write_text("# One\n\n```{.stack-question}\n#| label: matrix\n#| file: q/question.xml\n#| question: A fixed matrix\n"
+        "#| variants: 1\n#| feedback: false\n```\n")
+    result = subprocess.run([QUARTO, "render"], cwd=tmp_path, text=True, capture_output=True, timeout=180, env={**ctm_parts.render_env(), "CTM_VARIANTS": ""})
+    assert result.returncode == 0, result.stderr
+    with zipfile.ZipFile(tmp_path / "_book/Book.docx") as archive:
+        assert "Enter a matrix equivalent to" in archive.read("word/document.xml").decode()

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **PDF, Word, EPUB and other files print the question.** A page with a STACK
+  question could only be rendered as a web page or slides; any other format
+  stopped. Now it shows the question text with room to write, without the
+  grading data and the worked solution.
+
 - Native STACK boards now use the JSXGraph 1.14.4 npm release. The script and
   stylesheet have their own pin so they can be updated independently of STACK.
   The STACK input binding and Maxima engine are unchanged.
