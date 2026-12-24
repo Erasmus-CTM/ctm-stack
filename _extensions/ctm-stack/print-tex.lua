@@ -50,7 +50,7 @@ local CANCEL = {cancel = true, bcancel = true, xcancel = true}
 local SYMBOLS = '[{}%%&#$_|,:;! >/\\-]'
 local FRACTIONS = {over = '\\frac', choose = '\\binom'}
 local FONTS = {rm = 'rm', it = 'it', bf = 'bf', sf = 'sf', tt = 'tt', cal = 'cal', scr = 'cal'}
-local RENAMED = {lt = '<', gt = '>', Tiny = '\\tiny ', cr = '\\\\', newline = '\\\\', notag = '', nonumber = ''}
+local RENAMED = {lt = '<', gt = '>', Tiny = '\\tiny ', cr = '\\\\', newline = '\\\\', notag = ' ', nonumber = ' '}
 local PLAIN = {matrix = 'matrix', pmatrix = 'pmatrix', cases = 'cases'}
 local TEXT = {text = true, textrm = true, textit = true, textbf = true, textsf = true, texttt = true, textnormal = true, textup = true, mbox = true, hbox = true, fbox = true}
 local COLORS = {red = true, green = true, blue = true, cyan = true, magenta = true, yellow = true, black = true, gray = true, white = true, darkgray = true,
@@ -60,6 +60,34 @@ local OUTER = {align = 'aligned', alignat = 'alignedat', xalignat = 'alignedat',
   eqnarray = 'array', equation = ''}
 local INNER = {aligned = true, alignedat = true, gathered = true, array = true, subarray = true, smallmatrix = true, matrix = true, pmatrix = true, bmatrix = true,
   Bmatrix = true, vmatrix = true, Vmatrix = true, cases = true}
+
+-- What LaTeX must not get of a finished formula, or nil. This check reads the formula as LaTeX does and trusts nothing that wrote it.
+local function unsafe(tex)
+  if tex:find('%^%s*%^') then return '^^' end
+  local at, depth = 1, 0
+  while at <= #tex do
+    local char = tex:sub(at, at)
+    local word, last = tex:match('^\\(%a+)()', at)
+    if word == 'begin' or word == 'end' then
+      local name, after = tex:match('^{(%a+)}()', last)
+      if not INNER[name or ''] then return '\\' .. word end
+      at = after
+    elseif word then
+      -- XeLaTeX reads a letter such as é as a part of the command.
+      if not (ALLOWED[word] or CANCEL[word] or FRACTIONS[word] or word == 'textasciicircum') or tex:find('^[\128-\255]', last) then return '\\' .. word end
+      at = last
+    elseif char == '\\' then
+      if not tex:match('^\\' .. SYMBOLS, at) then return tex:sub(at, at + 1) end
+      at = at + 2
+    else
+      if char == '%' or char == '#' then return char end
+      depth = depth + (char == '{' and 1 or char == '}' and -1 or 0)
+      if depth < 0 then return '}' end
+      at = at + 1
+    end
+  end
+  return depth > 0 and '{' or nil
+end
 
 return function(source, latex)
   local refused, cancel
@@ -85,6 +113,7 @@ return function(source, latex)
       local char = tex:sub(at, at)
       if word and FONTS[word] then
         font = font or word ~= 'cal' and word ~= 'scr' and FONTS[word]; at = last + #tex:match('^%s*', last)
+        if out:find('\\%a+$') then out = out .. '{}' end   -- what stands before and after must not become one command
       elseif char == '$' then
         local close = tex:find('$', at + 1, true)
         if not close then refuse('$'); return out end
@@ -95,7 +124,8 @@ return function(source, latex)
       elseif char == '\\' then
         local piece = word and '\\' .. word or tex:sub(at, at + 1)
         if word and not ALLOWED[word] or not word and not piece:match('^\\' .. SYMBOLS .. '$') then refuse(piece) end
-        out = out .. piece; at = at + #piece
+        at = at + #piece
+        out = out .. piece .. (word and tex:find('^[\128-\255]', at) and ' ' or '')
       else
         if latex and char:match('[_&#%%]') then char = '\\' .. char elseif latex and char == '^' then char = '\\textasciicircum{}' end
         out = out .. char; at = at + 1
@@ -129,7 +159,12 @@ return function(source, latex)
         at = after
         if word == 'begin' then environments[#environments + 1] = name .. star
         elseif table.remove(environments) ~= name .. star then return refuse('\\end{' .. name .. star .. '}') end
-        if inside ~= '' then rest = rest .. '\\' .. word .. '{' .. inside .. '}' .. (name == 'eqnarray' and word == 'begin' and '{rcl}' or '') end
+        rest = rest .. (inside == '' and ' ' or '\\' .. word .. '{' .. inside .. '}' .. (name == 'eqnarray' and word == 'begin' and '{rcl}' or ''))
+        local columns = name == 'array' and word == 'begin' and tex:match('^%s*(){', at)
+        if columns and groupEnd(tex, columns) then   -- LaTeX has no dashed line between columns
+          local stop = groupEnd(tex, columns)
+          rest = rest .. '{' .. convert(tex:sub(columns + 1, stop - 1), false):gsub(':', '|') .. '}'; at = stop + 1
+        end
       elseif word and FONTS[word] then
         closeFont()
         if group then   -- \rm{mod}(x, 3), as Maxima writes it: the font of the group only
@@ -141,7 +176,7 @@ return function(source, latex)
       elseif word and PLAIN[word] and group then
         local stop = groupEnd(tex, group)
         rest = rest .. '\\begin{' .. word .. '}' .. convert(tex:sub(group + 1, stop - 1), true) .. '\\end{' .. word .. '}'; at = stop + 1
-      elseif word == 'label' and group then at = groupEnd(tex, group) + 1
+      elseif word == 'label' and group then rest = rest .. ' '; at = groupEnd(tex, group) + 1
       elseif word == 'tag' and tex:match('^%*?%s*%b{}', last) then
         local star, content, after = tex:match('^(%*?)%s*(%b{})()', last)
         content = text(content:sub(2, -2))
@@ -149,7 +184,7 @@ return function(source, latex)
       elseif (word == 'color' or word == 'textcolor') and group then
         local stop = groupEnd(tex, group)
         local color = tex:sub(group + 1, stop - 1)
-        local set = COLORS[color] and '\\color{' .. color .. '}' or ''
+        local set = COLORS[color] and '\\color{' .. color .. '}' or ' '
         local from = word == 'textcolor' and tex:match('^%s*(){', stop + 1)
         at = stop + 1
         if from and groupEnd(tex, from) then
@@ -164,7 +199,7 @@ return function(source, latex)
       else
         local piece = word and (RENAMED[word] or '\\' .. word) or char == '\\' and tex:sub(at, at + 1) or char
         at = word and last or at + (char == '\\' and 2 or 1)
-        if word and RENAMED[word] and RENAMED[word]:match('^%a?$') and tex:match('^%a', at) then piece = piece .. ' ' end
+        if word and tex:find('^[\128-\255]', at) then piece = piece .. ' ' end
         if word == 'left' then nested = nested + 1
         elseif word == 'right' then if font and nested == 0 then closeFont() end; nested = nested - 1
         elseif piece == '&' or piece == '\\\\' then
@@ -192,5 +227,6 @@ return function(source, latex)
   -- MathJax breaks the line of a formula at \\, LaTeX and Word only inside an environment.
   local flat = out:gsub('\\begin%b{}.*\\end%b{}', ''):gsub('%b{}', '')
   if flat:find('\\\\', 1, true) then out = '\\begin{gathered}' .. out .. '\\end{gathered}' end
+  if latex then refused = refused or unsafe(out) end
   return refused and source or out, refused, cancel
 end

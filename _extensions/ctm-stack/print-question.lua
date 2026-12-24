@@ -292,14 +292,17 @@ return function(display, inputs, options)
       Math = formula,
       Image = function(image)
         -- The sources that the web page takes. The files of the question are in the project's build folder.
+        -- Quarto gives a picture named *.tex to LaTeX as its source.
         local name = image.src:match('^ctm%-stack%-file:(.*)$')
-        if not name and not image.src:match('^https?://') and not (DATA[image.src:match('^data:image/(%a+)[;,]') or '']) then
+        local path = name and options.file(name)
+        if not path and (image.src:lower():match('%.tex$') or not image.src:match('^https?://') and not DATA[image.src:match('^data:image/(%a+)[;,]') or '']) then
           options.warn('the picture `' .. image.src:sub(1, 80) .. '` is not printed: it is not in the question, and not a web address')
           return image.caption
         end
-        image.attr = pandoc.Attr('', {}, {width = image.attributes.width, height = image.attributes.height})
+        local function size(value) return value and value:match('^%s*(%d+%.?%d*%%?)') end
+        image.attr = pandoc.Attr('', {}, {width = size(image.attributes.width), height = size(image.attributes.height)})
         image.title = ''
-        if name then image.src = options.file(name) end
+        if path then image.src = path end
         return image
       end,
       Link = function(link)
@@ -351,6 +354,12 @@ return function(display, inputs, options)
   for _, item in ipairs(places) do
     if not item.used then out:extend(item.blocks or {pandoc.Para(item.inlines)}) end
   end
+  -- Quarto replaces {{< env NAME >}} in code by the value. The text of a question is not the author's page: it stays as it is.
+  local function keep(code)
+    if code.text:find('{{<', 1, true) then code.attributes.shortcodes = 'false' end
+    return code
+  end
+  out = out:walk({Code = keep, CodeBlock = keep})
   if options.notice then out:insert(1, pandoc.Para({pandoc.Strong({pandoc.Str(options.notice)})})) end
   if quarto.doc.is_format('pptx') then return out, boards end   -- Pandoc loses a table in a Div on a slide.
   -- In LaTeX the inner Div keeps the paragraphs apart in a layout cell.

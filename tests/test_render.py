@@ -357,6 +357,36 @@ def test_default_maxima_drag_and_drop_input_with_an_older_ctm_libs_stops_the_ren
     assert not re.search(r"attempt to (call|index)", log), log
 
 
+def test_default_maxima_prints_the_pictures_of_the_question_and_no_other_file_or_setting(tmp_path):
+    # The text of a question can come from someone else. A printed file must not get another file of the author's computer or a value of its environment.
+    env = {**ctm_parts.render_env(), "CTM_VARIANTS": "", "CTM_TEST_VALUE": "PRIVATE VALUE"}
+    if not (env.get("CTM_STACK_NATIVE_PACKAGE") and (Path(env["CTM_STACK_NATIVE_PACKAGE"]) / "package.json").is_file()):
+        pytest.skip("the default (Maxima) build needs a staged runtime-v4 and Node")
+    page = tmp_path / "project"
+    shutil.copytree(ROOT / "_extensions/ctm-stack", page / "_extensions/ctm-stack")
+    ctm_parts.install(page)
+    (tmp_path / "private.txt").write_text("PRIVATE FILE")
+    (tmp_path / "private.png").write_text("PRIVATE FILE")
+    picture = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    text = ('<p><img src="@@PLUGINFILE@@/own.png" alt="own"> '
+            + "".join(f'<img src="{source}" alt="alt{number}"> ' for number, source in enumerate((
+                "ctm-stack-file:../../../private.png", f"ctm-stack-file:{tmp_path}/private.png", f"ctm-stack-file:{tmp_path}/private.txt", "../private.png", "https://example.org/a.TEX")))
+            + '<code>{{&lt; env CTM_TEST_VALUE &gt;}}</code></p><pre>{{&lt; env CTM_TEST_VALUE &gt;}}</pre>')
+    xml = (ROOT / "native-questions/fixed-matrix.xml").read_text(encoding="utf-8").replace("<p>Enter a matrix", text + "<p>Enter a matrix", 1)
+    xml = xml.replace("</questiontext>", f'<file name="own.png" path="/" encoding="base64">{picture}</file></questiontext>', 1)
+    (page / "question.xml").write_text(xml, encoding="utf-8")
+    (page / "page.qmd").write_text("---\ntitle: Page\nfilters: [ctm-stack]\nstack: {cas: maxima}\nctm-assessment: {variants: {approval: optional}}\n---\n\n"
+                                   "```{.stack-question}\n#| label: matrix\n#| file: question.xml\n#| question: A fixed matrix\n#| variants: 1\n```\n")
+    result = subprocess.run([os.environ.get("QUARTO", "quarto"), "render", "page.qmd", "--to", "gfm"], cwd=page, text=True, capture_output=True, timeout=600, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    printed = (page / "page.md").read_text(encoding="utf-8")
+    pictures = [file.name for file in (page / "page_files/ctm-stack").iterdir()]
+    assert len(pictures) == 1 and pictures[0].endswith("-own.png") and f"page_files/ctm-stack/{pictures[0]}" in printed, (pictures, printed)
+    assert all(f"alt{number}" in printed for number in range(5)) and "private" not in printed, printed
+    assert result.stderr.count("is not printed: it is not in the question") == 5, result.stderr
+    assert printed.count("{{< env CTM_TEST_VALUE >}}") == 2 and "PRIVATE" not in printed, printed
+
+
 def test_shared_feedback_context_and_policy_are_emitted_once_per_page():
     source = ("---\nlang: de\n---\n"
               "# Exercise\n\nImplicit lesson context before the card.\n\n"

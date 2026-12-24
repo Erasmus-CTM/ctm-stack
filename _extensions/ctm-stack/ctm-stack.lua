@@ -135,6 +135,7 @@ local function setup()
     resources = {{name = 'backends/sympy.js', path = 'backends/sympy.js'},
       {name = 'backends/maxima.js', path = 'backends/maxima.js'}}})
 end
+local PICTURES = {png = true, jpg = true, jpeg = true, gif = true, webp = true, svg = true, bmp = true}
 -- The path of a picture of a question in a printed file. A Markdown file beside its source refers to it, and Git ignores the build's own folder: the
 -- picture is copied to PAGE_files, where Quarto keeps the figures of such a page.
 local function printedFile(path)
@@ -291,7 +292,14 @@ local function render(block)
       notice = variant.proposal and text('unapprovedVariant') or nil,
       warn = function(message) quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. message .. '.') end,
       boardNote = BOARD_NOTE[tostring(documentLanguage):match('^[a-z]+')] or BOARD_NOTE.en,
-      file = function(name) return printedFile(pandoc.path.join({resolved.nativeFiles.root,name})) end})
+      -- Only a picture that the question holds. The name comes from the text of the question.
+      file = function(name)
+        local extension = name:match('^[%w._-]+%.(%w+)$')
+        if not PICTURES[(extension or ''):lower()] then return nil end
+        for _, file in ipairs(resolved.nativeFiles and resolved.nativeFiles.files or {}) do
+          if file == name then return printedFile(pandoc.path.join({resolved.nativeFiles.root,name})) end
+        end
+      end})
     if boards then quarto.log.output('ctm-stack: ' .. opts.label .. ': the interactive graph is not in this file.') end
     return printed
   end
