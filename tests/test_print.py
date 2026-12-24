@@ -187,6 +187,13 @@ def test_a_misspelt_setting_is_named(tmp_path):
     assert result.returncode == 0 and "stack: unknown option savee (page.qmd) is ignored. Known options: " in result.stderr, result.stderr
 
 
+def test_a_strict_build_stops_on_a_warning(tmp_path):
+    result = project(tmp_path, "filters: [ctm-stack, _extensions/ctm-libs/ctm-libs-end.lua]\nstack: {cas: sympy, sav: none}\n"
+                     "ctm-assessment: {strict: true, variants: {approval: optional}}\n")
+    assert result.returncode != 0 and "stack: unknown option sav (_quarto.yml) is ignored" in result.stderr, result.stderr
+    assert "strict: true stops the render" in result.stderr, result.stderr
+
+
 def test_a_misspelt_approval_level_is_named(tmp_path):
     result = project(tmp_path, "filters: [ctm-stack]\nstack: {cas: sympy}\nctm-assessment: {variants: {approval: optionel}}\n")
     assert result.returncode != 0 and "variants.approval must be required, optional or agent (_quarto.yml)" in result.stderr, result.stderr
