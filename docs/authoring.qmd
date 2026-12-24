@@ -379,10 +379,45 @@ The extension requires CTM Assessment (with ctm-checkers 0.2.0 or later;
 0.10.0 or later stops on question options it does not read, applies numerical tests and
 `checkanswertype` to answers that are not numbers or not of the teacher's type, and
 treats an answer a test cannot decide as false, below),
-Python 3.9+, SymPy 1.13.3, Quarto 1.8.27+ and HTML output with JavaScript;
+Python 3.9+, SymPy 1.13.3 and Quarto 1.8.27+;
 native Maxima cards also need Node 22 or 24 and a staged runtime-v4.
 Set `STACK_SYMPY_PYTHON` to the Python interpreter to use
 when Quarto's default interpreter is not the required environment.
+
+### PDF, Word and other files {#pdf-word-and-other-files}
+
+Students answer a card on a web page or a slide with JavaScript. A format
+without it (PDF, Word, EPUB, Markdown, a notebook) prints the question text with
+room to write: the first variant, with the same approval as on the web page.
+The grading data, the feedback and the worked solution are not printed. The
+build stops for formats that are again the source of another program (ConTeXt,
+AsciiDoc, reStructuredText and the like).
+
+| In the question | On paper |
+|---|---|
+| a text input | a line of about its size, after the syntax hint |
+| a matrix | an empty matrix; a line when the learner chooses the size |
+| a drop-down list | the options in brackets |
+| radio buttons, checkboxes | a list of boxes |
+| a text area, equivalence reasoning | lines to write on |
+| a drag-and-drop input | the steps, with a line for the number of each; an empty table for a grouping or a grid |
+| a hint | open, under its title |
+| a JSXGraph board | a sentence that the graph is on the web page |
+
+The steps of a drag-and-drop input are printed in the order of the question, as
+on the web page. Text that the question hides with `display: none` is not
+printed. In a book, set `stack:` and the approval of variants in `_quarto.yml`,
+not in a chapter.
+
+Three things are left out with a warning that names the card:
+
+- **A formula with an unusual command** is printed as code in a PDF. LaTeX and
+  Typst can read files on your computer, and a question can come from someone
+  else. So they get only the commands that MathJax knows too.
+- **A picture from another place** than the question file or a web address is
+  replaced by its description.
+- **A drawing in the text** (`<svg>`) is missing in a PDF. Add it to the
+  question as a picture file.
 
 ### Input and XML reference {#input-and-xml-reference}
 

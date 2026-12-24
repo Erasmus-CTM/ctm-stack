@@ -17,16 +17,11 @@ local function text(key, ...) return ctm.locale.text('ctm-stack', key, documentL
 -- same languages and chosen by the same document language as `text`; an unknown language falls back to English.
 local NEEDS_JAVASCRIPT = {en = 'This question needs JavaScript.', nb = 'Dette spørsmålet krever JavaScript.', nn = 'Dette spørsmålet krev JavaScript.',
   de = 'Diese Aufgabe benötigt JavaScript.', sv = 'Den här frågan kräver JavaScript.', da = 'Dette spørgsmål kræver JavaScript.'}
-local function needsJavaScript() return NEEDS_JAVASCRIPT[tostring(documentLanguage):match('^[a-z]+')] or NEEDS_JAVASCRIPT.en end
-local function version()
-  local f = assert(io.open(quarto.utils.resolve_path('_extension.yml'), 'r'))
-  local value = f:read('*a'):match('\nversion:%s*([^%s]+)'); f:close(); return value
-end
-local function readFile(path)
-  local f, why = io.open(path, 'rb'); if not f then fail('could not read ' .. path .. ': ' .. tostring(why)) end
-  local value = f:read('*a'); f:close(); return value
-end
-local function requireCheckers() ctm.checkers.require('ctm-stack', '1.1') end
+-- What a printed question says in the place of a JSXGraph board.
+local BOARD_NOTE = {en = 'The interactive graph is on the web page.', nb = 'Den interaktive grafen er på nettsiden.', nn = 'Den interaktive grafen er på nettsida.',
+  de = 'Die interaktive Grafik ist auf der Webseite.', sv = 'Den interaktiva grafen finns på webbsidan.', da = 'Den interaktive graf er på websiden.'}
+-- A web page or slides, where the scripts run. Every other format prints the question (print-question.lua).
+local function onPage() return quarto.doc.is_format('html:js') end
 -- options.yml, the one list of the `#|` options of a card and of the keys of the `stack:` section (read by option-names.lua); nil when it cannot be read.
 local optionsText
 local function optionList()
@@ -37,6 +32,59 @@ local function optionList()
   end
   return optionsText or nil
 end
+-- ctm.settings reads the settings for web pages only. For the other formats its reader is run here: in the metadata, a page that sets one key of a
+-- section has lost the project's other keys.
+local pageMeta, printSettings
+local SHARED_KEYS = {'stop-after', 'lang', 'save'}
+local function printSetting(section, key)
+  if not printSettings then
+    printSettings = {}
+    local sections = {'stack', 'ctm-assessment'}
+    local function plain(value)
+      local kind = pandoc.utils.type(value)
+      if kind ~= 'table' and kind ~= 'List' then return kind == 'boolean' and value or pandoc.utils.stringify(value) end
+      local out = {}
+      for name, item in pairs(value) do out[name] = plain(item) end
+      return out
+    end
+    local meta = {}
+    for _, name in ipairs(sections) do if pageMeta[name] ~= nil then meta[name] = plain(pageMeta[name]) end end
+    if next(meta) then
+      local cli = quarto.config and quarto.config.cli_path and quarto.config.cli_path() or 'quarto'
+      -- On stdin, as ctm-libs does it: other users can see a command line.
+      local read, output = pcall(pandoc.pipe, cli, {'run', ctm.path('read-settings.ts')}, quarto.json.encode({projectDirectory=quarto.project.directory,
+        inputFile=quarto.doc.input_file, profiles=quarto.project.profile, sections=sections, documentMeta=meta, assetsMeta={}}))
+      if not read then fail('the settings reader failed: ' .. tostring(output)) end
+      local result = quarto.json.decode((output:gsub('%s+$', '')))
+      printSettings = result.settings or {}
+      local strict = printSettings['ctm-assessment'] and printSettings['ctm-assessment'].strict
+      if strict and tostring(strict.value) == 'true' then ctm.settings.enableStrict() end
+      for _, warning in ipairs(result.warnings or {}) do quarto.log.warning(warning) end
+      if result.errors and #result.errors > 0 then fail(table.concat(result.errors, '\n')) end
+      -- A misspelt key under `stack:`, as ctm.settings.declare names it for a web page.
+      local list = optionList()
+      local known, isKnown, unknown = pandoc.List(SHARED_KEYS) .. (list and optionNames.settingsKeys(list, 'stack') or {}), {}, {}
+      for _, name in ipairs(known) do isKnown[name] = true end
+      for name, origin in pairs(#known > #SHARED_KEYS and result.keys and result.keys.stack or {}) do
+        if not isKnown[name] then unknown[#unknown + 1] = 'stack: unknown option ' .. name .. ' (' .. tostring(origin) .. ') is ignored. Known options: ' .. table.concat(known, ', ') .. '.' end
+      end
+      table.sort(unknown)
+      for _, warning in ipairs(unknown) do quarto.log.warning(warning) end
+    end
+  end
+  local entry = printSettings[section] and printSettings[section][key]
+  return entry and entry.value ~= nil and tostring(entry.value) or nil
+end
+local function needsJavaScript() return NEEDS_JAVASCRIPT[tostring(documentLanguage):match('^[a-z]+')] or NEEDS_JAVASCRIPT.en end
+local function version()
+  local f = assert(io.open(quarto.utils.resolve_path('_extension.yml'), 'r'))
+  local value = f:read('*a'):match('\nversion:%s*([^%s]+)'); f:close(); return value
+end
+local function readFile(path)
+  local f, why = io.open(path, 'rb'); if not f then fail('could not read ' .. path .. ': ' .. tostring(why)) end
+  local value = f:read('*a'); f:close(); return value
+end
+local function requireCheckers() ctm.checkers.require('ctm-stack', '1.1') end
 -- A `#|` option that options.yml does not list is a misspelling or an option that does not exist: the card would be built without it
 -- (`#| feedbak: false` leaves the Feedback button on). quarto.log.warning is what `ctm-assessment: strict: true` collects and stops on.
 local function warnUnknownOptions(opts)
@@ -73,8 +121,19 @@ local function integer(opts, key, default, low, high)
   if not n or n ~= math.floor(n) or n < low or n > high then fail(key .. ' must be an integer from ' .. low .. ' to ' .. high) end
   return n
 end
+-- The page that a card is on. A PDF, Word or EPUB book is one document of all chapters, in which Quarto marks where each chapter starts.
+local chapterFile
+local function pageFile() return chapterFile or quarto.doc.input_file end
+local function chapterStart(block)
+  local mark = block.format == 'html' and block.text:match('^<!%-%- quarto%-file%-metadata: (%S+) %-%->')
+  if not mark then return end
+  local read, info = pcall(function() return pandoc.json.decode(quarto.base64.decode(mark), false) end)
+  if read and quarto.project.directory and type(info.bookItemFile) == 'string' then
+    chapterFile = pandoc.path.join({quarto.project.directory, info.bookItemFile})
+  end
+end
 local function authoredPath(path)
-  return pandoc.path.is_absolute(path) and path or pandoc.path.normalize(pandoc.path.join({pandoc.path.directory(quarto.doc.input_file), path}))
+  return pandoc.path.is_absolute(path) and path or pandoc.path.normalize(pandoc.path.join({pandoc.path.directory(pageFile()), path}))
 end
 local function setup()
   if installed then return end
@@ -85,6 +144,20 @@ local function setup()
     scripts = {{path = 'ctm-stack.js', afterBody = true}}, stylesheets = {'ctm-stack.css'},
     resources = {{name = 'backends/sympy.js', path = 'backends/sympy.js'},
       {name = 'backends/maxima.js', path = 'backends/maxima.js'}}})
+end
+local PICTURES = {png = true, jpg = true, jpeg = true, gif = true, webp = true, svg = true, bmp = true}
+-- The path of a picture of a question in a printed file. A Markdown file beside its source refers to it, and Git ignores the build's own folder: the
+-- picture is copied to PAGE_files, where Quarto keeps the figures of such a page.
+local function printedFile(path)
+  local folder = pandoc.path.directory(quarto.doc.input_file)
+  if quarto.doc.is_format('markdown') and pandoc.path.normalize(pandoc.path.directory(quarto.doc.output_file)) == pandoc.path.normalize(folder) then
+    local name = pandoc.path.split_extension(pandoc.path.filename(quarto.doc.input_file)) .. '_files/ctm-stack'
+    pandoc.system.make_directory(pandoc.path.join({folder,name}), true)
+    local from = assert(io.open(path,'rb')); local data = from:read('a'); from:close()
+    local to = assert(io.open(pandoc.path.join({folder,name,pandoc.path.filename(path)}),'wb')); to:write(data); to:close()
+    return name .. '/' .. pandoc.path.filename(path)
+  end
+  return pandoc.path.make_relative(path, folder, true)
 end
 local sharedRuntimeURL
 local function nativeResources(runtime)
@@ -151,7 +224,6 @@ local function sourcePanel(label, language, source)
 end
 local function render(block)
   if not block.classes:includes('stack-question') then return nil end
-  if not quarto.doc.is_format('html:js') then fail('interactive questions require HTML output') end
   local opts = options(block.text)
   if opts['python-checkers'] then fail('python-checkers: was removed; use checker: with check(response, symbols)') end
   if opts.seed then fail('seed: was removed; generate and review STACK variants instead') end
@@ -161,10 +233,10 @@ local function render(block)
   seenLabels[opts.label] = true
   if not opts.file or opts.file == '' then fail('#| file: is required') end
   if not opts.question or opts.question == '' then fail('#| question: is required') end
-  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
+  local cas = opts.cas or not onPage() and printSetting('stack','cas') or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
   if cas ~= 'sympy' and cas ~= 'maxima' then fail('cas must be sympy or maxima') end
   -- This is the build registry. The card controller has no backend branch.
-  local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
+  local defaulted = not opts.cas and not ctm.settings.string('stack','cas') and (onPage() or not printSetting('stack','cas'))
   if defaulted and not warnedDefault then
     warnedDefault = true
     -- A warning, because Quarto shows only warnings and errors by default and this is the switch every course sees once.
@@ -175,15 +247,18 @@ local function render(block)
   end
   if not seenBackends[cas] and next(seenBackends) then quarto.log.info('ctm-stack: this page mixes STACK backends') end
   local firstBackend = not seenBackends[cas]; seenBackends[cas] = true
-  requireCheckers(); setup(); sequence = sequence + 1
+  requireCheckers()
+  if onPage() then setup() end
+  sequence = sequence + 1
   local identifier = opts.label
   local file = authoredPath(opts.file)
   integer(opts,'variants',25,1,100)
-  local mode = ctm.variants.renderMode()
+  local mode, approval = ctm.variants.renderMode(), ctm.variants.approval()
+  if not onPage() and (os.getenv('CTM_VARIANTS') or '') == '' then approval = printSetting('ctm-assessment','variants.approval') or approval end
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
-    file=quarto.doc.input_file,label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
-    approval=ctm.variants.approval(),renderMode=mode,backend=cas,language=pageLanguage,
+    file=pageFile(),label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
+    approval=approval,renderMode=mode,backend=cas,language=pageLanguage,
     reviewCandidate=os.getenv('CTM_VARIANTS_REVIEW_CANDIDATE'),
     reviewCatalog=os.getenv('CTM_VARIANTS_REVIEW_CATALOG') == '1'}
   local args = {'-I',quarto.utils.resolve_path('question-variants.py'),'--stdin','--errors-to-stdout'}
@@ -199,18 +274,21 @@ local function render(block)
     local detail = type(output) == 'table' and (output.output or tostring(output.error_code)) or tostring(output)
     -- A Python that is missing or lacks SymPy or PyYAML: say how to check it, in words and not as a traceback.
     if pythonCommand.looksLikeSetup(output) then detail = detail .. '\n' .. pythonCommand.advice(python, pythonSource) end
-    if bool(opts,'diagnostics') then
+    if bool(opts,'diagnostics') and not onPage() then
+      return {pandoc.Para({pandoc.Strong({pandoc.Str(text('unsupportedQuestion'))})}), pandoc.CodeBlock(detail)}
+    elseif bool(opts,'diagnostics') then
       return pandoc.RawBlock('html','<section class="ctm-stack stack-diagnostic tex2jax_ignore mathjax_ignore" role="alert"><strong>'
         .. escape(text('unsupportedQuestion')) .. '</strong><pre>' .. escape(detail) .. '</pre></section>')
     end
     -- The default never falls back to SymPy; say how to choose it.
     fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail
       .. (defaulted and not detail:find('stack: cas: sympy',1,true)
-        and '\n(cas: maxima is the default; `#| cas: sympy` on the card or `stack: cas: sympy` in the settings selects SymPy)' or ''))
+        and '\n(cas: maxima is the default; `#| cas: sympy` on the card or `stack: cas: sympy` in the settings selects SymPy)' or '')
+      .. (not onPage() and pageMeta.book and '\nIn a book, set `stack:` and `ctm-assessment: {variants: {approval: ...}}` in _quarto.yml: PDF, Word and EPUB files do not read them from a chapter.' or ''))
   end
   local resolved = pandoc.json.decode(output)
-  if cas == 'maxima' then nativeResources(resolved.nativeRuntime) end
-  if cas == 'maxima' and resolved.nativeFiles then fileResources(resolved.nativeFiles) end
+  if cas == 'maxima' and onPage() then nativeResources(resolved.nativeRuntime) end
+  if cas == 'maxima' and onPage() and resolved.nativeFiles then fileResources(resolved.nativeFiles) end
   for _,warning in ipairs(resolved.warnings or {}) do quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. warning) end
   -- Notes are information only, always shown (at `approval: agent`, that some variants were approved by an agent only: the level was chosen on purpose),
   -- so a strict build does not stop on them. An older ctm-checkers has no notes.
@@ -218,6 +296,24 @@ local function render(block)
   output = assert(resolved.payloadJSON,'ctm-stack: native variants returned no prepared payload')
   local payload = pandoc.json.decode(output)
   assert(payload.version == 2 and payload.variants and #payload.variants > 0, 'ctm-stack: backend prepare requires payload version 2 with variants')
+  if not onPage() then
+    local variant = payload.variants[1]
+    local printed, boards = dofile(quarto.utils.resolve_path('print-question.lua'))(variant.display, payload.common and payload.common.inputs, {
+      notice = variant.proposal and text('unapprovedVariant') or nil,
+      warn = function(message) quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. message .. '.') end,
+      fail = function(message) fail(opts.label .. ': ' .. message) end,
+      boardNote = BOARD_NOTE[tostring(documentLanguage):match('^[a-z]+')] or BOARD_NOTE.en,
+      -- Only a picture that the question holds. The name comes from the text of the question.
+      file = function(name)
+        local extension = name:match('^[%w._-]+%.(%w+)$')
+        if not PICTURES[(extension or ''):lower()] then return nil end
+        for _, file in ipairs(resolved.nativeFiles and resolved.nativeFiles.files or {}) do
+          if file == name then return printedFile(pandoc.path.join({resolved.nativeFiles.root,name})) end
+        end
+      end})
+    if boards then quarto.log.output('ctm-stack: ' .. opts.label .. ': the interactive graph is not in this file.') end
+    return printed
+  end
   -- A board can also be in the feedback of a response tree, which the page shows after grading.
   if payload.common and payload.common.boards then boardResources() end
   for _, variant in ipairs(payload.variants) do
@@ -292,6 +388,21 @@ local function render(block)
 end
 local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
+  if not onPage() then
+    pageMeta = doc.meta
+    local found = false
+    doc:walk({CodeBlock=function(b) found = found or b.classes:includes('stack-question') end})
+    if not found then return doc end
+    -- Files that are again the source of another program, which would run commands in the text of a question.
+    local source = FORMAT:match('^[%a]+')
+    if ({context=true,texinfo=true,asciidoc=true,asciidoctor=true,rst=true,org=true,man=true,ms=true})[source] then
+      fail('a STACK question cannot be printed in the format ' .. source .. '. Use PDF, Word, EPUB, Typst or Markdown, or show the card only on web pages (::: {.content-visible when-format="html"})')
+    end
+    local own = printSetting('stack','lang') or printSetting('ctm-assessment','lang')
+    if own then documentLanguage = ctm.locale.language('ctm-stack', own) end
+    pageLanguage = (own or tostring((ctm.locale.tag('stack','lang')))):lower():gsub('%-','_')
+    return doc
+  end
   -- The keys of the `stack:` section are the `where: settings` entries of options.yml (stop-after, lang and save are shared, and ctm-libs knows them).
   -- ctm-libs warns once about every other key written there, so that `ctm-assessment: strict: true` stops on a misspelt setting.
   -- A list that names no key (options.yml unreadable) declares nothing, as for a card's options: saying nothing rather than warning about every key.
@@ -317,7 +428,7 @@ end
 return {{Pandoc=detect},{Callout=function(c) return feedbackRequested and feedback.markCallout(c) or c end},
   {Pandoc=function(doc)
     if feedbackRequested then doc=feedback.prepare(doc) end
-    doc.blocks=doc.blocks:walk({CodeBlock=render})
-    if ctm.ui and ctm.ui.finalize then doc=ctm.ui.finalize(doc) end
+    doc.blocks=doc.blocks:walk({RawBlock=not onPage() and chapterStart or nil,CodeBlock=render})
+    if onPage() and ctm.ui and ctm.ui.finalize then doc=ctm.ui.finalize(doc) end
     return doc
   end}}
