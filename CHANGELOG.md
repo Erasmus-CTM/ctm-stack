@@ -7,7 +7,7 @@
   stopped. Now it shows the question text with room to write, without the
   grading data and the worked solution.
   A PDF prints a formula with an unusual command as code, so that a question
-  from someone else cannot read or write files through LaTeX.
+  from someone else cannot read or write files through LaTeX or Typst.
 
 - Native STACK boards now use the JSXGraph 1.14.4 npm release. The script and
   stylesheet have their own pin so they can be updated independently of STACK.

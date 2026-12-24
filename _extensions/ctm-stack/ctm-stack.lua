@@ -301,6 +301,7 @@ local function render(block)
     local printed, boards = dofile(quarto.utils.resolve_path('print-question.lua'))(variant.display, payload.common and payload.common.inputs, {
       notice = variant.proposal and text('unapprovedVariant') or nil,
       warn = function(message) quarto.log.warning('ctm-stack: ' .. opts.label .. ': ' .. message .. '.') end,
+      fail = function(message) fail(opts.label .. ': ' .. message) end,
       boardNote = BOARD_NOTE[tostring(documentLanguage):match('^[a-z]+')] or BOARD_NOTE.en,
       -- Only a picture that the question holds. The name comes from the text of the question.
       file = function(name)

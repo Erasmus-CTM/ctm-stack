@@ -93,13 +93,17 @@ def test_hidden_text_is_left_out_and_nothing_after_it():
     assert "HIDDEN" not in text and "- One\n- Two\n" in text and f"Three {LINE}." in text and not log, text + log
     text, log = print_html('<p>One</p><span style="display:none">open<p>Two [[input:a]]</p>')
     assert f"Two {LINE}" in text and "has no end" in log, text + log
+    # The page drops a style with `!`, and takes the last of two values. The browser ends a <p> at the end of the text.
+    text, log = print_html('<div style="display:none !important">One [[input:a]]</div><p style="display: none; display: block">Two</p><p style="display:none">HIDDEN')
+    assert f"One {LINE}" in text and "Two" in text and "HIDDEN" not in text and not log, text + log
 
 
 def test_what_the_web_page_removes_is_not_printed():
     source = (ROOT / "_extensions/ctm-stack/ctm-stack.js").read_text(encoding="utf-8")
-    dropped = " ".join(re.findall(r"'([^']*)'", source[source.index("var DROP_HTML ="):].split(";")[0]))
     printed = (ROOT / "_extensions/ctm-stack/print-question.lua").read_text(encoding="utf-8")
-    assert sorted(dropped.removesuffix(" ").split()) == sorted(printed.split("for name in ([[")[1].split("]])")[0].split())
+    for index, name in ((1, "DROP_HTML"), (2, "SAFE_HTML")):
+        words = "".join(re.findall(r"'([^']*)'", source[source.index(f"var {name} ="):].split(".split(")[0]))
+        assert sorted(words.split()) == sorted(printed.split("for name in ([[")[index].split("]])")[0].split()), name
     text, log = print_html('<p>One</p><noscript>HIDDEN</noscript><template>HIDDEN</template><object>HIDDEN</object><button>HIDDEN</button><title>HIDDEN</title>'
                            '<script>if (a<b && "</p>") HIDDEN</script><link href="x"><p>Two [[input:a]]</p>')
     assert "HIDDEN" not in text and f"Two {LINE}" in text and not log, text + log
@@ -162,9 +166,38 @@ def test_a_table_keeps_its_labels_and_stays_on_the_page():
                   "<table><tr>" + "".join(f"<td>[[input:a{number}]]</td>" for number in range(7)) + "</tr></table>"):
         text, _ = print_html(table, "latex")
         assert "\\real{" in text and "\\else\\linewidth\\fi}{0.4pt}" in text and "____" not in text, text
+    # A cell that one from above pushes to the right, and end tags that are left out.
+    for table in ('<table><tr><td rowspan="3">Figure</td></tr><tr><td>Speed [[input:a]]</td></tr><tr><td>Time [[input:b]]</td></tr></table>',
+                  "<dl><dt>Figure</dt><dd><table><tr><td>Speed [[input:a]]<td>Time [[input:b]]</tr></table></dd></dl>"):
+        text, _ = print_html(table)
+        assert all(part in text for part in ("Figure", f"Speed {LINE}", f"Time {LINE}")), text
+    # The author's widths stay when the lines to write on fit into them.
+    cells = "<tr><td>x</td><td>[[input:a]]</td></tr></table>"
+    text, _ = print_html('<table><colgroup><col style="width: 30%"><col style="width: 70%"></colgroup>' + cells, "latex")
+    assert "\\real{0.3000}" in text and "\\linewidth\\fi}{0.4pt}" in text, text
+    text, _ = print_html('<table><colgroup><col style="width: 90%"><col style="width: 10%"></colgroup>' + cells, "latex")
+    assert "\\real{0.1000}" not in text and "\\linewidth\\fi}{0.4pt}" in text, text
+    text, _ = print_html("<table><tr><td>[[input:a]]</td><td>\\(f(x)=" + "+".join(f"a_{{{n}}}x^{{{n}}}" for n in range(16)) + "\\)</td></tr></table>", "latex")
+    assert "\\real{" in text, text
     # LaTeX has no table in a table.
-    text, _ = print_html("<table><tr><td><table><tr><td>a</td><td>[[input:a]]</td></tr></table></td><td>The figure</td></tr></table>", "latex")
-    assert text.count("\\begin{longtable}") == 1 and "The figure" in text and LINE in text, text
+    text, _ = print_html("<table><caption>Start [[input:b]]</caption><tr><td><table><tr><td>a</td><td>[[input:a]]</td></tr></table></td><td>The figure</td></tr></table>", "latex")
+    assert text.count("\\begin{longtable}") == 1 and "The figure" in text and text.count(LINE) == 2 and "Start" in text, text
+
+
+def test_text_that_pandoc_reads_in_another_way_than_a_browser():
+    text, _ = print_html("<p>Press <kbd>Enter</p><p><mark>a</p><p>b</mark> <q>c</q></p><p>\\(2\\times\\)3 and <code>\\(x^2\\)</code></p>")
+    assert "Press Enter" in text and "b “c”" in text and "$2\\times$" in text and "3 and `\\(x^2\\)`" in text, text
+
+
+def test_a_formula_runs_nothing_in_typst():
+    for formula in (r"\operatorname{\text{\" #read(1) \"}}", r"\operatorname{\setminus}\text{ #read(1) }\operatorname{\setminus}", r"\phantom{\text{] #read(1) #hide[}}",
+                    r"\phantom{a_{\text{] #read(1) #hide[}}}", r"\mathop{\mbox{ std }}", r"\mathrel{\mbox{std}}", r"\boxed{\text{\" #read(1) \"}}"):
+        text, _ = print_html(f"<p>\\({formula.replace(chr(92) + chr(34), chr(34))}\\)</p>", "typst")
+        # Code (`...`) and strings run nothing.
+        rest = re.sub(r'`[^`]*`|\\.|"[^"]*"', "", text.replace("#block[", "").replace("#box(stroke: black", ""))
+        assert "#" not in rest and "std" not in rest, (formula, text)
+    text, log = print_html("<p>\\(\\phantom{-}1\\mathop{x}\\) \\(\\begin{matrix}1&2\\end{matrix}\\) \\(\\operatorname{adj}(A)\\\n B\\)</p>", "typst")
+    assert "`" not in text and "$mat(delim: #none, 1, 2)$" in text and '"adj"' in text and not log, text + log
 
 
 def test_code_drawings_and_dollar_signs():

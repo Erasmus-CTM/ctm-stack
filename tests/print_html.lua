@@ -18,5 +18,5 @@ for from, kind, name, to in text:gmatch('()%[%[(%a+):(%w+)%]%]()') do
 end
 html = html .. text:sub(at)
 local out = dofile(folder .. '/print-question.lua')({question_html = html, question_places = places}, inputs,
-  {boardNote = '', warn = function(message) io.stderr:write(message, '\n') end, file = function() end})
+  {boardNote = '', fail = error, warn = function(message) io.stderr:write(message, '\n') end, file = function() end})
 io.write(pandoc.write(pandoc.Pandoc(out), writer, {wrap_text = 'none'}))

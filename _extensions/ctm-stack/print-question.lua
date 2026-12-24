@@ -37,18 +37,21 @@ return function(display, inputs, options)
   local latex, typst = quarto.doc.is_format('latex'), quarto.doc.is_format('typst')
   local convert = dofile(quarto.utils.resolve_path('print-tex.lua'))
   -- Typst runs what stands after a #, and Pandoc does not escape the name of an operator (\operatorname{\text{" #read(...) "}}). So no text of a formula
-  -- can end a string, and what Pandoc writes is read as Typst reads it: outside the strings only Pandoc's own functions are left.
+  -- can end a string, and in what Pandoc writes only its own functions may be left outside the strings. #hide[...] is not one of them: its content is no
+  -- formula, so a string there ends at the first bracket. The text in a \mathop or \mathrel is written as names, not as a string.
   local function typstFormula(kind, tex)
-    tex = tex:gsub('"', '”')
-    for _, operator in ipairs({'\\operatorname', '\\mathop'}) do
-      if tex:find(operator, 1, true) and tex:find('backslash', 1, true) then return tex, operator end
-    end
-    local code = pandoc.write(pandoc.Pandoc({pandoc.Plain({pandoc.Math(kind, tex)})}), 'typst'):gsub('\\\\', ''):gsub('\\["#]', ''):gsub('"[^"]*"', '')
-      :gsub('#h%(%-?[%d.]+em%)', ''):gsub('#hide%[', ''):gsub('#box%(stroke: black, inset: 3pt, %[', ''):gsub('#scale%(x: %d+%%, y: %d+%%%)%[', '')
+    tex = tex:gsub('"', '”'):gsub('\\phantom%s*%b{}', '{\\,}')
+    for _, name in ipairs({'op', 'rel', 'bin', 'ord', 'open', 'close', 'punct', 'inner'}) do tex = tex:gsub('\\math' .. name .. '%f[%A]', '') end
+    if tex:find('\\operatorname', 1, true) and tex:find('backslash', 1, true) then return tex, '\\operatorname' end
+    local code = pandoc.write(pandoc.Pandoc({pandoc.Plain({pandoc.Math(kind, tex)})}), 'typst'):gsub('\\.', ''):gsub('"[^"]*"', '')
+      :gsub('#h%(%-?[%d.]+em%)', ''):gsub('delim: #none,', ''):gsub('#scale%(x: %d+%%, y: %d+%%%)%[[^%[%]#$]*%]', '')
+    if code:find('#hide', 1, true) then return tex, '\\phantom' end
+    code = code:gsub('#box%(stroke: black, inset: 3pt, %[%$ (.-) %$%]%)', '%1')
     return tex, code:match('#[%w.]*') or code:match('"')
   end
   local function formula(math)
-    local tex, refused, cancel = convert(math.text, latex)
+    -- A backslash at the end of a line is a space.
+    local tex, refused, cancel = convert(math.text:gsub('\\(.)', function(char) if char == '\n' then return '\\ ' end end), latex)
     if typst and not refused then tex, refused = typstFormula(math.mathtype, tex) end
     if refused and (latex or typst) then
       options.warn('a formula is printed as code, because ' .. (latex and 'LaTeX' or 'Typst') .. ' must not run `' .. refused .. '` from a question')
@@ -203,11 +206,24 @@ return function(display, inputs, options)
     source = true, track = true, wbr = true}
   -- The elements that HTML lets stand without an end tag, and the tags that end them.
   local ENDED = {li = 'li', dt = 'dt dd', dd = 'dt dd', td = 'td th tr tbody tfoot', th = 'td th tr tbody tfoot', tr = 'tr tbody tfoot',
-    p = 'address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul', option = 'option'}
+    p = 'address article aside blockquote center details dialog dir div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr main menu nav ol p pre search section summary table ul', option = 'option'}
   -- The elements that the web page removes with their content (DROP_HTML in ctm-stack.js), and those in which a tag is only text.
   local DROPPED, TEXT = {}, {script = true, style = true, iframe = true, noembed = true, noframes = true, noscript = true, xmp = true, textarea = true, title = true}
   for name in ([[script style iframe frame frameset object embed applet link meta base template noscript form textarea button title head
     xmp plaintext noembed noframes math dialog portal slot canvas map area track param select option optgroup datalist input keygen]]):gmatch('%a+') do DROPPED[name] = true end
+  -- The elements that the web page keeps (SAFE_HTML). Of any other one it shows the content, without its style.
+  local KEPT = {}
+  for name in ([[a abbr b bdi bdo big blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure font h1 h2 h3 h4 h5 h6 hr i img
+    ins kbd li ol p pre q rp rt ruby s samp small source span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul var video audio wbr]]):gmatch('[%a%d]+') do KEPT[name] = true end
+  local function hides(name, style)
+    if not KEPT[name] or not style then return false end
+    style = style:lower()
+    -- The page drops a style with one of these characters. Of two values of a property the last one counts.
+    if style:gsub('rgba?%([^()]*%)', ''):gsub('hsla?%([^()]*%)', ''):gsub('calc%([^()]*%)', ''):find('[\\<>@{}!()]') or style:find('/*', 1, true) then return false end
+    local value
+    for property, text in style:gmatch('([%w-]+)%s*:%s*([^;]*)') do if property == 'display' then value = text:match('^%S+') end end
+    return value == 'none'
+  end
   -- The next tag from `at`: its first and last byte, '/' or '', its name and its attributes. A comment is no tag, and a quoted value can hold a '>'.
   local function nextTag(html, at)
     while true do
@@ -254,7 +270,10 @@ return function(display, inputs, options)
     local open, at = {name}, to + 1
     while true do
       local from, stop, closing, tag = nextTag(html, at)
-      if not from then return nil end
+      if not from then
+        for _, element in ipairs(open) do if not ENDED[element] then return nil end end
+        return #html
+      end
       if closing == '/' then
         local found
         for index = #open, 1, -1 do if open[index] == tag then found = index; break end end
@@ -273,18 +292,19 @@ return function(display, inputs, options)
   end
   -- Without the elements that the web page hides (display: none) or removes. An input in a hidden one is hidden there as well.
   local function visible(html)
-    local at = 1
+    local at, endless = 1, {}
     while true do
       local from, to, closing, name, attributes = nextTag(html, at)
       if not from then return html end
       at = to + 1
-      local hidden = (attributes.style or ''):lower():find('display%s*:%s*none')
-      if closing == '' and (hidden or DROPPED[name]) then
+      local hidden = closing == '' and hides(name, attributes.style)
+      if closing == '' and (hidden or DROPPED[name]) and not endless[name] then
         local last = elementEnd(html, name, to)
         if last then
           if hidden then for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end end
           html, at = html:sub(1, from - 1) .. html:sub(last + 1), from
         else
+          endless[name] = true
           options.warn('an element that the web page does not show (`<' .. name .. (hidden and ' style="display: none"' or '') .. '>`) has no end, so the text after it is printed')
         end
       end
@@ -316,13 +336,16 @@ return function(display, inputs, options)
         end
         text = text and text:gsub('<!%-%-.-%-%->', ''):gsub('<wbr%s*/?>', ''):gsub('%s*<br%s*/?>%s*', '\n'):gsub('\n%s*\n', '\n')
         -- MathJax does not read a formula over any other tag: $$5 <b>or</b> $$6.
+        -- Pandoc does not read \\(2\\times\\)3 as a formula and a digit.
+        if text and opening == '\\(' and html:find('^%d', last + 1) then text = text .. '<span></span>' end
         if text and (opening == '$$' or environment) and (text:find('<', 1, true) or not text:sub(3, -3):find('%S')) then text = nil; last = from + 1 end
         out[#out + 1] = text or html:sub(from, last)
       else
         if opening == '\\\\' then last = from + 1
         elseif html:find('^<pre[%s>]', from) then last = select(2, html:find('</pre>', from, true)) or from
         elseif html:find('^<code[%s>]', from) then last = select(2, html:find('</code>', from, true)) or from end
-        out[#out + 1] = html:sub(from, last)
+        -- A formula in <code> is code. Pandoc would read it.
+        out[#out + 1] = (html:sub(from, last):gsub(last > from + 1 and '\\([%(%[])' or '^$', '\\<span></span>%1'))
       end
       at = last + 1
     end
@@ -331,10 +354,16 @@ return function(display, inputs, options)
   -- LaTeX does not break the lines of a cell in a column without a width: a long sentence would leave the paper. The length of a text in characters:
   -- the line of the page has about 85, a line to write on is wider than its characters, and the gap between two columns has the width of 2.
   local function columnWidths(tbl)
-    local count, longest, word, needed, total = #tbl.colspecs, {}, {}, false, 0
+    local count, longest, word, needed, total, given = #tbl.colspecs, {}, {}, false, 0, 0
     for index = 1, count do
-      if tbl.colspecs[index][2] then return end
+      if tbl.colspecs[index][2] then given = given + 1 end
       longest[index], word[index] = 1, 1
+    end
+    -- A formula has about as many characters as its TeX without the names of the commands. Only a long one is broken.
+    local function plain(cell, most)
+      return pandoc.utils.stringify(cell.contents:walk({Math = function(item)
+        return pandoc.Str(('x'):rep(math.min(#item.text:gsub('\\%a+', 'x'):gsub('[{}%s]', '') + 1, most)))
+      end}))
     end
     local function length(text) return pandoc.text.len(text) + 0.6 * select(2, text:gsub('_', '')) end
     local function measure(rows)
@@ -346,9 +375,8 @@ return function(display, inputs, options)
         end
         for _, cell in ipairs(row.cells) do
           skip()
-          local text = pandoc.utils.stringify(cell.contents:walk({Math = function(item) return pandoc.Str(('x'):rep(math.min(#item.text // 2 + 1, 20))) end}))
-          local span, part = cell.col_span, 1
-          for item in text:gmatch('%S+') do part = math.max(part, length(item)) end
+          local text, span, part = plain(cell, 400), cell.col_span, 1
+          for item in plain(cell, 20):gmatch('%S+') do part = math.max(part, length(item)) end
           for index = column, math.min(column + span - 1, count) do
             longest[index] = math.max(longest[index], length(text) / span); word[index] = math.max(word[index], part / span)
             open[index] = cell.row_span - 1
@@ -364,12 +392,16 @@ return function(display, inputs, options)
     for _, body in ipairs(tbl.bodies) do measure(body.head); measure(body.body) end
     measure(tbl.foot.rows)
     for _, value in ipairs(longest) do total = total + value end
-    if total + 2 * count <= 80 and not needed then return end
+    if total + 2 * count <= 80 and not needed and given == 0 then return end
     -- Every column gets room for its longest word (a line to write on is one), and the rest by the length of the text.
-    local least, room = 0, 85 - 2 * count
-    for index = 1, count do word[index] = (word[index] + 2) / room; least = least + word[index] end
+    -- The author's widths stay when every column has one that is enough for that.
+    local least, room, enough = 0, 85 - 2 * count, given == count
+    for index = 1, count do
+      word[index] = (word[index] + 2) / room; least = least + word[index]
+      enough = enough and tbl.colspecs[index][2] >= word[index]
+    end
     local scale, rest = least > 1 and 1 / least or 1, math.max(0, 1 - least)
-    for index = 1, count do tbl.colspecs[index] = {tbl.colspecs[index][1], word[index] * scale + rest * longest[index] / total} end
+    for index = 1, enough and 0 or count do tbl.colspecs[index] = {tbl.colspecs[index][1], word[index] * scale + rest * longest[index] / total} end
     -- A line to write on is not longer than its column.
     return tbl:walk({Str = function(item)
       if item.text:match('^____+$') then
@@ -380,18 +412,69 @@ return function(display, inputs, options)
   -- LaTeX has no longtable in a longtable: the cells of the outer table one after the other.
   local function flat(tbl)
     local out, nested = pandoc.Blocks({}), false
+    local function put(blocks) for _, block in ipairs(blocks) do out:insert(block.t == 'Plain' and pandoc.Para(block.content) or block) end end
     local function add(rows)
       for _, row in ipairs(rows) do
-        for _, cell in ipairs(row.cells) do
-          cell.contents:walk({Table = function() nested = true end})
-          for _, block in ipairs(cell.contents) do out:insert(block.t == 'Plain' and pandoc.Para(block.content) or block) end
-        end
+        for _, cell in ipairs(row.cells) do cell.contents:walk({Table = function() nested = true end}); put(cell.contents) end
       end
     end
+    put(tbl.caption.long)
     add(tbl.head.rows)
     for _, body in ipairs(tbl.bodies) do add(body.head); add(body.body) end
     add(tbl.foot.rows)
     return nested and out or nil
+  end
+  -- Pandoc counts the columns by the cells that each row has itself, and drops a cell that one from above pushes further to the right: the first row gets
+  -- the empty cells that are missing. The end tags that HTML lets out are written, because Pandoc stops at a missing one in a <dd>.
+  local function complete(html)
+    if not html:find('<[tT][aA][bB][lL][eE]') then return html end
+    local added, tables, at = {}, {}, 1
+    local function add(position, order, text) added[#added + 1] = {position, #added * 4 + order, text} end
+    local function skip(tbl) while (tbl.covered[tbl.column] or 0) > 0 do tbl.covered[tbl.column] = tbl.covered[tbl.column] - 1; tbl.column = tbl.column + 1 end end
+    local function endRow(tbl, position, written)
+      if tbl.cell then add(position, 0, '</' .. tbl.cell .. '>'); tbl.cell = nil end
+      if not tbl.row then return end
+      skip(tbl)
+      tbl.width, tbl.row = math.max(tbl.width, tbl.column - 1), false
+      if not tbl.first then
+        added[#added + 1] = {position, #added * 4 + 1, ''}
+        tbl.first, tbl.gap = tbl.column - 1, added[#added]
+      end
+      if not written then add(position, 2, '</tr>') end
+    end
+    local function span(value) return math.max(1, math.min(tonumber((value or ''):match('^%s*(%d+)')) or 1, 1000)) end
+    local function finish(tbl, position)
+      endRow(tbl, position)
+      if tbl.first and tbl.width > tbl.first then tbl.gap[3] = ('<td></td>'):rep(tbl.width - tbl.first) end
+      tables[#tables] = nil
+    end
+    while true do
+      local from, to, closing, name, attributes = nextTag(html, at)
+      if not from then break end
+      at = to + 1
+      local tbl = tables[#tables]
+      if name == 'table' then
+        if closing == '' then tables[#tables + 1] = {covered = {}, width = 0, column = 1} elseif tbl then finish(tbl, from) end
+      elseif not tbl then   -- a tag outside of a table
+      elseif name == 'td' or name == 'th' then
+        if tbl.cell and closing == '' then add(from, 0, '</' .. tbl.cell .. '>') end
+        tbl.cell = nil
+        if closing == '' then
+          if not tbl.row then add(from, 3, '<tr>'); tbl.row, tbl.column = true, 1 end
+          skip(tbl)
+          for _ = 1, span(attributes.colspan) do tbl.covered[tbl.column] = span(attributes.rowspan) - 1; tbl.column = tbl.column + 1 end
+          tbl.cell = name
+        end
+      elseif name == 'tr' then
+        endRow(tbl, from, closing == '/')
+        if closing == '' then tbl.row, tbl.column = true, 1 end
+      elseif name == 'thead' or name == 'tbody' or name == 'tfoot' then endRow(tbl, from); tbl.covered = {} end
+    end
+    while #tables > 0 do finish(tables[#tables], #html + 1) end
+    table.sort(added, function(one, two) return one[1] < two[1] or one[1] == two[1] and one[2] < two[2] end)
+    local out, last = {}, 1
+    for _, item in ipairs(added) do out[#out + 1] = html:sub(last, item[1] - 1) .. item[3]; last = item[1] end
+    return table.concat(out) .. html:sub(last)
   end
   -- Pandoc takes only the first row of <th> as the head, and cuts a cell that goes on in the next row.
   local function heads(html)
@@ -428,10 +511,15 @@ return function(display, inputs, options)
       return '<img src="data:image/svg+xml;base64,' .. quarto.base64.encode(drawing) .. '"' .. (width and ' width="' .. width .. '"' or '')
         .. (height and ' height="' .. height .. '"' or '') .. '>'
     end)
-    html = heads(whole(html)):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
+    html = heads(complete(whole(html))):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
+    -- Pandoc stops when one of these has no end tag. They have no form on paper.
+    for _, name in ipairs({'kbd', 'mark', 'abbr', 'dfn'}) do html = html:gsub('</?' .. name .. '%f[%s/>][^>]*>', '') end
+    html = html:gsub('<q%f[%s/>][^>]*>', '“'):gsub('</q%s*>', '”')
     -- With raw_html Pandoc does not download the page of an <iframe>. No raw HTML of the question is left after that.
     local function drop() return {} end
-    return pandoc.read(html, 'html+raw_html+tex_math_single_backslash').blocks:walk({RawInline = drop, RawBlock = drop}):walk({Para = split, Plain = split, Header = split}):walk({
+    local done, text = pcall(pandoc.read, html, 'html+raw_html+tex_math_single_backslash')
+    if not done then options.fail('Pandoc cannot read the HTML of the question text: ' .. tostring(text)) end
+    return text.blocks:walk({RawInline = drop, RawBlock = drop}):walk({Para = split, Plain = split, Header = split}):walk({
       Span = function(span)
         local found = place(span)
         return found and (found.inlines or pandoc.utils.blocks_to_inlines(found.blocks)) or span.content
