@@ -22,9 +22,20 @@ local BOARD_NOTE = {en = 'The interactive graph is on the web page.', nb = 'Den 
   de = 'Die interaktive Grafik ist auf der Webseite.', sv = 'Den interaktiva grafen finns på webbsidan.', da = 'Den interaktive graf er på websiden.'}
 -- A web page or slides, where the scripts run. Every other format prints the question (print-question.lua).
 local function onPage() return quarto.doc.is_format('html:js') end
+-- options.yml, the one list of the `#|` options of a card and of the keys of the `stack:` section (read by option-names.lua); nil when it cannot be read.
+local optionsText
+local function optionList()
+  if optionsText == nil then
+    local f = io.open(quarto.utils.resolve_path('options.yml'), 'r')
+    optionsText = f and f:read('*a') or false
+    if f then f:close() end
+  end
+  return optionsText or nil
+end
 -- ctm.settings reads the settings for web pages only. For the other formats its reader is run here: in the metadata, a page that sets one key of a
 -- section has lost the project's other keys.
 local pageMeta, printSettings
+local SHARED_KEYS = {'stop-after', 'lang', 'save'}
 local function printSetting(section, key)
   if not printSettings then
     printSettings = {}
@@ -50,6 +61,15 @@ local function printSetting(section, key)
       if strict and tostring(strict.value) == 'true' then ctm.settings.enableStrict() end
       for _, warning in ipairs(result.warnings or {}) do quarto.log.warning(warning) end
       if result.errors and #result.errors > 0 then fail(table.concat(result.errors, '\n')) end
+      -- A misspelt key under `stack:`, as ctm.settings.declare names it for a web page.
+      local list = optionList()
+      local known, isKnown, unknown = pandoc.List(SHARED_KEYS) .. (list and optionNames.settingsKeys(list, 'stack') or {}), {}, {}
+      for _, name in ipairs(known) do isKnown[name] = true end
+      for name, origin in pairs(#known > #SHARED_KEYS and result.keys and result.keys.stack or {}) do
+        if not isKnown[name] then unknown[#unknown + 1] = 'stack: unknown option ' .. name .. ' (' .. tostring(origin) .. ') is ignored. Known options: ' .. table.concat(known, ', ') .. '.' end
+      end
+      table.sort(unknown)
+      for _, warning in ipairs(unknown) do quarto.log.warning(warning) end
     end
   end
   local entry = printSettings[section] and printSettings[section][key]
@@ -65,16 +85,6 @@ local function readFile(path)
   local value = f:read('*a'); f:close(); return value
 end
 local function requireCheckers() ctm.checkers.require('ctm-stack', '1.1') end
--- options.yml, the one list of the `#|` options of a card and of the keys of the `stack:` section (read by option-names.lua); nil when it cannot be read.
-local optionsText
-local function optionList()
-  if optionsText == nil then
-    local f = io.open(quarto.utils.resolve_path('options.yml'), 'r')
-    optionsText = f and f:read('*a') or false
-    if f then f:close() end
-  end
-  return optionsText or nil
-end
 -- A `#|` option that options.yml does not list is a misspelling or an option that does not exist: the card would be built without it
 -- (`#| feedbak: false` leaves the Feedback button on). quarto.log.warning is what `ctm-assessment: strict: true` collects and stops on.
 local function warnUnknownOptions(opts)

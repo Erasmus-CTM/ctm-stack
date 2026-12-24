@@ -60,7 +60,7 @@ def test_latex_gets_no_formula_that_stops_it_or_reads_a_file():
     assert "\\input" not in text and "\\texttt{\\textbackslash{}input\\{/etc/passwd\\}}" in text and "^^" not in text
     assert "\\item[$\\square$]" in text and "\\(\\square\\) one" in text and "☐" not in text
     # A line to write on moves to the next row instead of into the margin, and a long sentence in a cell breaks its lines.
-    assert "{\\raggedright" in text and "\\par}" in text and "\\real{0.7" in text
+    assert "{\\raggedright" in text and "\\par}" in text and "\\real{0.5" in text
 
 
 def test_fractions_and_fonts_of_maxima_are_formulas_in_every_format():
@@ -70,6 +70,51 @@ def test_fractions_and_fonts_of_maxima_are_formulas_in_every_format():
     result = subprocess.run([QUARTO, "pandoc", "-f", "markdown", "-t", "docx", "-o", os.devnull], text=True, encoding="utf-8", capture_output=True, timeout=60,
                             input=text[text.index("${{\\frac"):].split("\n")[0])
     assert "Could not convert" not in result.stderr, result.stderr
+
+
+def print_html(html: str, form: str = "gfm") -> tuple[str, str]:
+    writer = "gfm-tex_math_gfm+tex_math_dollars" if form == "gfm" else form
+    result = subprocess.run([QUARTO, "pandoc", "lua", ROOT / "tests/print_html.lua", ROOT / "_extensions/ctm-stack", form, writer], input=html,
+                            text=True, encoding="utf-8", capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.replace("\\_", "_"), result.stderr
+
+
+LINE = "_" * 15
+
+
+def test_hidden_text_is_left_out_and_nothing_after_it():
+    # The forms of an attribute, an element without an end tag, one that never has one, and a comment.
+    text, log = print_html("<ul><li>One<li style=\"display:none\">HIDDEN<li>Two</ul><div style='display:none'>HIDDEN</div><div style=display:none>HIDDEN</div>"
+                           '<div title="a > b" STYLE = "display : none">HIDDEN</div><input type="button" style="display:none"><!-- <p style="display:none"> --><p>Three [[input:a]].</p>')
+    assert "HIDDEN" not in text and "- One\n- Two\n" in text and f"Three {LINE}." in text and not log, text + log
+    text, log = print_html('<p>One</p><span style="display:none">open<p>Two [[input:a]]</p>')
+    assert f"Two {LINE}" in text and "has no end" in log, text + log
+
+
+def test_a_table_keeps_its_labels_and_stays_on_the_page():
+    head = ('<table><tr><th rowspan="2">Force</th><th colspan="2">Part</th></tr><tr><th>x</th><th>y</th></tr>'
+            '<tr><td>F</td><td>[[input:a]]</td><td>[[input:b]]</td></tr></table>')
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in print_html(head)[0].splitlines() if line.startswith("|")]
+    assert rows[0] == ["Force", "Part", ""] and rows[2:] == [["", "x", "y"], ["F", LINE, LINE]], rows
+    # In LaTeX a column without a width does not break its lines, and a cell of two rows in it is as wide as the page.
+    sentence = "A box slides down a rough plane that makes an angle with the horizontal, and the coefficient of friction is one half."
+    for table in (f'<table><tr><td colspan="2">{sentence}</td></tr><tr><td>a</td><td>[[input:a]]</td></tr></table>',
+                  '<table><tr><td rowspan="2">Force</td><td>[[input:a]]</td></tr><tr><td>[[input:b]]</td></tr></table>',
+                  "<table><tr>" + "".join(f"<td>[[input:a{number}]]</td>" for number in range(7)) + "</tr></table>"):
+        text, _ = print_html(table, "latex")
+        assert "\\real{" in text and "\\else\\linewidth\\fi}{0.4pt}" in text and "____" not in text, text
+    # LaTeX has no table in a table.
+    text, _ = print_html("<table><tr><td><table><tr><td>a</td><td>[[input:a]]</td></tr></table></td><td>The figure</td></tr></table>", "latex")
+    assert text.count("\\begin{longtable}") == 1 and "The figure" in text and LINE in text, text
+
+
+def test_code_drawings_and_dollar_signs():
+    text, log = print_html('<pre>f([[steps:s]])</pre><p><code>g([[input:c]])</code> costs $$5 <b>or</b> more.</p><svg viewBox="0 0 1 1" width="12"><text>5 cm</text></svg>')
+    assert "    f(" + "_" * 20 + ")" in text and "- ____ First step\n- ____ Second step" in text and f"`g({LINE})`" in text, text
+    assert "\\$\\$5 **or** more" in text and 'src="data:image/svg+xml;base64,' in text and 'width="12"' in text and not log, text + log
+    text, log = print_html("<p>See <svg><text>5 cm</text></svg></p>", "latex")
+    assert "includegraphics" not in text and "is not printed in a PDF" in log, text + log
 
 
 def test_a_slide_keeps_the_table():
@@ -135,6 +180,11 @@ def test_a_page_that_sets_one_key_keeps_the_settings_of_the_project(tmp_path):
                      "stack: {save: none}\nctm-assessment: {lang: de}\n")
     assert result.returncode == 0, result.stderr
     assert "**Nicht freigegeben**" in (tmp_path / "page.md").read_text(encoding="utf-8")
+
+
+def test_a_misspelt_setting_is_named(tmp_path):
+    result = project(tmp_path, "filters: [ctm-stack]\nstack: {cas: sympy}\nctm-assessment: {variants: {approval: optional}}\n", "stack: {savee: none}\n")
+    assert result.returncode == 0 and "stack: unknown option savee (page.qmd) is ignored. Known options: " in result.stderr, result.stderr
 
 
 def test_a_misspelt_approval_level_is_named(tmp_path):

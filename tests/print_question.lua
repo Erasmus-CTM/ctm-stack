@@ -2,7 +2,7 @@
 -- Arguments: the extension folder, a Quarto format name (gfm, latex, pptx), a Pandoc writer.
 local folder, format, writer = arg[1], arg[2], arg[3]
 local warnings, packages = {}, {}
-quarto = {doc = {is_format = function(name) return name == format end, use_latex_package = function(name) packages[#packages + 1] = name end},
+quarto = {base64 = {encode = function(text) return 'SVG' .. #text end}, doc = {is_format = function(name) return name == format end, use_latex_package = function(name) packages[#packages + 1] = name end},
   utils = {resolve_path = function(name) return folder .. '/' .. name end}}
 local function attr(value) return (pandoc.json.encode(value):gsub('&', '&amp;'):gsub('"', '&quot;'):gsub('<', '&lt;'):gsub('>', '&gt;')) end
 local null = pandoc.json.null

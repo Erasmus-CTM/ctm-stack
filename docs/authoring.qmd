@@ -407,13 +407,15 @@ on the web page. Text that the question hides with `display: none` is not
 printed. In a book, set `stack:` and the approval of variants in `_quarto.yml`,
 not in a chapter.
 
-Two things are left out with a warning that names the card:
+Three things are left out with a warning that names the card:
 
 - **A formula with an unusual command** is printed as code in a PDF. LaTeX can
   read and write files on your computer, and a question can come from someone
   else. So LaTeX gets only the commands that MathJax knows too.
 - **A picture from another place** than the question file or a web address is
   replaced by its description.
+- **A drawing in the text** (`<svg>`) is missing in a PDF. Add it to the
+  question as a picture file.
 
 ### Input and XML reference {#input-and-xml-reference}
 

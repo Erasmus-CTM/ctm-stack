@@ -139,8 +139,9 @@ return function(display, inputs, options)
   local function codeText(text)
     return (text:gsub(OPEN .. '(%d+)' .. CLOSE, function(number)
       local found = places[tonumber(number)]
-      found.used = true
-      return found.inlines and not found.inlines:find_if(function(item) return item.t == 'Math' end) and pandoc.utils.stringify(found.inlines) or ('_'):rep(20)
+      local fits = found.inlines and not found.inlines:find_if(function(item) return item.t == 'Math' end)
+      found.used = found.used or fits
+      return fits and pandoc.utils.stringify(found.inlines) or ('_'):rep(20)
     end))
   end
   -- The parts of a text that has a list, a table or lines to write on in it, also inside bold text or a link: inlines and blocks in turn, or nil.
@@ -186,28 +187,85 @@ return function(display, inputs, options)
     return out
   end
   local DATA = {png = true, jpg = true, jpeg = true, gif = true, webp = true}
-  local VOID = {img = true, br = true, hr = true, wbr = true, col = true, source = true}
+  local VOID = {area = true, base = true, br = true, col = true, embed = true, hr = true, img = true, input = true, link = true, meta = true, param = true,
+    source = true, track = true, wbr = true}
+  -- The elements that HTML lets stand without an end tag, and the tags that end them.
+  local ENDED = {li = 'li', dt = 'dt dd', dd = 'dt dd', td = 'td th tr tbody tfoot', th = 'td th tr tbody tfoot', tr = 'tr tbody tfoot',
+    p = 'address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul', option = 'option'}
+  -- The next tag from `at`: its first and last byte, '/' or '', its name and its attributes. A comment is no tag, and a quoted value can hold a '>'.
+  local function nextTag(html, at)
+    while true do
+      local from = html:find('<', at, true)
+      if not from then return nil end
+      if html:sub(from, from + 3) == '<!--' then
+        local _, stop = html:find('-->', from + 4, true)
+        if not stop then return nil end
+        at = stop + 1
+      else
+        local closing, name, next = html:match('^<(/?)(%a[%w:-]*)()', from)
+        if name then
+          local attributes = {}
+          while true do
+            next = html:match('^[%s/]*()', next)
+            if html:sub(next, next) == '>' then return from, next, closing, name:lower(), attributes end
+            local key, after = html:match('^([^%s>/][^%s=>/]*)%s*()', next)
+            if not key then return nil end
+            next = after
+            local value = ''
+            if html:sub(next, next) == '=' then
+              next = html:match('^=%s*()', next)
+              local quote = html:match('^["\']', next)
+              if quote then
+                local stop = html:find(quote, next + 1, true)
+                if not stop then return nil end
+                value, next = html:sub(next + 1, stop - 1), stop + 1
+              else value, next = html:match('^([^%s>]*)()', next) end
+            end
+            attributes[key:lower()] = attributes[key:lower()] or unescape(value)
+          end
+        end
+        at = from + 1
+      end
+    end
+  end
+  -- The last byte of the element whose start tag ends at `to`, or nil when its end is not in the text.
+  local function elementEnd(html, name, to)
+    if VOID[name] then return to end
+    local open, at = {name}, to + 1
+    while true do
+      local from, stop, closing, tag = nextTag(html, at)
+      if not from then return nil end
+      if closing == '/' then
+        local found
+        for index = #open, 1, -1 do if open[index] == tag then found = index; break end end
+        if found == 1 then return stop end
+        if found then for index = #open, found, -1 do open[index] = nil end
+        elseif #open == 1 and ENDED[name] then return from - 1 end   -- the end of the parent
+      elseif not VOID[tag] then
+        while ENDED[open[#open]] and (' ' .. ENDED[open[#open]] .. ' '):find(' ' .. tag .. ' ', 1, true) do
+          if #open == 1 then return from - 1 end
+          open[#open] = nil
+        end
+        open[#open + 1] = tag
+      elseif #open == 1 and ENDED[name] and (' ' .. ENDED[name] .. ' '):find(' ' .. tag .. ' ', 1, true) then return from - 1 end
+      at = stop + 1
+    end
+  end
   -- Without the elements that the web page hides (display: none). An input in one is hidden there as well.
   local function visible(html)
     local at = 1
     while true do
-      local from, to, name, attributes = html:find('<(%a%w*)(%s[^<>]*)>', at)
+      local from, to, closing, name, attributes = nextTag(html, at)
       if not from then return html end
       at = to + 1
-      if (attributes:match('%sstyle="([^"]*)"') or ''):lower():find('display%s*:%s*none') then
-        local depth, last = 1, VOID[name] and to or nil
-        local next = to + 1
-        while not last do
-          local _, stop, closing, tag = html:find('<(/?)(%a%w*)[^<>]*>', next)
-          if not stop then last = #html
-          else
-            if tag == name then depth = depth + (closing == '/' and -1 or 1) end
-            next = stop + 1
-            if depth == 0 then last = stop end
-          end
+      if closing == '' and (attributes.style or ''):lower():find('display%s*:%s*none') then
+        local last = elementEnd(html, name, to)
+        if last then
+          for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end
+          html, at = html:sub(1, from - 1) .. html:sub(last + 1), from
+        else
+          options.warn('a hidden element (`<' .. name .. ' style="display: none">`) has no end, so the text after it is printed')
         end
-        for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end
-        html, at = html:sub(1, from - 1) .. html:sub(last + 1), from
       end
     end
   end
@@ -224,25 +282,21 @@ return function(display, inputs, options)
       if opening == '\\(' or opening == '\\[' or opening == '$$' or environment then
         local text
         if opening == '$$' or environment then
-          local close = environment and '\\end{' .. environment .. '}' or '$$'
-          local stop = html:find(close, from + 2, true)
-          if stop then
-            last = stop + #close - 1
-            text = '\\[' .. (environment and html:sub(from, last) or html:sub(from + 2, stop - 1)) .. '\\]'
-          end
+          local stop, close = html:find(environment and '\\end{' .. environment .. '}' or '$$', from + 2, true)
+          text = stop and '\\[' .. (environment and html:sub(from, close) or html:sub(from + 2, stop - 1)) .. '\\]'
+          last = close or from + 1
         else
           local close, next = opening == '\\(' and ')' or ']', from + 2
           while next do
             next = html:find('\\', next, true)
-            if next and html:sub(next + 1, next + 1) == close then last = next + 1; break end
+            if next and html:sub(next + 1, next + 1) == close then last = next + 1; text = html:sub(from, last); break end
             next = next and next + 2
           end
         end
-        text = text or html:sub(from, last)
-        if last > from then
-          text = text:gsub('<!%-%-.-%-%->', ''):gsub('<wbr%s*/?>', ''):gsub('%s*<br%s*/?>%s*', '\n'):gsub('\n%s*\n', '\n')
-        end
-        out[#out + 1] = text
+        text = text and text:gsub('<!%-%-.-%-%->', ''):gsub('<wbr%s*/?>', ''):gsub('%s*<br%s*/?>%s*', '\n'):gsub('\n%s*\n', '\n')
+        -- MathJax does not read a formula over any other tag: $$5 <b>or</b> $$6.
+        if text and (opening == '$$' or environment) and (text:find('<', 1, true) or not text:sub(3, -3):find('%S')) then text = nil; last = from + 1 end
+        out[#out + 1] = text or html:sub(from, last)
       else
         if opening == '\\\\' then last = from + 1
         elseif html:find('^<pre[%s>]', from) then last = select(2, html:find('</pre>', from, true)) or from
@@ -253,49 +307,124 @@ return function(display, inputs, options)
     end
     return table.concat(out) .. html:sub(at)
   end
-  -- LaTeX does not break the lines of a cell in a column without a width: a long sentence would leave the paper.
+  -- LaTeX does not break the lines of a cell in a column without a width: a long sentence would leave the paper. The length of a text in characters:
+  -- the line of the page has about 85, a line to write on is wider than its characters, and the gap between two columns has the width of 2.
   local function columnWidths(tbl)
-    local longest, word, blocks, total = {}, {}, false, 0
-    for index = 1, #tbl.colspecs do
+    local count, longest, word, needed, total = #tbl.colspecs, {}, {}, false, 0
+    for index = 1, count do
       if tbl.colspecs[index][2] then return end
       longest[index], word[index] = 1, 1
     end
+    local function length(text) return pandoc.text.len(text) + 0.6 * select(2, text:gsub('_', '')) end
     local function measure(rows)
+      local open = {}   -- the rows that a cell from above still covers, for each column
       for _, row in ipairs(rows) do
-        for index, cell in ipairs(row.cells) do
-          if cell.col_span == 1 and longest[index] then
-            local text = pandoc.utils.stringify(cell.contents:walk({Math = function(item) return pandoc.Str(('x'):rep(math.min(#item.text // 2 + 1, 20))) end}))
-            longest[index] = math.max(longest[index], pandoc.text.len(text))
-            for part in text:gmatch('%S+') do word[index] = math.max(word[index], pandoc.text.len(part)) end
-          end
-          blocks = blocks or #cell.contents > 1 or #cell.contents == 1 and cell.contents[1].t ~= 'Plain' and cell.contents[1].t ~= 'Para'
+        local column = 1
+        local function skip()
+          while column <= count and (open[column] or 0) > 0 do open[column] = open[column] - 1; column = column + 1 end
         end
+        for _, cell in ipairs(row.cells) do
+          skip()
+          local text = pandoc.utils.stringify(cell.contents:walk({Math = function(item) return pandoc.Str(('x'):rep(math.min(#item.text // 2 + 1, 20))) end}))
+          local span, part = cell.col_span, 1
+          for item in text:gmatch('%S+') do part = math.max(part, length(item)) end
+          for index = column, math.min(column + span - 1, count) do
+            longest[index] = math.max(longest[index], length(text) / span); word[index] = math.max(word[index], part / span)
+            open[index] = cell.row_span - 1
+          end
+          column = column + span
+          -- LaTeX makes a cell of several rows as wide as the page when its column has no width.
+          needed = needed or cell.row_span > 1 or #cell.contents > 1 or #cell.contents == 1 and cell.contents[1].t ~= 'Plain' and cell.contents[1].t ~= 'Para'
+        end
+        skip()
       end
     end
     measure(tbl.head.rows)
     for _, body in ipairs(tbl.bodies) do measure(body.head); measure(body.body) end
-    for _, length in ipairs(longest) do total = total + length end
-    if total <= 75 and not blocks then return end
+    measure(tbl.foot.rows)
+    for _, value in ipairs(longest) do total = total + value end
+    if total + 2 * count <= 80 and not needed then return end
     -- Every column gets room for its longest word (a line to write on is one), and the rest by the length of the text.
-    local least = 0
-    for index = 1, #word do word[index] = (word[index] + 3) / 80; least = least + word[index] end
+    local least, room = 0, 85 - 2 * count
+    for index = 1, count do word[index] = (word[index] + 2) / room; least = least + word[index] end
     local scale, rest = least > 1 and 1 / least or 1, math.max(0, 1 - least)
-    for index = 1, #word do tbl.colspecs[index] = {tbl.colspecs[index][1], word[index] * scale + rest * longest[index] / total} end
+    for index = 1, count do tbl.colspecs[index] = {tbl.colspecs[index][1], word[index] * scale + rest * longest[index] / total} end
+    -- A line to write on is not longer than its column.
+    return tbl:walk({Str = function(item)
+      if item.text:match('^____+$') then
+        return pandoc.RawInline('latex', '\\rule[-0.4ex]{\\ifdim' .. #item.text * 0.75 .. 'em<\\linewidth ' .. #item.text * 0.75 .. 'em\\else\\linewidth\\fi}{0.4pt}')
+      end
+    end})
+  end
+  -- LaTeX has no longtable in a longtable: the cells of the outer table one after the other.
+  local function flat(tbl)
+    local out, nested = pandoc.Blocks({}), false
+    local function add(rows)
+      for _, row in ipairs(rows) do
+        for _, cell in ipairs(row.cells) do
+          cell.contents:walk({Table = function() nested = true end})
+          for _, block in ipairs(cell.contents) do out:insert(block.t == 'Plain' and pandoc.Para(block.content) or block) end
+        end
+      end
+    end
+    add(tbl.head.rows)
+    for _, body in ipairs(tbl.bodies) do add(body.head); add(body.body) end
+    add(tbl.foot.rows)
+    return nested and out or nil
+  end
+  -- Pandoc takes only the first row of <th> as the head, and cuts a cell that goes on in the next row.
+  local function heads(html)
+    return (html:gsub('(<table[^>]*>%s*)(.-)(</table>)', function(open, inner, close)
+      if inner:find('<thead', 1, true) or inner:find('<table', 1, true) then return nil end
+      local tbody = inner:match('^<tbody[^>]*>%s*') or ''
+      local rows, first = {}, #tbody + 1
+      while true do
+        local from, to = inner:find('^%s*<tr[^>]*>.-</tr>', first)
+        if not from then break end
+        rows[#rows + 1] = to; first = to + 1
+      end
+      local top = rows[1] and inner:sub(#tbody + 1, rows[1])
+      if not top or top:find('<td', 1, true) then return nil end
+      local covered = 1
+      for number in top:gmatch('<th[^>]-%srowspan%s*=%s*["\']?(%d+)') do covered = math.max(covered, tonumber(number)) end
+      if covered == 1 or not rows[covered] then return nil end
+      return open .. '<thead>' .. inner:sub(#tbody + 1, rows[covered]) .. '</thead>' .. tbody .. inner:sub(rows[covered] + 1) .. close
+    end))
   end
   function read(html)
-    html = whole(visible(html)):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
+    -- A drawing becomes a picture before Pandoc reads it: Pandoc writes its names in lower case (viewbox), and a file has to name the language SVG.
+    html = visible(html):gsub('<svg[%s>].-</svg>', function(drawing)
+      local start = drawing:match('^<svg[^>]*>')
+      local width, height = start:match('%swidth="(%d+[%.%d]*)p?x?"'), start:match('%sheight="(%d+[%.%d]*)p?x?"')
+      if not start:find('xmlns=', 1, true) then drawing = '<svg xmlns="http://www.w3.org/2000/svg"' .. drawing:sub(5) end
+      return '<img src="data:image/svg+xml;base64,' .. quarto.base64.encode(drawing) .. '"' .. (width and ' width="' .. width .. '"' or '')
+        .. (height and ' height="' .. height .. '"' or '') .. '>'
+    end)
+    html = heads(whole(html)):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
     return pandoc.read(html, 'html+tex_math_single_backslash').blocks:walk({Para = split, Plain = split, Header = split}):walk({
       Span = function(span)
         local found = place(span)
         return found and (found.inlines or pandoc.utils.blocks_to_inlines(found.blocks)) or span.content
       end,
       Math = formula,
+      Inlines = function(list)
+        for index = #list, 2, -1 do
+          if list[index].t == 'Code' and list[index - 1].t == 'Code' then list[index - 1] = pandoc.Code(list[index - 1].text .. list[index].text); list:remove(index) end
+        end
+        return list
+      end,
       Image = function(image)
         -- The sources that the web page takes. The files of the question are in the project's build folder.
         -- Quarto gives a picture named *.tex to LaTeX as its source.
         local name = image.src:match('^ctm%-stack%-file:(.*)$')
+        -- LaTeX has no SVG, and the drawing is not a file that can be converted.
+        local drawing = image.src:match('^data:image/svg%+xml[;,]')
+        if drawing and latex then
+          options.warn('a drawing in the text (`<svg>`) is not printed in a PDF: add it to the question as a picture file')
+          return image.caption
+        end
         local path = name and options.file(name)
-        if not path and (image.src:lower():match('%.tex$') or not image.src:match('^https?://') and not DATA[image.src:match('^data:image/(%a+)[;,]') or '']) then
+        if not path and (image.src:lower():match('%.tex$') or not drawing and not image.src:match('^https?://') and not DATA[image.src:match('^data:image/(%a+)[;,]') or '']) then
           options.warn('the picture `' .. image.src:sub(1, 80) .. '` is not printed: it is not in the question, and not a web address')
           return image.caption
         end
@@ -314,7 +443,7 @@ return function(display, inputs, options)
       CodeBlock = function(code) return pandoc.CodeBlock(codeText(code.text)) end,
       Table = function(tbl)
         tbl.attr = pandoc.Attr()
-        if latex then columnWidths(tbl) end
+        if latex then return flat(tbl) or columnWidths(tbl) or tbl end
         return tbl
       end,
       Figure = function(figure) return figure.content .. figure.caption.long end,
