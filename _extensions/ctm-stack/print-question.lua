@@ -292,19 +292,20 @@ return function(display, inputs, options)
   end
   -- Without the elements that the web page hides (display: none) or removes. An input in a hidden one is hidden there as well.
   local function visible(html)
-    local at, endless = 1, {}
+    -- Every search for a missing end reads the whole text, so only the first 100 are made.
+    local at, endless = 1, 0
     while true do
       local from, to, closing, name, attributes = nextTag(html, at)
       if not from then return html end
       at = to + 1
       local hidden = closing == '' and hides(name, attributes.style)
-      if closing == '' and (hidden or DROPPED[name]) and not endless[name] then
+      if closing == '' and (hidden or DROPPED[name]) and endless < 100 then
         local last = elementEnd(html, name, to)
         if last then
           if hidden then for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end end
           html, at = html:sub(1, from - 1) .. html:sub(last + 1), from
         else
-          endless[name] = true
+          endless = endless + 1
           options.warn('an element that the web page does not show (`<' .. name .. (hidden and ' style="display: none"' or '') .. '>`) has no end, so the text after it is printed')
         end
       end

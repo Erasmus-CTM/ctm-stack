@@ -93,6 +93,8 @@ def test_hidden_text_is_left_out_and_nothing_after_it():
     assert "HIDDEN" not in text and "- One\n- Two\n" in text and f"Three {LINE}." in text and not log, text + log
     text, log = print_html('<p>One</p><span style="display:none">open<p>Two [[input:a]]</p>')
     assert f"Two {LINE}" in text and "has no end" in log, text + log
+    text, _ = print_html('<div style="display: none">Shown<div style="display: none">HIDDEN</div>')
+    assert "Shown" in text and "HIDDEN" not in text, text
     # The page drops a style with `!`, and takes the last of two values. The browser ends a <p> at the end of the text.
     text, log = print_html('<div style="display:none !important">One [[input:a]]</div><p style="display: none; display: block">Two</p><p style="display:none">HIDDEN')
     assert f"One {LINE}" in text and "Two" in text and "HIDDEN" not in text and not log, text + log
