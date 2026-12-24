@@ -44,7 +44,7 @@ return function(display, inputs, options)
     for _, name in ipairs({'op', 'rel', 'bin', 'ord', 'open', 'close', 'punct', 'inner'}) do tex = tex:gsub('\\math' .. name .. '%f[%A]', '') end
     if tex:find('\\operatorname', 1, true) and tex:find('backslash', 1, true) then return tex, '\\operatorname' end
     local code = pandoc.write(pandoc.Pandoc({pandoc.Plain({pandoc.Math(kind, tex)})}), 'typst'):gsub('\\.', ''):gsub('"[^"]*"', '')
-      :gsub('#h%(%-?[%d.]+em%)', ''):gsub('delim: #none,', ''):gsub('#scale%(x: %d+%%, y: %d+%%%)%[[^%[%]#$]*%]', '')
+      :gsub('#h%(%-?[%d.]+em%)', ''):gsub('#none%f[%W]', ''):gsub('#scale%(x: %d+%%, y: %d+%%%)%[[^%[%]#$]*%]', '')
     if code:find('#hide', 1, true) then return tex, '\\phantom' end
     code = code:gsub('#box%(stroke: black, inset: 3pt, %[%$ (.-) %$%]%)', '%1')
     return tex, code:match('#[%w.]*') or code:match('"')

@@ -196,8 +196,8 @@ def test_a_formula_runs_nothing_in_typst():
         # Code (`...`) and strings run nothing.
         rest = re.sub(r'`[^`]*`|\\.|"[^"]*"', "", text.replace("#block[", "").replace("#box(stroke: black", ""))
         assert "#" not in rest and "std" not in rest, (formula, text)
-    text, log = print_html("<p>\\(\\phantom{-}1\\mathop{x}\\) \\(\\begin{matrix}1&2\\end{matrix}\\) \\(\\operatorname{adj}(A)\\\n B\\)</p>", "typst")
-    assert "`" not in text and "$mat(delim: #none, 1, 2)$" in text and '"adj"' in text and not log, text + log
+    text, log = print_html("<p>\\(\\phantom{-}1\\mathop{x}\\) \\(\\begin{bmatrix}1&2\\\\ \\end{bmatrix}\\) \\(\\operatorname{adj}(A)\\\n B\\)</p>", "typst")
+    assert "`" not in text and 'mat(delim: "[", 1, 2; #none)' in text and '"adj"' in text and not log, text + log
 
 
 def test_code_drawings_and_dollar_signs():
