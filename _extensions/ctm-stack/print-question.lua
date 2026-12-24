@@ -34,12 +34,24 @@ return function(display, inputs, options)
     return pandoc.Math('InlineMath', open .. row .. (' \\\\[1ex] ' .. row):rep(rows - 1) .. close)
   end
 
-  local latex = quarto.doc.is_format('latex')
+  local latex, typst = quarto.doc.is_format('latex'), quarto.doc.is_format('typst')
   local convert = dofile(quarto.utils.resolve_path('print-tex.lua'))
+  -- Typst runs what stands after a #, and Pandoc does not escape the name of an operator (\operatorname{\text{" #read(...) "}}). So no text of a formula
+  -- can end a string, and what Pandoc writes is read as Typst reads it: outside the strings only Pandoc's own functions are left.
+  local function typstFormula(kind, tex)
+    tex = tex:gsub('"', '”')
+    for _, operator in ipairs({'\\operatorname', '\\mathop'}) do
+      if tex:find(operator, 1, true) and tex:find('backslash', 1, true) then return tex, operator end
+    end
+    local code = pandoc.write(pandoc.Pandoc({pandoc.Plain({pandoc.Math(kind, tex)})}), 'typst'):gsub('\\\\', ''):gsub('\\["#]', ''):gsub('"[^"]*"', '')
+      :gsub('#h%(%-?[%d.]+em%)', ''):gsub('#hide%[', ''):gsub('#box%(stroke: black, inset: 3pt, %[', ''):gsub('#scale%(x: %d+%%, y: %d+%%%)%[', '')
+    return tex, code:match('#[%w.]*') or code:match('"')
+  end
   local function formula(math)
     local tex, refused, cancel = convert(math.text, latex)
-    if refused and latex then
-      options.warn('a formula is printed as code, because LaTeX must not run `' .. refused .. '` from a question')
+    if typst and not refused then tex, refused = typstFormula(math.mathtype, tex) end
+    if refused and (latex or typst) then
+      options.warn('a formula is printed as code, because ' .. (latex and 'LaTeX' or 'Typst') .. ' must not run `' .. refused .. '` from a question')
       return pandoc.Code(math.text)
     end
     if cancel and latex then quarto.doc.use_latex_package('cancel') end
@@ -192,6 +204,10 @@ return function(display, inputs, options)
   -- The elements that HTML lets stand without an end tag, and the tags that end them.
   local ENDED = {li = 'li', dt = 'dt dd', dd = 'dt dd', td = 'td th tr tbody tfoot', th = 'td th tr tbody tfoot', tr = 'tr tbody tfoot',
     p = 'address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul', option = 'option'}
+  -- The elements that the web page removes with their content (DROP_HTML in ctm-stack.js), and those in which a tag is only text.
+  local DROPPED, TEXT = {}, {script = true, style = true, iframe = true, noembed = true, noframes = true, noscript = true, xmp = true, textarea = true, title = true}
+  for name in ([[script style iframe frame frameset object embed applet link meta base template noscript form textarea button title head
+    xmp plaintext noembed noframes math dialog portal slot canvas map area track param select option optgroup datalist input keygen]]):gmatch('%a+') do DROPPED[name] = true end
   -- The next tag from `at`: its first and last byte, '/' or '', its name and its attributes. A comment is no tag, and a quoted value can hold a '>'.
   local function nextTag(html, at)
     while true do
@@ -231,6 +247,10 @@ return function(display, inputs, options)
   -- The last byte of the element whose start tag ends at `to`, or nil when its end is not in the text.
   local function elementEnd(html, name, to)
     if VOID[name] then return to end
+    if TEXT[name] then
+      local _, stop = html:lower():find('</' .. name .. '[^>]*>', to + 1)
+      return stop
+    end
     local open, at = {name}, to + 1
     while true do
       local from, stop, closing, tag = nextTag(html, at)
@@ -251,20 +271,21 @@ return function(display, inputs, options)
       at = stop + 1
     end
   end
-  -- Without the elements that the web page hides (display: none). An input in one is hidden there as well.
+  -- Without the elements that the web page hides (display: none) or removes. An input in a hidden one is hidden there as well.
   local function visible(html)
     local at = 1
     while true do
       local from, to, closing, name, attributes = nextTag(html, at)
       if not from then return html end
       at = to + 1
-      if closing == '' and (attributes.style or ''):lower():find('display%s*:%s*none') then
+      local hidden = (attributes.style or ''):lower():find('display%s*:%s*none')
+      if closing == '' and (hidden or DROPPED[name]) then
         local last = elementEnd(html, name, to)
         if last then
-          for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end
+          if hidden then for number in html:sub(from, last):gmatch(OPEN .. '(%d+)' .. CLOSE) do places[tonumber(number)].used = true end end
           html, at = html:sub(1, from - 1) .. html:sub(last + 1), from
         else
-          options.warn('a hidden element (`<' .. name .. ' style="display: none">`) has no end, so the text after it is printed')
+          options.warn('an element that the web page does not show (`<' .. name .. (hidden and ' style="display: none"' or '') .. '>`) has no end, so the text after it is printed')
         end
       end
     end
@@ -391,6 +412,13 @@ return function(display, inputs, options)
       return open .. '<thead>' .. inner:sub(#tbody + 1, rows[covered]) .. '</thead>' .. tbody .. inner:sub(rows[covered] + 1) .. close
     end))
   end
+  local function bare(rows)
+    for _, row in ipairs(rows) do
+      row.attr = pandoc.Attr()
+      for _, cell in ipairs(row.cells) do cell.attr = pandoc.Attr() end
+    end
+    return rows
+  end
   function read(html)
     -- A drawing becomes a picture before Pandoc reads it: Pandoc writes its names in lower case (viewbox), and a file has to name the language SVG.
     html = visible(html):gsub('<svg[%s>].-</svg>', function(drawing)
@@ -401,7 +429,9 @@ return function(display, inputs, options)
         .. (height and ' height="' .. height .. '"' or '') .. '>'
     end)
     html = heads(whole(html)):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
-    return pandoc.read(html, 'html+tex_math_single_backslash').blocks:walk({Para = split, Plain = split, Header = split}):walk({
+    -- With raw_html Pandoc does not download the page of an <iframe>. No raw HTML of the question is left after that.
+    local function drop() return {} end
+    return pandoc.read(html, 'html+raw_html+tex_math_single_backslash').blocks:walk({RawInline = drop, RawBlock = drop}):walk({Para = split, Plain = split, Header = split}):walk({
       Span = function(span)
         local found = place(span)
         return found and (found.inlines or pandoc.utils.blocks_to_inlines(found.blocks)) or span.content
@@ -442,7 +472,11 @@ return function(display, inputs, options)
       Code = function(code) return pandoc.Code(codeText(code.text)) end,
       CodeBlock = function(code) return pandoc.CodeBlock(codeText(code.text)) end,
       Table = function(tbl)
+        -- Pandoc and Quarto write attributes of a cell (typst:fill, onclick) as they are.
         tbl.attr = pandoc.Attr()
+        tbl.head.attr, tbl.foot.attr = pandoc.Attr(), pandoc.Attr()
+        tbl.head.rows, tbl.foot.rows = bare(tbl.head.rows), bare(tbl.foot.rows)
+        for _, body in ipairs(tbl.bodies) do body.attr = pandoc.Attr(); body.head = bare(body.head); body.body = bare(body.body) end
         if latex then return flat(tbl) or columnWidths(tbl) or tbl end
         return tbl
       end,
@@ -483,12 +517,35 @@ return function(display, inputs, options)
   for _, item in ipairs(places) do
     if not item.used then out:extend(item.blocks or {pandoc.Para(item.inlines)}) end
   end
-  -- Quarto replaces {{< env NAME >}} in code by the value. The text of a question is not the author's page: it stays as it is.
+  -- The text of a question is not the author's page. Quarto replaces {{< env NAME >}} in code by the value, and reads {#eq-...} after a formula as its label.
+  -- In LaTeX the text of a code block can end the block (\\end {verbatim}), so code is written there as text in the font of code.
+  local function letters(text)
+    local list = pandoc.Inlines({})
+    for word, spaces in text:gmatch('([^ ]*)( *)') do
+      if word ~= '' then list:insert(pandoc.Str(word)) end
+      if spaces ~= '' then
+        local first = #list > 0   -- the spaces at the start of a line stay
+        if first then list:insert(pandoc.Space()) end
+        if #spaces > 1 or not first then list:insert(pandoc.Str(('\u{A0}'):rep(#spaces - (first and 1 or 0)))) end
+      end
+    end
+    return list
+  end
   local function keep(code)
+    if latex then
+      local block, list = code.t == 'CodeBlock', pandoc.Inlines({})
+      for text in (code.text .. '\n'):gmatch('([^\n]*)\n') do
+        if #list > 0 then list:insert(block and pandoc.LineBreak() or pandoc.Space()) end
+        if block and text:find('^%*') then list:insert(pandoc.RawInline('latex', '{}')) end   -- \\* is a command
+        list:extend(block and text == '' and {pandoc.Str('\u{A0}')} or letters((text:gsub('\t', '    '))))
+      end
+      list = pandoc.Inlines({pandoc.RawInline('latex', block and '{\\ttfamily{}' or '\\texttt{')}) .. list .. {pandoc.RawInline('latex', '}')}
+      return block and pandoc.Para(list) or list
+    end
     if code.text:find('{{<', 1, true) then code.attributes.shortcodes = 'false' end
     return code
   end
-  out = out:walk({Code = keep, CodeBlock = keep})
+  out = out:walk({Code = keep, CodeBlock = keep, Str = function(item) if item.text:find('^{#') then return {pandoc.Str('{'), pandoc.Str(item.text:sub(2))} end end})
   if options.notice then out:insert(1, pandoc.Para({pandoc.Strong({pandoc.Str(options.notice)})})) end
   if quarto.doc.is_format('pptx') then return out, boards end   -- Pandoc loses a table in a Div on a slide.
   -- In LaTeX the inner Div keeps the paragraphs apart in a layout cell.

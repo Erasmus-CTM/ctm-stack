@@ -392,6 +392,11 @@ local function detect(doc)
     local found = false
     doc:walk({CodeBlock=function(b) found = found or b.classes:includes('stack-question') end})
     if not found then return doc end
+    -- Files that are again the source of another program, which would run commands in the text of a question.
+    local source = FORMAT:match('^[%a]+')
+    if ({context=true,texinfo=true,asciidoc=true,asciidoctor=true,rst=true,org=true,man=true,ms=true})[source] then
+      fail('a STACK question cannot be printed in the format ' .. source .. '. Use PDF, Word, EPUB, Typst or Markdown, or show the card only on web pages (::: {.content-visible when-format="html"})')
+    end
     local own = printSetting('stack','lang') or printSetting('ctm-assessment','lang')
     if own then documentLanguage = ctm.locale.language('ctm-stack', own) end
     pageLanguage = (own or tostring((ctm.locale.tag('stack','lang')))):lower():gsub('%-','_')

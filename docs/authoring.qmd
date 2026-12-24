@@ -389,7 +389,9 @@ when Quarto's default interpreter is not the required environment.
 Students answer a card on a web page or a slide with JavaScript. A format
 without it (PDF, Word, EPUB, Markdown, a notebook) prints the question text with
 room to write: the first variant, with the same approval as on the web page.
-The grading data, the feedback and the worked solution are not printed.
+The grading data, the feedback and the worked solution are not printed. The
+build stops for formats that are again the source of another program (ConTeXt,
+AsciiDoc, reStructuredText and the like).
 
 | In the question | On paper |
 |---|---|
@@ -409,9 +411,9 @@ not in a chapter.
 
 Three things are left out with a warning that names the card:
 
-- **A formula with an unusual command** is printed as code in a PDF. LaTeX can
-  read and write files on your computer, and a question can come from someone
-  else. So LaTeX gets only the commands that MathJax knows too.
+- **A formula with an unusual command** is printed as code in a PDF. LaTeX and
+  Typst can read files on your computer, and a question can come from someone
+  else. So they get only the commands that MathJax knows too.
 - **A picture from another place** than the question file or a web address is
   replaced by its description.
 - **A drawing in the text** (`<svg>`) is missing in a PDF. Add it to the

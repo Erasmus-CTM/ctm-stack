@@ -1,11 +1,14 @@
 """PDF, Word, EPUB and other formats print the question with room to write, and nothing of its grading data."""
 from __future__ import annotations
 
+import http.server
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import zipfile
 
 import pytest
@@ -57,7 +60,7 @@ def test_latex_gets_no_formula_that_stops_it_or_reads_a_file():
     text = print_question("latex", "latex")
     assert "SECRET" not in text
     assert "\\[\\begin{aligned}a&=b\\end{aligned}\\]" in text
-    assert "\\input" not in text and "\\texttt{\\textbackslash{}input\\{/etc/passwd\\}}" in text and "^^" not in text
+    assert "\\input" not in text and "\\texttt{\\textbackslash input\\{/etc/passwd\\}}" in text and "^^" not in text
     assert "\\item[$\\square$]" in text and "\\(\\square\\) one" in text and "☐" not in text
     # A line to write on moves to the next row instead of into the margin, and a long sentence in a cell breaks its lines.
     assert "{\\raggedright" in text and "\\par}" in text and "\\real{0.5" in text
@@ -90,6 +93,61 @@ def test_hidden_text_is_left_out_and_nothing_after_it():
     assert "HIDDEN" not in text and "- One\n- Two\n" in text and f"Three {LINE}." in text and not log, text + log
     text, log = print_html('<p>One</p><span style="display:none">open<p>Two [[input:a]]</p>')
     assert f"Two {LINE}" in text and "has no end" in log, text + log
+
+
+def test_what_the_web_page_removes_is_not_printed():
+    source = (ROOT / "_extensions/ctm-stack/ctm-stack.js").read_text(encoding="utf-8")
+    dropped = " ".join(re.findall(r"'([^']*)'", source[source.index("var DROP_HTML ="):].split(";")[0]))
+    printed = (ROOT / "_extensions/ctm-stack/print-question.lua").read_text(encoding="utf-8")
+    assert sorted(dropped.removesuffix(" ").split()) == sorted(printed.split("for name in ([[")[1].split("]])")[0].split())
+    text, log = print_html('<p>One</p><noscript>HIDDEN</noscript><template>HIDDEN</template><object>HIDDEN</object><button>HIDDEN</button><title>HIDDEN</title>'
+                           '<script>if (a<b && "</p>") HIDDEN</script><link href="x"><p>Two [[input:a]]</p>')
+    assert "HIDDEN" not in text and f"Two {LINE}" in text and not log, text + log
+
+
+def test_no_page_from_the_web_is_put_into_the_file():
+    # Pandoc's reader downloads the page of an <iframe>, also from a server that only the author's computer reaches.
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<p>HIDDEN</p>")
+
+        def log_message(self, *arguments):
+            pass
+
+    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        address = f"http://127.0.0.1:{server.server_port}/page"
+        texts = [print_html(html)[0] for html in (f'<p>One</p><iframe src="{address}"></iframe><p>Two</p>', f'<p>One</p><iframe src="{address}"><p>Two</p>')]
+        server.shutdown()
+    assert not asked and all("One" in text and "HIDDEN" not in text for text in texts), (asked, texts)
+
+
+# Code of a program in every place of a question from which it could reach the file as code.
+HOSTILE = (r"""<pre>a\n\end {verbatim}\n\input{x}\n\end{lstlisting}\n\input{x}\n\end{frame}</pre><p><code>\end{lstlisting}\input{x}</code></p>"""
+           r"""<p>\(\operatorname{\text{" #read("x") "}}\) \(\mathrm{\operatorname{\text{\textbackslash}}}\text{ #read(1) }\)</p>"""
+           r"""<table><tr onclick="alert(1)"><td rowspan="2" data-typst:fill='red)[x], [#read("x")], table.cell(fill: red' onclick="alert(1)">A</td><td>B</td></tr>"""
+           r"""<tr><td style="color: red">C</td></tr></table><p>\[x=1\] {#eq-a&gt;#read("x")&lt;b}</p>""").replace("\\n", "\n")
+
+
+def test_no_text_of_a_question_is_code_of_latex_or_typst():
+    text, _ = print_html(HOSTILE, "latex")
+    assert not re.search(r"\\(input|end ?\{(verbatim|lstlisting|frame)|begin\{(verbatim|lstlisting))", text) and "\\textbackslash end \\{verbatim\\}" in text, text
+    text, log = print_html(HOSTILE, "typst")
+    # Without the escaped characters, the strings and the code in backticks, no # is left but those of the tables and blocks.
+    rest = re.sub(r"```.*?```|`[^`]*`", "", re.sub(r'"(\\.|[^"\\])*"', "", re.sub(r"\\[#\"]", "", text)), flags=re.S)
+    assert set(re.findall(r"#[\w.]*", rest)) <= {"#block", "#figure", "#table"} and "fill" not in rest and "[A], [B]" in re.sub(r"\s+", " ", rest).replace("rowspan: 2)[A]", "[A]"), text
+    assert "Typst must not run" in log, log
+    assert "onclick" not in print_html(HOSTILE)[0] and "onclick" not in print_html(HOSTILE, "html")[0]
+
+
+def test_a_code_block_of_latex_keeps_its_lines():
+    text, _ = print_html("<pre>[1]\n* a  b\n\n  c</pre>", "latex")
+    assert "{[}1{]}\\\\\n{}* a ~b\\\\\n\\strut ~\\\\\n\\strut ~~c}" in text, text
 
 
 def test_a_table_keeps_its_labels_and_stays_on_the_page():
