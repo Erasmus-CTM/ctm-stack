@@ -103,7 +103,7 @@ return function(display, inputs, options)
       out:insert(pandoc.Str(')'))
       return out
     elseif markup:match('^<div') then
-      -- A list, and the same in a row for a place that takes no list (bold text, a heading). The fonts of LaTeX have no ☐.
+      -- A list, and the same in a row for a place that takes no list (a term of a definition list). The fonts of LaTeX have no ☐.
       local items, row = {}, pandoc.Inlines({})
       for value, label in markup:gmatch('<input type="%a+" value="([^"]*)"> <span class="stack%-choice%-label">(.-)</span></label></div>') do
         if value ~= '' then
@@ -143,20 +143,46 @@ return function(display, inputs, options)
       return found.inlines and not found.inlines:find_if(function(item) return item.t == 'Math' end) and pandoc.utils.stringify(found.inlines) or ('_'):rep(20)
     end))
   end
-  -- A paragraph with a list, a table or lines to write on in it becomes several blocks.
+  -- The parts of a text that has a list, a table or lines to write on in it, also inside bold text or a link: inlines and blocks in turn, or nil.
+  local SPACE = {Space = true, SoftBreak = true, LineBreak = true}
+  local function parts(content)
+    local list, run, found = {}, pandoc.Inlines({}), false
+    -- No space beside a block: **bold ** is not bold in Markdown.
+    local function finish(last)
+      while #list > 0 and run[1] and SPACE[run[1].t] do run:remove(1) end
+      while not last and run[1] and SPACE[run[#run].t] do run:remove(#run) end
+      list[#list + 1], run = run, pandoc.Inlines({})
+    end
+    for _, inline in ipairs(content) do
+      local item = inline.t == 'Span' and place(inline)
+      local inner
+      if item then inner = item.blocks and {item.blocks}
+      elseif pandoc.utils.type(inline.content) == 'Inlines' then inner = parts(inline.content) end
+      if inner then
+        found = true
+        for _, part in ipairs(inner) do
+          if pandoc.utils.type(part) == 'Blocks' then finish(); list[#list + 1] = part
+          elseif #part > 0 then
+            local copy = inline:clone(); copy.content = part; run:insert(copy)
+          end
+        end
+      else run:insert(inline) end
+    end
+    finish(true)
+    return found and list or nil
+  end
+  -- Such a paragraph, or heading, becomes several blocks.
   local function split(block)
-    local out, rest = pandoc.Blocks({}), pandoc.Inlines({})
-    local function flush()
-      while rest[1] and (rest[1].t == 'Space' or rest[1].t == 'SoftBreak' or rest[1].t == 'LineBreak') do rest:remove(1) end
-      if #rest > 0 then out:insert(block.t == 'Para' and pandoc.Para(rest) or pandoc.Plain(rest)) end
-      rest = pandoc.Inlines({})
+    local list = parts(block.content)
+    if not list then return nil end
+    local out = pandoc.Blocks({})
+    for _, part in ipairs(list) do
+      if pandoc.utils.type(part) == 'Blocks' then out:extend(part)
+      elseif #part > 0 then
+        if block.t == 'Header' then part = pandoc.Inlines({pandoc.Strong(part)}) end
+        out:insert(block.t == 'Plain' and pandoc.Plain(part) or pandoc.Para(part))
+      end
     end
-    for _, inline in ipairs(block.content) do
-      local found = inline.t == 'Span' and place(inline)
-      if found and found.blocks then flush(); out:extend(found.blocks) else rest:insert(inline) end
-    end
-    if #out == 0 then return nil end
-    flush()
     return out
   end
   local VOID = {img = true, br = true, hr = true, wbr = true, col = true, source = true}
@@ -246,7 +272,7 @@ return function(display, inputs, options)
   end
   function read(html)
     html = whole(visible(html)):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
-    return pandoc.read(html, 'html+tex_math_single_backslash').blocks:walk({Para = split, Plain = split}):walk({
+    return pandoc.read(html, 'html+tex_math_single_backslash').blocks:walk({Para = split, Plain = split, Header = split}):walk({
       Span = function(span)
         local found = place(span)
         return found and (found.inlines or pandoc.utils.blocks_to_inlines(found.blocks)) or span.content

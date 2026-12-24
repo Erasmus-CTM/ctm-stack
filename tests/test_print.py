@@ -37,8 +37,8 @@ def test_every_kind_of_input_has_room_for_the_answer():
 
 def test_nothing_of_the_question_gets_lost_and_nothing_hidden_is_printed():
     text = print_question("gfm", "gfm-tex_math_gfm+tex_math_dollars")
-    # An input in <pre>, in bold text and in a caption; an element with display: none is left out, with its input.
-    for expected in ("    for i in range(_____):", "**Pick ☐ one, ☐ two**", "Caption ______", "After the hidden part.\n", "Local picture"):
+    # An input in <pre>, in bold text, in a term and in a caption; an element with display: none is left out, with its input.
+    for expected in ("    for i in range(_____):", "**Pick**\n\n- [ ] one\n- [ ] two\n\n**now**", "Term ☐ one, ☐ two", "Caption ______", "After the hidden part.\n", "Local picture"):
         assert expected in text, expected + "\n" + text
     # MathJax reads a formula over a <br> or an empty line.
     assert "$$\\begin{gathered} x = 1 \\\\\ny = 2 \\end{gathered}$$ and $$ a = 1\n+ b $$" in text, text
