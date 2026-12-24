@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Native STACK boards now use the JSXGraph 1.14.4 npm release. The script and
+  stylesheet have their own pin so they can be updated independently of STACK.
+  The STACK input binding and Maxima engine are unchanged.
+
 - When the browser has already discarded the shared copy of the engine, the next check loads the installed file directly.
 
 - Stop also cancels a check while the page is still loading the algebra engine. The next check uses the new answer.

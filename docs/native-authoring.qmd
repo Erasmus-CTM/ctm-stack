@@ -907,17 +907,19 @@ then removes the frame, shows an error and posts nothing more (the request of
 that one navigation cannot be prevented). A board can also slow the page down in
 engines that run the frame on the page's thread. The page accepts a message
 from the frame only if it comes from that frame's window and has the protocol,
-instance, generation, a bound input name and a bounded size. JSXGraph and the
-binding library are one pinned local copy per site, and the frame document is
-shared by every board (`_extensions/ctm-stack/stack-board/PROVENANCE.json`;
-`scripts/vendor-jsxgraph.py --check`).
+instance, generation, a bound input name and a bounded size.
 
-The sandboxed STACK board frame uses STACK's pinned JSXGraph 1.12.2 build,
-carried in `_extensions/ctm-stack/stack-board/` (with `NOTICE` and the licence
-texts of what it vendors: JSXGraph is LGPL-3.0-or-later or MIT, STACK's
-`stackjsxgraph.js` GPL-3.0-or-later). This is separate from the JSXGraph of the
-jsxgraph-quarto component, which `{jsxgraph}` blocks use. The two never share a
-page context: the board runs in its own sandboxed frame.
+All boards on a site share one local frame document, script and stylesheet.
+The script and stylesheet come from the JSXGraph 1.14.4 npm release
+(LGPL-3.0-or-later or MIT), pinned in `scripts/jsxgraph-pin.json`.
+The input binding comes from `stackjsxgraph.js` (GPL-3.0-or-later) at the
+same STACK revision as the native compiler. The frame runs independently
+of the JSXGraph used by `{jsxgraph}` blocks in jsxgraph-quarto.
+
+See `_extensions/ctm-stack/stack-board/` for the licences, `NOTICE` and
+`PROVENANCE.json`. To verify both sources, run
+`python scripts/vendor-jsxgraph.py /path/to/moodle-qtype_stack --check`
+with STACK checked out at the revision in `_extensions/ctm-stack/native/stack-pin.json`.
 
 Every prepared seed must pass its XML tests and, unless the question's own passing tests say what it awards, a full-mark teacher-vector
 check on every PRT (a shortfall with passing tests is a build warning). Wrong-answer probes are retained as author evidence.

@@ -2,8 +2,11 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 JSX = ROOT / "_extensions/ctm-stack/stack-board"
@@ -13,13 +16,37 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_vendored_files_match_provenance_and_the_stack_pin():
+def test_jsxgraph_and_licences_match_the_pinned_npm_release():
+    record = json.loads((JSX / "PROVENANCE.json").read_text())
+    pin = json.loads((ROOT / "scripts/jsxgraph-pin.json").read_text())
+    version = pin["version"]
+    assert record["jsxgraph"] == version
+    npm = record["npm"]
+    assert npm["tarball"] == f"https://registry.npmjs.org/jsxgraph/-/jsxgraph-{version}.tgz"
+    assert npm["integrity"] == pin["integrity"]
+    for name, source in {"jsxgraphcore.min.js": "distrib/jsxgraphcore.js", "jsxgraph.min.css": "distrib/jsxgraph.css",
+                         "LICENSE.MIT.txt": "LICENSE.MIT", "COPYING.LGPL-3.0.txt": "LICENSE.LGPL"}.items():
+        assert npm["files"][name] == {"from": "package/" + source, "sha256": sha(JSX / name),
+                                     "bytes": (JSX / name).stat().st_size}, name
+    for name in ("jsxgraphcore.min.js", "jsxgraph.min.css"):
+        assert f"JSXGraph {version}" in (JSX / name).read_text()[:200], name
+    for doc in (JSX / "NOTICE", ROOT / "native/jsxgraph.qmd", ROOT / "docs/native-authoring.qmd"):
+        assert f"JSXGraph {version}" in doc.read_text(), doc
+
+
+def test_vendor_rejects_an_unverified_tarball_before_reading_its_contents(tmp_path):
+    vendor = runpy.run_path(str(ROOT / "scripts/vendor-jsxgraph.py"))
+    tarball = tmp_path / "jsxgraph.tgz"
+    tarball.write_bytes(b"unexpected download")
+    with pytest.raises(SystemExit, match="npm tarball integrity mismatch"):
+        vendor["jsxgraph_files"](tarball)
+
+
+def test_only_the_binding_comes_from_the_stack_pin():
     record = json.loads((JSX / "PROVENANCE.json").read_text())
     pin = json.loads((ROOT / "_extensions/ctm-stack/native/stack-pin.json").read_text())["revision"]
     assert record["revision"] == pin
-    for name in ("jsxgraphcore.min.js", "jsxgraph.min.css"):
-        assert sha(JSX / name) == record["files"][name]["sha256"], name
-        assert (JSX / name).stat().st_size == record["files"][name]["bytes"], name
+    assert set(record["files"]) == {"stackjsxgraph.js"}
     derived = record["derived"]["stackjsxgraph.classic.js"]
     assert sha(JSX / "stackjsxgraph.classic.js") == derived["sha256"]
     text = (JSX / "stackjsxgraph.classic.js").read_text()
@@ -55,7 +82,6 @@ def test_upstream_xml_copies_are_unchanged():
 
 def test_the_native_corpus_page_is_current():
     if not (ROOT / "questions/corpus/manifest.json").is_file():
-        import pytest
         pytest.skip("the corpus is fetched by scripts/fetch-examples.py")
     result = subprocess.run([sys.executable, str(ROOT / "scripts/generate_native_corpus_page.py"), "--check"],
                             capture_output=True, text=True)

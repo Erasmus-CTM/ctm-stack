@@ -1,18 +1,19 @@
 STACK board frame: third-party files and their licences
 
-This folder holds the sandboxed STACK JSXGraph board frame. It is not the
-jsxgraph-quarto extension and does not replace it; see "Not the jsxgraph-quarto
-JSXGraph" below. Exact revision and SHA-256 of every vendored file are in
-PROVENANCE.json (checked by tests/test_jsxgraph_assets.py and
-scripts/vendor-jsxgraph.py --check).
+The sandboxed STACK frame uses its own local copy of JSXGraph, independent
+of the {jsxgraph} blocks in jsxgraph-quarto. PROVENANCE.json records the npm
+release, STACK revision and SHA-256 of every vendored file. To verify them,
+run python scripts/vendor-jsxgraph.py /path/to/moodle-qtype_stack --check.
 
-jsxgraphcore.min.js, jsxgraph.min.css  (JSXGraph 1.12.2, unmodified)
-  Copyright 2008-2025 the JSXGraph authors (named in the file header).
+jsxgraphcore.min.js, jsxgraph.min.css  (JSXGraph 1.14.4, unmodified)
+  Copyright 2008-2026 the JSXGraph authors (named in the file headers).
   Dual licensed: GNU LGPL-3.0-or-later OR MIT, at your option.
   Texts: COPYING.LGPL-3.0.txt (which refers to COPYING.GPL-3.0.txt), LICENSE.MIT.txt.
   jsxgraphcore.min.js also carries third-party notices in its own header
   (for example the UTF-8 decoder by Bjoern Hoehrmann, MIT).
-  Taken byte for byte from corsscripts/ of the pinned STACK revision.
+  Copied byte for byte from distrib/jsxgraphcore.js and distrib/jsxgraph.css
+  in the jsxgraph npm package. The original MIT and LGPL texts come from
+  the same package.
 
 stackjsxgraph.classic.js  (derived from STACK's stackjsxgraph.js)
   Copyright 2023 Aalto University; from maths/moodle-qtype_stack,
@@ -23,9 +24,3 @@ stackjsxgraph.classic.js  (derived from STACK's stackjsxgraph.js)
 
 board.html, frame.js, host.js
   Written for this project; AGPL-3.0-or-later (SPDX notices in the files).
-
-Not the jsxgraph-quarto JSXGraph
-  The jsxgraph-quarto component of CTM Assessment ships its own, different
-  (unminified) JSXGraph build for {jsxgraph} blocks. The files here are STACK's
-  pinned build, used only inside the sandboxed board frame, which never shares a
-  page context with the component's JSXGraph.

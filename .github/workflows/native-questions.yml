@@ -6,6 +6,9 @@ on:
     paths:
       - '_extensions/ctm-stack/**'
       - 'tests/native/**'
+      - 'tests/test_jsxgraph_assets.py'
+      - 'scripts/jsxgraph-pin.json'
+      - 'scripts/vendor-jsxgraph.py'
       - 'tools/compiler/**'
       - '.github/actions/**'
       - 'requirements-dev.txt'
@@ -173,8 +176,10 @@ jobs:
             > "$RUNNER_TEMP/default-tests.txt" || { cat "$RUNNER_TEMP/default-tests.txt"; exit 1; }
           cat "$RUNNER_TEMP/default-tests.txt"
           if grep -q SKIPPED "$RUNNER_TEMP/default-tests.txt"; then echo "::error::a test of the Maxima default was skipped"; exit 1; fi
-      - name: The vendored JSXGraph files are STACK's own, at the pin
-        run: python scripts/vendor-jsxgraph.py .cache/stack --check
+      - name: Verify the board against the pinned JSXGraph npm release and STACK binding
+        run: |
+          python scripts/vendor-jsxgraph.py .cache/stack --check
+          python -m pytest -q tests/test_jsxgraph_assets.py
       - name: Compiler invariants and adapter lifecycle controls
         env:
           CTM_STACK_NATIVE_PACKAGE: ${{ github.workspace }}/.cache/native-v4
