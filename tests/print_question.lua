@@ -52,7 +52,7 @@ write('SECRET</div></div><p>After the hidden part.<span style="display:none">SEC
 write('<figure id="fig-z"><img src="data:image/png;base64,iVBORw0KGgo=" alt="ALT"><figcaption>Caption ')
 place('input', 'f', '<input class="stack-answer" data-name="f" size="6">', 'algebraic')
 write('</figcaption></figure><p>Local <img src="../../SECRET.png" alt="picture"></p>')
-write('<p>\\[ x = 1 \\\\<br> y = 2 \\] and \\[ a = 1\n\n+ b \\]</p>')
+write('<p>\\[ x = 1 \\\\<br> y = 2 \\] and \\[ a = 1\n\n+ b \\]</p><p>So $$c^2$$ costs $5. \\begin{align*}d&amp;=1\\end{align*} and $6</p><pre>$$e$$ \\(f\\)</pre>')
 write('<table><tr><td>A box slides down a rough plane that makes an angle with the horizontal, and the coefficient of friction is one half.</td><td>')
 place('input', 'z', '<input class="stack-answer" data-name="z" size="15">', 'algebraic')
 write('</td></tr></table><p>\\(1 \\lt 2\\) \\(\\cancel{x}\\) \\(\\begin{pmatrix}1&amp;2&amp;3&amp;4&amp;5&amp;6&amp;7&amp;8&amp;9&amp;10&amp;11\\end{pmatrix}\\) \\(\\text{a_b}\\)</p>')

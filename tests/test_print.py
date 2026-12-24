@@ -42,6 +42,8 @@ def test_nothing_of_the_question_gets_lost_and_nothing_hidden_is_printed():
         assert expected in text, expected + "\n" + text
     # MathJax reads a formula over a <br> or an empty line.
     assert "$$\\begin{gathered} x = 1 \\\\\ny = 2 \\end{gathered}$$ and $$ a = 1\n+ b $$" in text, text
+    # Also between $$ and $$, and an environment without delimiters. A single dollar sign is a dollar sign, and code stays code.
+    assert "So $$c^2$$ costs \\$5. $$\\begin{aligned}d&=1\\end{aligned}$$ and \\$6" in text and "    $$e$$ \\(f\\)" in text, text
     assert "\ue000" not in text and "\ue001" not in text
 
 

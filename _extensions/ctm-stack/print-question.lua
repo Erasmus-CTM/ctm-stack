@@ -185,6 +185,7 @@ return function(display, inputs, options)
     end
     return out
   end
+  local DATA = {png = true, jpg = true, jpeg = true, gif = true, webp = true}
   local VOID = {img = true, br = true, hr = true, wbr = true, col = true, source = true}
   -- Without the elements that the web page hides (display: none). An input in one is hidden there as well.
   local function visible(html)
@@ -210,23 +211,34 @@ return function(display, inputs, options)
       end
     end
   end
-  -- MathJax reads a formula over a <br> or an empty line, Pandoc does not.
+  -- MathJax reads a formula over a <br> or an empty line, one between $$ and $$, and an environment without delimiters. Pandoc does not.
   local function whole(html)
     local out, at = {}, 1
     while at <= #html do
-      local from = html:find('[\\<]', at)
+      local from = html:find('[\\<$]', at)
       if not from then break end
       out[#out + 1] = html:sub(at, from - 1)
       local opening = html:sub(from, from + 1)
       local last = from
-      if opening == '\\(' or opening == '\\[' then
-        local close, next = opening == '\\(' and ')' or ']', from + 2
-        while next do
-          next = html:find('\\', next, true)
-          if next and html:sub(next + 1, next + 1) == close then last = next + 1; break end
-          next = next and next + 2
+      local environment = html:match('^\\begin{(%a+%*?)}', from)
+      if opening == '\\(' or opening == '\\[' or opening == '$$' or environment then
+        local text
+        if opening == '$$' or environment then
+          local close = environment and '\\end{' .. environment .. '}' or '$$'
+          local stop = html:find(close, from + 2, true)
+          if stop then
+            last = stop + #close - 1
+            text = '\\[' .. (environment and html:sub(from, last) or html:sub(from + 2, stop - 1)) .. '\\]'
+          end
+        else
+          local close, next = opening == '\\(' and ')' or ']', from + 2
+          while next do
+            next = html:find('\\', next, true)
+            if next and html:sub(next + 1, next + 1) == close then last = next + 1; break end
+            next = next and next + 2
+          end
         end
-        local text = html:sub(from, last)
+        text = text or html:sub(from, last)
         if last > from then
           text = text:gsub('<!%-%-.-%-%->', ''):gsub('<wbr%s*/?>', ''):gsub('%s*<br%s*/?>%s*', '\n'):gsub('\n%s*\n', '\n')
         end
@@ -281,7 +293,7 @@ return function(display, inputs, options)
       Image = function(image)
         -- The sources that the web page takes. The files of the question are in the project's build folder.
         local name = image.src:match('^ctm%-stack%-file:(.*)$')
-        if not name and not image.src:match('^https?://') and not image.src:match('^data:image/%a+[;,]') then
+        if not name and not image.src:match('^https?://') and not (DATA[image.src:match('^data:image/(%a+)[;,]') or '']) then
           options.warn('the picture `' .. image.src:sub(1, 80) .. '` is not printed: it is not in the question, and not a web address')
           return image.caption
         end
