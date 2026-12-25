@@ -1073,6 +1073,10 @@
     if (item.dataset.choice) setAnswer(item, ''); else item.value = item.defaultValue;
   }
   var choiceLabels = new WeakMap();
+  function choiceLabel(choice) {
+    return choiceLabels.get(choice) || choice.textContent.trim()
+      || choice.closest('label')?.querySelector('.stack-choice-label')?.textContent.trim() || '';
+  }
   function groupChoices(card) {
     // Keep the original maths for copying. MathJax replaces the TeX in a
     // radio button or checkbox label with glyphs when it typesets the card.
@@ -1183,7 +1187,19 @@
     var template = document.createElement('template');
     template.content.replaceChildren(questionFragment(specOf(card), variant));
     template.content.querySelectorAll('.stack-answer[data-name]').forEach(function (input) {
-      input.replaceWith(document.createTextNode('[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']'));
+      var label = '[' + t(card, 'feedbackAnswer', {name: input.dataset.name}) + ']';
+      var options = Array.from(input.querySelectorAll('option, input')).filter(function (choice) {
+        return choice.value !== '';
+      }).map(choiceLabel).filter(Boolean);
+      if (input.dataset.parsonsSpec) {
+        var items = JSON.parse(input.dataset.parsonsSpec).items;
+        if (Array.isArray(items)) options = items.map(function (item) {
+          var step = document.createElement('template');
+          if (typeof item?.text === 'string') step.content.append(authorFragment(item.text));
+          return window.AIFeedback.contextText(step.content);
+        }).filter(Boolean).sort();
+      }
+      input.replaceWith(document.createTextNode(label + (options.length ? ' (' + options.join(' | ') + ')' : '')));
     });
     template.content.querySelectorAll('.stack-validation, .stack-feedback').forEach(function (item) { item.remove(); });
     // A graph's code is data for its frame, not task text.
@@ -1445,6 +1461,11 @@
     function responseIdentity() {
       return JSON.stringify([version, variantAt().id, variantAt().hash, readAnswers()]);
     }
+    function visibleAnswer(input) {
+      var editor = parsonsEditors.get(input);
+      if (editor) return editor.answerText();
+      return Array.from(input.querySelectorAll('option:checked, input:checked'), choiceLabel).filter(Boolean).join('\n');
+    }
     // AI feedback is CTM Assessment's (ctm-libs, AIFeedback). A build without
     // AI (ai-feedback: enabled: false, CTM_FEEDBACK=off) loads none: the card
     // then has no Feedback button, and native checking works as always.
@@ -1477,7 +1498,6 @@
         output: feedbackOutput,
         getRequest: function () {
           var answers = readAnswers();
-          var names = Object.keys(answers);
           if (!canSubmit()) {
             throw new Error(t(card, 'needAnswerFirst'));
           }
@@ -1486,8 +1506,10 @@
             _responseIdentity: identity,
             profile: 'mathematics',
             task: feedbackTask(card, variantAt().display),
-            responses: names.map(function (name) {
-              return { id: name, label: name, value: answers[name], format: 'text' };
+            responses: Array.from(card.querySelectorAll('.stack-answer[data-name]'), function (input) {
+              var name = input.dataset.name, value = answers[name];
+              if (value && (input.dataset.choice || parsonsEditors.has(input))) value = visibleAnswer(input);
+              return { id: name, label: name, value: value, format: 'text' };
             }),
             materials: F.contextMaterials(config.context || {}, card),
             evidence: checkedEvidence && checkedEvidence.identity === identity ? checkedEvidence.summary : [],
@@ -1737,11 +1759,9 @@
           value = '[' + rows.join(', ') + ']';
         } else if (parsonsEditors.has(input)) {
           var editor = parsonsEditors.get(input);
-          value = editor.answerText ? editor.answerText() : inputs.parsons[name];
+          value = editor.answerText ? visibleAnswer(input) : inputs.parsons[name];
         } else if (input.dataset.choice && value) {
-          value = Array.from(input.querySelectorAll('option:checked, input:checked')).map(function (choice) {
-            return choiceLabels.get(choice) || choice.textContent.trim() || choice.value;
-          }).join('\n');
+          value = visibleAnswer(input);
         }
         parts.push({kind: 'answer', label: input.getAttribute('aria-label') || name, text: value});
       });

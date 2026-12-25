@@ -280,7 +280,7 @@ return function(display, inputs, options)
         if found == 1 then return stop end
         if found then for index = #open, found, -1 do open[index] = nil end
         elseif #open == 1 and ENDED[name] then return from - 1 end   -- the end of the parent
-      elseif not VOID[tag] then
+      elseif not VOID[tag] and not (name == 'svg' and html:sub(stop - 1, stop) == '/>') then
         while ENDED[open[#open]] and (' ' .. ENDED[open[#open]] .. ' '):find(' ' .. tag .. ' ', 1, true) do
           if #open == 1 then return from - 1 end
           open[#open] = nil
@@ -503,15 +503,33 @@ return function(display, inputs, options)
     end
     return rows
   end
+  -- A drawing becomes a picture before Pandoc lowercases SVG names such as viewBox.
+  local function drawings(html)
+    local out, at, copied = {}, 1, 1
+    while true do
+      local from, to, closing, name, attrs = nextTag(html, at)
+      if not from then break end
+      at = to + 1
+      if name == 'svg' and closing == '' then
+        local last = html:sub(to - 1, to) == '/>' and to or elementEnd(html, name, to)
+        if last then
+          local drawing = html:sub(from, last)
+          if not attrs.xmlns then drawing = '<svg xmlns="http://www.w3.org/2000/svg"' .. drawing:sub(5) end
+          local function dimension(key)
+            local value = (attrs[key] or ''):match('^(%d+%.?%d*)p?x?$')
+            return value and (' ' .. key .. '="' .. value .. '"') or ''
+          end
+          out[#out + 1] = html:sub(copied, from - 1)
+          out[#out + 1] = '<img src="data:image/svg+xml;base64,' .. quarto.base64.encode(drawing) .. '"' .. dimension('width') .. dimension('height') .. '>'
+          at, copied = last + 1, last + 1
+        end
+      end
+    end
+    out[#out + 1] = html:sub(copied)
+    return table.concat(out)
+  end
   function read(html)
-    -- A drawing becomes a picture before Pandoc reads it: Pandoc writes its names in lower case (viewbox), and a file has to name the language SVG.
-    html = visible(html):gsub('<svg[%s>].-</svg>', function(drawing)
-      local start = drawing:match('^<svg[^>]*>')
-      local width, height = start:match('%swidth="(%d+[%.%d]*)p?x?"'), start:match('%sheight="(%d+[%.%d]*)p?x?"')
-      if not start:find('xmlns=', 1, true) then drawing = '<svg xmlns="http://www.w3.org/2000/svg"' .. drawing:sub(5) end
-      return '<img src="data:image/svg+xml;base64,' .. quarto.base64.encode(drawing) .. '"' .. (width and ' width="' .. width .. '"' or '')
-        .. (height and ' height="' .. height .. '"' or '') .. '>'
-    end)
+    html = drawings(visible(html))
     html = heads(complete(whole(html))):gsub('<summary[^>]*>', '<p><strong>'):gsub('</summary>', '</strong></p>')
     -- Pandoc stops when one of these has no end tag. They have no form on paper.
     for _, name in ipairs({'kbd', 'mark', 'abbr', 'dfn'}) do html = html:gsub('</?' .. name .. '%f[%s/>][^>]*>', '') end

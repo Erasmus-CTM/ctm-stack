@@ -9,6 +9,7 @@ import re
 from playwright.sync_api import sync_playwright
 
 from browser import ai_config_init_script, serve, correct_expansion, next_variant
+from ctm_parts import CTM_LIBS
 
 
 # Pages open with service workers blocked, as in ctm-libs' own browser tests: ctm-libs'
@@ -213,6 +214,63 @@ def api_request(page, count):
 
 def user_data(request):
     return json.loads(request["messages"][-1]["content"])
+
+
+def test_feedback_requests_use_choice_and_step_text(browser_site):
+    output = (browser_site / "index.html").read_text(encoding="utf-8")
+    match = re.search(r'<script type="application/json" class="ctm-stack-data">(.*?)</script>', output, re.S)
+    data = json.loads(match[1])
+    inputs = []
+    task = "<p>Work through all four parts.</p>"
+    places = []
+
+    def append_input(name, kind, markup):
+        nonlocal task
+        places.append(dict(name=name, kind="input", start=len(task), end=len(task) + len(markup)))
+        task += markup
+        inputs.append(dict(name=name, type=kind))
+
+    for name, kind, choices in [("single", "radio", ("red kite", "blue kite")),
+                                 ("many", "checkbox", ("elm tree", "oak tree"))]:
+        rows = ''.join(f'<div class="option"><label><input type="{kind}" value="{31 + i}">'
+                       f'<span class="stack-choice-label">{text}</span></label></div>' for i, text in enumerate(choices))
+        append_input(name, kind, f'<div class="stack-answer stack-choice" data-name="{name}" data-choice="{kind}">{rows}</div>')
+    append_input("list", "dropdown", '<select class="stack-answer stack-choice" data-name="list" data-choice="dropdown">'
+                 '<option value="">Choose</option><option value="81">April</option><option value="82">May</option></select>')
+    spec = html.escape(json.dumps({"name": "steps", "items": [{"key": "step1", "text": "Put on a shoe"},
+                                                               {"key": "step2", "text": "Tie the lace"}]}), quote=True)
+    append_input("steps", "parsons", f'<span class="stack-answer stack-parsons" data-name="steps" data-parsons-spec="{spec}"></span>')
+    data["common"]["inputs"] = inputs
+    for variant in data["variants"]:
+        variant["display"].update(question_html=task, question_places=places)
+    output = output[:match.start(1)] + json.dumps(data).replace('<', '\\u003c') + output[match.end(1):]
+    widget_files = {"sortable.min.js": CTM_LIBS / "ui/vendor/sortable.min.js",
+                    "ctm-parsons-input.js": CTM_LIBS / "ui/ctm-parsons-input.js"}
+    output = output.replace("<head>", "<head>" + ''.join(f'<script src="/feedback-test-assets/{name}"></script>'
+                                                       for name in widget_files), 1)
+
+    with serve(browser_site) as url, sync_playwright() as pw:
+        browser = browser_for(pw)
+        page = browser.new_page(service_workers="block")
+        page.add_init_script(API_STUB)
+        page.route("**/feedback-test-assets/*", lambda route: route.fulfill(path=widget_files[route.request.url.rsplit('/', 1)[1]],
+                                                                           content_type="application/javascript"))
+        page.route("**/index.html", lambda route: route.fulfill(body=output, content_type="text/html"))
+        page.goto(url + "/index.html", wait_until="domcontentloaded")
+        card = page.locator('[data-stack-id="expansion"]')
+        card.get_by_role("radio", name="blue kite").check()
+        card.get_by_role("checkbox", name="elm tree").check()
+        card.get_by_role("checkbox", name="oak tree").check()
+        card.locator('select[data-name="list"]').select_option("82")
+        card.locator('.ctm-parsons-item[data-key="step2"]').click()
+        card.locator(".stack-feedback-button").click()
+        request = user_data(api_request(page, 1))
+        assert {r["id"]: r["value"] for r in request["responses"]} == {
+            "single": "blue kite", "many": "elm tree\noak tree", "list": "May", "steps": "Tie the lace"}
+        for option in ("red kite", "blue kite", "elm tree", "oak tree", "April", "May", "Put on a shoe", "Tie the lace"):
+            assert option in request["task"]
+        page.evaluate("window.__replyFeedback()")
+        browser.close()
 
 
 def test_feedback_api_evidence_and_stale_cancellation(browser_site):

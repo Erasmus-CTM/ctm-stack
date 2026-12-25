@@ -1,8 +1,6 @@
 -- CTM STACK owns the card shell; backend preparation returns data only.
--- The interface level of ctm-libs that this filter needs (the table "Interface levels" in ctm-libs' docs/api.md): 5, for ctm.settings.declare;
--- level 4 brought the `stack` settings section, the ctm-stack catalogue, ctm.assets, ctm.variants and ctm.matrix. An older ctm-libs stops the
--- render with the update command.
-local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 5})
+-- Level 7 reads and validates shared settings in printed files too.
+local ctm = dofile(quarto.utils.resolve_path('ctm-bootstrap.lua'))('ctm-stack', {api = 7})
 local pythonCommand = dofile(quarto.utils.resolve_path('python-command.lua'))
 local optionNames = dofile(quarto.utils.resolve_path('option-names.lua'))
 local installed, sequence, feedbackRequested, documentLanguage, pageLanguage = false, 0, false, 'en', 'en'
@@ -31,49 +29,6 @@ local function optionList()
     if f then f:close() end
   end
   return optionsText or nil
-end
--- ctm.settings reads the settings for web pages only. For the other formats its reader is run here: in the metadata, a page that sets one key of a
--- section has lost the project's other keys.
-local pageMeta, printSettings
-local SHARED_KEYS = {'stop-after', 'lang', 'save'}
-local function printSetting(section, key)
-  if not printSettings then
-    printSettings = {}
-    local sections = {'stack', 'ctm-assessment'}
-    local function plain(value)
-      local kind = pandoc.utils.type(value)
-      if kind ~= 'table' and kind ~= 'List' then return kind == 'boolean' and value or pandoc.utils.stringify(value) end
-      local out = {}
-      for name, item in pairs(value) do out[name] = plain(item) end
-      return out
-    end
-    local meta = {}
-    for _, name in ipairs(sections) do if pageMeta[name] ~= nil then meta[name] = plain(pageMeta[name]) end end
-    if next(meta) then
-      local cli = quarto.config and quarto.config.cli_path and quarto.config.cli_path() or 'quarto'
-      -- On stdin, as ctm-libs does it: other users can see a command line.
-      local read, output = pcall(pandoc.pipe, cli, {'run', ctm.path('read-settings.ts')}, quarto.json.encode({projectDirectory=quarto.project.directory,
-        inputFile=quarto.doc.input_file, profiles=quarto.project.profile, sections=sections, documentMeta=meta, assetsMeta={}}))
-      if not read then fail('the settings reader failed: ' .. tostring(output)) end
-      local result = quarto.json.decode((output:gsub('%s+$', '')))
-      printSettings = result.settings or {}
-      local strict = printSettings['ctm-assessment'] and printSettings['ctm-assessment'].strict
-      if strict and tostring(strict.value) == 'true' then ctm.settings.enableStrict() end
-      for _, warning in ipairs(result.warnings or {}) do quarto.log.warning(warning) end
-      if result.errors and #result.errors > 0 then fail(table.concat(result.errors, '\n')) end
-      -- A misspelt key under `stack:`, as ctm.settings.declare names it for a web page.
-      local list = optionList()
-      local known, isKnown, unknown = pandoc.List(SHARED_KEYS) .. (list and optionNames.settingsKeys(list, 'stack') or {}), {}, {}
-      for _, name in ipairs(known) do isKnown[name] = true end
-      for name, origin in pairs(#known > #SHARED_KEYS and result.keys and result.keys.stack or {}) do
-        if not isKnown[name] then unknown[#unknown + 1] = 'stack: unknown option ' .. name .. ' (' .. tostring(origin) .. ') is ignored. Known options: ' .. table.concat(known, ', ') .. '.' end
-      end
-      table.sort(unknown)
-      for _, warning in ipairs(unknown) do quarto.log.warning(warning) end
-    end
-  end
-  local entry = printSettings[section] and printSettings[section][key]
-  return entry and entry.value ~= nil and tostring(entry.value) or nil
 end
 local function needsJavaScript() return NEEDS_JAVASCRIPT[tostring(documentLanguage):match('^[a-z]+')] or NEEDS_JAVASCRIPT.en end
 local function version()
@@ -233,10 +188,10 @@ local function render(block)
   seenLabels[opts.label] = true
   if not opts.file or opts.file == '' then fail('#| file: is required') end
   if not opts.question or opts.question == '' then fail('#| question: is required') end
-  local cas = opts.cas or not onPage() and printSetting('stack','cas') or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
+  local cas = opts.cas or ctm.settings.choice('stack','cas',{'sympy','maxima'},{default='maxima'})
   if cas ~= 'sympy' and cas ~= 'maxima' then fail('cas must be sympy or maxima') end
   -- This is the build registry. The card controller has no backend branch.
-  local defaulted = not opts.cas and not ctm.settings.string('stack','cas') and (onPage() or not printSetting('stack','cas'))
+  local defaulted = not opts.cas and not ctm.settings.string('stack','cas')
   if defaulted and not warnedDefault then
     warnedDefault = true
     -- A warning, because Quarto shows only warnings and errors by default and this is the switch every course sees once.
@@ -254,7 +209,6 @@ local function render(block)
   local file = authoredPath(opts.file)
   integer(opts,'variants',25,1,100)
   local mode, approval = ctm.variants.renderMode(), ctm.variants.approval()
-  if not onPage() and (os.getenv('CTM_VARIANTS') or '') == '' then approval = printSetting('ctm-assessment','variants.approval') or approval end
   local request = {version=1,action='resolve',source=block.text,question='',options=opts,
     projectRoot=quarto.project.directory or pandoc.path.directory(quarto.doc.input_file),
     file=pageFile(),label=opts.label,manifest='_variants/' .. opts.label .. '.yml',
@@ -284,7 +238,7 @@ local function render(block)
     fail('could not prepare ' .. opts.file .. ' / ' .. opts.question .. ': ' .. detail
       .. (defaulted and not detail:find('stack: cas: sympy',1,true)
         and '\n(cas: maxima is the default; `#| cas: sympy` on the card or `stack: cas: sympy` in the settings selects SymPy)' or '')
-      .. (not onPage() and pageMeta.book and '\nIn a book, set `stack:` and `ctm-assessment: {variants: {approval: ...}}` in _quarto.yml: PDF, Word and EPUB files do not read them from a chapter.' or ''))
+      .. (not onPage() and ctm.settings.meta().book and '\nIn a book, set `stack:` and `ctm-assessment: {variants: {approval: ...}}` in _quarto.yml: PDF, Word and EPUB files do not read them from a chapter.' or ''))
   end
   local resolved = pandoc.json.decode(output)
   if cas == 'maxima' and onPage() then nativeResources(resolved.nativeRuntime) end
@@ -388,31 +342,24 @@ local function render(block)
 end
 local function detect(doc)
   ctm.settings.load(doc.meta); documentLanguage = ctm.locale.resolve('ctm-stack')
+  local list = optionList()
+  local settingsKeys = list and optionNames.settingsKeys(list, 'stack') or {}
+  if #settingsKeys > 0 then ctm.settings.declare('stack', settingsKeys) end
   if not onPage() then
-    pageMeta = doc.meta
     local found = false
     doc:walk({CodeBlock=function(b) found = found or b.classes:includes('stack-question') end})
     if not found then return doc end
     -- Files that are again the source of another program, which would run commands in the text of a question.
     local source = FORMAT:match('^[%a]+')
     if ({context=true,texinfo=true,asciidoc=true,asciidoctor=true,rst=true,org=true,man=true,ms=true})[source] then
-      fail('a STACK question cannot be printed in the format ' .. source .. '. Use PDF, Word, EPUB, Typst or Markdown, or show the card only on web pages (::: {.content-visible when-format="html"})')
+      fail('a STACK question cannot be printed in the format ' .. source .. '. Use PDF, Word, EPUB, Typst or Markdown, or show the card only on web pages (::: {.content-visible when-format="html:js"})')
     end
-    local own = printSetting('stack','lang') or printSetting('ctm-assessment','lang')
-    if own then documentLanguage = ctm.locale.language('ctm-stack', own) end
-    pageLanguage = (own or tostring((ctm.locale.tag('stack','lang')))):lower():gsub('%-','_')
-    return doc
   end
-  -- The keys of the `stack:` section are the `where: settings` entries of options.yml (stop-after, lang and save are shared, and ctm-libs knows them).
-  -- ctm-libs warns once about every other key written there, so that `ctm-assessment: strict: true` stops on a misspelt setting.
-  -- A list that names no key (options.yml unreadable) declares nothing, as for a card's options: saying nothing rather than warning about every key.
-  local list = optionList()
-  local settingsKeys = list and optionNames.settingsKeys(list, 'stack') or {}
-  if #settingsKeys > 0 then ctm.settings.declare('stack', settingsKeys) end
   -- The language that the [[lang]] blocks of a question are chosen by is the page's own tag (stack: lang, ctm-assessment: lang, then Quarto's lang), lower-cased with `_` for `-`
   -- (fi-FI is fi_fi), not the language of this extension's own messages: documentLanguage is the catalogue that has the tag (fi has none, so it is en there).
   pageLanguage = (tostring((ctm.locale.tag('stack','lang'))):lower():gsub('%-','_'))
   if pageLanguage == '' then pageLanguage = 'en' end
+  if not onPage() then return doc end
   local wanted, explicit = false, false
   local setting, origin = ctm.settings.choice('stack','feedback',{'auto','true','false'},{default='auto'})
   feedbackDefault = setting

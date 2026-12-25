@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AI feedback reads the displayed choices and steps along with the student’s selections. Printed questions preserve the text between inline drawings and use the shared project and page settings.
+
 - **PDF, Word, EPUB and other files print the question.** A page with a STACK
   question could only be rendered as a web page or slides; any other format
   stopped. Now it shows the question text with room to write, without the
