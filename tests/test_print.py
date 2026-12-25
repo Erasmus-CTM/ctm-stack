@@ -210,6 +210,15 @@ def test_code_drawings_and_dollar_signs():
     assert "includegraphics" not in text and "is not printed in a PDF" in log, text + log
 
 
+def test_self_closing_drawing_keeps_text_and_the_next_drawing():
+    html = '<svg width="9"/>Between two drawings.<svg width="12"><text>drawing</text></svg>After both.'
+    text, log = print_html(html)
+    assert "Between two drawings." in text and "After both." in text
+    assert text.count('src="data:image/svg+xml;base64,') == 2 and not log
+    text, _ = print_html(html, "latex")
+    assert "Between two drawings." in text and "After both." in text
+
+
 def test_a_slide_keeps_the_table():
     # Pandoc loses a table in a Div on a slide.
     assert not print_question("pptx", "native").startswith("[ Div")

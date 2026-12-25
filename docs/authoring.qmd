@@ -256,6 +256,9 @@ grading rule.
 AI Feedback gives guided questions, concepts, procedures and a worked solution.
 It supports **copy-prompt mode** and a learner-configured provider. Deterministic
 answer tests still award the marks; AI Feedback does not grade the response.
+For choices and drag-and-drop inputs, the AI sees the options as displayed and
+the student’s selected text. The list of options in the request does not give
+the order the student is expected to find.
 
 Choose the material that should accompany a request for help:
 

@@ -25,7 +25,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'native'))
 import ctm_parts  # noqa: E402
@@ -152,8 +152,12 @@ def check(page):
     button = page.locator('.ctm-stack .stack-check')
     page.wait_for_function('() => !document.querySelector(".ctm-stack .stack-check").disabled', timeout=30000)
     button.click()
-    page.wait_for_selector('.ctm-stack .stack-result[data-state="correct"], .ctm-stack .stack-result[data-state="retry"]', timeout=240000)
-    return page.locator('.ctm-stack .stack-result').get_attribute('data-state')
+    result = page.locator('.ctm-stack .stack-result')
+    try:
+        page.wait_for_selector('.ctm-stack .stack-result[data-state="correct"], .ctm-stack .stack-result[data-state="retry"]', timeout=240000)
+    except BrowserTimeout:
+        pytest.fail(f"STACK gave no grading verdict. Result: {result.text_content()!r}. Browser log: {page.log[-10:]}", pytrace=False)
+    return result.get_attribute('data-state')
 
 
 def test_the_card_shows_the_items_typeset_and_nothing_is_a_blank_answer(page):
